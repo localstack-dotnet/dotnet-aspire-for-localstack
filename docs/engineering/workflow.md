@@ -57,8 +57,14 @@ that [the root rules](../../AGENTS.md#autonomy-and-approval) reserve.
 | 1 — Recorded fallback | The documented path fails and the owning decision already names a fallback for this exact trigger. | Verify the trigger and use the recorded fallback. Record what fired in the PR and update any affected current documentation in the same change. |
 | 2 — Incorrect guidance or blocking assumption | Source, runtime behavior, or build evidence contradicts a current fact or an approved implementation constraint; no fallback applies. | Stop the affected work, capture source or reproduction evidence, and bring a correction and recommendation to the maintainer. Resume after agreement; correct the owner in the same change. |
 | 3 — Accepted decision at risk | Proceeding would change an accepted architecture, compatibility contract, engineering requirement, or publication boundary. | Stop that slice. Bring impact, evidence, and options to the maintainer. Continue only after the decision is explicitly confirmed or replaced in its owner. |
+| 4 — Pragmatic hack at an upstream boundary | A required behavior has no supported public extension point. | Keep the exception narrow and meet **all four** conditions below. |
 
-Delegated work reports a contradiction to its lead rather than resolving level 2 or 3
+1. Cite the pinned upstream code that owns the behavior and show why its public API cannot express it.
+2. Track the missing extension point under WS11 in the [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) with an upstream issue or PR. Until the owner authorizes filing, retain the draft there or link to its owner; do not describe a draft as filed.
+3. Add a contract test that fails if the relied-on upstream detail changes, and run it on every upgrade of that dependency. For example, [ConstantsTests](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Internal/ConstantsTests.cs) resolves the internal AWS types this package recognizes and checks the shapes it needs.
+4. Record the specific removal condition in [Upstream Watch](../upstream-watch.md), such as a released public extension point that passes the same contract test.
+
+Delegated work reports a contradiction to its lead rather than resolving levels 2–4
 locally. Unaffected work can continue. For a workaround, reproduce the root cause,
 prefer the supported .NET or Aspire path, cite pinned upstream evidence where
 applicable, and keep the exception scoped. Record the affected rule, evidence, scope,
@@ -89,3 +95,18 @@ CI or treat a path-filtered job as executed.
 - **Publication** uses the authorized route and evidence for the candidate revision and
   archive. Use declared release conventions and keep trust decisions with the owner.
   The current routes are documented in [configuration](../CONFIGURATION.md#shared-runtime-validation-and-trusted-ci).
+
+## Close a work session
+
+Check all three documentation owners: this repository's public canon, the Aspire Hosting
+roadmap in `localstack-dotnet/.github`, and the evidence **and inventory** in
+`localstack-dotnet/localstack-internal`. For each checkout, fetch its remote, inspect
+its working tree (including untracked files), its upstream and any unpushed commits.
+Confirm that every document produced or changed in the session is committed and pushed
+to its intended branch. An open documentation PR is a valid handoff; an untracked note
+or a commit that exists only locally is not.
+
+If the checkout's branch has already merged, move any outstanding work to a branch
+based on the current target, then leave the checkout on a current branch. Preserve
+unrelated edits. If permission or someone else's work blocks closure, name the repo,
+branch and outstanding document instead of declaring the session closed.

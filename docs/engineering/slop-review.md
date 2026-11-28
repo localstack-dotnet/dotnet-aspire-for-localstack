@@ -23,9 +23,12 @@ closing condition; an unnecessary or unproven hunk is not debt just because it p
 | A test copies the implementation's output or waits a fixed interval for success | Use an independent expected result and an observable condition. Show that a meaningful negative case fails as intended. |
 | Repeated rules in prose or configuration, or comments that only describe the implementation line by line | Link to the fact owner and use comments to explain an invariant or a reason the code cannot express. Public XML summaries describe the consumer contract. |
 
+## Not slop here
+
 Explicit per-backend expectations, a reference-specific metadata override with a real build
 effect, and a migration adapter that protects an existing caller can each earn their place.
-A narrow workaround can also earn its place with the evidence and removal condition below.
+When an upstream public extension point is missing, a narrow hack is justified only
+if it meets all four [level 4 deviation conditions](workflow.md#handle-deviations).
 
 ## Rubric
 
