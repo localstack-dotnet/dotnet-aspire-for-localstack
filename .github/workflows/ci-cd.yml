@@ -243,11 +243,14 @@ jobs:
           echo "📦 Base Version: $BASE_VERSION"
 
           # Generate build metadata
-          RUN_NUMBER="${{ github.run_number }}"     # monotonic
-          COMMIT_SHA=$(printf '%s' "${{ github.sha }}" | cut -c1-8)
+          RUN_NUMBER="$GITHUB_RUN_NUMBER" # Stable across reruns
 
-          if [[ "$GITHUB_REF_NAME" != "master" ]]; then
-            # Feature branches: 9.5.0-feature-name.buildnumber (NuGet SemVer 2.0.0)
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF" == "refs/heads/feature/aspire-17" ]]; then
+            # The Aspire 17 integration branch has its own preview version line.
+            VERSION="17.0.0-preview.${RUN_NUMBER}"
+            ARTIFACT_SUFFIX="preview-${RUN_NUMBER}"
+          elif [[ "$GITHUB_REF_NAME" != "master" ]]; then
+            # Other refs keep the project version with a ref-specific suffix.
             BRANCH_NAME="$GITHUB_REF_NAME"
             # Sanitize branch name for use in version and artifact names
             SAFE_BRANCH=$(printf '%s' "$BRANCH_NAME" | sed 's/[^a-zA-Z0-9]/-/g' | tr '[:upper:]' '[:lower:]')
