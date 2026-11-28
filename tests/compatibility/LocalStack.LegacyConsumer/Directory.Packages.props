@@ -3,6 +3,6 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="LocalStack.Aspire.Hosting" Version="$(ConsumerPackageVersion)"/>
+    <PackageVersion Include="LocalStack.Aspire.Hosting" Version="[$(ConsumerPackageVersion)]"/>
   </ItemGroup>
 </Project>

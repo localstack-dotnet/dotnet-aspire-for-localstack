@@ -21,8 +21,7 @@ internal static class ConsumerVerification
         try
         {
             var sdkFamily = await ResolveConsumerSdkAsync(root, scratch.FullName, output, cancellationToken).ConfigureAwait(false);
-            var framework = await ToolApp.ReadProjectPropertyAsync(Path.Combine(root, "Directory.Build.props"),
-                "DefaultTargetFramework", cancellationToken).ConfigureAwait(false);
+            var framework = await ResolveConsumerFrameworkAsync(root, sdkFamily, cancellationToken).ConfigureAwait(false);
             var feed = Path.Combine(scratch.FullName, "feed");
             Directory.CreateDirectory(feed);
             File.Copy(archive, Path.Combine(feed, Path.GetFileName(archive)));
@@ -87,6 +86,15 @@ internal static class ConsumerVerification
         {
             scratch.Delete(recursive: true);
         }
+    }
+
+    private static async Task<string> ResolveConsumerFrameworkAsync(string root, string sdkFamily, CancellationToken cancellationToken)
+    {
+        var targets = await ToolApp.ReadProjectPropertyAsync(Path.Combine(root, "Directory.Build.props"), "AllTargetFrameworks", cancellationToken).ConfigureAwait(false);
+        var framework = "net" + sdkFamily;
+        return targets.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains(framework, StringComparer.Ordinal)
+            ? framework
+            : throw new InvalidDataException($"The package does not target {framework}, the framework exercised by the consumer SDK.");
     }
 
     private static async Task<string> ResolveConsumerSdkAsync(string root, string scratch, string output, CancellationToken cancellationToken)

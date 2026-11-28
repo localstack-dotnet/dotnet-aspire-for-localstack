@@ -33,7 +33,8 @@ public static class ToolApp
                     await PackageBuildVersion.WriteAsync(root, gitRef, defaultBranch, run, output, cancellation.Token).ConfigureAwait(false),
                 ["run-runtime", var runtime, var output] => await RunRuntimeAsync(root, runtime, output, null, cancellation.Token).ConfigureAwait(false),
                 ["run-runtime", var runtime, var output, var framework] => await RunRuntimeAsync(root, runtime, output, framework, cancellation.Token).ConfigureAwait(false),
-                ["validate-runtime", var current, var legacy] => await ValidatePairAsync(root, current, legacy, cancellation.Token).ConfigureAwait(false),
+                ["validate-runtime", var current, var legacy] => await ValidatePairAsync(root, current, legacy, null, cancellation.Token).ConfigureAwait(false),
+                ["validate-runtime", var current, var legacy, var framework] => await ValidatePairAsync(root, current, legacy, framework, cancellation.Token).ConfigureAwait(false),
                 ["run-unit", var output] => await RunUnitAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["verify-consumer", var packages, var output] => await ConsumerVerification.RunAsync(root, packages, output, cancellation.Token).ConfigureAwait(false),
                 _ => throw new ArgumentException("""
@@ -41,7 +42,7 @@ public static class ToolApp
                       check-source
                       package-version <git-ref> <default-branch> <run-number> <output-file>
                       run-runtime <current|legacy> <output-root> [<framework>]
-                      validate-runtime <current-root> <legacy-root>
+                      validate-runtime <current-dir> <legacy-dir> [<framework>]
                       run-unit <results-root>
                       verify-consumer <package-dir> <output>
                     """, nameof(args)),
@@ -143,15 +144,10 @@ public static class ToolApp
 
     private static async Task<int> RunRuntimeAsync(string root, string runtime, string output, string? framework, CancellationToken cancellationToken)
     {
-        var frameworks = await ReadFrameworksAsync(Path.Combine(root, RuntimeProject), cancellationToken).ConfigureAwait(false);
-        if (framework is not null && !frameworks.Contains(framework, StringComparer.Ordinal))
-        {
-            throw new ArgumentException($"Unknown runtime target framework '{framework}'. Configured frameworks: {string.Join(", ", frameworks)}.", nameof(framework));
-        }
+        var selected = await SelectRuntimeFrameworksAsync(root, framework, cancellationToken).ConfigureAwait(false);
 
         var secret = RuntimeRunner.GetActivationToken(runtime);
         var results = framework is null ? NewOutput(output) : output;
-        var selected = framework is null ? frameworks : [framework];
         var status = 0;
         foreach (var target in selected)
         {
@@ -177,9 +173,21 @@ public static class ToolApp
         return status;
     }
 
-    private static async Task<int> ValidatePairAsync(string root, string current, string legacy, CancellationToken cancellationToken)
+    private static async Task<string[]> SelectRuntimeFrameworksAsync(string root, string? requested, CancellationToken cancellationToken)
     {
         var frameworks = await ReadFrameworksAsync(Path.Combine(root, RuntimeProject), cancellationToken).ConfigureAwait(false);
+        if (requested is null)
+        {
+            return frameworks;
+        }
+
+        return frameworks.Contains(requested, StringComparer.Ordinal) ? [requested]
+            : throw new ArgumentException($"Unknown runtime target framework '{requested}'. Configured frameworks: {string.Join(", ", frameworks)}.", nameof(requested));
+    }
+
+    private static async Task<int> ValidatePairAsync(string root, string current, string legacy, string? requested, CancellationToken cancellationToken)
+    {
+        var frameworks = await SelectRuntimeFrameworksAsync(root, requested, cancellationToken).ConfigureAwait(false);
         var (manifest, images) = await RuntimeEvidence.ReadInputsAsync(root).ConfigureAwait(false);
         var revision = await GitAsync(root, "rev-parse", "HEAD").ConfigureAwait(false);
         RuntimeEvidence.RequireDirectory(current);
@@ -190,7 +198,8 @@ public static class ToolApp
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var count = await RuntimeEvidence.ValidatePairAsync(Path.Combine(current, framework), Path.Combine(legacy, framework),
+                var count = await RuntimeEvidence.ValidatePairAsync(requested is null ? Path.Combine(current, framework) : current,
+                    requested is null ? Path.Combine(legacy, framework) : legacy,
                     revision, manifest, images, framework).ConfigureAwait(false);
                 await Console.Out.WriteLineAsync($"Accepted both clean {framework} runtime runs: {count} matching tests per runtime.".AsMemory(),
                     cancellationToken).ConfigureAwait(false);
