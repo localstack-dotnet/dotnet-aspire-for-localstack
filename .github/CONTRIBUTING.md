@@ -24,9 +24,8 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 ### Prerequisites
 
-- [.NET SDK 10.0.404 or a newer 10.0.x SDK](https://dotnet.microsoft.com/download) - pinned in `global.json` (`rollForward: latestFeature`, prereleases disallowed)
-- The .NET 8.0 and .NET 9.0 runtimes - the projects multi-target `net8.0`, `net9.0` and `net10.0`, and the unit tests execute on all three (CI installs the `8.0.x`, `9.0.x` and `10.0.x` SDKs)
-- For the integration tests only: [Docker](https://docs.docker.com/get-docker/) (LocalStack container), plus [Node.js](https://nodejs.org/) and the [AWS CDK CLI](https://docs.aws.amazon.com/cdk/v2/guide/cli.html) (`npm install -g aws-cdk@2`) for the CDK playground AppHost
+- Install the [.NET SDK](https://dotnet.microsoft.com/download) selected by the repository's `global.json` and the SDK selected by `tests/compatibility/LocalStack.LegacyConsumer/global.json` for the consumer check and older test target.
+- For the integration tests only: [Docker](https://docs.docker.com/get-docker/) (LocalStack container), plus [Node.js](https://nodejs.org/) and the pinned [AWS CDK CLI](https://docs.aws.amazon.com/cdk/v2/guide/cli.html) for the CDK playground AppHost. See [CDK tooling](#cdk-tooling-and-bootstrap-template).
 - [Git](https://git-scm.com/downloads)
 - IDE: [Visual Studio](https://visualstudio.microsoft.com/), [Rider](https://www.jetbrains.com/rider/), or [VS Code](https://code.visualstudio.com/)
 
@@ -46,7 +45,8 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 2. **Build the Project**
 
    ```bash
-   # Restore dependencies
+   # Restore the repository's local tools and solution dependencies
+   dotnet tool restore
    dotnet restore
 
    # Build solution
@@ -54,6 +54,8 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
    ```
 
    The repository uses LF line endings on every OS: `.gitattributes` checks text files out with LF and `.editorconfig` sets `end_of_line = lf`. The Release build enforces formatting, so a file with CRLF endings fails with `IDE0055`. If a clone made before `.gitattributes` existed still has CRLF files, commit or stash your work, then run `git rm --cached -r . -q && git reset --hard` once to check everything out again with LF.
+
+   The AppHost package acquires its matching Aspire CLI through `DnxPinned`; a separate CLI installation is not required to build the solution.
 
 3. **Run Tests**
 
@@ -69,6 +71,29 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
    # Run every test project, including the integration tests (needs Docker and the AWS CDK CLI)
    dotnet test
    ```
+
+### CDK tooling and bootstrap template
+
+`tools/cdk/package.json` owns the exact AWS CDK CLI version; its npm lockfile
+records the corresponding package integrity. To install it and make `cdk`
+available to integration-test child processes on macOS or Linux:
+
+```bash
+npm ci --prefix tools/cdk
+export PATH="$PWD/tools/cdk/node_modules/.bin:$PATH"
+dotnet tools/localstack-tool.cs -- check-cdk-template
+```
+
+On Windows PowerShell, after `npm ci`, add the same directory to `PATH` with
+`$env:PATH = "$(Join-Path (Get-Location) 'tools/cdk/node_modules/.bin')$([IO.Path]::PathSeparator)$env:PATH"`.
+The check compares the embedded template byte-for-byte with the installed
+package's upstream template, without accessing AWS. CI performs the same check.
+
+When deliberately updating the CDK CLI, run
+`npm install --prefix tools/cdk --save-exact aws-cdk@<version>`, copy
+`tools/cdk/node_modules/aws-cdk/lib/api/bootstrap/bootstrap-template.yaml` to
+`src/Aspire.Hosting.LocalStack/CDK/cdk-bootstrap.template`, review both changes,
+and rerun the check above.
 
 ## 🐛 Reporting Issues
 

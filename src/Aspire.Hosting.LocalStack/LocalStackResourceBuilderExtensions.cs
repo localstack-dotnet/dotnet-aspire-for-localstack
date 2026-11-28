@@ -11,13 +11,9 @@ using Aspire.Hosting.AWS.DynamoDB;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Annotations;
 using Aspire.Hosting.LocalStack.CDK;
-using Aspire.Hosting.LocalStack.Configuration;
 using Aspire.Hosting.LocalStack.Container;
 using Aspire.Hosting.LocalStack.Internal;
-using LocalStack.Client.Contracts;
 using LocalStack.Client.Enums;
-using LocalStack.Client.Options;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
@@ -145,7 +141,6 @@ public static class LocalStackResourceBuilderExtensions
             builder,
             name: "localstack",
             awsConfig: null,
-            localStackOptions: null,
             configureOptions: null,
             configureContainer: null);
 
@@ -160,9 +155,19 @@ public static class LocalStackResourceBuilderExtensions
             builder,
             name,
             awsConfig: null,
-            localStackOptions: null,
             configureOptions: null,
             configureContainer: null);
+
+    /// <summary>
+    /// Adds a LocalStack container to the application model.
+    /// </summary>
+    /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
+    /// <param name="name">The name of the resource.</param>
+    /// <param name="awsConfig">Optional AWS SDK configuration to inherit region settings from.</param>
+    /// <returns>A resource builder, or null if LocalStack is disabled in the configuration.</returns>
+    public static IResourceBuilder<ILocalStackResource>? AddLocalStack(
+        this IDistributedApplicationBuilder builder, string name, IAWSSDKConfig? awsConfig)
+        => AddLocalStackCore(builder, name, awsConfig, configureOptions: null, configureContainer: null);
 
     /// <summary>
     /// Adds a LocalStack container to the application model.
@@ -181,7 +186,6 @@ public static class LocalStackResourceBuilderExtensions
             builder,
             name,
             awsConfig,
-            localStackOptions: null,
             configureOptions: null,
             configureContainer);
 
@@ -191,60 +195,26 @@ public static class LocalStackResourceBuilderExtensions
     /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
     /// <param name="name">The name of the resource. This name will be used as the connection string name when referenced in a dependency.</param>
     /// <param name="awsConfig">Optional AWS SDK configuration to inherit region settings from.</param>
-    /// <param name="configureOptions">Action to configure package-owned LocalStack hosting options.</param>
+    /// <param name="configureOptions">Optional action to configure package-owned LocalStack hosting options.</param>
     /// <param name="configureContainer">Optional action to configure container-specific options such as lifetime, logging, and environment variables.</param>
     /// <returns>A reference to the <see cref="IResourceBuilder{LocalStackResource}"/>. Returns null if LocalStack is disabled in the configuration.</returns>
     public static IResourceBuilder<ILocalStackResource>? AddLocalStack(
         this IDistributedApplicationBuilder builder,
         string name,
         IAWSSDKConfig? awsConfig,
-        Action<LocalStackHostingOptions> configureOptions,
-        Action<LocalStackContainerOptions>? configureContainer = null)
-    {
-        ArgumentNullException.ThrowIfNull(configureOptions);
-
-        return AddLocalStackCore(
-            builder,
-            name,
-            awsConfig,
-            localStackOptions: null,
-            configureOptions,
-            configureContainer);
-    }
-
-    /// <summary>
-    /// Adds a LocalStack container to the application model.
-    /// </summary>
-    /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
-    /// <param name="name">The name of the resource. This name will be used as the connection string name when referenced in a dependency.</param>
-    /// <param name="localStackOptions">The LocalStack configuration options. If null, default options will be used.</param>
-    /// <param name="awsConfig">Optional AWS SDK configuration to inherit region settings from.</param>
-    /// <param name="configureContainer">Optional action to configure container-specific options such as lifetime, logging, and environment variables.</param>
-    /// <returns>A reference to the <see cref="IResourceBuilder{LocalStackResource}"/>. Returns null if LocalStack is disabled in the configuration.</returns>
-#pragma warning disable S3427
-#pragma warning disable S1133
-    [Obsolete("Use AddLocalStack(string name, IAWSSDKConfig? awsConfig, Action<LocalStackContainerOptions>? configureContainer) or AddLocalStack(string name, IAWSSDKConfig? awsConfig, Action<LocalStackHostingOptions> configureOptions, Action<LocalStackContainerOptions>? configureContainer = null) instead. This overload will be removed in the next major version.", false)]
-#pragma warning restore S1133
-    public static IResourceBuilder<ILocalStackResource>? AddLocalStack(
-        this IDistributedApplicationBuilder builder,
-        string name = "localstack",
-        ILocalStackOptions? localStackOptions = null,
-        IAWSSDKConfig? awsConfig = null,
+        Action<LocalStackHostingOptions>? configureOptions,
         Action<LocalStackContainerOptions>? configureContainer = null)
         => AddLocalStackCore(
             builder,
             name,
             awsConfig,
-            localStackOptions,
-            configureOptions: null,
+            configureOptions,
             configureContainer);
-#pragma warning restore S3427
 
     private static IResourceBuilder<ILocalStackResource>? AddLocalStackCore(
         IDistributedApplicationBuilder builder,
         string name,
         IAWSSDKConfig? awsConfig,
-        ILocalStackOptions? localStackOptions,
         Action<LocalStackHostingOptions>? configureOptions,
         Action<LocalStackContainerOptions>? configureContainer)
     {
@@ -254,7 +224,6 @@ public static class LocalStackResourceBuilderExtensions
         var state = LocalStackHostingOptionsResolver.Resolve(
             builder.Configuration,
             awsConfig,
-            localStackOptions,
             configureOptions);
 
         if (state is null)
@@ -367,54 +336,6 @@ public static class LocalStackResourceBuilderExtensions
         addAwsCloudFormationTemplate.ExcludeFromManifest();
 
         return addAwsCloudFormationTemplate;
-    }
-
-    /// <summary>
-    /// Reads LocalStack configuration from the application's configuration system.
-    /// Looks for a "LocalStack" section in appsettings.json and binds it to LocalStack options.
-    /// If no configuration section is found, it returns default options with UseLocalStack set to false.
-    /// </summary>
-    /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
-    /// <returns>The configured LocalStack options from appsettings.json or default options if not configured.</returns>
-    /// <example>
-    /// Example appsettings.json configuration:
-    /// <code>
-    /// {
-    ///   "LocalStack": {
-    ///     "UseLocalStack": true,
-    ///     "Config": {
-    ///       "LocalStackHost": "localhost",
-    ///       "EdgePort": 4566,
-    ///       "UseSsl": false
-    ///     },
-    ///     "Session": {
-    ///       "RegionName": "us-west-2"
-    ///     }
-    ///   }
-    /// }
-    /// </code>
-    /// </example>
-#pragma warning disable S1133
-    [Obsolete("Use AddLocalStack package-owned overloads and Aspire:Hosting:LocalStack configuration instead. This method will be removed in the next major version.", false)]
-#pragma warning restore S1133
-    public static ILocalStackOptions AddLocalStackOptions(this IDistributedApplicationBuilder builder)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-
-        // Check if the LocalStack section is present in the configuration
-        var localStackSection = builder.Configuration.GetSection("LocalStack");
-
-        // If the section is not present, return default options
-        if (!localStackSection.Exists())
-        {
-            return new LocalStackOptions().WithUseLocalStack(false);
-        }
-
-        // Create a new LocalStackOptions and bind the configuration
-        var options = new LocalStackOptions();
-        localStackSection.Bind(options, c => c.BindNonPublicProperties = true);
-
-        return options;
     }
 
     private static void SubscribeToDynamoDbLocalGuard(IDistributedApplicationBuilder builder, ILocalStackResource localStack)

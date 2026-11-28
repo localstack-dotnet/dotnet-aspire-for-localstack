@@ -209,18 +209,9 @@ public sealed class CdkBootstrapManagerTests
 
     private static void CleanupTestDirectory(string testDirectory)
     {
-        if (!Directory.Exists(testDirectory))
-        {
-            return;
-        }
-
-        try
+        if (Directory.Exists(testDirectory))
         {
             Directory.Delete(testDirectory, recursive: true);
-        }
-        catch (IOException)
-        {
-            // Ignore cleanup errors to prevent test failures
         }
     }
 }

@@ -12,16 +12,13 @@ dotnet add package LocalStack.Aspire.Hosting
 
 > **Package Note**: The package is named `LocalStack.Aspire.Hosting` but uses the namespace `Aspire.Hosting.LocalStack` to align with .NET Aspire hosting conventions. This ensures consistency with other Aspire hosting integrations while maintaining a unique package identity.
 
-**Requirements**: .NET 8.0 or later (supports .NET 8, .NET 9, and .NET 10)
+**AppHost requirements:** the integration in this branch supports Aspire 17 AppHosts on .NET 10 and .NET 11. Workloads can target their own frameworks. The 13.x integration is no longer maintained.
 
 ## Version Policy
 
 This package follows Aspire's **major.minor** versioning but releases **patch versions** independently.
 
-- `9.5.x` works with Aspire 9.5.x
-- `13.1.x` works with Aspire 13.1.x
-- `13.4.x` works with Aspire 13.4.x
-- `13.6.x` works with Aspire 13.6.x
+Earlier package lines tracked the corresponding Aspire releases: 9.5, 13.1, 13.4, and 13.6.
 
 We may ship features and fixes between Aspire releases. When upgrading Aspire's minor version, upgrade this package to match.
 
@@ -40,8 +37,8 @@ requires `LOCALSTACK_AUTH_TOKEN` from secure AppHost configuration and suitable
 LocalStack entitlement. AWS access keys in the example are separate from this
 activation token. See [runtime selection and activation](docs/CONFIGURATION.md#runtime-selection-and-container-activation)
 for deferred secret parameters, precedence, custom images and the explicit
-token-free `container.WithLegacy()` compatibility preset. Legacy runtime selection
-is not the obsolete Client-shaped hosting API, and does not promise new-feature parity.
+token-free `container.WithLegacy()` compatibility preset. This selects the LocalStack
+container image independently of the AppHost version.
 
 ```csharp
 var builder = DistributedApplication.CreateBuilder(args);
@@ -64,7 +61,7 @@ var localStack = builder.AddLocalStack(
 var awsResources = builder.AddAWSCloudFormationTemplate("resources", "template.yaml")
     .WithReference(awsConfig);
 
-var project = builder.AddProject<Projects.MyService>("api")
+var project = builder.AddDotnetProject("api", "../MyService/MyService.csproj")
     .WithReference(awsResources);
 
 // 4. Auto-configure LocalStack for all AWS resources
@@ -176,7 +173,7 @@ var awsResources = builder.AddAWSCloudFormationTemplate("resources", "template.y
     .WithReference(localStack)  // Manual LocalStack reference
     .WithReference(awsConfig);
 
-var project = builder.AddProject<Projects.MyService>("api")
+var project = builder.AddDotnetProject("api", "../MyService/MyService.csproj")
     .WithReference(localStack)  // Manual project reference
     .WithReference(awsResources);
 ```

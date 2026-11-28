@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- The historical caller always compiles against the released baseline package. -->
+    <ConsumerPackageId Condition="'$(ConsumerPackageId)' == ''">LocalStack.Aspire.Hosting</ConsumerPackageId>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="$(ConsumerPackageId)" Version="[$(ConsumerPackageVersion)]"/>
+  </ItemGroup>
+</Project>

@@ -10,9 +10,7 @@ public class EagerLoadedServicesTests
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(parentCts.Token, cancellationToken);
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cts.Token);
 
-#pragma warning disable CA1849
-        await using var builder = DistributedApplicationTestingBuilder.Create(runtime.CreateAppHostArguments());
-#pragma warning restore CA1849
+        await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
         var localStack = builder.AddLocalStack("localstack", awsConfig, configureContainer: container =>
@@ -71,9 +69,7 @@ public class EagerLoadedServicesTests
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(parentCts.Token, cancellationToken);
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cts.Token);
 
-#pragma warning disable CA1849
-        await using var builder = DistributedApplicationTestingBuilder.Create(runtime.CreateAppHostArguments());
-#pragma warning restore CA1849
+        await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
         var localStack = builder.AddLocalStack("localstack", awsConfig, configureContainer: container =>
@@ -111,9 +107,7 @@ public class EagerLoadedServicesTests
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(parentCts.Token, cancellationToken);
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cts.Token);
 
-#pragma warning disable CA1849
-        await using var builder = DistributedApplicationTestingBuilder.Create(runtime.CreateAppHostArguments());
-#pragma warning restore CA1849
+        await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
         var localStack = builder.AddLocalStack("localstack", awsConfig, configureContainer: container =>
@@ -156,9 +150,7 @@ public class EagerLoadedServicesTests
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(parentCts.Token, cancellationToken);
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cts.Token);
 
-#pragma warning disable CA1849
-        await using var builder = DistributedApplicationTestingBuilder.Create(runtime.CreateAppHostArguments());
-#pragma warning restore CA1849
+        await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
         var localStack = builder.AddLocalStack("localstack", awsConfig, configureContainer: container =>

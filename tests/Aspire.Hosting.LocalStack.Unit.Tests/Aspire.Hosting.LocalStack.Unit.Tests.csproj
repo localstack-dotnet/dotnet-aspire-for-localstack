@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Dotnet"/>
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt"/>
   </ItemGroup>
 

@@ -25,6 +25,21 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
     };
 
     [Test]
+    public async Task Frontend_Should_Reach_LocalStack_DynamoDB(CancellationToken cancellationToken)
+    {
+        var notifications = fixture.App.Services.GetRequiredService<ResourceNotificationService>();
+        await notifications.WaitForResourceHealthyAsync("Frontend", cancellationToken);
+
+        using var client = fixture.App.CreateHttpClient("Frontend", "http");
+        using var response = await client.GetAsync(new Uri("/api/snapshot", UriKind.Relative), cancellationToken);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        using var document = JsonDocument.Parse(body);
+        await Assert.That(document.RootElement.TryGetProperty("links", out _)).IsTrue();
+        await Assert.That(document.RootElement.TryGetProperty("analyticsEvents", out _)).IsTrue();
+    }
+
+    [Test]
     public async Task UrlShortener_Should_Create_Short_Url(CancellationToken cancellationToken)
     {
         // Arrange
@@ -80,6 +95,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         // Poll the QR status route until the stream processor flips it from 202 Accepted to a 302 redirect
         using var handler = new HttpClientHandler();
         handler.AllowAutoRedirect = false;
+        handler.CheckCertificateRevocationList = true;
         using var qrClient = new HttpClient(handler);
         qrClient.BaseAddress = httpClient.BaseAddress;
         qrClient.Timeout = TimeSpan.FromSeconds(90);
@@ -136,6 +152,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         // Act: Access the redirect endpoint (don't follow redirects automatically)
         using var handler = new HttpClientHandler();
         handler.AllowAutoRedirect = false;
+        handler.CheckCertificateRevocationList = true;
         using var redirectClient = new HttpClient(handler);
         redirectClient.BaseAddress = httpClient.BaseAddress;
         redirectClient.Timeout = TimeSpan.FromSeconds(90);
@@ -243,6 +260,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         // Act: Access the redirect endpoint
         using var handler = new HttpClientHandler();
         handler.AllowAutoRedirect = false;
+        handler.CheckCertificateRevocationList = true;
         using var redirectClient = new HttpClient(handler);
         redirectClient.BaseAddress = httpClient.BaseAddress;
         redirectClient.Timeout = TimeSpan.FromSeconds(90);

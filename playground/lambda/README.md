@@ -77,7 +77,7 @@ The sample runs **4 Lambda functions as 5 Lambda resources** (the `Redirector` p
 |-------|---------|---------------|-----------------|
 | **Compute & Edge** | 5 × Lambda resources: `UrlShortenerLambda`, `RedirectorLambda`, `QrStatusLambda` (same Redirector project), `AnalyzerLambda`, `QrCodeGeneratorLambda` | **AWS Lambda Emulator** | `AddAWSLambdaFunction()` |
 | | HTTP API Gateway | **API Gateway Emulator** | `AddAWSAPIGatewayEmulator()` |
-| **Frontend** | Command Center web UI (`LocalStack.Lambda.Frontend`) | ASP.NET Core project | `AddProject()` |
+| **Frontend** | Command Center web UI (`LocalStack.Lambda.Frontend`) | ASP.NET Core project | `AddDotnetProject()` |
 | **Data** | DynamoDB table `Urls` (Streams enabled, `NEW_IMAGE`) | **LocalStack** | CDK Stack |
 | | DynamoDB table `UrlAnalytics` | **LocalStack** | CDK Stack |
 | **Messaging** | SQS Queue `url-analytics-events` | **LocalStack** | CDK Stack |
@@ -199,7 +199,7 @@ aws sqs get-queue-attributes --queue-url {ANALYTICS_QUEUE_URL} --attribute-names
 
 ## AWS Emulator Integration
 
-This example demonstrates how LocalStack works seamlessly with the [AWS emulators for .NET Aspire](https://aws.amazon.com/blogs/developer/building-lambda-with-aspire-part-1/) (this sample builds against Aspire 13.6.1 and `Aspire.Hosting.AWS` 13.7.2):
+This example uses LocalStack with the [AWS emulators for Aspire](https://aws.amazon.com/blogs/developer/building-lambda-with-aspire-part-1/). The [central package declarations](../../Directory.Packages.props) select the Aspire and AWS integration versions.
 
 - **Lambda Emulator**: Provides sub-second feedback for Lambda development
 - **API Gateway Emulator**: Local HTTP API Gateway for routing

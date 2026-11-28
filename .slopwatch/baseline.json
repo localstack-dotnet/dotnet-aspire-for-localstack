@@ -1,152 +1,71 @@
 {
-  "version": 1,
-  "createdAt": "2026-06-19T07:04:36.9517037+00:00",
-  "updatedAt": "2026-07-04T17:27:06.0801789+00:00",
-  "description": "Initial baseline created by 'slopwatch init' on 2026-06-19 07:04:36 UTC",
+  "version": 2,
+  "createdAt": "2026-11-28T16:47:18.0226297+00:00",
+  "updatedAt": "2026-11-28T16:47:18.0241948+00:00",
+  "description": "Reviewed deviations: Aspire public namespaces, ServiceDefaults extension namespace, Lambda project metadata and bounded QR status polling.",
   "entries": [
     {
-      "hash": "a9216bb1ec8d305f",
-      "ruleId": "SW005",
-      "filePath": "playground/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj",
-      "lineNumber": 8,
-      "codeSnippet": "<NoWarn>$(NoWarn);CS8002;ASPIRE004</NoWarn>",
-      "message": "Adding warnings to NoWarn: CS8002;ASPIRE004",
-      "baselinedAt": "2026-06-19T07:04:36.954251+00:00"
-    },
-    {
-      "hash": "0d40e68102934cba",
-      "ruleId": "SW002",
-      "filePath": "playground/lambda/LocalStack.Lambda.AppHost/UrlShortenerStack.cs",
-      "lineNumber": 5,
-      "codeSnippet": "#pragma warning disable IDE0130",
-      "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-06-19T07:04:36.954256+00:00"
-    },
-    {
-      "hash": "86dc29152102e8a0",
+      "hash": "676af74c139067a2",
       "ruleId": "SW002",
       "filePath": "playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs",
       "lineNumber": 1,
       "codeSnippet": "#pragma warning disable IDE0130",
       "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-06-19T07:04:36.954277+00:00"
+      "baselinedAt": "2026-11-28T16:47:18.0241947+00:00"
     },
     {
-      "hash": "fa53b2e1135044cd",
-      "ruleId": "SW002",
-      "filePath": "playground/provisioning/LocalStack.Provisioning.CDK.AppHost/CustomStack.cs",
-      "lineNumber": 5,
-      "codeSnippet": "#pragma warning disable IDE0130",
-      "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-06-19T07:04:36.9542798+00:00"
-    },
-    {
-      "hash": "8f788ee0aba3813d",
+      "hash": "602b86e1f04356e3",
       "ruleId": "SW005",
-      "filePath": "playground/provisioning/LocalStack.Provisioning.CDK.AppHost/LocalStack.Provisioning.CDK.AppHost.csproj",
-      "lineNumber": 8,
-      "codeSnippet": "<NoWarn>$(NoWarn);CS8002</NoWarn>",
-      "message": "Adding warnings to NoWarn: CS8002",
-      "baselinedAt": "2026-06-19T07:04:36.9542824+00:00"
+      "filePath": "playground/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj",
+      "lineNumber": 7,
+      "codeSnippet": "<NoWarn>$(NoWarn);ASPIRE004</NoWarn>",
+      "message": "Adding warnings to NoWarn: ASPIRE004",
+      "baselinedAt": "2026-11-28T16:47:18.024191+00:00"
     },
     {
-      "hash": "303586651803b1f4",
-      "ruleId": "SW005",
-      "filePath": "playground/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/LocalStack.Provisioning.CloudFormation.AppHost.csproj",
-      "lineNumber": 8,
-      "codeSnippet": "<NoWarn>$(NoWarn);CS8002</NoWarn>",
-      "message": "Adding warnings to NoWarn: CS8002",
-      "baselinedAt": "2026-06-19T07:04:36.9542848+00:00"
-    },
-    {
-      "hash": "7f5bdf73a7710c05",
+      "hash": "daff0f2b1d38b5f4",
       "ruleId": "SW002",
       "filePath": "src/Aspire.Hosting.LocalStack/LocalStackCloudFormationResourceExtensions.cs",
       "lineNumber": 1,
       "codeSnippet": "#pragma warning disable IDE0130",
       "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-06-19T07:04:36.954292+00:00"
+      "baselinedAt": "2026-11-28T16:47:18.0241861+00:00"
     },
     {
-      "hash": "aa926463c314649f",
+      "hash": "25ce4fb2e2ef2ed5",
       "ruleId": "SW002",
       "filePath": "src/Aspire.Hosting.LocalStack/LocalStackProjectExtensions.cs",
       "lineNumber": 1,
       "codeSnippet": "#pragma warning disable IDE0130",
       "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-06-19T07:04:36.9542941+00:00"
+      "baselinedAt": "2026-11-28T16:47:18.0241794+00:00"
     },
     {
-      "hash": "77e436f7acb94908",
+      "hash": "04dbeb193415257f",
       "ruleId": "SW002",
       "filePath": "src/Aspire.Hosting.LocalStack/LocalStackResource.cs",
       "lineNumber": 1,
       "codeSnippet": "#pragma warning disable IDE0130",
       "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-06-19T07:04:36.9542962+00:00"
+      "baselinedAt": "2026-11-28T16:47:18.0241759+00:00"
     },
     {
-      "hash": "d1ebdb370c2a4d52",
+      "hash": "40289b2b12b5b19a",
       "ruleId": "SW002",
       "filePath": "src/Aspire.Hosting.LocalStack/LocalStackResourceBuilderExtensions.cs",
       "lineNumber": 1,
       "codeSnippet": "#pragma warning disable IDE0130",
       "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-06-19T07:04:36.9542982+00:00"
+      "baselinedAt": "2026-11-28T16:47:18.0241721+00:00"
     },
     {
-      "hash": "bc631ef13ed5bae2",
-      "ruleId": "SW002",
-      "filePath": "src/Aspire.Hosting.LocalStack/Container/LocalStackContainerOptions.cs",
-      "lineNumber": 1,
-      "codeSnippet": "#pragma warning disable IDE0130",
-      "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-06-19T07:04:36.9543034+00:00"
-    },
-    {
-      "hash": "8b1dcfb8dff5c7cd",
-      "ruleId": "SW005",
-      "filePath": "tests/Directory.Build.props",
-      "lineNumber": 7,
-      "codeSnippet": "<NoWarn>$(NoWarn);CA1515;CA2007;IDE1006;CA1707</NoWarn>",
-      "message": "Adding warnings to NoWarn: CA1515;CA2007;IDE1006;CA1707",
-      "baselinedAt": "2026-06-19T07:04:36.9543054+00:00"
-    },
-    {
-      "hash": "6b7a8edc69ac89be",
-      "ruleId": "SW005",
-      "filePath": "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj",
-      "lineNumber": 9,
-      "codeSnippet": "<NoWarn>$(NoWarn);CA2007;CA1515;CA5399</NoWarn>",
-      "message": "Adding warnings to NoWarn: CA2007;CA1515;CA5399",
-      "baselinedAt": "2026-06-19T07:04:36.9543081+00:00"
-    },
-    {
-      "hash": "855e6606eb2e7bf7",
+      "hash": "7c8949e1a45d1b9c",
       "ruleId": "SW004",
       "filePath": "tests/Aspire.Hosting.LocalStack.Integration.Tests/Playground/Lambda/LocalStackLambdaFunctionalTests.cs",
-      "lineNumber": 131,
-      "codeSnippet": "Task.Delay(TimeSpan.FromSeconds(10), cancellationToken)",
-      "message": "Test uses Task.Delay(TimeSpan.FromSeconds(10)) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-06-19T07:04:36.9543103+00:00"
-    },
-    {
-      "hash": "fd99881f852f9a13",
-      "ruleId": "SW003",
-      "filePath": "tests/Aspire.Hosting.LocalStack.Unit.Tests/CDK/CdkBootstrapManagerTests.cs",
-      "lineNumber": 221,
-      "codeSnippet": "catch (IOException)\n        {\n            // Ignore cleanup errors to prevent test failures\n        }",
-      "message": "Empty catch block swallows exceptions without handling",
-      "baselinedAt": "2026-06-19T07:04:36.9543234+00:00"
-    },
-    {
-      "hash": "775e91d9467e1751",
-      "ruleId": "SW004",
-      "filePath": "tests/Aspire.Hosting.LocalStack.Integration.Tests/Playground/Lambda/LocalStackLambdaFunctionalTests.cs",
-      "lineNumber": 102,
+      "lineNumber": 118,
       "codeSnippet": "Task.Delay(TimeSpan.FromSeconds(1), cancellationToken)",
       "message": "Test uses Task.Delay(TimeSpan.FromSeconds(1)) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-07-04T17:27:06.0801021+00:00"
+      "baselinedAt": "2026-11-28T16:47:18.0240624+00:00"
     }
   ]
 }

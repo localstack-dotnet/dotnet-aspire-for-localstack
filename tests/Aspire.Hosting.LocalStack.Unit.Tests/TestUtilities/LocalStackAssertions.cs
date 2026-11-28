@@ -50,7 +50,7 @@ internal static class LocalStackAssertions
         await Assert.That(annotation).IsNull();
     }
 
-    public static async Task ShouldHaveLocalStackEnvironmentConfiguration(this ProjectResource projectResource, ILocalStackResource expectedLocalStack)
+    public static async Task ShouldHaveLocalStackEnvironmentConfiguration(this IResourceWithEnvironment projectResource, ILocalStackResource expectedLocalStack)
     {
         ArgumentNullException.ThrowIfNull(projectResource);
         ArgumentNullException.ThrowIfNull(expectedLocalStack);

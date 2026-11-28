@@ -2,9 +2,6 @@
 // Originally copied from https://github.com/aws/integrations-on-dotnet-aspire-for-aws
 // and adjusted for Aspire.Hosting.LocalStack. All rights reserved.
 
-#pragma warning disable IDE0130
-// ReSharper disable CheckNamespace
-
 using Amazon.CDK;
 using Amazon.CDK.AWS.DynamoDB;
 using Amazon.CDK.AWS.S3;
@@ -14,7 +11,7 @@ using Amazon.CDK.AWS.SQS;
 using Constructs;
 using Attribute = Amazon.CDK.AWS.DynamoDB.Attribute;
 
-namespace AWSCDK.AppHost;
+namespace LocalStack.Provisioning.CDK.AppHost;
 
 internal sealed class CustomStack : Stack
 {

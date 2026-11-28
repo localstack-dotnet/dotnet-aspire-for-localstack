@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- AppHosts now require Aspire 17. The hosting package ships .NET 10 and .NET 11 assets, and the unit and integration suites run on both frameworks. Workloads can target their own frameworks. The 13.x integration no longer receives updates.
+- Repository builds use the .NET 11 SDK and C# 15. The packed-consumer compatibility check still uses the .NET 10 SDK and C# 12.
+
+### Removed
+
+- **Client-shaped hosting APIs.** Migrate these twelve entries to the package-owned configuration and resource model:
+  - `AddLocalStack(name, localStackOptions, awsConfig, configureContainer)`: use a package-owned `AddLocalStack` overload with `LocalStackHostingOptions` or configuration. Named calls that omitted `name` must now supply it.
+  - `AddLocalStackOptions()`: configure `Aspire:Hosting:LocalStack` and call `AddLocalStack`; the legacy `LocalStack` configuration section remains readable.
+  - `ILocalStackResource.Options` and `LocalStackResource.Options`: retain the configuration in the AppHost rather than reading Client options back from the resource.
+  - `LocalStackResource(string, ILocalStackOptions)`: create the resource through `AddLocalStack`.
+  - `LocalStackConfigurationExtensions.WithUseLocalStack`: use `LocalStackHostingOptions.WithEnabled`.
+  - `LocalStackConfigurationExtensions.WithRegion`: use `LocalStackHostingOptions.WithRegion`.
+  - `LocalStackConfigurationExtensions.WithSessionOptions`: use `WithRegion` and `WithCredentials` on `LocalStackHostingOptions`.
+  - `LocalStackConfigurationExtensions.WithConfigOptions`, `WithEdgePort`, `WithLocalStackHost`, and `WithUseSsl`: endpoints are discovered through Aspire; set a fixed host port through container options when needed. The legacy configuration section still supplies the compatibility flags `UseSsl` and `UseLegacyPorts`.
+
+  Recompile and migrate callers of removed methods, constructors, or property getters; already-compiled callers cannot bind to them. Externally implemented `ILocalStackResource` instances no longer supply hosting state and cannot be used with this package's wiring; create the resource with `AddLocalStack` instead. The 13.x line is unsupported.
+
+### Fixed
+
+- Positional null calls from `AddLocalStack("localstack", null)` through `AddLocalStack("localstack", null, null, container => ...)` and `AddLocalStack("localstack", null, null, null)` compile and use the bound configuration. A null `configureOptions` is accepted, and the container callback still runs when LocalStack is enabled.
+
 ## [13.6.0] - 2026-11-15
 
 ### Added
@@ -39,8 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Deprecated
 
-- **LocalStack.Client-shaped hosting API.** The released all-optional `AddLocalStack(name, localStackOptions, awsConfig, configureContainer)` overload and `AddLocalStackOptions()` are retained as `[Obsolete]` compatibility adapters (warning, not error) and will be removed in the next major version. `ILocalStackResource.Options`, the `LocalStackResource(string, ILocalStackOptions)` constructor, and the `ILocalStackOptions` helpers in `LocalStackConfigurationExtensions` are deprecated alongside them. Migrate to the package-owned `AddLocalStack` overloads and `Aspire:Hosting:LocalStack` configuration.
-- **Source break for positional `null` calls.** A call that passes literal `null` positionally for both the LocalStack options and the AWS config now matches both the released overload and a new one, and the compiler reports CS0121. Examples: `AddLocalStack("localstack", null, null, container => ...)` and `AddLocalStack("localstack", null, null, null)`. Name the arguments instead, for example `AddLocalStack("localstack", awsConfig: null, configureContainer: container => ...)`, or use `AddLocalStack("localstack")`. Already compiled AppHosts are not affected, and named calls only report the CS0618 deprecation warning.
+- **LocalStack.Client-shaped hosting API.** The 13.6.0 work deprecated `AddLocalStackOptions()`, `ILocalStackResource.Options`, the `LocalStackResource(string, ILocalStackOptions)` constructor, and the `ILocalStackOptions` helpers in `LocalStackConfigurationExtensions`; see the Unreleased removal and migration notes above.
 
 ### Fixed
 

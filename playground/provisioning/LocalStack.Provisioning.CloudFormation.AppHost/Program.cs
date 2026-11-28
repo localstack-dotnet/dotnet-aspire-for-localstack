@@ -36,7 +36,7 @@ awsResources.WithTag("aws-repo", "integrations-on-dotnet-aspire-for-aws");
 // The AWS SDK Config reference is inferred from the CloudFormation resource associated with the project. If the
 // project doesn't have a CloudFormation resource, the AWS SDK Config reference can be assigned using the
 // WithReference method.
-builder.AddProject<Projects.LocalStack_Provisioning_Frontend>("Frontend")
+builder.AddDotnetProject("Frontend", "../LocalStack.Provisioning.Frontend/LocalStack.Provisioning.Frontend.csproj")
     .WithExternalHttpEndpoints()
     // Demonstrating binding all the output variables to a section in IConfiguration. By default, they are bound to the AWS::Resources prefix.
     // The prefix is configurable by the optional configSection parameter.

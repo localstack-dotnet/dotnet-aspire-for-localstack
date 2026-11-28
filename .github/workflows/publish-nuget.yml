@@ -40,9 +40,6 @@ jobs:
     name: "Publish to ${{ github.event.inputs.package-source }}"
     runs-on: ubuntu-24.04
     needs: [runtime-pair]
-    env:
-      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
-
     permissions:
       contents: read
       packages: write
@@ -52,22 +49,9 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@v7
 
-      - name: "Setup .NET SDK"
-        uses: actions/setup-dotnet@v5
+      - uses: ./.github/actions/setup-build
         with:
-          global-json-file: global.json
-          # global.json selects the SDK; these only add the net8.0 and net9.0 runtimes.
-          dotnet-version: |
-            8.0.x
-            9.0.x
-
-      - name: "Cache NuGet packages"
-        uses: actions/cache@v6
-        with:
-          path: ${{ github.workspace }}/.nuget/packages
-          key: ${{ runner.os }}-nugetv2-${{ hashFiles('**/Directory.Packages.props') }}-${{ hashFiles('**/*.csproj') }}-${{ hashFiles('**/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-nugetv2-
+          check-source: 'true'
 
       - name: "Restore Dependencies"
         run: dotnet restore
@@ -76,11 +60,10 @@ jobs:
         run: dotnet build --configuration Release --no-restore
 
       - name: "Run Unit Tests"
-        run:  dotnet test --project ./tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj --verbosity normal --configuration Release --no-build -- --timeout 5m
+        run: dotnet tools/localstack-tool.cs -- run-unit artifacts/publication-unit-results
 
       - name: "Print Package Information"
         run: |
-          echo "📦 Package: LocalStack.Aspire.Hosting"
           echo "🏷️ Version: ${{ github.event.inputs.package-version }}"
           echo "🎯 Target: ${{ github.event.inputs.package-source }}"
           echo "🔗 Repository: ${{ github.repository }}"
@@ -102,13 +85,17 @@ jobs:
           cp .github/nuget.config nuget.config
 
       - name: "Pack NuGet Package"
+        id: package
         run: |
-          echo "🔨 Packing LocalStack.Aspire.Hosting package..."
-          dotnet pack src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj \
+          project=src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj
+          package_id=$(dotnet msbuild "$project" -p:Configuration=Release -getProperty:PackageId)
+          slug=${package_id,,}
+          echo "slug=${slug//./-}" >> "$GITHUB_OUTPUT"
+          echo "🔨 Packing $package_id..."
+          dotnet pack "$project" \
             --configuration Release \
             --output ./artifacts \
-            /p:PackageVersion=${{ github.event.inputs.package-version }} \
-            /p:PackageId=LocalStack.Aspire.Hosting
+            /p:PackageVersion=${{ github.event.inputs.package-version }}
 
       - name: "Verify packed consumer compatibility"
         run: dotnet tools/localstack-tool.cs -- verify-consumer "$GITHUB_WORKSPACE/artifacts" "$GITHUB_WORKSPACE/artifacts/compatibility"
@@ -146,7 +133,7 @@ jobs:
       - name: "Upload Package Artifacts"
         uses: actions/upload-artifact@v7
         with:
-          name: "packages-localstack-aspire-hosting-${{ github.event.inputs.package-version }}"
+          name: "packages-${{ steps.package.outputs.slug }}-${{ github.event.inputs.package-version }}"
           path: |
             artifacts/*.nupkg
             artifacts/*.snupkg

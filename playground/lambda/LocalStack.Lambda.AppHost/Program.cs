@@ -1,7 +1,7 @@
 using Amazon;
 using Aspire.Hosting.AWS.Lambda;
 using Aspire.Hosting.LocalStack.Container;
-using AWSCDK.AppHost;
+using LocalStack.Lambda.AppHost;
 using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -69,7 +69,7 @@ var apiGateway = builder.AddAWSAPIGatewayEmulator("APIGatewayEmulator", APIGatew
     .WithReference(redirectorLambda, Method.Get, "/{slug}")
     .WithReference(qrStatusLambda, Method.Get, "/{slug}/qr");
 
-builder.AddProject<Projects.LocalStack_Lambda_Frontend>("Frontend")
+builder.AddDotnetProject("Frontend", "../LocalStack.Lambda.Frontend/LocalStack.Lambda.Frontend.csproj")
     .WithReference(urlShortenerStack)
     .WithEnvironment("ApiGateway__BaseUrl", apiGateway.GetEndpoint("http"))
     .WithExternalHttpEndpoints()

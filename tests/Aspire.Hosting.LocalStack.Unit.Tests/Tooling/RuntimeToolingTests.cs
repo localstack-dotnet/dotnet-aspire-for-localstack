@@ -11,18 +11,67 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 public sealed class RuntimeToolingTests : IDisposable
 {
     private const string Secret = "synthetic-report-secret";
+    private const string FixtureFramework = "net42.0";
+    private const string OtherFramework = "net43.0";
     private readonly List<string> _scratch = [];
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("localstack-tools-tests-");
+
+    [Test]
+    public async Task ConsumerVerification_Rejects_A_Candidate_With_A_Mismatched_Package_Hash()
+    {
+        var archive = Path.Combine(_directory.FullName, "candidate.nupkg");
+        var checksum = Path.Combine(_directory.FullName, "candidate.sha512");
+        await File.WriteAllTextAsync(archive, "candidate package bytes");
+        await File.WriteAllTextAsync(checksum, Convert.ToBase64String(SHA512.HashData(await File.ReadAllBytesAsync(archive))));
+
+        await ConsumerVerification.VerifyPackageHashAsync(archive, checksum, CancellationToken.None);
+        await File.WriteAllTextAsync(archive, "different package bytes");
+
+        await Assert.That(async () => await ConsumerVerification.VerifyPackageHashAsync(archive, checksum, CancellationToken.None))
+            .ThrowsExactly<InvalidDataException>();
+    }
 
     [Test]
     public async Task Accepts_Complete_Runtime_Evidence()
     {
         await WriteEvidenceAsync();
 
-        var observed = await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images());
+        var observed = await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images(), FixtureFramework);
 
         await Assert.That(observed.Count).IsEqualTo(1);
         await Assert.That(observed).Contains(("Example.Tests", "Works", null));
+    }
+
+    [Test]
+    public async Task Runtime_Evidence_Belongs_To_The_Framework_That_Ran()
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            var frameworkOption = info.ArgumentList.IndexOf("--framework");
+            await Assert.That(frameworkOption).IsGreaterThanOrEqualTo(0);
+            await Assert.That(info.ArgumentList[frameworkOption + 1]).IsEqualTo(OtherFramework);
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        }, framework: OtherFramework);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        var observed = await RuntimeEvidence.ValidateAsync(Output(), "legacy", "revision", Manifest(), Images(), OtherFramework);
+        await Assert.That(observed).Contains(("Example.Tests", "Works", null));
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(Output(), "legacy", "revision", Manifest(), Images(), FixtureFramework); })
+            .ThrowsExactly<InvalidDataException>();
+    }
+
+    [Test]
+    public async Task Runtime_Child_Inherits_The_Parent_Path()
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            await Assert.That(info.Environment["PATH"]).IsEqualTo(Environment.GetEnvironmentVariable("PATH"));
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        });
+
+        await Assert.That(exitCode).IsEqualTo(0);
     }
 
     [Test]
@@ -35,7 +84,7 @@ public sealed class RuntimeToolingTests : IDisposable
         await File.WriteAllTextAsync(path, Report().Replace("outcome=\"Passed\"", $"outcome=\"{outcome}\"", StringComparison.Ordinal));
 
         await RefreshHashesAsync(_directory.FullName);
-        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images()); })
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images(), FixtureFramework); })
             .Throws<InvalidDataException>();
     }
 
@@ -110,7 +159,7 @@ public sealed class RuntimeToolingTests : IDisposable
             return;
         }
 
-        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images()); })
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images(), FixtureFramework); })
             .Throws<InvalidDataException>();
     }
 
@@ -221,7 +270,7 @@ public sealed class RuntimeToolingTests : IDisposable
             File.CreateSymbolicLink(path, path + ".original");
         }
 
-        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(directory, "legacy", "revision", Manifest(), Images()); })
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(directory, "legacy", "revision", Manifest(), Images(), FixtureFramework); })
             .Throws<InvalidDataException>();
     }
 
@@ -254,7 +303,7 @@ public sealed class RuntimeToolingTests : IDisposable
             images = Images();
         }
 
-        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", manifest, images); })
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", manifest, images, FixtureFramework); })
             .Throws<InvalidDataException>();
     }
 
@@ -296,12 +345,12 @@ public sealed class RuntimeToolingTests : IDisposable
             counters.SetAttributeValue("passed", 2);
             await File.WriteAllTextAsync(Path.Combine(current, "runtime.trx"), report.ToString());
             await RefreshHashesAsync(current);
-            await Assert.That(async () => { await RuntimeEvidence.ValidatePairAsync(current, legacy, "revision", Manifest(), Images()); })
+            await Assert.That(async () => { await RuntimeEvidence.ValidatePairAsync(current, legacy, "revision", Manifest(), Images(), FixtureFramework); })
                 .Throws<InvalidDataException>();
         }
         else
         {
-            await Assert.That(await RuntimeEvidence.ValidatePairAsync(current, legacy, "revision", Manifest(), Images())).IsEqualTo(1);
+            await Assert.That(await RuntimeEvidence.ValidatePairAsync(current, legacy, "revision", Manifest(), Images(), FixtureFramework)).IsEqualTo(1);
         }
     }
 
@@ -547,11 +596,16 @@ public sealed class RuntimeToolingTests : IDisposable
     [Test]
     public async Task Test_Platform_Pipes_Stay_In_The_System_Temp_Directory()
     {
-        string? temp = null;
+        var tempVariables = new[] { "TMPDIR", "TEMP", "TMP" };
         string? pipes = null;
         await RunFixtureAsync(async (info, _) =>
         {
-            temp = info.Environment["TMPDIR"];
+            foreach (var name in tempVariables)
+            {
+                info.Environment.TryGetValue(name, out var actual);
+                await Assert.That(actual).IsEqualTo(Environment.GetEnvironmentVariable(name));
+            }
+
             pipes = info.Environment.TryGetValue("TESTINGPLATFORM_PIPE_DIRECTORY", out var value) ? value : null;
             await EmitReportsAsync(info);
             return (0, "");
@@ -560,14 +614,13 @@ public sealed class RuntimeToolingTests : IDisposable
         // Unix domain socket paths are limited to 103 bytes on macOS, whose system temp path is
         // already about 50 bytes long, so the test platform's pipes must not follow the redirect.
         await Assert.That(pipes).IsNotNull();
-        await Assert.That(temp).StartsWith(Path.GetTempPath());
         await Assert.That(pipes).StartsWith(Path.GetTempPath());
         // The 103-byte limit applies to Unix domain sockets; Windows pipes are not file paths, and
         // there the random directory name is also longer.
         var unixSocketBudget = OperatingSystem.IsWindows() ? int.MaxValue : Path.GetTempPath().Length + 53;
         await Assert.That(Path.Combine(pipes!, "MONITORTOHOST_" + new string('0', 32)).Length)
             .IsLessThanOrEqualTo(unixSocketBudget);
-        await Assert.That(pipes.StartsWith(Path.GetDirectoryName(temp)!, StringComparison.Ordinal)).IsFalse();
+        await Assert.That(pipes.StartsWith(_scratch.Single() + Path.DirectorySeparatorChar, StringComparison.Ordinal)).IsFalse();
         await Assert.That(Directory.Exists(pipes)).IsFalse();
     }
 
@@ -961,14 +1014,14 @@ public sealed class RuntimeToolingTests : IDisposable
 
     private async Task<int> RunFixtureAsync(Func<ProcessStartInfo, CancellationToken, Task<(int, string)>> execute,
         string? destination = null, Func<string[], Task<string>>? git = null, TimeSpan? stepLimit = null,
-        CancellationToken cancellationToken = default)
+        string framework = FixtureFramework, CancellationToken cancellationToken = default)
     {
         var root = _directory.CreateSubdirectory("root").FullName;
         Directory.CreateDirectory(Path.Combine(root, ".github/scripts"));
         Directory.CreateDirectory(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure"));
         await File.WriteAllTextAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json"), Manifest().ToJsonString(), cancellationToken);
         await File.WriteAllTextAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json"), Images().ToJsonString(), cancellationToken);
-        return await RuntimeRunner.RunAsync(root, "legacy", Output(), Secret, destination, (info, token) =>
+        return await RuntimeRunner.RunAsync(root, "legacy", Output(), framework, Secret, destination, (info, token) =>
         {
             _scratch.Add(Path.GetDirectoryName(info.Environment["GITHUB_STEP_SUMMARY"]!)!);
             return execute(info, token);
@@ -990,7 +1043,7 @@ public sealed class RuntimeToolingTests : IDisposable
 
     private async Task AssertEvidenceFailureAsync(string message)
     {
-        var failure = await Assert.That(async () => await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images()))
+        var failure = await Assert.That(async () => await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images(), FixtureFramework))
             .ThrowsExactly<InvalidDataException>();
         await Assert.That(failure!.Message).IsEqualTo(message);
     }
@@ -1035,8 +1088,8 @@ public sealed class RuntimeToolingTests : IDisposable
     private async Task WriteEvidenceAsync()
     {
         await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "runtime.trx"), Report());
-        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "profile-run.json"), """
-            {"schema_version":2,"runtime_id":"legacy","revision":"revision","source_clean":true,"configuration":"Release/net10.0","status":"passed","execution_id":"execution-one","artifact_sha256":{}}
+        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "profile-run.json"), $$$"""
+            {"schema_version":2,"runtime_id":"legacy","revision":"revision","source_clean":true,"configuration":"Release/{{{FixtureFramework}}}","status":"passed","execution_id":"execution-one","artifact_sha256":{}}
             """);
         await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "legacy-image-one.json"), """
             {"schema_version":2,"runtime_id":"legacy","scenario_group":"lambda","execution_id":"execution-one","image":{"registry":"docker.io","image":"localstack/localstack","tag":"legacy-tag","digest":null}}

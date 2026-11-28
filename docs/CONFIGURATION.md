@@ -1,6 +1,6 @@
 # LocalStack Configuration Guide
 
-This guide covers configuration options for customizing LocalStack container behavior in .NET Aspire applications.
+This guide covers LocalStack configuration for Aspire 17 AppHosts targeting .NET 10. The 13.x hosting integration no longer receives updates. When migrating, replace the removed Client-shaped AppHost APIs as described in the [changelog](../CHANGELOG.md). Referenced workloads still receive the `LocalStack__*` settings used by LocalStack.Client.
 
 ## Quick Reference
 
@@ -77,8 +77,8 @@ These runtime and onboarding APIs were added in 13.6.0.
 The current preset selects `docker.io/localstack/localstack:2026.10.6`.
 `container.WithLegacy()` selects the explicitly supported token-free compatibility
 candidate `4.14.0`; `WithLegacy(false)` restores the current preference. Legacy
-describes a runtime choice, not an integration edition or the obsolete
-Client-shaped API. It does not promise every new capability or vendor backports.
+selects the container image independently of the AppHost version. It does not
+promise every new capability or vendor backports.
 
 ```csharp
 var localStack = builder.AddLocalStack(
@@ -156,9 +156,9 @@ the package does not delete user data or license caches to make them work.
 
 ### Shared Runtime Validation and Trusted CI
 
-The C# entry point runs the full integration project for either `current` or
-`legacy`, using standard `dotnet test`. This includes the common runtime scenarios
-and the configuration/manifest tests; it does not filter the project to the common
+The C# entry point reads `AllTargetFrameworks` from MSBuild and runs the full
+integration project for a `current` or `legacy` profile on each framework, using standard `dotnet test`. This
+includes the common runtime scenarios and the configuration/manifest tests; it does not filter the project to the common
 manifest. Native HTML, JSON and TRX reports remain enabled. Error messages, stack
 traces and live command output are retained, with activation tokens masked rather
 than entire diagnostic sections removed.
@@ -169,7 +169,8 @@ dotnet tools/localstack-tool.cs -- run-runtime current artifacts/runtime/current
 dotnet tools/localstack-tool.cs -- validate-runtime artifacts/runtime/current artifacts/runtime/legacy
 ```
 
-Use new or empty output directories. Current requires `LOCALSTACK_AUTH_TOKEN` in
+Use new or empty output directories. Each profile stores a separate record under
+its framework subdirectory. To diagnose one target, pass its framework as the final argument to both `run-runtime` and `validate-runtime`; these single-target commands use the supplied profile directories directly. Publication always uses the full set. Current requires `LOCALSTACK_AUTH_TOKEN` in
 the process environment, never in command arguments. Each profile's test step,
 including its build, has a 30-minute limit. A step that exceeds it, for example one
 blocked in native code that the test platform's own timeout cannot interrupt, has its
@@ -183,7 +184,7 @@ boundary: the command fails before starting rather than disabling reporting or
 uploading an unmasked report. The existing secret-free/unit upload path is retained.
 
 Each run writes `profile-run.json` (`schema_version` 2). It records the execution-time
-revision and source cleanliness, an `execution_id`, and the SHA-256 of `runtime.trx`
+revision, source cleanliness, target configuration, an `execution_id`, and the SHA-256 of `runtime.trx`
 and of every host image receipt. The integration tests receive the same id through
 `LOCALSTACK_TEST_EXECUTION_ID` and write it into each receipt. Receipts show model
 selection, not successful startup by themselves. The validator requires:
@@ -196,6 +197,10 @@ Evidence from an older schema, a dirty development run or a missing credential
 cannot certify a release. The hashes prove consistency within one run's folder, not
 authenticity against someone who can rewrite the whole folder.
 
+The secret-free CI suite runs the legacy profile on both frameworks. Trusted CI
+validates a current and legacy pair for each framework before publication and
+uploads their per-profile, per-framework records together as `runtime-evidence-<sha>`.
+
 Report publication fails closed when an activation token is present. Every report
 is masked, then checked for the raw, HTML-encoded and URI-escaped token in its
 relative path, its text, its JSON keys and the decoded TUnit HTML payload, before
@@ -205,15 +210,17 @@ when a later validation step fails. A run without a token copies its reports
 unchanged. The child writes the GitHub step summary to private scratch; the runner
 masks and checks it on every exit path before appending it to the real summary.
 
-PR validation uses only secret-free legacy checks. The trusted pair runs in the
+The CI and dependency review workflows cover PRs targeting `master` and `release/**`.
+The CI build, unit tests and legacy integration suite
+run without the LocalStack CI token. The trusted pair runs in the
 reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-current`
 GitHub environment. The calling workflows pass the organization's `LOCALSTACK_AUTH_TOKEN`
 secret, a LocalStack CI token, to the reusable workflow as `LOCALSTACK_CI_AUTH_TOKEN`;
 the job exposes it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never uses a
-developer's personal token or a fork PR checkout. It runs on canonical master pushes,
-and on a manual run of the CI workflow or of `publish-nuget.yml` whose
-`trusted_revision` input equals the selected ref's SHA; a manual run on any other ref
-skips the pair, so it neither receives the token nor publishes. Every publication path
+developer's personal token or a fork PR checkout. It runs on canonical pushes to `master` or a `release/**` branch,
+and on a manual run of the CI workflow or of `publish-nuget.yml` in the canonical
+repository whose `trusted_revision` input equals the selected ref's SHA. A SHA
+mismatch skips the pair and publication. Every publication path
 needs the passing pair for the same SHA, plus a `verify-consumer` pass on the packed
 archive:
 - the CI workflow's continuous deployment;
@@ -227,23 +234,30 @@ this repository except fork pull requests. A pull request from a branch of this
 repository runs its own edited workflow files and can therefore read it. The model
 assumes that only the owner has write access; giving others write access requires
 moving the token to an environment-only secret first.
-A feature-package publication additionally needs the manual run's publication flag.
+
+Because only the owner has write access, pushes to a canonical `release/**` branch publish a GitHub Packages preview after the same-SHA checks pass, except when only Markdown files or the root `LICENSE` change.
+To publish a preview manually, run **CI/CD Pipeline** on the release branch
+in the canonical repository. Set `trusted_revision` to the full SHA of the reviewed
+commit at the selected branch tip and enable `publish_packages`. The build, both
+runtime profiles and the packed-consumer check must pass for that revision before CI
+pushes `<VersionPrefix>-preview.N` to GitHub Packages. `VersionPrefix` is the hosting project's evaluated MSBuild value; `N` is the workflow run number. Rerunning
+the same run reuses the version, and the package push skips duplicates. Pull requests do not publish previews.
+
 The environment and its protection rules are repository settings, and the CI token is an
 organization secret; the owner maintains both.
 
-The independent SDK8/C#12 packed-consumer check is:
+The independent packed-consumer check is:
 
 ```sh
 dotnet tools/localstack-tool.cs -- verify-consumer artifacts/runtime-baseline-pack artifacts/compatibility/consumer
 ```
 
-It needs one locally packed `LocalStack.Aspire.Hosting` archive and an already
-installed SDK8. It checks the archive's actual SHA512, builds against published
-13.4.0 and the candidate separately, then executes the old binary with the
-candidate's verified assembly/dependency graph. It neither installs an SDK nor
-starts services. Restore caches and staged binaries are temporary; logs and hash
-evidence remain in the output directory. A compatibility pass does not replace
-runtime acceptance.
+Supply one locally packed `LocalStack.Aspire.Hosting` archive. The check verifies
+the package hash and exercises the retained public contract with the candidate's
+assembly and dependency graph. Callers of the removed 13.x APIs must migrate and
+recompile. Restore caches and staged binaries are temporary; logs and hash
+evidence remain in the output directory. The check does not start services or
+replace runtime acceptance.
 
 ## Service Loading Strategy
 

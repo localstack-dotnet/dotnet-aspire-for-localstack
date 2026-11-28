@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project>
   <PropertyGroup>
-    <DefaultTargetFramework>net10.0</DefaultTargetFramework>
-    <AllTargetFrameworks>$(DefaultTargetFramework);net8.0;net9.0</AllTargetFrameworks>
-    <LangVersion>latest</LangVersion>
+    <AllTargetFrameworks>net10.0;net11.0</AllTargetFrameworks>
+    <DefaultTargetFramework>$(AllTargetFrameworks.Split(';')[0])</DefaultTargetFramework>
+    <LangVersion>15</LangVersion>
+    <AspireCliInvocationMode>DnxPinned</AspireCliInvocationMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Authors>LocalStack.NET, Deniz İrgin</Authors>
@@ -18,8 +19,6 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <CheckEolTargetFramework>true</CheckEolTargetFramework>
     <TargetLatestRuntimePatch>true</TargetLatestRuntimePatch>
-
-    <AspireAppHostSdkVersion>13.6.5</AspireAppHostSdkVersion>
 
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

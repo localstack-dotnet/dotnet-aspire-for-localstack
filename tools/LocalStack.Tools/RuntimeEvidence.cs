@@ -13,18 +13,17 @@ internal static class RuntimeEvidence
     private static readonly string[] ReceiptFields = ["schema_version", "runtime_id", "scenario_group", "image", "execution_id"];
 
     internal static async Task<HashSet<(string Class, string Method, string? Case)>> ValidateAsync(
-        string directory, string runtime, string revision, JsonNode manifest, JsonNode images, bool requireClean = true)
+        string directory, string runtime, string revision, JsonNode manifest, JsonNode images,
+        string framework, bool requireClean = true)
     {
-        if (!Directory.Exists(directory) || File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint))
-        {
-            throw new InvalidDataException("The runtime evidence directory is missing or linked.");
-        }
+        var configuration = GetConfiguration(framework);
+        RequireDirectory(directory);
 
         var run = await ReadAsync(Path.Combine(directory, "profile-run.json")).ConfigureAwait(false);
         RequireFields(run, RunFields);
         if (run["schema_version"]?.GetValue<int>() != 2 || run["runtime_id"]?.GetValue<string>() != runtime
             || run["revision"]?.GetValue<string>() != revision || run["status"]?.GetValue<string>() != "passed"
-            || run["configuration"]?.GetValue<string>() != "Release/net10.0"
+            || run["configuration"]?.GetValue<string>() != configuration
             || (requireClean && run["source_clean"]?.GetValue<bool>() != true))
         {
             throw new InvalidDataException("A passing, matching runtime execution record is required; release evidence must be clean.");
@@ -90,16 +89,34 @@ internal static class RuntimeEvidence
         }
     }
 
-    internal static async Task<int> ValidatePairAsync(string current, string legacy, string revision, JsonNode manifest, JsonNode images)
+    internal static async Task<int> ValidatePairAsync(string current, string legacy, string revision, JsonNode manifest, JsonNode images,
+        string framework)
     {
-        var first = await ValidateAsync(current, "current", revision, manifest, images).ConfigureAwait(false);
-        var second = await ValidateAsync(legacy, "legacy", revision, manifest, images).ConfigureAwait(false);
+        var first = await ValidateAsync(current, "current", revision, manifest, images, framework).ConfigureAwait(false);
+        var second = await ValidateAsync(legacy, "legacy", revision, manifest, images, framework).ConfigureAwait(false);
         if (!first.SetEquals(second))
         {
             throw new InvalidDataException("The current and legacy runs executed different test sets.");
         }
 
         return first.Count;
+    }
+
+    internal static string GetConfiguration(string framework) => $"{ToolApp.Configuration}/{framework}";
+
+    internal static void RequireDirectory(string directory)
+    {
+        if (!Directory.Exists(directory) || File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint))
+        {
+            throw new InvalidDataException($"The runtime evidence directory is missing or linked: {directory}");
+        }
+    }
+
+    internal static async Task<(JsonNode Manifest, JsonNode Images)> ReadInputsAsync(string root)
+    {
+        var manifest = await ReadAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json")).ConfigureAwait(false);
+        var images = await ReadAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json")).ConfigureAwait(false);
+        return (manifest, images);
     }
 
     internal static async Task<JsonNode> ReadAsync(string path)

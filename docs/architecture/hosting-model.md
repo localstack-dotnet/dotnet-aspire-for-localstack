@@ -10,7 +10,7 @@ How this package attaches itself to an Aspire application, and why its runtime a
 
 The endpoint is the reason. Aspire assigns the host port late, and under the default session lifetime it is dynamic, so nothing downstream can be computed at model-construction time. Registering at event time also gives this package a property it quietly depends on: **its environment callbacks always run last**, because they are added after everything else has registered its own.
 
-That property is the cost as well as the benefit. Annotations added after a target's environment has already been computed are silently ignored, which makes event-time model mutation fragile beyond the obvious. Moving registration to construction time — using deferred `WithEnvironment(context => ...)` callbacks that resolve the endpoint lazily, and leaving only non-annotation side effects in the event — is tracked as a design-quality item in the [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) (WS6). It requires an explicit precedence policy first, because it gives up the run-last property.
+That property is the cost as well as the benefit. Annotations added after a target's environment has already been computed are silently ignored, which makes event-time model mutation fragile beyond the obvious. Moving registration to construction time — using deferred `WithEnvironment(context => ...)` callbacks that resolve the endpoint lazily, and leaving only non-annotation side effects in the event — is tracked as a design-quality item in the [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) (W2). It requires an explicit precedence policy first, because it gives up the run-last property.
 
 Origin: PR #2 (`e1537db`, `82a9d33`).
 
@@ -79,16 +79,34 @@ It was named `WithLocalStack` first. The rename to `WithReference` was declared 
 
 ## Why the public overload set has the shape it does
 
-`AddLocalStack` exposes four non-obsolete overloads and keeps the released all-optional one as a non-error `[Obsolete]` adapter. The arrangement is forced by consumer compilers, not by taste:
+`AddLocalStack` exposes five package-owned overloads. The former all-optional
+`ILocalStackOptions` overload made positional null calls ambiguous (CS0121) and
+has been removed for the next major release. Existing binaries that call that
+signature must be recompiled and migrated; an old binary cannot bind to one of
+the new overloads automatically.
 
-- A single clean overload without `ILocalStackOptions` is ambiguous against the released one — CS0121 on SDK 8, 9 and 10 alike.
-- Resolving that ambiguity with `OverloadResolutionPriorityAttribute` fails the oldest supported consumer: overload resolution priority is a C# 13 feature, and SDK 8's compiler tops out at C# 12, where it ignores the imported priority and reports CS0121. A consumer can target `net8.0` with a pre-C# 13 language version even on a newer SDK, so compiler-priority-dependent overloads are not a safe public API foundation for a package that targets `net8.0`.
-- Collapsing the two longer overloads into one with an optional `configureOptions` also produced CS0121 when the callback was omitted, because the released legacy overload stayed applicable. `[Obsolete]` does not influence overload selection.
+The overload taking a name and AWS config permits a two-argument positional null;
+the longer overload accepts a null `configureOptions` callback. Thus
+`AddLocalStack("localstack", null, null, container => ...)` and
+`AddLocalStack("localstack", null, null, null)` use the bound configuration,
+just as the old call with null LocalStack options and null AWS config did. The
+consumer gate compiles these calls and tests their behavior. Its 13.4.0-compiled
+binary probes the retained null/no-op forms of `UseLocalStack`, `WithReference`,
+and the CDK bootstrap helper on the candidate graph; this narrow ABI probe does
+not imply support for 13.x callers or removed APIs.
 
-Exact forwarding overloads protect the parameterless, name-only, and explicit name/AWS-config/container call paths. The residual gaps are deliberate:
+Calls that passed a non-null Client options instance must move its settings to
+the package-owned configuration. A former positional call with null Client
+options and a non-null AWS config, such as `AddLocalStack("localstack", null,
+awsConfig, configureContainer)`, must drop the Client-options argument. Named
+`awsConfig:` or `configureContainer:` calls that omitted `name` must supply it.
 
-- A named `awsConfig:` or `configureContainer:` call that omits `name` still binds the released overload and receives CS0618.
-- A call that passes literal `null` positionally for both `localStackOptions` and `awsConfig`, such as `AddLocalStack("localstack", null, null, container => ...)` or `AddLocalStack("localstack", null, null, null)`, reports CS0121. A typeless `null` converts to every parameter type of the released overload and of the four-argument overload alike, so no ordering of the new parameters avoids the tie. Removing the released overload is the only full fix, and that is a breaking change. The changelog gives the named-argument migration.
+The removed `ILocalStackResource.Options` property was the only source of
+hosting state for an implementation outside this package. `UseLocalStack`,
+`WithReference`, and the bootstrap helper now require resources created by
+`AddLocalStack`; a different implementation fails with a clear error when
+wiring tries to read its state. Package-created resources continue to use their
+immutable internal snapshot.
 
 An argumentless `UseLocalStack()` was considered and rejected. The explicit `UseLocalStack(localStack)` selector keeps the enable/disable decision visible at the call site, and adding the argumentless form later stays purely additive if that judgement changes.
 

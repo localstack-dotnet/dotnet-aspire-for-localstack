@@ -13,29 +13,24 @@ internal static class RuntimeRunner
     /// </summary>
     internal static readonly TimeSpan StepLimit = TimeSpan.FromMinutes(30);
 
-    internal static Task<int> RunAsync(string root, string runtime, string outputPath, CancellationToken cancellationToken)
-    {
-        var secret = GetActivationToken(runtime);
-        return RunAsync(root, runtime, outputPath, secret,
+    internal static Task<int> RunAsync(string root, string runtime, string outputPath, string framework, string? secret, CancellationToken cancellationToken) =>
+        RunAsync(root, runtime, outputPath, framework, secret,
             Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY"),
             (info, token) => ProcessRunner.RunAsync(info, secret,
                 Path.Combine(info.Environment["LOCALSTACK_TEST_RESULTS_DIRECTORY"]!, "test.log"), echo: true, token),
             args => ToolApp.GitAsync(root, args), StepLimit, cancellationToken);
-    }
 
-    internal static async Task<int> RunAsync(string root, string runtime, string outputPath,
+    internal static async Task<int> RunAsync(string root, string runtime, string outputPath, string framework,
         string? secret, string? summaryDestination,
         Func<ProcessStartInfo, CancellationToken, Task<(int ExitCode, string Output)>> execute,
         Func<string[], Task<string>> git, TimeSpan stepLimit, CancellationToken cancellationToken)
     {
+        var configuration = RuntimeEvidence.GetConfiguration(framework);
         var output = ToolApp.NewOutput(outputPath);
-        var manifest = await RuntimeEvidence.ReadAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json")).ConfigureAwait(false);
-        var images = await RuntimeEvidence.ReadAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json")).ConfigureAwait(false);
+        var (manifest, images) = await RuntimeEvidence.ReadInputsAsync(root).ConfigureAwait(false);
         var scratch = Directory.CreateTempSubdirectory("localstack-runtime-");
         var reports = Path.Combine(scratch.FullName, "results");
-        var temp = Path.Combine(scratch.FullName, "temp");
         Directory.CreateDirectory(reports);
-        Directory.CreateDirectory(temp);
         // The test platform's IPC pipes are Unix domain sockets, whose paths may not exceed 103 bytes;
         // its longest pipe name, MONITORTOHOST_ plus 32 hex digits, is 46 bytes. macOS gives each user a
         // 49-byte private temp path, so the pipes get an unprefixed private directory of 7 bytes: 102 in all.
@@ -52,14 +47,14 @@ internal static class RuntimeRunner
             ["runtime_id"] = runtime,
             ["revision"] = revision,
             ["source_clean"] = clean,
-            ["configuration"] = "Release/net10.0",
+            ["configuration"] = configuration,
             ["status"] = "incomplete",
             ["execution_id"] = executionId,
             ["artifact_sha256"] = new JsonObject(),
         };
         await WriteRecordAsync().ConfigureAwait(false);
-        await Console.Out.WriteLineAsync($"Runtime {runtime} started PID={Environment.ProcessId}").ConfigureAwait(false);
-        var info = CreateCommand(root, runtime, reports, temp, pipes.FullName, credentials, secret, manifest["scenarios"]!.AsArray().Count);
+        await Console.Out.WriteLineAsync($"Runtime {runtime} ({framework}) started PID={Environment.ProcessId}".AsMemory(), CancellationToken.None).ConfigureAwait(false);
+        var info = CreateCommand(root, runtime, framework, reports, pipes.FullName, credentials, secret, manifest["scenarios"]!.AsArray().Count);
         info.Environment["GITHUB_STEP_SUMMARY"] = summary;
         info.Environment["LOCALSTACK_TEST_EXECUTION_ID"] = executionId;
         var completed = false;
@@ -69,7 +64,7 @@ internal static class RuntimeRunner
         try
         {
             exitCode = (await ExecuteWithinLimitAsync(execute, info, stepLimit, cancellationToken).ConfigureAwait(false)).ExitCode;
-            await ProcessReportsAsync(reports, output, temp, secret, runtime, manifest, images, record, git, clean, revision, exitCode).ConfigureAwait(false);
+            await ProcessReportsAsync(reports, output, secret, runtime, manifest, images, record, git, clean, revision, exitCode).ConfigureAwait(false);
             completed = true;
         }
         catch (Exception)
@@ -85,7 +80,7 @@ internal static class RuntimeRunner
             if (summaryFailure is not null)
             {
                 record["status"] = "failed";
-                await Console.Error.WriteLineAsync(summaryFailure).ConfigureAwait(false);
+                await Console.Error.WriteLineAsync(summaryFailure.AsMemory(), CancellationToken.None).ConfigureAwait(false);
             }
 
             await DeletePipeDirectoryAsync(pipes).ConfigureAwait(false);
@@ -134,7 +129,7 @@ internal static class RuntimeRunner
         }
     }
 
-    private static async Task ProcessReportsAsync(string reports, string output, string temp, string? secret,
+    private static async Task ProcessReportsAsync(string reports, string output, string? secret,
         string runtime, JsonNode manifest, JsonNode images, JsonObject record, Func<string[], Task<string>> git,
         bool clean, string revision, int exitCode)
     {
@@ -148,11 +143,6 @@ internal static class RuntimeRunner
         }
 
         ProcessRunner.CopyDirectory(reports, output);
-        if (Directory.EnumerateDirectories(temp, "localstack-tests-*").Any())
-        {
-            throw new IOException($"Session cleanup did not finish; owned scratch retained: {Path.GetDirectoryName(temp)}");
-        }
-
         if (exitCode == 0)
         {
             await RuntimeEvidence.ValidateResultsAsync(reports, runtime, manifest, images, record).ConfigureAwait(false);
@@ -196,13 +186,13 @@ internal static class RuntimeRunner
         }
         catch (Exception) when (failed)
         {
-            await Console.Error.WriteLineAsync("Runtime execution record finalization failed.").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync("Runtime execution record finalization failed.".AsMemory(), CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
             if (!completed || cleanupFailure is not null)
             {
-                await Console.Error.WriteLineAsync($"Incomplete check scratch retained: {scratch.FullName}").ConfigureAwait(false);
+                await Console.Error.WriteLineAsync($"Incomplete check scratch retained: {scratch.FullName}".AsMemory(), CancellationToken.None).ConfigureAwait(false);
             }
         }
 
@@ -212,7 +202,7 @@ internal static class RuntimeRunner
         }
     }
 
-    private static string? GetActivationToken(string runtime)
+    internal static string? GetActivationToken(string runtime)
     {
         if (runtime is not ("current" or "legacy"))
         {
@@ -235,13 +225,12 @@ internal static class RuntimeRunner
         return secret;
     }
 
-    private static ProcessStartInfo CreateCommand(string root, string runtime, string reports, string temp,
+    private static ProcessStartInfo CreateCommand(string root, string runtime, string framework, string reports,
         string pipes, string credentials, string? secret, int minimumTests)
     {
-        var project = Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj");
         var info = ProcessRunner.Create("dotnet", root,
         [
-            "test", "--project", project, "--configuration", "Release", "--framework", "net10.0",
+            "test", "--project", ToolApp.RuntimeProject, "--configuration", ToolApp.Configuration, "--framework", framework,
             "--report-trx", "--report-trx-filename", "runtime.trx", "--results-directory", reports,
             "--", "--maximum-parallel-tests", "1", "--minimum-expected-tests",
             minimumTests.ToString(System.Globalization.CultureInfo.InvariantCulture), "--timeout", "10m",
@@ -256,9 +245,8 @@ internal static class RuntimeRunner
         info.Environment["AWS_SHARED_CREDENTIALS_FILE"] = credentials;
         info.Environment["AWS_CONFIG_FILE"] = credentials;
         info.Environment["TESTINGPLATFORM_PIPE_DIRECTORY"] = pipes;
-        info.Environment["TMPDIR"] = temp;
-        info.Environment["TEMP"] = temp;
-        info.Environment["TMP"] = temp;
+        // Keep process temp outside runner-owned scratch. The detached DCP process owns
+        // its session directory and may still use or remove it after its managed host stops.
         if (secret is not null)
         {
             info.Environment["LOCALSTACK_AUTH_TOKEN"] = secret;

@@ -7,13 +7,14 @@ on:
       - LICENSE
     branches:
       - "master"
+      - "release/**"
   pull_request:
     paths-ignore:
       - "**.md"
       - LICENSE
     branches:
       - master
-      - "feature/*"
+      - "release/**"
   workflow_dispatch:
     inputs:
       trusted_revision:
@@ -38,10 +39,7 @@ jobs:
       contents: read
       checks: write
     env:
-      NUGET_PACKAGES: ${{ contains(matrix.os, 'windows') && format('{0}\.nuget\packages', github.workspace) || format('{0}/.nuget/packages', github.workspace) }}
-      BASE_TEST_RESULTS_DIR: ${{ contains(matrix.os, 'windows') && format('{0}\artifacts\test-results', github.workspace) || format('{0}/artifacts/test-results', github.workspace) }}
-      UNIT_TEST_PROJECT_PATH: ${{ contains(matrix.os, 'windows') && format('{0}\tests\Aspire.Hosting.LocalStack.Unit.Tests\Aspire.Hosting.LocalStack.Unit.Tests.csproj', github.workspace) || format('{0}/tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj', github.workspace) }}
-      INTEGRATION_TEST_PROJECT_PATH: ${{ contains(matrix.os, 'windows') && format('{0}\tests\Aspire.Hosting.LocalStack.Integration.Tests\Aspire.Hosting.LocalStack.Integration.Tests.csproj', github.workspace) || format('{0}/tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj', github.workspace) }}
+      BASE_TEST_RESULTS_DIR: artifacts/test-results
       BADGE_API_ENDPOINT: "https://api.localstackfor.net"
     strategy:
       fail-fast: false
@@ -62,32 +60,10 @@ jobs:
         with:
           fetch-depth: 0 # Full history for better caching
 
-      - name: "Setup .NET SDK"
-        uses: actions/setup-dotnet@v5
+      - uses: ./.github/actions/setup-build
         with:
-          global-json-file: global.json
-          # global.json selects the SDK; these only add the net8.0 and net9.0 runtimes.
-          dotnet-version: |
-            8.0.x
-            9.0.x
-
-      - name: "Setup Node.js"
-        if: runner.os == 'Linux'
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-
-      - name: "Install AWS CDK CLI"
-        if: runner.os == 'Linux'
-        run: npm install -g aws-cdk@2.1148.0
-
-      - name: "Cache NuGet packages"
-        uses: actions/cache@v6
-        with:
-          path: ${{ runner.os == 'Windows' && format('{0}\.nuget\packages', github.workspace) || format('{0}/.nuget/packages', github.workspace) }}
-          key: ${{ runner.os }}-nugetv2-${{ hashFiles('**/Directory.Packages.props') }}-${{ hashFiles('**/*.csproj') }}-${{ hashFiles('**/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-nugetv2-
+          integration: ${{ runner.os == 'Linux' }}
+          check-source: ${{ runner.os == 'Linux' }}
 
       - name: "Build"
         run: dotnet build --configuration Release
@@ -101,11 +77,7 @@ jobs:
             core.exportVariable('TUNIT_ARTIFACT_RETENTION_DAYS', '7');
 
       - name: "Run Unit Tests"
-        uses: ./.github/actions/run-dotnet-tests
-        with:
-          project-path: ${{ env.UNIT_TEST_PROJECT_PATH }}
-          results-dir: ${{ runner.os == 'Windows' && format('{0}\unit', env.BASE_TEST_RESULTS_DIR) || format('{0}/unit',  env.BASE_TEST_RESULTS_DIR) }}
-          configuration: "Release"
+        run: dotnet tools/localstack-tool.cs -- run-unit "${{ env.BASE_TEST_RESULTS_DIR }}/unit"
 
       - name: "Run secret-free legacy integration suite"
         if: runner.os == 'Linux'
@@ -172,7 +144,7 @@ jobs:
     # A manual run is an explicit approval of this exact revision, not a PR checkout with a secret.
     if: >-
       github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+      ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/'))) ||
        (github.event_name == 'workflow_dispatch' && inputs.trusted_revision == github.sha))
     uses: ./.github/workflows/runtime-pair.yml
     secrets:
@@ -182,13 +154,8 @@ jobs:
     name: "Continuous Deployment"
     runs-on: ubuntu-24.04
     needs: [build-and-test, runtime-pair]
-    if: |
-      github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
-       (github.event_name == 'workflow_dispatch' && inputs.trusted_revision == github.sha && inputs.publish_packages))
-    env:
-      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
-
+    # The required runtime-pair job owns the trusted ref / SHA check for both jobs.
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_packages)
     permissions:
       contents: read
       packages: write
@@ -199,22 +166,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: "Setup .NET SDK"
-        uses: actions/setup-dotnet@v5
-        with:
-          global-json-file: global.json
-          # global.json selects the SDK; these only add the net8.0 and net9.0 runtimes.
-          dotnet-version: |
-            8.0.x
-            9.0.x
-
-      - name: "Cache NuGet packages"
-        uses: actions/cache@v6
-        with:
-          path: ${{ github.workspace }}/.nuget/packages
-          key: ${{ runner.os }}-nugetv2-${{ hashFiles('**/Directory.Packages.props') }}-${{ hashFiles('**/*.csproj') }}-${{ hashFiles('**/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-nugetv2-
+      - uses: ./.github/actions/setup-build
 
       - name: "Restore Dependencies"
         run: dotnet restore
@@ -223,57 +175,26 @@ jobs:
         run: dotnet build --configuration Release --no-restore
 
       - name: "Run Unit Tests"
-        uses: ./.github/actions/run-dotnet-tests
-        with:
-          project-path: tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj
-          results-dir: artifacts/publication-unit-results
-          configuration: Release
+        run: dotnet tools/localstack-tool.cs -- run-unit artifacts/publication-unit-results
 
       - name: "Determine Package Version"
         id: version
-        run: |
-          # Extract base version from project file
-          PROJECT_FILE="src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj"
-          BASE_VERSION=$(grep -oP '<Version>\K[^<]+' "$PROJECT_FILE")
-
-          if [ -z "$BASE_VERSION" ]; then
-            echo "❌ Could not extract version from $PROJECT_FILE"
-            exit 1
-          fi
-
-          echo "📦 Base Version: $BASE_VERSION"
-
-          # Generate build metadata
-          RUN_NUMBER="${{ github.run_number }}"     # monotonic
-          COMMIT_SHA=$(printf '%s' "${{ github.sha }}" | cut -c1-8)
-
-          if [[ "$GITHUB_REF_NAME" != "master" ]]; then
-            # Feature branches: 9.5.0-feature-name.buildnumber (NuGet SemVer 2.0.0)
-            BRANCH_NAME="$GITHUB_REF_NAME"
-            # Sanitize branch name for use in version and artifact names
-            SAFE_BRANCH=$(printf '%s' "$BRANCH_NAME" | sed 's/[^a-zA-Z0-9]/-/g' | tr '[:upper:]' '[:lower:]')
-            VERSION="${BASE_VERSION}-${SAFE_BRANCH}.${RUN_NUMBER}"
-            ARTIFACT_SUFFIX="${SAFE_BRANCH}-${RUN_NUMBER}"
-          else
-            # Master CI builds: 9.5.0-ci.buildnumber (NuGet SemVer 2.0.0 pre-release)
-            VERSION="${BASE_VERSION}-ci.${RUN_NUMBER}"
-            ARTIFACT_SUFFIX="ci-${RUN_NUMBER}"
-          fi
-
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "artifact_suffix=${ARTIFACT_SUFFIX}" >> $GITHUB_OUTPUT
-          echo "📦 Final Package Version: ${VERSION}"
-          echo "📦 Artifact Suffix: ${ARTIFACT_SUFFIX}"
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: dotnet tools/localstack-tool.cs -- package-version "$GITHUB_REF" "$DEFAULT_BRANCH" "$GITHUB_RUN_NUMBER" "$GITHUB_OUTPUT"
 
       - name: "Pack NuGet Package"
+        id: package
         run: |
-          echo "📦 Packing LocalStack.Aspire.Hosting package..."
-          dotnet pack src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj \
+          project=src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj
+          package_id=$(dotnet msbuild "$project" -p:Configuration=Release -getProperty:PackageId)
+          echo "id=$package_id" >> "$GITHUB_OUTPUT"
+          echo "📦 Packing $package_id..."
+          dotnet pack "$project" \
             --configuration Release \
             --no-build \
             --output ./artifacts \
-            /p:PackageVersion=${{ steps.version.outputs.version }} \
-            /p:PackageId=LocalStack.Aspire.Hosting
+            /p:PackageVersion=${{ steps.version.outputs.version }}
 
       - name: "Verify packed consumer compatibility"
         run: dotnet tools/localstack-tool.cs -- verify-consumer "$GITHUB_WORKSPACE/artifacts" "$GITHUB_WORKSPACE/artifacts/compatibility"
@@ -309,16 +230,10 @@ jobs:
       - name: "Generate Build Summary"
         run: |
           echo "📦 Generating build summary..."
-          if [[ "$GITHUB_REF_NAME" != "master" ]]; then
-            BRANCH_OR_REF="$GITHUB_REF_NAME"
-          else
-            BRANCH_OR_REF="$GITHUB_REF_NAME"
-          fi
-
           echo "## 📦 Package Build Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- **Package**: LocalStack.Aspire.Hosting" >> $GITHUB_STEP_SUMMARY
+          echo "- **Package**: ${{ steps.package.outputs.id }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Version**: ${{ steps.version.outputs.version }} (NuGet SemVer 2.0.0)" >> $GITHUB_STEP_SUMMARY
-          echo "- **Branch/Ref**: $BRANCH_OR_REF" >> $GITHUB_STEP_SUMMARY
+          echo "- **Branch/Ref**: $GITHUB_REF_NAME" >> $GITHUB_STEP_SUMMARY
           echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Published to**: GitHub Packages" >> $GITHUB_STEP_SUMMARY
           echo "- **Artifact**: packages-${{ steps.version.outputs.artifact_suffix }}" >> $GITHUB_STEP_SUMMARY
