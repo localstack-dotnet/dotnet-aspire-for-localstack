@@ -2,7 +2,8 @@
 
 Slop makes a diff harder to trust or maintain without earning that cost. It can look
 plausible and pass a build. Review the effect of the change and ask for evidence that
-would expose an incorrect result.
+would expose an incorrect result. Deliberate debt has a named trade-off, owner, and
+closing condition; an unnecessary or unproven hunk is not debt just because it passes.
 
 ## Catalogue
 
@@ -17,6 +18,10 @@ would expose an incorrect result.
 | Tests disappear with no explanation or an assertion stops checking the outcome | Account for each test by name, show the surviving assertion or replacement execution, and follow the review and approval rules in [workflow](workflow.md#scope-and-review-a-change). |
 | An error is swallowed, a fallback hides failed routing, or cancellation is discarded | Show a failure or cancellation reaching its caller and verify that the disallowed side effect never occurs. |
 | A new abstraction or public claim has no caller, observable contract, or evidence | Trace it to a real use case and show the exercised behavior. Remove it if it adds no behavior or information. |
+| A chain of helpers hides policy, or a new layer has nothing to vary | Find the concept that needs a named contract, or remove the layer that serves no caller. See [coding style](coding-style.md). |
+| Unowned background work, or null-forgiving without a proven invariant | Identify the operation owner and fault path, or establish the null guarantee at the owning boundary. |
+| A test copies the implementation's output or waits a fixed interval for success | Use an independent expected result and an observable condition. Show that a meaningful negative case fails as intended. |
+| Repeated rules in prose or configuration, or comments that only describe the implementation line by line | Link to the fact owner and use comments to explain an invariant or a reason the code cannot express. Public XML summaries describe the consumer contract. |
 
 Explicit per-backend expectations, a reference-specific metadata override with a real build
 effect, and a migration adapter that protects an existing caller can each earn their place.
@@ -43,6 +48,10 @@ evidence, and review decision in the PR. Keep a durable reason near the suppress
 its owning configuration. State the condition that permits removal and remove the
 suppression once that condition holds.
 
+Slopwatch checks its own patterns and baseline; the compiler and analyzers check the
+diagnostics enabled for each path. Review enforces the rest of the rubric and the
+scope and reason of each suppression. There is no separate suppression ledger test.
+
 Changes that skip or weaken tests, lower a repository requirement, or alter publication
 trust follow the [approval rules](../../AGENTS.md#autonomy-and-approval). For a temporary
 workaround, apply the [deviation rules](workflow.md#handle-deviations).
@@ -54,4 +63,5 @@ Run the scanner where called for by the [quality gates](quality-gates.md#run-slo
 and inspect its findings. Check the rubric directly for failures a scanner cannot detect,
 including missing evidence and a rule defined in two places. Report each finding at the
 affected file and line, explain its impact, and request the smallest correction that proves
-the intended behavior.
+the intended behavior. Follow the [findings rule](workflow.md#record-findings) for any
+finding left open.

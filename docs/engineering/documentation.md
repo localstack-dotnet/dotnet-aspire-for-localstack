@@ -45,3 +45,11 @@ Canon here cites private evidence by date and title, for example: internal evide
 - Prefer the existing natural owner to a new document.
 - Moving documentation is relocation, not summarization: keep unique claims, dates, commits, measurements, and rejected alternatives in their new owner or in dated evidence before deleting the old text.
 - Code comments and XML docs stand on their own, without reaching for a spec, plan, phase, or file path.
+- Write for the reader who needs the fact. Explain consumer-visible behavior and
+  migration in the README, configuration guide, or changelog as appropriate. Do not
+  ask consumers to read upstream source to know how this package behaves.
+- Render changed Markdown and check the links, anchors, and changed commands under
+  [quality gates](quality-gates.md#choose-checks-for-the-diff). Review enforces ownership,
+  factual currency, and the examples' claims; there is no general docs-snippet CI gate.
+- When current owners disagree, surface the contradiction using the
+  [deviation ladder](workflow.md#handle-deviations) instead of silently choosing one.
