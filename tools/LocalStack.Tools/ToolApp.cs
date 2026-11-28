@@ -1,13 +1,18 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml;
 
 namespace LocalStack.Tools;
 
 /// <summary>
-/// Project-specific runtime evidence and packed-consumer checks around standard .NET commands.
+/// Repository tests, runtime evidence, and packed-consumer checks around standard .NET commands.
 /// </summary>
 public static class ToolApp
 {
+    internal const string Configuration = "Release";
+    internal const string RuntimeProject = "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj";
+    private const string UnitProject = "tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj";
+
     /// <summary>
     /// Runs the selected repository check, preserving diagnostics and nonzero failures.
     /// </summary>
@@ -25,12 +30,19 @@ public static class ToolApp
             {
                 ["package-version", var gitRef, var defaultBranch, var run, var output] =>
                     await PackageBuildVersion.WriteAsync(root, gitRef, defaultBranch, run, output, cancellation.Token).ConfigureAwait(false),
-                ["run-runtime", var runtime, var output] => await RuntimeRunner.RunAsync(root, runtime, output, RuntimeEvidence.DefaultFramework, cancellation.Token).ConfigureAwait(false),
-                ["run-runtime", var runtime, var output, var framework] => await RuntimeRunner.RunAsync(root, runtime, output, framework, cancellation.Token).ConfigureAwait(false),
-                ["validate-runtime", var current, var legacy] => await ValidatePairAsync(root, current, legacy, RuntimeEvidence.DefaultFramework).ConfigureAwait(false),
-                ["validate-runtime", var current, var legacy, var framework] => await ValidatePairAsync(root, current, legacy, framework).ConfigureAwait(false),
+                ["run-runtime", var runtime, var output] => await RunRuntimeAsync(root, runtime, output, null, cancellation.Token).ConfigureAwait(false),
+                ["run-runtime", var runtime, var output, var framework] => await RunRuntimeAsync(root, runtime, output, framework, cancellation.Token).ConfigureAwait(false),
+                ["validate-runtime", var current, var legacy] => await ValidatePairAsync(root, current, legacy, cancellation.Token).ConfigureAwait(false),
+                ["run-unit", var output] => await RunUnitAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["verify-consumer", var packages, var output] => await ConsumerVerification.RunAsync(root, packages, output, cancellation.Token).ConfigureAwait(false),
-                _ => throw new ArgumentException("Usage: run-runtime <current|legacy> <output> [net10.0|net11.0] | validate-runtime <current-dir> <legacy-dir> [net10.0|net11.0] | verify-consumer <package-dir> <output>", nameof(args)),
+                _ => throw new ArgumentException("""
+                    Usage:
+                      package-version <git-ref> <default-branch> <run-number> <output-file>
+                      run-runtime <current|legacy> <output-root> [<framework>]
+                      validate-runtime <current-root> <legacy-root>
+                      run-unit <results-root>
+                      verify-consumer <package-dir> <output>
+                    """, nameof(args)),
             };
             cancellation.Token.ThrowIfCancellationRequested();
             return exitCode;
@@ -40,8 +52,7 @@ public static class ToolApp
             await Console.Error.WriteLineAsync("Check cancelled; retained scratch directories are not acceptance evidence.").ConfigureAwait(false);
             return 130;
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or JsonException or XmlException or System.ComponentModel.Win32Exception or TimeoutException)
+        catch (Exception error) when (IsCheckFailure(error))
         {
             var secret = args is ["run-runtime", "current", ..] ? Environment.GetEnvironmentVariable("LOCALSTACK_AUTH_TOKEN") : null;
             await Console.Error.WriteLineAsync(ReportRedaction.Mask(error.Message, secret)).ConfigureAwait(false);
@@ -52,6 +63,10 @@ public static class ToolApp
             Console.CancelKeyPress -= handler;
         }
     }
+
+    private static bool IsCheckFailure(Exception error) =>
+        error is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or JsonException or XmlException or System.ComponentModel.Win32Exception or TimeoutException;
 
     internal static string FindRoot()
     {
@@ -82,13 +97,122 @@ public static class ToolApp
         return output;
     }
 
-    private static async Task<int> ValidatePairAsync(string root, string current, string legacy, string framework)
+    internal static async Task<string> ReadProjectPropertyAsync(string project, string property, CancellationToken cancellationToken)
     {
-        var manifest = await RuntimeEvidence.ReadAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json")).ConfigureAwait(false);
-        var images = await RuntimeEvidence.ReadAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json")).ConfigureAwait(false);
+        var path = Path.GetFullPath(project);
+        var info = ProcessRunner.Create("dotnet", Path.GetDirectoryName(path)!,
+        [
+            "msbuild", path, "-nologo", "-verbosity:quiet", $"-p:Configuration={Configuration}", $"-getProperty:{property}",
+        ]);
+        var result = await ProcessRunner.RunAsync(info, null, null, echo: false, cancellationToken).ConfigureAwait(false);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Could not evaluate {property} for {project}.{Environment.NewLine}{result.Output}");
+        }
+
+        return result.Output.Trim();
+    }
+
+    private static async Task<string[]> ReadFrameworksAsync(string project, CancellationToken cancellationToken)
+    {
+        var evaluation = await ReadProjectPropertyAsync(project, "TargetFrameworks,TargetFramework", cancellationToken).ConfigureAwait(false);
+        var properties = JsonNode.Parse(evaluation)?["Properties"];
+        var frameworks = properties?["TargetFrameworks"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(frameworks))
+        {
+            frameworks = properties?["TargetFramework"]?.GetValue<string>();
+        }
+
+        var selected = frameworks?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.Ordinal).ToArray();
+        return selected is { Length: > 0 } ? selected : throw new InvalidDataException($"No target frameworks were evaluated for {project}.");
+    }
+
+    private static async Task<int> RunRuntimeAsync(string root, string runtime, string output, string? framework, CancellationToken cancellationToken)
+    {
+        var frameworks = await ReadFrameworksAsync(Path.Combine(root, RuntimeProject), cancellationToken).ConfigureAwait(false);
+        if (framework is not null && !frameworks.Contains(framework, StringComparer.Ordinal))
+        {
+            throw new ArgumentException($"Unknown runtime target framework '{framework}'. Configured frameworks: {string.Join(", ", frameworks)}.", nameof(framework));
+        }
+
+        var secret = RuntimeRunner.GetActivationToken(runtime);
+        var results = framework is null ? NewOutput(output) : output;
+        var selected = framework is null ? frameworks : [framework];
+        var status = 0;
+        foreach (var target in selected)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var directory = framework is null ? Path.Combine(results, target) : results;
+                var result = await RuntimeRunner.RunAsync(root, runtime, directory, target, secret, cancellationToken).ConfigureAwait(false);
+                if (result != 0)
+                {
+                    status = result;
+                    await Console.Error.WriteLineAsync($"Runtime {runtime} ({target}) exited with code {result}.".AsMemory(), CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            catch (Exception error) when (IsCheckFailure(error))
+            {
+                status = 1;
+                await Console.Error.WriteLineAsync(ReportRedaction.Mask($"Runtime {runtime} ({target}): {error.Message}", secret).AsMemory(),
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+
+        return status;
+    }
+
+    private static async Task<int> ValidatePairAsync(string root, string current, string legacy, CancellationToken cancellationToken)
+    {
+        var frameworks = await ReadFrameworksAsync(Path.Combine(root, RuntimeProject), cancellationToken).ConfigureAwait(false);
+        var (manifest, images) = await RuntimeEvidence.ReadInputsAsync(root).ConfigureAwait(false);
         var revision = await GitAsync(root, "rev-parse", "HEAD").ConfigureAwait(false);
-        var count = await RuntimeEvidence.ValidatePairAsync(current, legacy, revision, manifest, images, framework).ConfigureAwait(false);
-        await Console.Out.WriteLineAsync($"Accepted both clean {framework} runtime runs: {count} matching tests per runtime.").ConfigureAwait(false);
+        RuntimeEvidence.RequireDirectory(current);
+        RuntimeEvidence.RequireDirectory(legacy);
+        var status = 0;
+        foreach (var framework in frameworks)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var count = await RuntimeEvidence.ValidatePairAsync(Path.Combine(current, framework), Path.Combine(legacy, framework),
+                    revision, manifest, images, framework).ConfigureAwait(false);
+                await Console.Out.WriteLineAsync($"Accepted both clean {framework} runtime runs: {count} matching tests per runtime.".AsMemory(),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error) when (IsCheckFailure(error))
+            {
+                status = 1;
+                await Console.Error.WriteLineAsync($"Runtime evidence ({framework}): {error.Message}".AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+
+        return status;
+    }
+
+    private static async Task<int> RunUnitAsync(string root, string output, CancellationToken cancellationToken)
+    {
+        var frameworks = await ReadFrameworksAsync(Path.Combine(root, UnitProject), cancellationToken).ConfigureAwait(false);
+        var results = Path.GetFullPath(output);
+        Directory.CreateDirectory(results);
+        foreach (var framework in frameworks)
+        {
+            await Console.Out.WriteLineAsync($"Unit tests ({framework})".AsMemory(), cancellationToken).ConfigureAwait(false);
+            var info = ProcessRunner.Create("dotnet", root,
+            [
+                "test", "--project", UnitProject, "--configuration", Configuration, "--framework", framework, "--no-build",
+                "--report-trx", "--report-trx-filename", $"testResults-{framework}.trx", "--results-directory", results,
+                "--", "--timeout", "10m", "--minimum-expected-tests", "1",
+            ]);
+            var result = await ProcessRunner.RunAsync(info, null, null, echo: true, cancellationToken).ConfigureAwait(false);
+            if (result.ExitCode != 0)
+            {
+                return result.ExitCode;
+            }
+        }
+
         return 0;
     }
 }

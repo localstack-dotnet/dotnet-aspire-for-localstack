@@ -13,15 +13,12 @@ internal static class RuntimeRunner
     /// </summary>
     internal static readonly TimeSpan StepLimit = TimeSpan.FromMinutes(30);
 
-    internal static Task<int> RunAsync(string root, string runtime, string outputPath, string framework, CancellationToken cancellationToken)
-    {
-        var secret = GetActivationToken(runtime);
-        return RunAsync(root, runtime, outputPath, framework, secret,
+    internal static Task<int> RunAsync(string root, string runtime, string outputPath, string framework, string? secret, CancellationToken cancellationToken) =>
+        RunAsync(root, runtime, outputPath, framework, secret,
             Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY"),
             (info, token) => ProcessRunner.RunAsync(info, secret,
                 Path.Combine(info.Environment["LOCALSTACK_TEST_RESULTS_DIRECTORY"]!, "test.log"), echo: true, token),
             args => ToolApp.GitAsync(root, args), StepLimit, cancellationToken);
-    }
 
     internal static async Task<int> RunAsync(string root, string runtime, string outputPath, string framework,
         string? secret, string? summaryDestination,
@@ -30,8 +27,7 @@ internal static class RuntimeRunner
     {
         var configuration = RuntimeEvidence.GetConfiguration(framework);
         var output = ToolApp.NewOutput(outputPath);
-        var manifest = await RuntimeEvidence.ReadAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json")).ConfigureAwait(false);
-        var images = await RuntimeEvidence.ReadAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json")).ConfigureAwait(false);
+        var (manifest, images) = await RuntimeEvidence.ReadInputsAsync(root).ConfigureAwait(false);
         var scratch = Directory.CreateTempSubdirectory("localstack-runtime-");
         var reports = Path.Combine(scratch.FullName, "results");
         var temp = Path.Combine(scratch.FullName, "temp");
@@ -59,7 +55,7 @@ internal static class RuntimeRunner
             ["artifact_sha256"] = new JsonObject(),
         };
         await WriteRecordAsync().ConfigureAwait(false);
-        await Console.Out.WriteLineAsync($"Runtime {runtime} ({framework}) started PID={Environment.ProcessId}").ConfigureAwait(false);
+        await Console.Out.WriteLineAsync($"Runtime {runtime} ({framework}) started PID={Environment.ProcessId}".AsMemory(), CancellationToken.None).ConfigureAwait(false);
         var info = CreateCommand(root, runtime, framework, reports, temp, pipes.FullName, credentials, secret, manifest["scenarios"]!.AsArray().Count);
         info.Environment["GITHUB_STEP_SUMMARY"] = summary;
         info.Environment["LOCALSTACK_TEST_EXECUTION_ID"] = executionId;
@@ -86,7 +82,7 @@ internal static class RuntimeRunner
             if (summaryFailure is not null)
             {
                 record["status"] = "failed";
-                await Console.Error.WriteLineAsync(summaryFailure).ConfigureAwait(false);
+                await Console.Error.WriteLineAsync(summaryFailure.AsMemory(), CancellationToken.None).ConfigureAwait(false);
             }
 
             await DeletePipeDirectoryAsync(pipes).ConfigureAwait(false);
@@ -197,13 +193,13 @@ internal static class RuntimeRunner
         }
         catch (Exception) when (failed)
         {
-            await Console.Error.WriteLineAsync("Runtime execution record finalization failed.").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync("Runtime execution record finalization failed.".AsMemory(), CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
             if (!completed || cleanupFailure is not null)
             {
-                await Console.Error.WriteLineAsync($"Incomplete check scratch retained: {scratch.FullName}").ConfigureAwait(false);
+                await Console.Error.WriteLineAsync($"Incomplete check scratch retained: {scratch.FullName}".AsMemory(), CancellationToken.None).ConfigureAwait(false);
             }
         }
 
@@ -213,7 +209,7 @@ internal static class RuntimeRunner
         }
     }
 
-    private static string? GetActivationToken(string runtime)
+    internal static string? GetActivationToken(string runtime)
     {
         if (runtime is not ("current" or "legacy"))
         {
@@ -239,10 +235,9 @@ internal static class RuntimeRunner
     private static ProcessStartInfo CreateCommand(string root, string runtime, string framework, string reports, string temp,
         string pipes, string credentials, string? secret, int minimumTests)
     {
-        var project = Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj");
         var info = ProcessRunner.Create("dotnet", root,
         [
-            "test", "--project", project, "--configuration", "Release", "--framework", framework,
+            "test", "--project", ToolApp.RuntimeProject, "--configuration", ToolApp.Configuration, "--framework", framework,
             "--report-trx", "--report-trx-filename", "runtime.trx", "--results-directory", reports,
             "--", "--maximum-parallel-tests", "1", "--minimum-expected-tests",
             minimumTests.ToString(System.Globalization.CultureInfo.InvariantCulture), "--timeout", "10m",
