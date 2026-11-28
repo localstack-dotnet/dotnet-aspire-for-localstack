@@ -80,8 +80,8 @@ CI or treat a path-filtered job as executed.
 
 - **Checks** provide evidence for a revision. Review which routes and cases executed and
   inspect the artifacts required by [quality gates](quality-gates.md).
-- **Merge:** A green CI run is not acceptance. Review every diff against these standards before merging.
-  The full diff must pass the [slop review rubric](slop-review.md#rubric). Follow the
+- **Merge:** A green check run is not acceptance; merge only after the full diff has passed the slop review rubric.
+  Apply the [rubric](slop-review.md#rubric), follow the
   repository's authorization and record unresolved conditions that affect delivery.
 - **Delivery** requires evidence for the accepted consumer contract, including any new
   backend and composition cases. Record status in the roadmap under
