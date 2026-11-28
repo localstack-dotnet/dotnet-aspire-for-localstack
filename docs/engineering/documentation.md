@@ -9,6 +9,11 @@ This repository must explain current behavior and accepted decisions without acc
 | Question | Current owner |
 | --- | --- |
 | How do agents work here, and where do they look first? | [`AGENTS.md`](../../AGENTS.md); `CLAUDE.md` and native skill relays only point to it |
+| How do we write hosting and build code or evolve the public API? | [Coding style](coding-style.md) |
+| What should a test prove, including backend and composition scenarios? | [Testing style](testing-style.md) |
+| What evidence is required for a change or a package candidate? | [Quality gates](quality-gates.md) |
+| How do we review unnecessary complexity, weakened evidence, and suppressions? | [Slop review](slop-review.md) |
+| How do we scope and review a PR, handle deviations, and decide delivery readiness? | [Workflow](workflow.md) |
 | Why is the hosting wiring shaped the way it is? | [Hosting model](../architecture/hosting-model.md) |
 | How does a consumer configure the package? | [Configuration](../CONFIGURATION.md) and the [root README](../../README.md) |
 | Which upstream defects affect this package, and what closes them? | [Upstream Watch](../upstream-watch.md) |
