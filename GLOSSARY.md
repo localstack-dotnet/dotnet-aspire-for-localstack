@@ -46,14 +46,14 @@ _Avoid_: Free runtime, Hobby runtime
 A LocalStack runtime that requires a platform authentication token to start, with available capabilities determined by its associated plan.
 _Avoid_: Paid runtime, Pro runtime
 
-## Routing
+## Auto-wiring
 
-**Routing**:
-Directing a cloud's resources and every workload that could reach that cloud to its cloud emulator. Declaring an enabled cloud emulator is the routing decision.
-_Avoid_: Wiring, binding, auto-wire
+**Auto-wire**:
+To direct a cloud's resources, and every workload that could reach that cloud, to its cloud emulator without a further call. Declaring an enabled cloud emulator is what auto-wires the cloud.
+_Avoid_: Routing, wiring, binding
 
 **Enabled emulator**:
-A declared cloud emulator whose configuration switch is on, so its cloud is routed. When it is off, the cloud's resources and workloads use the real cloud.
+A declared cloud emulator whose configuration switch is on, so its cloud is auto-wired. When it is off, the cloud's resources and workloads use the real cloud.
 _Avoid_: Active emulator, emulation mode
 
 **Adoption**:
@@ -69,7 +69,7 @@ The one set of settings that points a workload at a cloud emulator. A workload h
 _Avoid_: Lane, mode, profile
 
 **Contained**:
-The connection style of a workload that is neither routed to the emulator nor allowed to reach the real cloud.
+The connection style of a workload that is neither auto-wired to the emulator nor allowed to reach the real cloud.
 _Avoid_: Unwired, opted out, passthrough
 
 ## Identity and safety
