@@ -32,6 +32,15 @@ Commit only when the request asks for it; otherwise end with a concise change su
 - Heavyweight process — brainstorming, multi-step planning, TDD branch loops, subagent orchestration — runs when Deniz asks for it. A harness that injects a process bootstrap is offering a tool, not setting policy; this file and Deniz's current request outrank it.
 - Keep secrets, tokens, personal machine paths, and local harness configuration out of commits.
 
+## Engineering standards
+
+- Define target frameworks, tool/package versions and release conventions once, in the file that owns them. Read evaluated MSBuild values rather than duplicating them in tests or CI.
+- Keep repository build, test and evidence logic in `tools/LocalStack.Tools`. Workflows select events and permissions, call the tool and publish its results; shared runner setup belongs in one composite action.
+- Prefer documented .NET and Aspire mechanisms. Add a workaround only after reproducing the root cause; cite the upstream source/issue and state when it can be removed.
+- For each removed test, name it in the PR and identify the removed contract or the test that still covers the behavior. Restore coverage for surviving contracts.
+- Use declared release conventions instead of hard-coding branch names in workflow logic. Do not change an existing publication or trust boundary without an explicit owner decision.
+- A green CI run is not acceptance. Review every diff against these standards before merging.
+
 ## Task Routing
 
 | Task | Read first |

@@ -39,10 +39,7 @@ jobs:
       contents: read
       checks: write
     env:
-      NUGET_PACKAGES: ${{ contains(matrix.os, 'windows') && format('{0}\.nuget\packages', github.workspace) || format('{0}/.nuget/packages', github.workspace) }}
-      BASE_TEST_RESULTS_DIR: ${{ contains(matrix.os, 'windows') && format('{0}\artifacts\test-results', github.workspace) || format('{0}/artifacts/test-results', github.workspace) }}
-      UNIT_TEST_PROJECT_PATH: ${{ contains(matrix.os, 'windows') && format('{0}\tests\Aspire.Hosting.LocalStack.Unit.Tests\Aspire.Hosting.LocalStack.Unit.Tests.csproj', github.workspace) || format('{0}/tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj', github.workspace) }}
-      INTEGRATION_TEST_PROJECT_PATH: ${{ contains(matrix.os, 'windows') && format('{0}\tests\Aspire.Hosting.LocalStack.Integration.Tests\Aspire.Hosting.LocalStack.Integration.Tests.csproj', github.workspace) || format('{0}/tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj', github.workspace) }}
+      BASE_TEST_RESULTS_DIR: artifacts/test-results
       BADGE_API_ENDPOINT: "https://api.localstackfor.net"
     strategy:
       fail-fast: false
@@ -63,33 +60,9 @@ jobs:
         with:
           fetch-depth: 0 # Full history for better caching
 
-      - name: "Setup .NET SDK"
-        uses: actions/setup-dotnet@v5
+      - uses: ./.github/actions/setup-build
         with:
-          global-json-file: global.json
-          dotnet-version: '10.0.x'
-
-      - name: "Prepare Aspire CLI bundle before parallel AppHost builds"
-        shell: bash
-        run: dotnet dnx --yes "Aspire.Cli@$(dotnet msbuild Directory.Packages.props -getProperty:AspireVersion)" -- setup
-
-      - name: "Setup Node.js"
-        if: runner.os == 'Linux'
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-
-      - name: "Install AWS CDK CLI"
-        if: runner.os == 'Linux'
-        run: npm install -g aws-cdk@2.1148.0
-
-      - name: "Cache NuGet packages"
-        uses: actions/cache@v6
-        with:
-          path: ${{ runner.os == 'Windows' && format('{0}\.nuget\packages', github.workspace) || format('{0}/.nuget/packages', github.workspace) }}
-          key: ${{ runner.os }}-nugetv2-${{ hashFiles('**/Directory.Packages.props') }}-${{ hashFiles('**/*.csproj') }}-${{ hashFiles('**/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-nugetv2-
+          integration: ${{ runner.os == 'Linux' }}
 
       - name: "Build"
         run: dotnet build --configuration Release
@@ -103,20 +76,11 @@ jobs:
             core.exportVariable('TUNIT_ARTIFACT_RETENTION_DAYS', '7');
 
       - name: "Run Unit Tests"
-        uses: ./.github/actions/run-dotnet-tests
-        with:
-          project-path: ${{ env.UNIT_TEST_PROJECT_PATH }}
-          results-dir: ${{ runner.os == 'Windows' && format('{0}\unit', env.BASE_TEST_RESULTS_DIR) || format('{0}/unit',  env.BASE_TEST_RESULTS_DIR) }}
-          configuration: "Release"
+        run: dotnet tools/localstack-tool.cs -- run-unit "${{ env.BASE_TEST_RESULTS_DIR }}/unit"
 
       - name: "Run secret-free legacy integration suite"
         if: runner.os == 'Linux'
-        run: |
-          status=0
-          for framework in net10.0 net11.0; do
-            dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/integration/$framework" "$framework" || status=$?
-          done
-          exit "$status"
+        run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/integration"
 
       - name: "Publish Test Results"
         id: test-results
@@ -193,9 +157,6 @@ jobs:
       github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
       ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feature/aspire-17')) ||
        (github.event_name == 'workflow_dispatch' && inputs.trusted_revision == github.sha && inputs.publish_packages))
-    env:
-      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
-
     permissions:
       contents: read
       packages: write
@@ -206,22 +167,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: "Setup .NET SDK"
-        uses: actions/setup-dotnet@v5
-        with:
-          global-json-file: global.json
-          dotnet-version: '10.0.x'
-
-      - name: "Prepare Aspire CLI bundle before parallel AppHost builds"
-        run: dotnet dnx --yes "Aspire.Cli@$(dotnet msbuild Directory.Packages.props -getProperty:AspireVersion)" -- setup
-
-      - name: "Cache NuGet packages"
-        uses: actions/cache@v6
-        with:
-          path: ${{ github.workspace }}/.nuget/packages
-          key: ${{ runner.os }}-nugetv2-${{ hashFiles('**/Directory.Packages.props') }}-${{ hashFiles('**/*.csproj') }}-${{ hashFiles('**/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-nugetv2-
+      - uses: ./.github/actions/setup-build
 
       - name: "Restore Dependencies"
         run: dotnet restore
@@ -230,11 +176,7 @@ jobs:
         run: dotnet build --configuration Release --no-restore
 
       - name: "Run Unit Tests"
-        uses: ./.github/actions/run-dotnet-tests
-        with:
-          project-path: tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj
-          results-dir: artifacts/publication-unit-results
-          configuration: Release
+        run: dotnet tools/localstack-tool.cs -- run-unit artifacts/publication-unit-results
 
       - name: "Determine Package Version"
         id: version

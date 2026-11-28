@@ -156,24 +156,21 @@ the package does not delete user data or license caches to make them work.
 
 ### Shared Runtime Validation and Trusted CI
 
-The C# entry point runs the full integration project for a `current` or
-`legacy` profile on one target framework, using standard `dotnet test`. This
+The C# entry point reads `AllTargetFrameworks` from MSBuild and runs the full
+integration project for a `current` or `legacy` profile on each framework, using standard `dotnet test`. This
 includes the common runtime scenarios and the configuration/manifest tests; it does not filter the project to the common
 manifest. Native HTML, JSON and TRX reports remain enabled. Error messages, stack
 traces and live command output are retained, with activation tokens masked rather
 than entire diagnostic sections removed.
 
 ```sh
-for framework in net10.0 net11.0; do
-  output="artifacts/runtime/$framework"
-  dotnet tools/localstack-tool.cs -- run-runtime legacy "$output/legacy" "$framework" || exit
-  dotnet tools/localstack-tool.cs -- run-runtime current "$output/current" "$framework" || exit
-  dotnet tools/localstack-tool.cs -- validate-runtime "$output/current" "$output/legacy" "$framework" || exit
-done
+dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/runtime/legacy
+dotnet tools/localstack-tool.cs -- run-runtime current artifacts/runtime/current
+dotnet tools/localstack-tool.cs -- validate-runtime artifacts/runtime/current artifacts/runtime/legacy
 ```
 
-Use new or empty output directories. When omitted, the framework argument defaults
-to `net10.0`. Current requires `LOCALSTACK_AUTH_TOKEN` in
+Use new or empty output directories. Each profile stores a separate record under
+its framework subdirectory. Current requires `LOCALSTACK_AUTH_TOKEN` in
 the process environment, never in command arguments. Each profile's test step,
 including its build, has a 30-minute limit. A step that exceeds it, for example one
 blocked in native code that the test platform's own timeout cannot interrupt, has its
