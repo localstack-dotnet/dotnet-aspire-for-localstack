@@ -60,7 +60,7 @@ that [the root rules](../../AGENTS.md#autonomy-and-approval) reserve.
 | 4 — Pragmatic hack at an upstream boundary | A required behavior has no supported public extension point. | Keep the exception narrow and meet **all four** conditions below. |
 
 1. Cite the pinned upstream code that owns the behavior and show why its public API cannot express it.
-2. Track the missing extension point under WS11 in the [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) with an upstream issue or PR. Until the owner authorizes filing, retain the draft there or link to its owner; do not describe a draft as filed.
+2. Track the missing extension point under W9 in the [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) with an upstream issue or PR. Until the owner authorizes filing, retain the draft there or link to its owner; do not describe a draft as filed.
 3. Add a contract test that fails if the relied-on upstream detail changes, and run it on every upgrade of that dependency. For example, [ConstantsTests](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Internal/ConstantsTests.cs) resolves the internal AWS types this package recognizes and checks the shapes it needs.
 4. Record the specific removal condition in [Upstream Watch](../upstream-watch.md), such as a released public extension point that passes the same contract test.
 
