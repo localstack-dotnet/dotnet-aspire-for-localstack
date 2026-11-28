@@ -44,6 +44,12 @@ Shows how LocalStack integrates with AWS Lambda and API Gateway emulators for se
   `Playground__LocalStack__UseLegacy=true` sample setting for the compatibility
   preset. See [runtime selection and activation](../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
 
+## Building the examples
+
+Aspire restores and builds the frontends when you run an example. A standalone
+build of the Lambda AppHost prebuilds its four function projects for the Lambda
+emulator. Build `LocalStack.slnx` to compile both frontends ahead of time.
+
 ---
 
 **Next Steps**: Explore the individual README files in each example directory for detailed setup instructions and architectural explanations.
