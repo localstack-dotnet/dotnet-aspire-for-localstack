@@ -210,14 +210,14 @@ when a later validation step fails. A run without a token copies its reports
 unchanged. The child writes the GitHub step summary to private scratch; the runner
 masks and checks it on every exit path before appending it to the real summary.
 
-The CI and dependency review workflows cover PRs targeting `master` and `feature/*`,
-including `feature/aspire-17`. The CI build, unit tests and legacy integration suite
+The CI and dependency review workflows cover PRs targeting `master` and `release/**`.
+The CI build, unit tests and legacy integration suite
 run without the LocalStack CI token. The trusted pair runs in the
 reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-current`
 GitHub environment. The calling workflows pass the organization's `LOCALSTACK_AUTH_TOKEN`
 secret, a LocalStack CI token, to the reusable workflow as `LOCALSTACK_CI_AUTH_TOKEN`;
 the job exposes it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never uses a
-developer's personal token or a fork PR checkout. It runs on canonical pushes to `master` or `feature/aspire-17`,
+developer's personal token or a fork PR checkout. It runs on canonical pushes to `master` or a `release/**` branch,
 and on a manual run of the CI workflow or of `publish-nuget.yml` in the canonical
 repository whose `trusted_revision` input equals the selected ref's SHA. A SHA
 mismatch skips the pair and publication. Every publication path
@@ -235,12 +235,12 @@ repository runs its own edited workflow files and can therefore read it. The mod
 assumes that only the owner has write access; giving others write access requires
 moving the token to an environment-only secret first.
 
-Because only the owner has write access, pushes to the canonical `feature/aspire-17` branch publish a GitHub Packages preview after the same-SHA checks pass, except when only Markdown files or the root `LICENSE` change.
-To publish an Aspire 17 preview manually, run **CI/CD Pipeline** on `feature/aspire-17`
+Because only the owner has write access, pushes to a canonical `release/**` branch publish a GitHub Packages preview after the same-SHA checks pass, except when only Markdown files or the root `LICENSE` change.
+To publish a preview manually, run **CI/CD Pipeline** on the release branch
 in the canonical repository. Set `trusted_revision` to the full SHA of the reviewed
 commit at the selected branch tip and enable `publish_packages`. The build, both
 runtime profiles and the packed-consumer check must pass for that revision before CI
-pushes `17.0.0-preview.N` to GitHub Packages. `N` is the workflow run number. Rerunning
+pushes `<VersionPrefix>-preview.N` to GitHub Packages. `VersionPrefix` is the hosting project's evaluated MSBuild value; `N` is the workflow run number. Rerunning
 the same run reuses the version, and the package push skips duplicates. Pull requests do not publish previews.
 
 The environment and its protection rules are repository settings, and the CI token is an

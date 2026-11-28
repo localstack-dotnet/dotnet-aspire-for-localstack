@@ -7,14 +7,14 @@ on:
       - LICENSE
     branches:
       - "master"
-      - "feature/aspire-17"
+      - "release/**"
   pull_request:
     paths-ignore:
       - "**.md"
       - LICENSE
     branches:
       - master
-      - "feature/*"
+      - "release/**"
   workflow_dispatch:
     inputs:
       trusted_revision:
@@ -143,7 +143,7 @@ jobs:
     # A manual run is an explicit approval of this exact revision, not a PR checkout with a secret.
     if: >-
       github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
-      ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feature/aspire-17')) ||
+      ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/'))) ||
        (github.event_name == 'workflow_dispatch' && inputs.trusted_revision == github.sha))
     uses: ./.github/workflows/runtime-pair.yml
     secrets:
@@ -153,10 +153,8 @@ jobs:
     name: "Continuous Deployment"
     runs-on: ubuntu-24.04
     needs: [build-and-test, runtime-pair]
-    if: |
-      github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
-      ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feature/aspire-17')) ||
-       (github.event_name == 'workflow_dispatch' && inputs.trusted_revision == github.sha && inputs.publish_packages))
+    # The required runtime-pair job owns the trusted ref / SHA check for both jobs.
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_packages)
     permissions:
       contents: read
       packages: write
@@ -180,42 +178,9 @@ jobs:
 
       - name: "Determine Package Version"
         id: version
-        run: |
-          # Extract base version from project file
-          PROJECT_FILE="src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj"
-          BASE_VERSION=$(grep -oP '<Version>\K[^<]+' "$PROJECT_FILE")
-
-          if [ -z "$BASE_VERSION" ]; then
-            echo "❌ Could not extract version from $PROJECT_FILE"
-            exit 1
-          fi
-
-          echo "📦 Base Version: $BASE_VERSION"
-
-          # Generate build metadata
-          RUN_NUMBER="$GITHUB_RUN_NUMBER" # Stable across reruns
-
-          if [[ "$GITHUB_REF" == "refs/heads/feature/aspire-17" ]]; then
-            # The Aspire 17 integration branch has its own preview version line.
-            VERSION="17.0.0-preview.${RUN_NUMBER}"
-            ARTIFACT_SUFFIX="preview-${RUN_NUMBER}"
-          elif [[ "$GITHUB_REF_NAME" != "master" ]]; then
-            # Other refs keep the project version with a ref-specific suffix.
-            BRANCH_NAME="$GITHUB_REF_NAME"
-            # Sanitize branch name for use in version and artifact names
-            SAFE_BRANCH=$(printf '%s' "$BRANCH_NAME" | sed 's/[^a-zA-Z0-9]/-/g' | tr '[:upper:]' '[:lower:]')
-            VERSION="${BASE_VERSION}-${SAFE_BRANCH}.${RUN_NUMBER}"
-            ARTIFACT_SUFFIX="${SAFE_BRANCH}-${RUN_NUMBER}"
-          else
-            # Master CI builds: 9.5.0-ci.buildnumber (NuGet SemVer 2.0.0 pre-release)
-            VERSION="${BASE_VERSION}-ci.${RUN_NUMBER}"
-            ARTIFACT_SUFFIX="ci-${RUN_NUMBER}"
-          fi
-
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "artifact_suffix=${ARTIFACT_SUFFIX}" >> $GITHUB_OUTPUT
-          echo "📦 Final Package Version: ${VERSION}"
-          echo "📦 Artifact Suffix: ${ARTIFACT_SUFFIX}"
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: dotnet tools/localstack-tool.cs -- package-version "$GITHUB_REF" "$DEFAULT_BRANCH" "$GITHUB_RUN_NUMBER" "$GITHUB_OUTPUT"
 
       - name: "Pack NuGet Package"
         run: |
@@ -261,16 +226,10 @@ jobs:
       - name: "Generate Build Summary"
         run: |
           echo "📦 Generating build summary..."
-          if [[ "$GITHUB_REF_NAME" != "master" ]]; then
-            BRANCH_OR_REF="$GITHUB_REF_NAME"
-          else
-            BRANCH_OR_REF="$GITHUB_REF_NAME"
-          fi
-
           echo "## 📦 Package Build Summary" >> $GITHUB_STEP_SUMMARY
           echo "- **Package**: LocalStack.Aspire.Hosting" >> $GITHUB_STEP_SUMMARY
           echo "- **Version**: ${{ steps.version.outputs.version }} (NuGet SemVer 2.0.0)" >> $GITHUB_STEP_SUMMARY
-          echo "- **Branch/Ref**: $BRANCH_OR_REF" >> $GITHUB_STEP_SUMMARY
+          echo "- **Branch/Ref**: $GITHUB_REF_NAME" >> $GITHUB_STEP_SUMMARY
           echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Published to**: GitHub Packages" >> $GITHUB_STEP_SUMMARY
           echo "- **Artifact**: packages-${{ steps.version.outputs.artifact_suffix }}" >> $GITHUB_STEP_SUMMARY

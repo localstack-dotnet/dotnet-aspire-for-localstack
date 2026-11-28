@@ -23,6 +23,8 @@ public static class ToolApp
             var root = FindRoot();
             var exitCode = args switch
             {
+                ["package-version", var gitRef, var defaultBranch, var run, var output] =>
+                    await PackageBuildVersion.WriteAsync(root, gitRef, defaultBranch, run, output, cancellation.Token).ConfigureAwait(false),
                 ["run-runtime", var runtime, var output] => await RuntimeRunner.RunAsync(root, runtime, output, RuntimeEvidence.DefaultFramework, cancellation.Token).ConfigureAwait(false),
                 ["run-runtime", var runtime, var output, var framework] => await RuntimeRunner.RunAsync(root, runtime, output, framework, cancellation.Token).ConfigureAwait(false),
                 ["validate-runtime", var current, var legacy] => await ValidatePairAsync(root, current, legacy, RuntimeEvidence.DefaultFramework).ConfigureAwait(false),
