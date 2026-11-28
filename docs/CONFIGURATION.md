@@ -199,7 +199,7 @@ authenticity against someone who can rewrite the whole folder.
 
 The secret-free CI suite runs the legacy profile on both frameworks. Trusted CI
 validates a current and legacy pair for each framework before publication and
-uploads each pair separately as `runtime-evidence-<sha>-<framework>`.
+uploads their per-profile, per-framework records together as `runtime-evidence-<sha>`.
 
 Report publication fails closed when an activation token is present. Every report
 is masked, then checked for the raw, HTML-encoded and URI-escaped token in its

@@ -3,7 +3,8 @@
     <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
     <OutputType>Exe</OutputType>
     <IsAspireHost>true</IsAspireHost>
-    <NoWarn>$(NoWarn);CS8002;ASPIRE004</NoWarn> <!-- AWS CDK packages are not signed --> <!-- Is referenced by an Aspire Host project, but it is not an executable -->
+    <!-- AWS creates executable wrappers for Lambda class libraries; the generated Projects metadata is required. -->
+    <NoWarn>$(NoWarn);ASPIRE004</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
