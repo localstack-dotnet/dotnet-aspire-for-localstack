@@ -15,6 +15,7 @@ This repository must explain current behavior and accepted decisions without acc
 | How do we review unnecessary complexity, weakened evidence, and suppressions? | [Slop review](slop-review.md) |
 | How do we scope and review a PR, handle deviations, and decide delivery readiness? | [Workflow](workflow.md) |
 | Why is the hosting wiring shaped the way it is? | [Hosting model](../architecture/hosting-model.md) |
+| Which hard-to-reverse decisions were made, and why? | [Architecture decisions](../adr/README.md) |
 | How does a consumer configure the package? | [Configuration](../CONFIGURATION.md) and the [root README](../../README.md) |
 | Which upstream defects affect this package, and what closes them? | [Upstream Watch](../upstream-watch.md) |
 | Which words mean what? | [Glossary](../../GLOSSARY.md) |
