@@ -156,20 +156,24 @@ the package does not delete user data or license caches to make them work.
 
 ### Shared Runtime Validation and Trusted CI
 
-The C# entry point runs the full integration project for either `current` or
-`legacy`, using standard `dotnet test`. This includes the common runtime scenarios
-and the configuration/manifest tests; it does not filter the project to the common
+The C# entry point runs the full integration project for a `current` or
+`legacy` profile on one target framework, using standard `dotnet test`. This
+includes the common runtime scenarios and the configuration/manifest tests; it does not filter the project to the common
 manifest. Native HTML, JSON and TRX reports remain enabled. Error messages, stack
 traces and live command output are retained, with activation tokens masked rather
 than entire diagnostic sections removed.
 
 ```sh
-dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/runtime/legacy
-dotnet tools/localstack-tool.cs -- run-runtime current artifacts/runtime/current
-dotnet tools/localstack-tool.cs -- validate-runtime artifacts/runtime/current artifacts/runtime/legacy
+for framework in net10.0 net11.0; do
+  output="artifacts/runtime/$framework"
+  dotnet tools/localstack-tool.cs -- run-runtime legacy "$output/legacy" "$framework" || exit
+  dotnet tools/localstack-tool.cs -- run-runtime current "$output/current" "$framework" || exit
+  dotnet tools/localstack-tool.cs -- validate-runtime "$output/current" "$output/legacy" "$framework" || exit
+done
 ```
 
-Use new or empty output directories. Current requires `LOCALSTACK_AUTH_TOKEN` in
+Use new or empty output directories. When omitted, the framework argument defaults
+to `net10.0`. Current requires `LOCALSTACK_AUTH_TOKEN` in
 the process environment, never in command arguments. Each profile's test step,
 including its build, has a 30-minute limit. A step that exceeds it, for example one
 blocked in native code that the test platform's own timeout cannot interrupt, has its
@@ -183,7 +187,7 @@ boundary: the command fails before starting rather than disabling reporting or
 uploading an unmasked report. The existing secret-free/unit upload path is retained.
 
 Each run writes `profile-run.json` (`schema_version` 2). It records the execution-time
-revision and source cleanliness, an `execution_id`, and the SHA-256 of `runtime.trx`
+revision, source cleanliness, target configuration, an `execution_id`, and the SHA-256 of `runtime.trx`
 and of every host image receipt. The integration tests receive the same id through
 `LOCALSTACK_TEST_EXECUTION_ID` and write it into each receipt. Receipts show model
 selection, not successful startup by themselves. The validator requires:
@@ -195,6 +199,10 @@ selection, not successful startup by themselves. The validator requires:
 Evidence from an older schema, a dirty development run or a missing credential
 cannot certify a release. The hashes prove consistency within one run's folder, not
 authenticity against someone who can rewrite the whole folder.
+
+The secret-free CI suite runs the legacy profile on both frameworks. Trusted CI
+validates a current and legacy pair for each framework before publication and
+uploads each pair separately as `runtime-evidence-<sha>-<framework>`.
 
 Report publication fails closed when an activation token is present. Every report
 is masked, then checked for the raw, HTML-encoded and URI-escaped token in its

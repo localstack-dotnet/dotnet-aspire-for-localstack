@@ -33,5 +33,5 @@ for tfm in "${TFMS[@]}"; do
   dotnet test --project "$PROJECT_PATH" -c "$CONFIGURATION" -f "$tfm" --no-build \
          --report-trx --report-trx-filename "testResults-$tfm.trx" \
          --results-directory "$RESULTS_DIR" \
-         -- --timeout 10m
+         -- --timeout 10m --minimum-expected-tests 1
 done

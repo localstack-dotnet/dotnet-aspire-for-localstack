@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- AppHosts now require Aspire 17 and .NET 10. This changes the hosting package's target framework, not the target frameworks of the workloads it orchestrates. The 13.x integration no longer receives updates.
+- AppHosts now require Aspire 17. The hosting package ships .NET 10 and .NET 11 assets, and the unit and integration suites run on both frameworks. Workloads can target their own frameworks. The 13.x integration no longer receives updates.
+- Repository builds use the .NET 11 SDK and C# 15. The packed-consumer compatibility check still uses the .NET 10 SDK and C# 12.
 
 ### Removed
 

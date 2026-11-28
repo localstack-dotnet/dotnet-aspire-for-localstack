@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
+        <TargetFrameworks>$(AllTargetFrameworks)</TargetFrameworks>
         <OutputType>Exe</OutputType>
         <ContinuousIntegrationBuild>false</ContinuousIntegrationBuild>
         <!-- Ad-hoc testing builders need the Aspire CLI bundle paths in this assembly. -->

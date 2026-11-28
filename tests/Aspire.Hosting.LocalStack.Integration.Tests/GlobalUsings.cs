@@ -1,6 +1,8 @@
 ﻿global using System.Globalization;
 global using System.Net;
+#if !NET11_0_OR_GREATER
 global using System.Net.Http.Json;
+#endif
 global using System.Text.Json;
 global using System.Text.Json.Nodes;
 global using Amazon;

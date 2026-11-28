@@ -41,6 +41,25 @@ public sealed class RuntimeToolingTests : IDisposable
     }
 
     [Test]
+    public async Task Runtime_Evidence_Belongs_To_The_Framework_That_Ran()
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            var frameworkOption = info.ArgumentList.IndexOf("--framework");
+            await Assert.That(frameworkOption).IsGreaterThanOrEqualTo(0);
+            await Assert.That(info.ArgumentList[frameworkOption + 1]).IsEqualTo("net11.0");
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        }, framework: "net11.0");
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        var observed = await RuntimeEvidence.ValidateAsync(Output(), "legacy", "revision", Manifest(), Images(), "net11.0");
+        await Assert.That(observed).Contains(("Example.Tests", "Works", null));
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(Output(), "legacy", "revision", Manifest(), Images(), "net10.0"); })
+            .ThrowsExactly<InvalidDataException>();
+    }
+
+    [Test]
     [Arguments("Failed")]
     [Arguments("NotExecuted")]
     public async Task Rejects_Nonpassing_Outcomes(string outcome)
@@ -976,14 +995,14 @@ public sealed class RuntimeToolingTests : IDisposable
 
     private async Task<int> RunFixtureAsync(Func<ProcessStartInfo, CancellationToken, Task<(int, string)>> execute,
         string? destination = null, Func<string[], Task<string>>? git = null, TimeSpan? stepLimit = null,
-        CancellationToken cancellationToken = default)
+        string framework = RuntimeEvidence.DefaultFramework, CancellationToken cancellationToken = default)
     {
         var root = _directory.CreateSubdirectory("root").FullName;
         Directory.CreateDirectory(Path.Combine(root, ".github/scripts"));
         Directory.CreateDirectory(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure"));
         await File.WriteAllTextAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json"), Manifest().ToJsonString(), cancellationToken);
         await File.WriteAllTextAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json"), Images().ToJsonString(), cancellationToken);
-        return await RuntimeRunner.RunAsync(root, "legacy", Output(), Secret, destination, (info, token) =>
+        return await RuntimeRunner.RunAsync(root, "legacy", Output(), framework, Secret, destination, (info, token) =>
         {
             _scratch.Add(Path.GetDirectoryName(info.Environment["GITHUB_STEP_SUMMARY"]!)!);
             return execute(info, token);

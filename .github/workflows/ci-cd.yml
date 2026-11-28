@@ -67,6 +67,7 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+          dotnet-version: '10.0.x'
 
       - name: "Prepare Aspire CLI bundle before parallel AppHost builds"
         shell: bash
@@ -110,7 +111,12 @@ jobs:
 
       - name: "Run secret-free legacy integration suite"
         if: runner.os == 'Linux'
-        run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/integration"
+        run: |
+          status=0
+          for framework in net10.0 net11.0; do
+            dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/integration/$framework" "$framework" || status=$?
+          done
+          exit "$status"
 
       - name: "Publish Test Results"
         id: test-results
@@ -204,6 +210,7 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+          dotnet-version: '10.0.x'
 
       - name: "Prepare Aspire CLI bundle before parallel AppHost builds"
         run: dotnet dnx --yes "Aspire.Cli@$(dotnet msbuild Directory.Packages.props -getProperty:AspireVersion)" -- setup
