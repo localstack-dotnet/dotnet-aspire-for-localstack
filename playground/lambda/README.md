@@ -77,7 +77,7 @@ The sample runs **4 Lambda functions as 5 Lambda resources** (the `Redirector` p
 |-------|---------|---------------|-----------------|
 | **Compute & Edge** | 5 × Lambda resources: `UrlShortenerLambda`, `RedirectorLambda`, `QrStatusLambda` (same Redirector project), `AnalyzerLambda`, `QrCodeGeneratorLambda` | **AWS Lambda Emulator** | `AddAWSLambdaFunction()` |
 | | HTTP API Gateway | **API Gateway Emulator** | `AddAWSAPIGatewayEmulator()` |
-| **Frontend** | Command Center web UI (`LocalStack.Lambda.Frontend`) | ASP.NET Core project | `AddProject()` |
+| **Frontend** | Command Center web UI (`LocalStack.Lambda.Frontend`) | ASP.NET Core project | `AddDotnetProject()` |
 | **Data** | DynamoDB table `Urls` (Streams enabled, `NEW_IMAGE`) | **LocalStack** | CDK Stack |
 | | DynamoDB table `UrlAnalytics` | **LocalStack** | CDK Stack |
 | **Messaging** | SQS Queue `url-analytics-events` | **LocalStack** | CDK Stack |

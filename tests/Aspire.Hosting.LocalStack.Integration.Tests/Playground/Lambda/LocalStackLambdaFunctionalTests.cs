@@ -25,6 +25,21 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
     };
 
     [Test]
+    public async Task Frontend_Should_Reach_LocalStack_DynamoDB(CancellationToken cancellationToken)
+    {
+        var notifications = fixture.App.Services.GetRequiredService<ResourceNotificationService>();
+        await notifications.WaitForResourceHealthyAsync("Frontend", cancellationToken);
+
+        using var client = fixture.App.CreateHttpClient("Frontend", "http");
+        using var response = await client.GetAsync(new Uri("/api/snapshot", UriKind.Relative), cancellationToken);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        using var document = JsonDocument.Parse(body);
+        await Assert.That(document.RootElement.TryGetProperty("links", out _)).IsTrue();
+        await Assert.That(document.RootElement.TryGetProperty("analyticsEvents", out _)).IsTrue();
+    }
+
+    [Test]
     public async Task UrlShortener_Should_Create_Short_Url(CancellationToken cancellationToken)
     {
         // Arrange

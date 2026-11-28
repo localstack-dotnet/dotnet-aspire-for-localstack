@@ -79,7 +79,7 @@ builder.UseLocalStack(localstack);  // 🪄 Automatically detects and configures
 var awsResources = builder.AddAWSCloudFormationTemplate("resources", "app-resources.template")
     .WithReference(localstack);  // Manual LocalStack reference
 
-var project = builder.AddProject<Projects.LocalStack_Provisioning_Frontend>("Frontend")
+var project = builder.AddDotnetProject("Frontend", "../LocalStack.Provisioning.Frontend/LocalStack.Provisioning.Frontend.csproj")
     .WithReference(localstack);  // Manual project reference
 ```
 

@@ -4,7 +4,8 @@
         <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
         <OutputType>Exe</OutputType>
         <ContinuousIntegrationBuild>false</ContinuousIntegrationBuild>
-        <IsAspireHost>false</IsAspireHost>
+        <!-- Ad-hoc testing builders need the Aspire CLI bundle paths in this assembly. -->
+        <IsAspireHost>true</IsAspireHost>
         <IsTestProject>true</IsTestProject>
         <NoWarn>$(NoWarn);CA2007;CA1515;CA5399</NoWarn>
         <NoError>$(NoError);CA2007;CA1515;CA5399</NoError>

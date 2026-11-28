@@ -23,6 +23,23 @@ public class LocalStackCdkResourceTests(LocalStackCdkFixture fixture)
     }
 
     [Test]
+    public async Task Frontend_Should_Start_With_LocalStack_Configuration(CancellationToken cancellationToken)
+    {
+        var notifications = fixture.App.Services.GetRequiredService<ResourceNotificationService>();
+        await notifications.WaitForResourceHealthyAsync("Frontend", cancellationToken);
+        var frontend = await notifications.WaitForResourceAsync("Frontend",
+            update => update.Snapshot.State?.Text == KnownResourceStates.Running, cancellationToken);
+        var useLocalStack = frontend.Snapshot.EnvironmentVariables.Single(variable => variable.Name == "LocalStack__UseLocalStack");
+        await Assert.That(useLocalStack.Value).IsEqualTo("True");
+
+        using var client = fixture.App.CreateHttpClient("Frontend", "http");
+        using var response = await client.GetAsync(new Uri("/", UriKind.Relative), cancellationToken);
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        await Assert.That(body).Contains("Provisioning");
+    }
+
+    [Test]
     public async Task CloudFormation_Stack_Should_Have_Required_Outputs()
     {
         var bucketName = fixture.StackOutputs.GetOutput("BucketName");

@@ -47,7 +47,7 @@ customStack.WithTag("aws-repo", "integrations-on-dotnet-aspire-for-aws");
 // Comment "WithReference(localstack)" if you use the autoconfiguration below with "builder.UseLocalStack(localstack);".
 // Add specific environment variables matching CloudFormation AppHost pattern.
 // Manual mode may add WithReference(localstack) before the WithEnvironment calls.
-builder.AddProject<Projects.LocalStack_Provisioning_Frontend>("Frontend")
+builder.AddDotnetProject("Frontend", "../LocalStack.Provisioning.Frontend/LocalStack.Provisioning.Frontend.csproj")
     .WithExternalHttpEndpoints()
     .WithReference(customStack)
     .WithEnvironment("ChatTopicArnEnv", customStack.GetOutput("ChatTopicArn"))
