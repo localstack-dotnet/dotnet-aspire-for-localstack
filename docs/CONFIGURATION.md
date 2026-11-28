@@ -205,15 +205,17 @@ when a later validation step fails. A run without a token copies its reports
 unchanged. The child writes the GitHub step summary to private scratch; the runner
 masks and checks it on every exit path before appending it to the real summary.
 
-PR validation uses only secret-free legacy checks. The trusted pair runs in the
+The CI and dependency review workflows cover PRs targeting `master` and `feature/*`,
+including `feature/aspire-17`. The CI build, unit tests and legacy integration suite
+run without the LocalStack CI token. The trusted pair runs in the
 reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-current`
 GitHub environment. The calling workflows pass the organization's `LOCALSTACK_AUTH_TOKEN`
 secret, a LocalStack CI token, to the reusable workflow as `LOCALSTACK_CI_AUTH_TOKEN`;
 the job exposes it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never uses a
 developer's personal token or a fork PR checkout. It runs on canonical master pushes,
-and on a manual run of the CI workflow or of `publish-nuget.yml` whose
-`trusted_revision` input equals the selected ref's SHA; a manual run on any other ref
-skips the pair, so it neither receives the token nor publishes. Every publication path
+and on a manual run of the CI workflow or of `publish-nuget.yml` in the canonical
+repository whose `trusted_revision` input equals the selected ref's SHA. A SHA
+mismatch skips the pair and publication. Every publication path
 needs the passing pair for the same SHA, plus a `verify-consumer` pass on the packed
 archive:
 - the CI workflow's continuous deployment;
@@ -227,7 +229,15 @@ this repository except fork pull requests. A pull request from a branch of this
 repository runs its own edited workflow files and can therefore read it. The model
 assumes that only the owner has write access; giving others write access requires
 moving the token to an environment-only secret first.
-A feature-package publication additionally needs the manual run's publication flag.
+
+To publish an Aspire 17 preview, run **CI/CD Pipeline** manually on `feature/aspire-17`
+in the canonical repository. Set `trusted_revision` to the full SHA of the reviewed
+commit at the selected branch tip and enable `publish_packages`. The build, both
+runtime profiles and the packed-consumer check must pass for that revision before CI
+pushes `17.0.0-preview.N` to GitHub Packages. `N` is the workflow run number. Rerunning
+the same run reuses the version, and the package push skips duplicates. Pushes and PRs
+on the integration branch do not publish previews.
+
 The environment and its protection rules are repository settings, and the CI token is an
 organization secret; the owner maintains both.
 
