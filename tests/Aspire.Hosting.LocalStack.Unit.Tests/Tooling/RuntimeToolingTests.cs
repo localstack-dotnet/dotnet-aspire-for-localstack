@@ -15,6 +15,21 @@ public sealed class RuntimeToolingTests : IDisposable
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("localstack-tools-tests-");
 
     [Test]
+    public async Task ConsumerVerification_Rejects_A_Candidate_With_A_Mismatched_Package_Hash()
+    {
+        var archive = Path.Combine(_directory.FullName, "candidate.nupkg");
+        var checksum = Path.Combine(_directory.FullName, "candidate.sha512");
+        await File.WriteAllTextAsync(archive, "candidate package bytes");
+        await File.WriteAllTextAsync(checksum, Convert.ToBase64String(SHA512.HashData(await File.ReadAllBytesAsync(archive))));
+
+        await ConsumerVerification.VerifyPackageHashAsync(archive, checksum, CancellationToken.None);
+        await File.WriteAllTextAsync(archive, "different package bytes");
+
+        await Assert.That(async () => await ConsumerVerification.VerifyPackageHashAsync(archive, checksum, CancellationToken.None))
+            .ThrowsExactly<InvalidDataException>();
+    }
+
+    [Test]
     public async Task Accepts_Complete_Runtime_Evidence()
     {
         await WriteEvidenceAsync();

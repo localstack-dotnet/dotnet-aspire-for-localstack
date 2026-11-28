@@ -277,8 +277,5 @@ public class LocalStackConnectionStringAvailableCallbackTests
             return resource.Annotations;
         }
 
-#pragma warning disable CS0618
-        public ILocalStackOptions Options => throw new NotSupportedException();
-#pragma warning restore CS0618
     }
 }

@@ -188,55 +188,6 @@ public class LocalStackHostingOptionsResolverTests
         await Assert.That(state!.Region).IsEqualTo("us-west-2");
     }
 
-    [Test]
-    public async Task Resolve_ExplicitLocalStackOptions_Bypasses_SectionBinding_But_AppliesAwsSdkConfigRegion()
-    {
-        using var config = WithBothSections(
-            legacyUseLocalStack: false,
-            legacyRegion: "legacy-region",
-            legacyKey: "legacy-key",
-            legacySecret: "legacy-secret",
-            legacyToken: "legacy-token",
-            canonicalEnabled: false,
-            canonicalRegion: "canonical-region",
-            canonicalKey: "canonical-key",
-            canonicalSecret: "canonical-secret",
-            canonicalToken: "canonical-token");
-
-        var explicitOptions = TestDataBuilders.CreateExplicitLocalStackOptions(
-            useLocalStack: true,
-            regionName: "explicit-region",
-            awsAccessKeyId: "explicit-key",
-            awsAccessKey: "explicit-secret",
-            awsSessionToken: "explicit-token");
-
-        var awsConfig = TestDataBuilders.CreateMockAWSConfig("eu-central-1");
-
-        var state = LocalStackHostingOptionsResolver.Resolve(
-            config,
-            awsConfig: awsConfig,
-            localStackOptions: explicitOptions);
-
-        await Assert.That(state).IsNotNull();
-        await Assert.That(state!.Enabled).IsTrue();
-        await Assert.That(state.Region).IsEqualTo("eu-central-1");
-        await Assert.That(state.AccessKeyId).IsEqualTo("explicit-key");
-        await Assert.That(state.SecretAccessKey).IsEqualTo("explicit-secret");
-        await Assert.That(state.SessionToken).IsEqualTo("explicit-token");
-    }
-
-    [Test]
-    public async Task Resolve_ExplicitDisabledLocalStackOptions_Returns_NoState_EvenWhenSectionsEnable()
-    {
-        using var config = WithCanonicalSection(enabled: true);
-
-        var explicitDisabled = TestDataBuilders.CreateExplicitLocalStackOptions(useLocalStack: false);
-
-        var state = LocalStackHostingOptionsResolver.Resolve(config, localStackOptions: explicitDisabled);
-
-        await Assert.That(state).IsNull();
-    }
-
     // ---- Step 2: validation tests --------------------------------------------
 
     [Test]

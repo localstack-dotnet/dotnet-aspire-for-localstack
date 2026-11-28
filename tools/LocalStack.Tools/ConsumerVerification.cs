@@ -31,7 +31,7 @@ internal static class ConsumerVerification
             var cached = Path.Combine(scratch.FullName, "candidate-packages", PackageId.ToLowerInvariant(), version.ToLowerInvariant());
             var checksum = Path.Combine(cached, $"{PackageId.ToLowerInvariant()}.{version.ToLowerInvariant()}.nupkg.sha512");
             var saved = await VerifyHashControlsAsync(archive, checksum, cancellationToken).ConfigureAwait(false);
-            var bytes = await ReadEntryAsync(archive, "lib/net8.0/" + Library, cancellationToken).ConfigureAwait(false);
+            var bytes = await ReadEntryAsync(archive, "lib/net10.0/" + Library, cancellationToken).ConfigureAwait(false);
             var expected = Convert.ToHexString(SHA256.HashData(bytes));
             if (Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(Path.Combine(candidate, Library), cancellationToken).ConfigureAwait(false))) != expected)
             {
@@ -66,11 +66,12 @@ internal static class ConsumerVerification
             {
                 ["baseline_package"] = "13.4.0",
                 ["candidate_package"] = version,
-                ["sdk_family"] = "8.0",
+                ["sdk_family"] = "10.0",
+                ["target_framework"] = "net10.0",
                 ["language"] = "C#12",
                 ["package_sha512_verified"] = true,
                 ["source_consumer"] = "passed",
-                ["old_binary_candidate_graph"] = "passed",
+                ["retained_api_old_binary_candidate_graph"] = "passed",
                 ["candidate_package_sha512"] = saved.Trim(),
                 ["loaded_library_sha256"] = expected,
                 ["package_hash_negative"] = true,
@@ -141,7 +142,7 @@ internal static class ConsumerVerification
     private static async Task<byte[]> ReadEntryAsync(string archive, string name, CancellationToken cancellationToken)
     {
         using var package = ZipFile.OpenRead(archive);
-        var entry = package.GetEntry(name) ?? throw new InvalidDataException("The packed net8 library is missing.");
+        var entry = package.GetEntry(name) ?? throw new InvalidDataException("The packed net10 library is missing.");
         var stream = entry.Open();
         await using var streamLifetime = stream.ConfigureAwait(false);
         var buffer = new MemoryStream();
@@ -170,9 +171,9 @@ internal static class ConsumerVerification
         var configuration = Path.Combine(directory, "NuGet.Config");
         await File.WriteAllTextAsync(configuration, new XDocument(new XElement("configuration", sources)).ToString(), cancellationToken).ConfigureAwait(false);
         var sdk = await ExecuteAsync(["--version"], "sdk").ConfigureAwait(false);
-        if (!sdk.Trim().StartsWith("8.0.", StringComparison.Ordinal))
+        if (!sdk.Trim().StartsWith("10.0.", StringComparison.Ordinal))
         {
-            throw new InvalidDataException("An installed SDK8 is required; no SDK installation was attempted.");
+            throw new InvalidDataException("An installed SDK10 is required; no SDK installation was attempted.");
         }
 
         await ExecuteAsync(["restore", "--configfile", configuration, "-p:ConsumerPackageVersion=" + version, .. ConsumerProperties], "restore").ConfigureAwait(false);
@@ -183,7 +184,7 @@ internal static class ConsumerVerification
         }
 
         await ExecuteAsync(build, "build").ConfigureAwait(false);
-        return Path.Combine(directory, "bin/Release/net8.0");
+        return Path.Combine(directory, "bin/Release/net10.0");
 
         async Task<string> ExecuteAsync(IEnumerable<string> arguments, string step)
         {
@@ -206,4 +207,5 @@ internal static class ConsumerVerification
             throw new InvalidDataException("The source or old-binary consumer did not complete on the candidate graph.");
         }
     }
+
 }

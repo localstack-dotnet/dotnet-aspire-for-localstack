@@ -18,7 +18,6 @@ global using Aspire.Hosting.LocalStack.Internal;
 global using Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
 global using LocalStack.Client.Contracts;
 global using LocalStack.Client.Enums;
-global using LocalStack.Client.Options;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.Diagnostics.HealthChecks;
 global using NSubstitute;

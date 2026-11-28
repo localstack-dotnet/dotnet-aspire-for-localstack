@@ -3,6 +3,39 @@
 public class AddLocalStackTests
 {
     [Test]
+    public async Task AddLocalStack_Positional_Nulls_Should_Use_Configuration_And_Invoke_Container_Callback()
+    {
+        var defaultBuilder = TestApplicationBuilder.CreateBuilder([]);
+        var twoArgumentBuilder = TestApplicationBuilder.CreateBuilder([]);
+        var threeArgumentBuilder = TestApplicationBuilder.CreateBuilder([]);
+        var callbackBuilder = TestApplicationBuilder.CreateBuilder([]);
+        var nullBuilder = TestApplicationBuilder.CreateBuilder([]);
+        AddCanonicalLocalStackConfiguration(defaultBuilder, enabled: true, region: "configured-region");
+        AddCanonicalLocalStackConfiguration(twoArgumentBuilder, enabled: true, region: "configured-region");
+        AddCanonicalLocalStackConfiguration(threeArgumentBuilder, enabled: true, region: "configured-region");
+        AddCanonicalLocalStackConfiguration(callbackBuilder, enabled: true, region: "configured-region");
+        AddCanonicalLocalStackConfiguration(nullBuilder, enabled: true, region: "configured-region");
+        var containerCalled = false;
+
+        var expected = defaultBuilder.AddLocalStack("localstack");
+        var twoArguments = twoArgumentBuilder.AddLocalStack("localstack", null);
+        var threeArguments = threeArgumentBuilder.AddLocalStack("localstack", null, null);
+        var withCallback = callbackBuilder.AddLocalStack("localstack", null, null, _ => containerCalled = true);
+        var allNull = nullBuilder.AddLocalStack("localstack", null, null, null);
+
+        await Assert.That(expected).IsNotNull();
+        await Assert.That(twoArguments).IsNotNull();
+        await Assert.That(threeArguments).IsNotNull();
+        await Assert.That(withCallback).IsNotNull();
+        await Assert.That(allNull).IsNotNull();
+        await Assert.That(containerCalled).IsTrue();
+        await AssertEquivalentState(expected!.Resource.GetHostingState(), withCallback!.Resource.GetHostingState());
+        await AssertEquivalentState(expected.Resource.GetHostingState(), twoArguments!.Resource.GetHostingState());
+        await AssertEquivalentState(expected.Resource.GetHostingState(), threeArguments!.Resource.GetHostingState());
+        await AssertEquivalentState(expected.Resource.GetHostingState(), allNull!.Resource.GetHostingState());
+    }
+
+    [Test]
     public async Task AddLocalStack_ApprovedOverloads_Should_Compile_Without_Ambiguity()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);

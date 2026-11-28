@@ -1,5 +1,4 @@
 using Aspire.Hosting.AWS;
-using LocalStack.Client.Contracts;
 using LocalStack.Client.Options;
 using Microsoft.Extensions.Configuration;
 
@@ -7,7 +6,7 @@ namespace Aspire.Hosting.LocalStack.Internal;
 
 /// <summary>
 /// Resolves <see cref="LocalStackHostingOptions"/> from the active configuration, an optional
-/// callback, an optional legacy <see cref="ILocalStackOptions"/>, and an optional
+/// callback and an optional
 /// <see cref="IAWSSDKConfig"/> into an immutable <see cref="LocalStackHostingState"/>. The
 /// resolver applies the precedence required by the LocalStack.Hosting contract: defaults,
 /// the legacy <c>LocalStack</c> section, the canonical <c>Aspire:Hosting:LocalStack</c>
@@ -31,10 +30,6 @@ internal static class LocalStackHostingOptionsResolver
     /// <param name="configuration">Application configuration. Never mutated.</param>
     /// <param name="awsConfig">Optional AWS SDK configuration whose <see cref="IAWSSDKConfig.Region"/>
     /// overrides the resolved <see cref="LocalStackHostingOptions.Region"/>.</param>
-    /// <param name="localStackOptions">
-    /// When non-null, an explicit legacy <see cref="ILocalStackOptions"/> instance that bypasses
-    /// section binding entirely. <see cref="IAWSSDKConfig.Region"/> is still applied.
-    /// </param>
     /// <param name="configureOptions">Optional callback invoked after section binding; overrides
     /// canonical values but is itself overridden by <see cref="IAWSSDKConfig.Region"/>.</param>
     /// <returns>The frozen <see cref="LocalStackHostingState"/>, or <see langword="null"/> when disabled.</returns>
@@ -47,17 +42,9 @@ internal static class LocalStackHostingOptionsResolver
     public static LocalStackHostingState? Resolve(
         IConfiguration configuration,
         IAWSSDKConfig? awsConfig = null,
-        ILocalStackOptions? localStackOptions = null,
         Action<LocalStackHostingOptions>? configureOptions = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-
-        // Explicit legacy ILocalStackOptions bypasses section binding but still receives the
-        // IAWSSDKConfig.Region override.
-        if (localStackOptions is not null)
-        {
-            return BuildStateFromExplicitLegacyOptions(localStackOptions, awsConfig);
-        }
 
         var options = new LocalStackHostingOptions();
         // LocalStack.Client's defaults for these compatibility flags are false; preserve
@@ -119,42 +106,6 @@ internal static class LocalStackHostingOptionsResolver
             SessionToken = options.SessionToken,
             UseSsl = legacyUseSsl,
             UseLegacyPorts = legacyUseLegacyPorts,
-        };
-    }
-
-    private static LocalStackHostingState? BuildStateFromExplicitLegacyOptions(
-        ILocalStackOptions legacy,
-        IAWSSDKConfig? awsConfig)
-    {
-        if (!legacy.UseLocalStack)
-        {
-            return null;
-        }
-
-        var region = awsConfig is { Region: not null }
-            ? awsConfig.Region.SystemName
-            : legacy.Session.RegionName;
-
-        var options = new LocalStackHostingOptions
-        {
-            Enabled = true,
-            Region = region,
-            AccessKeyId = legacy.Session.AwsAccessKeyId,
-            SecretAccessKey = legacy.Session.AwsAccessKey,
-            SessionToken = legacy.Session.AwsSessionToken,
-        };
-
-        ValidateEnabled(options);
-
-        return new LocalStackHostingState
-        {
-            Enabled = options.Enabled,
-            Region = options.Region,
-            AccessKeyId = options.AccessKeyId,
-            SecretAccessKey = options.SecretAccessKey,
-            SessionToken = options.SessionToken,
-            UseSsl = legacy.Config.UseSsl,
-            UseLegacyPorts = legacy.Config.UseLegacyPorts,
         };
     }
 

@@ -2,8 +2,6 @@ using System.Security.Cryptography;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack;
-using Aspire.Hosting.LocalStack.Configuration;
-using LocalStack.Client.Options;
 
 if (args.Length != 1)
 {
@@ -18,32 +16,42 @@ if (!string.Equals(loadedHash, args[0], StringComparison.OrdinalIgnoreCase))
 }
 
 var builder = DistributedApplication.CreateBuilder([]);
-var options = new LocalStackOptions(false, new SessionOptions(), new ConfigOptions())
-    .WithEdgePort(4566).WithRegion("eu-central-1");
-var oldShape = builder.AddLocalStack("old-shape", localStackOptions: options, awsConfig: null, configureContainer: null);
-if (oldShape is not null || builder.AddLocalStack() is not null || !ReferenceEquals(builder.UseLocalStack(null), builder))
+var worker = builder.AddExecutable("worker", "worker", ".");
+if (!ReferenceEquals(builder.UseLocalStack(null), builder)
+    || builder.AddAWSCDKBootstrapCloudFormationTemplateForLocalStack(null) is not null
+    || !ReferenceEquals(worker.WithReference((IResourceBuilder<ILocalStackResource>?)null), worker))
 {
     return 4;
 }
 
-var legacyResource = new LocalStackResource("old-resource", options);
-if (legacyResource.Options.UseLocalStack || legacyResource.Options.Session.RegionName != "eu-central-1"
-    || builder.AddLocalStackOptions().UseLocalStack)
+#if CANDIDATE_FLUENT
+if (builder.AddLocalStack() is not null || builder.AddLocalStack("named") is not null)
 {
     return 5;
 }
 
-#if CANDIDATE_FLUENT
+builder.Configuration["Aspire:Hosting:LocalStack:Enabled"] = "true";
+builder.Configuration["Aspire:Hosting:LocalStack:Region"] = "eu-central-1";
+var containerCalled = false;
+var twoArguments = builder.AddLocalStack("two-arguments", null);
+var threeArguments = builder.AddLocalStack("three-arguments", null, null);
+var positional = builder.AddLocalStack("positional", null, null, _ => containerCalled = true);
+var allNull = builder.AddLocalStack("all-null", null, null, null);
+if (twoArguments is null || threeArguments is null || positional is null || allNull is null || !containerCalled)
+{
+    return 6;
+}
+
 var parameter = builder.AddParameter("activation", () => "synthetic-consumer-probe", secret: true);
 var container = new LocalStackContainerOptions();
 if (!ReferenceEquals(container.WithLegacy().WithLegacy(false).WithAuthToken("synthetic").WithAuthToken(parameter), container))
 {
-    return 6;
+    return 7;
 }
 if (builder.AddLocalStack("new-shape", awsConfig: null, hosting => hosting.WithEnabled(false),
         image => image.WithLegacy().WithAuthToken(parameter)) is not null)
 {
-    return 7;
+    return 8;
 }
 #endif
 
