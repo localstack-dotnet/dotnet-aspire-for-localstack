@@ -157,8 +157,8 @@ the package does not delete user data or license caches to make them work.
 ### Shared Runtime Validation and Trusted CI
 
 The C# entry point runs the full integration project for a `current` or
-`legacy` profile on one target framework, using standard `dotnet test`. This includes the common runtime scenarios
-and the configuration/manifest tests; it does not filter the project to the common
+`legacy` profile on one target framework, using standard `dotnet test`. This
+includes the common runtime scenarios and the configuration/manifest tests; it does not filter the project to the common
 manifest. Native HTML, JSON and TRX reports remain enabled. Error messages, stack
 traces and live command output are retained, with activation tokens masked rather
 than entire diagnostic sections removed.
@@ -200,6 +200,10 @@ Evidence from an older schema, a dirty development run or a missing credential
 cannot certify a release. The hashes prove consistency within one run's folder, not
 authenticity against someone who can rewrite the whole folder.
 
+The secret-free CI suite runs the legacy profile on both frameworks. Trusted CI
+validates a current and legacy pair for each framework before publication and
+uploads each pair separately as `runtime-evidence-<sha>-<framework>`.
+
 Report publication fails closed when an activation token is present. Every report
 is masked, then checked for the raw, HTML-encoded and URI-escaped token in its
 relative path, its text, its JSON keys and the decoded TUnit HTML payload, before
@@ -209,7 +213,7 @@ when a later validation step fails. A run without a token copies its reports
 unchanged. The child writes the GitHub step summary to private scratch; the runner
 masks and checks it on every exit path before appending it to the real summary.
 
-PR validation uses the secret-free legacy suite on both target frameworks. The trusted pair runs in the
+PR validation uses only secret-free legacy checks. The trusted pair runs in the
 reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-current`
 GitHub environment. The calling workflows pass the organization's `LOCALSTACK_AUTH_TOKEN`
 secret, a LocalStack CI token, to the reusable workflow as `LOCALSTACK_CI_AUTH_TOKEN`;
@@ -217,10 +221,8 @@ the job exposes it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never u
 developer's personal token or a fork PR checkout. It runs on canonical master pushes,
 and on a manual run of the CI workflow or of `publish-nuget.yml` whose
 `trusted_revision` input equals the selected ref's SHA; a manual run on any other ref
-skips the pair, so it neither receives the token nor publishes. The workflow validates
-each framework's pair independently and uploads a separate artifact named with its
-framework and SHA. Every publication path needs both passing pairs for the same SHA,
-plus a `verify-consumer` pass on the packed
+skips the pair, so it neither receives the token nor publishes. Every publication path
+needs the passing pair for the same SHA, plus a `verify-consumer` pass on the packed
 archive:
 - the CI workflow's continuous deployment;
 - the manual `publish-nuget.yml` workflow.
