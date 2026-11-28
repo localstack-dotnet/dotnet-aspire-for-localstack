@@ -156,24 +156,21 @@ the package does not delete user data or license caches to make them work.
 
 ### Shared Runtime Validation and Trusted CI
 
-The C# entry point runs the full integration project for a `current` or
-`legacy` profile on one target framework, using standard `dotnet test`. This
+The C# entry point reads `AllTargetFrameworks` from MSBuild and runs the full
+integration project for a `current` or `legacy` profile on each framework, using standard `dotnet test`. This
 includes the common runtime scenarios and the configuration/manifest tests; it does not filter the project to the common
 manifest. Native HTML, JSON and TRX reports remain enabled. Error messages, stack
 traces and live command output are retained, with activation tokens masked rather
 than entire diagnostic sections removed.
 
 ```sh
-for framework in net10.0 net11.0; do
-  output="artifacts/runtime/$framework"
-  dotnet tools/localstack-tool.cs -- run-runtime legacy "$output/legacy" "$framework" || exit
-  dotnet tools/localstack-tool.cs -- run-runtime current "$output/current" "$framework" || exit
-  dotnet tools/localstack-tool.cs -- validate-runtime "$output/current" "$output/legacy" "$framework" || exit
-done
+dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/runtime/legacy
+dotnet tools/localstack-tool.cs -- run-runtime current artifacts/runtime/current
+dotnet tools/localstack-tool.cs -- validate-runtime artifacts/runtime/current artifacts/runtime/legacy
 ```
 
-Use new or empty output directories. When omitted, the framework argument defaults
-to `net10.0`. Current requires `LOCALSTACK_AUTH_TOKEN` in
+Use new or empty output directories. Each profile stores a separate record under
+its framework subdirectory. To diagnose one target, pass its framework as the final argument to both `run-runtime` and `validate-runtime`; these single-target commands use the supplied profile directories directly. Publication always uses the full set. Current requires `LOCALSTACK_AUTH_TOKEN` in
 the process environment, never in command arguments. Each profile's test step,
 including its build, has a 30-minute limit. A step that exceeds it, for example one
 blocked in native code that the test platform's own timeout cannot interrupt, has its
@@ -202,7 +199,7 @@ authenticity against someone who can rewrite the whole folder.
 
 The secret-free CI suite runs the legacy profile on both frameworks. Trusted CI
 validates a current and legacy pair for each framework before publication and
-uploads each pair separately as `runtime-evidence-<sha>-<framework>`.
+uploads their per-profile, per-framework records together as `runtime-evidence-<sha>`.
 
 Report publication fails closed when an activation token is present. Every report
 is masked, then checked for the raw, HTML-encoded and URI-escaped token in its
@@ -213,14 +210,14 @@ when a later validation step fails. A run without a token copies its reports
 unchanged. The child writes the GitHub step summary to private scratch; the runner
 masks and checks it on every exit path before appending it to the real summary.
 
-The CI and dependency review workflows cover PRs targeting `master` and `feature/*`,
-including `feature/aspire-17`. The CI build, unit tests and legacy integration suite
+The CI and dependency review workflows cover PRs targeting `master` and `release/**`.
+The CI build, unit tests and legacy integration suite
 run without the LocalStack CI token. The trusted pair runs in the
 reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-current`
 GitHub environment. The calling workflows pass the organization's `LOCALSTACK_AUTH_TOKEN`
 secret, a LocalStack CI token, to the reusable workflow as `LOCALSTACK_CI_AUTH_TOKEN`;
 the job exposes it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never uses a
-developer's personal token or a fork PR checkout. It runs on canonical pushes to `master` or `feature/aspire-17`,
+developer's personal token or a fork PR checkout. It runs on canonical pushes to `master` or a `release/**` branch,
 and on a manual run of the CI workflow or of `publish-nuget.yml` in the canonical
 repository whose `trusted_revision` input equals the selected ref's SHA. A SHA
 mismatch skips the pair and publication. Every publication path
@@ -238,12 +235,12 @@ repository runs its own edited workflow files and can therefore read it. The mod
 assumes that only the owner has write access; giving others write access requires
 moving the token to an environment-only secret first.
 
-Because only the owner has write access, pushes to the canonical `feature/aspire-17` branch publish a GitHub Packages preview after the same-SHA checks pass, except when only Markdown files or the root `LICENSE` change.
-To publish an Aspire 17 preview manually, run **CI/CD Pipeline** on `feature/aspire-17`
+Because only the owner has write access, pushes to a canonical `release/**` branch publish a GitHub Packages preview after the same-SHA checks pass, except when only Markdown files or the root `LICENSE` change.
+To publish a preview manually, run **CI/CD Pipeline** on the release branch
 in the canonical repository. Set `trusted_revision` to the full SHA of the reviewed
 commit at the selected branch tip and enable `publish_packages`. The build, both
 runtime profiles and the packed-consumer check must pass for that revision before CI
-pushes `17.0.0-preview.N` to GitHub Packages. `N` is the workflow run number. Rerunning
+pushes `<VersionPrefix>-preview.N` to GitHub Packages. `VersionPrefix` is the hosting project's evaluated MSBuild value; `N` is the workflow run number. Rerunning
 the same run reuses the version, and the package push skips duplicates. Pull requests do not publish previews.
 
 The environment and its protection rules are repository settings, and the CI token is an

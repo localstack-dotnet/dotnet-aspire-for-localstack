@@ -4,13 +4,7 @@
         <TargetFrameworks>$(AllTargetFrameworks)</TargetFrameworks>
         <OutputType>Exe</OutputType>
         <ContinuousIntegrationBuild>false</ContinuousIntegrationBuild>
-        <!-- Ad-hoc testing builders need the Aspire CLI bundle paths in this assembly. -->
-        <IsAspireHost>true</IsAspireHost>
-        <!-- MTP owns this process. An outer `aspire run` makes nested manifest publishers wait for its backchannel. -->
-        <ASPIRE_SUPPRESS_CLI_RUN_HOOK>true</ASPIRE_SUPPRESS_CLI_RUN_HOOK>
         <IsTestProject>true</IsTestProject>
-        <NoWarn>$(NoWarn);CA2007;CA1515;CA5399</NoWarn>
-        <NoError>$(NoError);CA2007;CA1515;CA5399</NoError>
     </PropertyGroup>
 
     <ItemGroup>
@@ -18,7 +12,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Aspire.Hosting.AppHost"/>
         <PackageReference Include="AWSSDK.Core"/>
         <PackageReference Include="AWSSDK.DynamoDBv2"/>
         <PackageReference Include="AWSSDK.SQS"/>
@@ -29,6 +22,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <ProjectReference Include="..\Aspire.Hosting.LocalStack.Integration.AppHost\Aspire.Hosting.LocalStack.Integration.AppHost.csproj"/>
         <ProjectReference Include="..\..\playground\lambda\LocalStack.Lambda.AppHost\LocalStack.Lambda.AppHost.csproj"/>
         <ProjectReference Include="..\..\playground\provisioning\LocalStack.Provisioning.CDK.AppHost\LocalStack.Provisioning.CDK.AppHost.csproj"/>
         <ProjectReference Include="..\..\playground\provisioning\LocalStack.Provisioning.Frontend\LocalStack.Provisioning.Frontend.csproj"/>

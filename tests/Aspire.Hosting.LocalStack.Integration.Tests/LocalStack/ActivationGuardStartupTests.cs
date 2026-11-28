@@ -14,10 +14,7 @@ public class ActivationGuardStartupTests
         cts.CancelAfter(TimeSpan.FromMinutes(2));
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cts.Token);
 
-        // Create has no non-generic async overload; the sync overload is a builder factory (no I/O).
-#pragma warning disable CA1849
-        await using var builder = DistributedApplicationTestingBuilder.Create(runtime.CreateAppHostArguments());
-#pragma warning restore CA1849
+        await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
         var localStack = builder.AddLocalStack(ResourceName, awsConfig: null,
             configureContainer: container => container.WithAuthToken(""));
         await Assert.That(localStack).IsNotNull();

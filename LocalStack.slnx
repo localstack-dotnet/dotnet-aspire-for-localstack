@@ -22,6 +22,7 @@
     <Project Path="src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Aspire.Hosting.LocalStack.Integration.AppHost/Aspire.Hosting.LocalStack.Integration.AppHost.csproj" />
     <Project Path="tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj" />
     <Project Path="tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj" />
   </Folder>

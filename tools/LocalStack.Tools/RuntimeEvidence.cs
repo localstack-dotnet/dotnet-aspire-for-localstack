@@ -7,8 +7,6 @@ namespace LocalStack.Tools;
 
 internal static class RuntimeEvidence
 {
-    internal const string DefaultFramework = "net10.0";
-
     private static readonly string[] CounterNames = ["total", "executed", "passed"];
     private static readonly string[] ImageFields = ["registry", "image", "tag", "digest"];
     private static readonly string[] RunFields = ["schema_version", "runtime_id", "revision", "source_clean", "configuration", "status", "execution_id", "artifact_sha256"];
@@ -16,13 +14,10 @@ internal static class RuntimeEvidence
 
     internal static async Task<HashSet<(string Class, string Method, string? Case)>> ValidateAsync(
         string directory, string runtime, string revision, JsonNode manifest, JsonNode images,
-        string framework = DefaultFramework, bool requireClean = true)
+        string framework, bool requireClean = true)
     {
         var configuration = GetConfiguration(framework);
-        if (!Directory.Exists(directory) || File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint))
-        {
-            throw new InvalidDataException("The runtime evidence directory is missing or linked.");
-        }
+        RequireDirectory(directory);
 
         var run = await ReadAsync(Path.Combine(directory, "profile-run.json")).ConfigureAwait(false);
         RequireFields(run, RunFields);
@@ -95,7 +90,7 @@ internal static class RuntimeEvidence
     }
 
     internal static async Task<int> ValidatePairAsync(string current, string legacy, string revision, JsonNode manifest, JsonNode images,
-        string framework = DefaultFramework)
+        string framework)
     {
         var first = await ValidateAsync(current, "current", revision, manifest, images, framework).ConfigureAwait(false);
         var second = await ValidateAsync(legacy, "legacy", revision, manifest, images, framework).ConfigureAwait(false);
@@ -107,11 +102,22 @@ internal static class RuntimeEvidence
         return first.Count;
     }
 
-    internal static string GetConfiguration(string framework) => framework switch
+    internal static string GetConfiguration(string framework) => $"{ToolApp.Configuration}/{framework}";
+
+    internal static void RequireDirectory(string directory)
     {
-        DefaultFramework or "net11.0" => $"Release/{framework}",
-        _ => throw new ArgumentException("Runtime evidence requires net10.0 or net11.0.", nameof(framework)),
-    };
+        if (!Directory.Exists(directory) || File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint))
+        {
+            throw new InvalidDataException($"The runtime evidence directory is missing or linked: {directory}");
+        }
+    }
+
+    internal static async Task<(JsonNode Manifest, JsonNode Images)> ReadInputsAsync(string root)
+    {
+        var manifest = await ReadAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json")).ConfigureAwait(false);
+        var images = await ReadAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json")).ConfigureAwait(false);
+        return (manifest, images);
+    }
 
     internal static async Task<JsonNode> ReadAsync(string path)
     {

@@ -40,9 +40,6 @@ jobs:
     name: "Publish to ${{ github.event.inputs.package-source }}"
     runs-on: ubuntu-24.04
     needs: [runtime-pair]
-    env:
-      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
-
     permissions:
       contents: read
       packages: write
@@ -52,22 +49,9 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@v7
 
-      - name: "Setup .NET SDK"
-        uses: actions/setup-dotnet@v5
+      - uses: ./.github/actions/setup-build
         with:
-          global-json-file: global.json
-          dotnet-version: '10.0.x'
-
-      - name: "Prepare Aspire CLI bundle before parallel AppHost builds"
-        run: dotnet dnx --yes "Aspire.Cli@$(dotnet msbuild Directory.Packages.props -getProperty:AspireVersion)" -- setup
-
-      - name: "Cache NuGet packages"
-        uses: actions/cache@v6
-        with:
-          path: ${{ github.workspace }}/.nuget/packages
-          key: ${{ runner.os }}-nugetv2-${{ hashFiles('**/Directory.Packages.props') }}-${{ hashFiles('**/*.csproj') }}-${{ hashFiles('**/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-nugetv2-
+          check-source: 'true'
 
       - name: "Restore Dependencies"
         run: dotnet restore
@@ -76,12 +60,7 @@ jobs:
         run: dotnet build --configuration Release --no-restore
 
       - name: "Run Unit Tests"
-        run: |
-          project="$GITHUB_WORKSPACE/tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj"
-          for framework in net10.0 net11.0; do
-            dotnet test --project "$project" --framework "$framework" --verbosity normal --configuration Release --no-build \
-              -- --timeout 5m --minimum-expected-tests 1
-          done
+        run: dotnet tools/localstack-tool.cs -- run-unit artifacts/publication-unit-results
 
       - name: "Print Package Information"
         run: |

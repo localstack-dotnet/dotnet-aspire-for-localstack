@@ -59,7 +59,8 @@ internal static class ProcessRunner
         }
         catch (IOException exception) when (failure is not null)
         {
-            await Console.Error.WriteLineAsync($"Secondary {exception.GetType().Name}: {ReportRedaction.Mask(exception.Message, secret)}").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync($"Secondary {exception.GetType().Name}: {ReportRedaction.Mask(exception.Message, secret)}".AsMemory(),
+                CancellationToken.None).ConfigureAwait(false);
         }
 
         failure?.Throw();

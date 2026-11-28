@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project>
   <PropertyGroup>
-    <DefaultTargetFramework>net10.0</DefaultTargetFramework>
-    <AllTargetFrameworks>$(DefaultTargetFramework);net11.0</AllTargetFrameworks>
+    <AllTargetFrameworks>net10.0;net11.0</AllTargetFrameworks>
+    <DefaultTargetFramework>$(AllTargetFrameworks.Split(';')[0])</DefaultTargetFramework>
     <LangVersion>15</LangVersion>
+    <AspireCliInvocationMode>DnxPinned</AspireCliInvocationMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Authors>LocalStack.NET, Deniz İrgin</Authors>

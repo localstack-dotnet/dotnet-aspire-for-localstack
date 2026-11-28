@@ -1,6 +1,6 @@
 using Amazon;
 using Aspire.Hosting.LocalStack.Container;
-using AWSCDK.AppHost;
+using LocalStack.Provisioning.CDK.AppHost;
 using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);

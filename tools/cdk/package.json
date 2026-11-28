@@ -1,0 +1,7 @@
+{
+  "name": "localstack-cdk-tooling",
+  "private": true,
+  "dependencies": {
+    "aws-cdk": "2.1148.0"
+  }
+}

@@ -8,49 +8,36 @@ on:
 
 jobs:
   runtime-pair:
-    name: "Runtime pair (${{ matrix.framework }})"
+    name: "Runtime pair"
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     environment: localstack-current
-    strategy:
-      fail-fast: false
-      matrix:
-        framework: [net10.0, net11.0]
     env:
-      RUNTIME_FRAMEWORK: ${{ matrix.framework }}
-      RUNTIME_RESULTS_DIR: ${{ github.workspace }}/artifacts/runtime/${{ matrix.framework }}
+      RUNTIME_RESULTS_DIR: artifacts/runtime
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v5
+      - uses: ./.github/actions/setup-build
         with:
-          global-json-file: global.json
-          dotnet-version: '10.0.x'
-      - name: "Prepare Aspire CLI bundle before parallel AppHost builds"
-        run: dotnet dnx --yes "Aspire.Cli@$(dotnet msbuild Directory.Packages.props -getProperty:AspireVersion)" -- setup
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-      - name: "Install AWS CDK CLI"
-        run: npm install -g aws-cdk@2.1148.0
+          integration: 'true'
       - name: "Run trusted legacy profile"
-        run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$RUNTIME_RESULTS_DIR/legacy" "$RUNTIME_FRAMEWORK"
+        run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$RUNTIME_RESULTS_DIR/legacy"
       - name: "Run trusted current profile"
         if: success() || failure()
         env:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_CI_AUTH_TOKEN }}
           MSBUILDDISABLENODEREUSE: '1'
           UseSharedCompilation: 'false'
-        run: dotnet tools/localstack-tool.cs -- run-runtime current "$RUNTIME_RESULTS_DIR/current" "$RUNTIME_FRAMEWORK"
+        run: dotnet tools/localstack-tool.cs -- run-runtime current "$RUNTIME_RESULTS_DIR/current"
       - name: "Require both passing clean-source runtime records"
         if: always()
-        run: dotnet tools/localstack-tool.cs -- validate-runtime "$RUNTIME_RESULTS_DIR/current" "$RUNTIME_RESULTS_DIR/legacy" "$RUNTIME_FRAMEWORK"
+        run: dotnet tools/localstack-tool.cs -- validate-runtime "$RUNTIME_RESULTS_DIR/current" "$RUNTIME_RESULTS_DIR/legacy"
       - name: "Upload runtime reports and evidence"
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: runtime-evidence-${{ github.sha }}-${{ matrix.framework }}
+          name: runtime-evidence-${{ github.sha }}
           path: ${{ env.RUNTIME_RESULTS_DIR }}
           retention-days: 7
