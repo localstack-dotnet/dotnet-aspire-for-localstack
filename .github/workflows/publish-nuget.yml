@@ -50,6 +50,8 @@ jobs:
         uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-build
+        with:
+          check-source: 'true'
 
       - name: "Restore Dependencies"
         run: dotnet restore

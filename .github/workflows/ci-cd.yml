@@ -63,6 +63,7 @@ jobs:
       - uses: ./.github/actions/setup-build
         with:
           integration: ${{ runner.os == 'Linux' }}
+          check-source: ${{ runner.os == 'Linux' }}
 
       - name: "Build"
         run: dotnet build --configuration Release

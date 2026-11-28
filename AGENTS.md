@@ -75,7 +75,7 @@ Layout: `src/` package source, `tests/` unit and integration tests, `playground/
 - Integration tests need Docker and a LocalStack-compatible runtime.
 - The Aspire MCP server only sees AppHosts launched with `aspire start` from the workspace. In-process `DistributedApplicationTestingBuilder` AppHosts are invisible to it, so debugging those stays on logs and the debugger.
 - Package versions live in `Directory.Packages.props`; strict analyzers and warnings-as-errors come from the shared project configuration.
-- After LLM-authored code, project, or test changes, run Slopwatch when it is available: `slopwatch analyze --fail-on warning --exclude "external/**,artifacts/**,**/bin/**,**/obj/**"`.
+- After code, project, or test changes, restore the repository tool manifest with `dotnet tool restore` and run `dotnet slopwatch analyze --fail-on warning --exclude "external/**,artifacts/**,**/bin/**,**/obj/**"`. Findings require review; never regenerate the baseline just to pass.
 
 ## Documentation
 
