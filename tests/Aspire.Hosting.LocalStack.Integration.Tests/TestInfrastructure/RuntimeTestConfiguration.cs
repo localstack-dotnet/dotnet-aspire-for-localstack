@@ -54,6 +54,10 @@ internal sealed class RuntimeTestConfiguration
             : "Playground:LocalStack:UseLegacy=false",
     ];
 
+    internal Task<IDistributedApplicationTestingBuilder> CreateTestAppHostAsync(CancellationToken cancellationToken) =>
+        DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Integration_AppHost>(
+            CreateAppHostArguments(), cancellationToken);
+
     internal static RuntimeTestImage ReadEffectiveImage(IResource resource)
     {
         ArgumentNullException.ThrowIfNull(resource);

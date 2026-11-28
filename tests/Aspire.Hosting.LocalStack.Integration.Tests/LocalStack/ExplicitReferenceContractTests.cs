@@ -26,9 +26,7 @@ public class ExplicitReferenceContractTests
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(timeout.Token);
-#pragma warning disable CA1849
-        await using var builder = DistributedApplicationTestingBuilder.Create(runtime.CreateAppHostArguments());
-#pragma warning restore CA1849
+        await using var builder = await runtime.CreateTestAppHostAsync(timeout.Token);
         var localStack = builder.AddLocalStack("localstack", awsConfig: null,
             options => options.WithEnabled(true).WithRegion("eu-central-1").WithCredentials("test", "test", "test"),
             container => runtime.ConfigureContainer(container));
