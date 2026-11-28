@@ -4,6 +4,29 @@ Date: 2026-11-28
 
 Defects that live in upstream code, not in this package. Each entry records the evidence, what this repository does in the meantime, and the trigger that closes it. A workaround here is a holding position with an exit, never a design.
 
+## Live: Internal AWS hosting types recognized by name
+
+The AWS hosting integration declares its
+[`CloudFormationReferenceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationReferenceAnnotation.cs#L6-L13),
+[`SDKResourceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/SDKResourceAnnotation.cs#L5-L11),
+[`SQSEventSourceResource`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Lambda/SQSEventSourceResource.cs#L6-L8),
+and [`DynamoDBStreamsEventSourceResource`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Lambda/DynamoDBStreamsEventSourceResource.cs#L6-L8)
+as internal types. Their concrete types cannot be referenced directly; the pollers'
+public `ExecutableResource` base also describes unrelated executables.
+
+The package recognizes the CloudFormation annotation and pollers by exact ordinal
+full name. Its table also pins the SDK annotation name; it does not currently use
+that name for routing. [`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs)
+checks all four names against the pinned AWS assembly, the annotation and executable
+shapes, and matching behavior. Run it when updating the AWS hosting dependency.
+The missing public seam is tracked as a draft under
+[roadmap W9](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w9--upstream);
+filing it needs owner approval.
+
+**Removal condition:** a public marker or seam in `Aspire.Hosting.AWS` that passes
+the same recognition and shape contract. Replace name recognition and update the
+contract test to exercise that public seam.
+
 ## Live: Slopwatch config does not set the failure threshold or scan exclusions
 
 Slopwatch.Cmd **0.5.0** ([configuration schema](https://github.com/Aaronontheweb/dotnet-slopwatch/blob/9827bcf940c555f16298980b7b2af9d205f9ece0/src/Slopwatch/Configuration/SlopwatchConfig.cs#L12-L34), [CLI options](https://github.com/Aaronontheweb/dotnet-slopwatch/blob/9827bcf940c555f16298980b7b2af9d205f9ece0/src/Slopwatch.Cmd/Commands/AnalyzeCommand.cs#L30-L40)) loads `.slopwatch/config.json` but ignores `failOn`, `exclude` and `excludePatterns`. With a new warning, plain `analyze` exited 0; the CLI warning threshold produced exit 1. Only CLI exclusions removed findings in the test `external/` and `artifacts/` directories.

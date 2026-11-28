@@ -2,8 +2,7 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
 
 /// <summary>
 /// Creates Aspire.Hosting.AWS helper resources (e.g., DynamoDB Streams event sources)
-/// by type name. Reflection-based discovery mirrors ConstantsTests: type discovery must
-/// not depend on whether another test already forced Aspire.Hosting.AWS into the AppDomain.
+/// by type name without depending on another test having loaded the AWS assembly.
 /// </summary>
 internal static class TestResourceFactory
 {

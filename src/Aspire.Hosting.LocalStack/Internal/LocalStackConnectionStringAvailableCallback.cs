@@ -3,6 +3,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS.CDK;
 using Aspire.Hosting.AWS.CloudFormation;
 using Aspire.Hosting.LocalStack.Annotations;
+using Aspire.Hosting.LocalStack.Aws;
 
 namespace Aspire.Hosting.LocalStack.Internal;
 
@@ -62,13 +63,13 @@ internal static class LocalStackConnectionStringAvailableCallback
                 {
                     LocalStackResourceConfigurator.ConfigureCloudFormationResource(cft, localStackUrl, hostingState);
                 }
-                else if (resource is ExecutableResource er && string.Equals(er.GetType().FullName, Constants.SQSEventSourceResource, StringComparison.Ordinal))
+                else if (resource is ExecutableResource er && AwsUpstreamTypes.Is(er, AwsUpstreamTypes.SqsEventSourceResource))
                 {
                     var executableResourceBuilder = builder.CreateResourceBuilder(er);
                     LocalStackResourceConfigurator.ConfigureSqsEventSourceResource(executableResourceBuilder, localStackUrl, hostingState);
                 }
                 else if (resource is ExecutableResource dynamoDbStreamsResource &&
-                         string.Equals(dynamoDbStreamsResource.GetType().FullName, Constants.DynamoDbStreamsEventSourceResource, StringComparison.Ordinal))
+                         AwsUpstreamTypes.Is(dynamoDbStreamsResource, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource))
                 {
                     var executableResourceBuilder = builder.CreateResourceBuilder(dynamoDbStreamsResource);
                     LocalStackResourceConfigurator.ConfigureDynamoDbStreamsEventSourceResource(executableResourceBuilder, localStackUrl, hostingState);

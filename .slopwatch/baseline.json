@@ -50,15 +50,6 @@
       "baselinedAt": "2026-11-28T16:47:18.0241759+00:00"
     },
     {
-      "hash": "40289b2b12b5b19a",
-      "ruleId": "SW002",
-      "filePath": "src/Aspire.Hosting.LocalStack/LocalStackResourceBuilderExtensions.cs",
-      "lineNumber": 1,
-      "codeSnippet": "#pragma warning disable IDE0130",
-      "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-11-28T16:47:18.0241721+00:00"
-    },
-    {
       "hash": "7c8949e1a45d1b9c",
       "ruleId": "SW004",
       "filePath": "tests/Aspire.Hosting.LocalStack.Integration.Tests/Playground/Lambda/LocalStackLambdaFunctionalTests.cs",

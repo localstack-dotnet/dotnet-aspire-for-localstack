@@ -1,4 +1,5 @@
 using Amazon;
+using Aspire.Hosting.LocalStack.Aws;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Internal;
 
@@ -100,7 +101,7 @@ public class LocalStackConnectionStringAvailableCallbackTests
     public async Task Callback_Should_Configure_DynamoDb_Streams_Event_Source_Resource()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var helperResource = TestResourceFactory.CreateExecutableResourceByTypeName(Constants.DynamoDbStreamsEventSourceResource, "ddb-streams-helper");
+        var helperResource = TestResourceFactory.CreateExecutableResourceByTypeName(AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "ddb-streams-helper");
         var connectionString = "http://localhost:4566";
 
         var localStackResource = new TestLocalStackResource(
@@ -204,7 +205,7 @@ public class LocalStackConnectionStringAvailableCallbackTests
         var source = new TestLocalStackResource("localstack", TestDataBuilders.CreateHostingState(), "http://localhost:12345");
         var template = builder.AddAWSCloudFormationTemplate("template", "not-read.json")
             .WithReference(builder.CreateResourceBuilder(source));
-        var tool = TestResourceFactory.CreateExecutableResourceByTypeName(Constants.SQSEventSourceResource, "sqs-helper");
+        var tool = TestResourceFactory.CreateExecutableResourceByTypeName(AwsUpstreamTypes.SqsEventSourceResource, "sqs-helper");
         builder.CreateResourceBuilder(tool).WithReference(builder.CreateResourceBuilder(source));
 
         await LocalStackConnectionStringAvailableCallback.CreateCallback(builder)(source, null!, CancellationToken.None);

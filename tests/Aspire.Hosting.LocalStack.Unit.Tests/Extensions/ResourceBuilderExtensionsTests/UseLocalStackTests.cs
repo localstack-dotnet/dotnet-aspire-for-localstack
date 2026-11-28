@@ -1,5 +1,6 @@
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Eventing;
+using Aspire.Hosting.LocalStack.Aws;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Extensions.ResourceBuilderExtensionsTests;
 
@@ -188,7 +189,7 @@ public class UseLocalStackTests
         await using var app = TestApplicationBuilder.Create(builder =>
         {
             var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
-            builder.AddResource(TestResourceFactory.CreateExecutableResourceByTypeName(Constants.DynamoDbStreamsEventSourceResource, "ddb-streams-helper"));
+            builder.AddResource(TestResourceFactory.CreateExecutableResourceByTypeName(AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "ddb-streams-helper"));
 
             builder.UseLocalStack(localStack);
         });

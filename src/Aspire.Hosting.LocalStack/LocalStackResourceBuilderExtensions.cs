@@ -1,4 +1,3 @@
-#pragma warning disable IDE0130
 // ReSharper disable CheckNamespace
 
 using System.Collections.Immutable;
@@ -10,6 +9,7 @@ using Aspire.Hosting.AWS.CloudFormation;
 using Aspire.Hosting.AWS.DynamoDB;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Annotations;
+using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.CDK;
 using Aspire.Hosting.LocalStack.Container;
 using Aspire.Hosting.LocalStack.Internal;
@@ -18,7 +18,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 
+#pragma warning disable IDE0130
 namespace Aspire.Hosting;
+#pragma warning restore IDE0130
 
 /// <summary>
 /// Provides extension methods for adding LocalStack resources to the application model.
@@ -106,14 +108,14 @@ public static class LocalStackResourceBuilderExtensions
                 }
             }
             else if (resource is ExecutableResource eventSourceResource &&
-                     (string.Equals(eventSourceResource.GetType().FullName, Constants.SQSEventSourceResource, StringComparison.Ordinal) ||
-                      string.Equals(eventSourceResource.GetType().FullName, Constants.DynamoDbStreamsEventSourceResource, StringComparison.Ordinal)))
+                     (AwsUpstreamTypes.Is(eventSourceResource, AwsUpstreamTypes.SqsEventSourceResource) ||
+                      AwsUpstreamTypes.Is(eventSourceResource, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource)))
             {
                 builder.CreateResourceBuilder(eventSourceResource).WithReference(localStack);
             }
             else if (resource.Annotations.Any(a =>
                          a is ResourceRelationshipAnnotation { Resource: ICloudFormationTemplateResource } rra
-                         && rra.Resource.Annotations.Any(ra => string.Equals(ra.GetType().FullName, Constants.CloudFormationReferenceAnnotation, StringComparison.Ordinal)))
+                         && AwsUpstreamTypes.HasAnnotation(rra.Resource, AwsUpstreamTypes.CloudFormationReferenceAnnotation))
                      && resource is IResourceWithEnvironment and IResourceWithWaitSupport)
             {
                 switch (resource)
