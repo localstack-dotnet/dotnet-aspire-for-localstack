@@ -4,6 +4,7 @@
     <AllTargetFrameworks>net10.0;net11.0</AllTargetFrameworks>
     <DefaultTargetFramework>$(AllTargetFrameworks.Split(';')[0])</DefaultTargetFramework>
     <LangVersion>15</LangVersion>
+    <AspireCliInvocationMode>DnxPinned</AspireCliInvocationMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Authors>LocalStack.NET, Deniz İrgin</Authors>
@@ -43,10 +44,6 @@
 
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.AppHost'))">
-    <AspireCliInvocationMode>DnxPinned</AspireCliInvocationMode>
   </PropertyGroup>
 
   <ItemGroup>
