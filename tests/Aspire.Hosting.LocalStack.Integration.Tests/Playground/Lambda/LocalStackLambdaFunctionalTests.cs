@@ -95,6 +95,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         // Poll the QR status route until the stream processor flips it from 202 Accepted to a 302 redirect
         using var handler = new HttpClientHandler();
         handler.AllowAutoRedirect = false;
+        handler.CheckCertificateRevocationList = true;
         using var qrClient = new HttpClient(handler);
         qrClient.BaseAddress = httpClient.BaseAddress;
         qrClient.Timeout = TimeSpan.FromSeconds(90);
@@ -151,6 +152,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         // Act: Access the redirect endpoint (don't follow redirects automatically)
         using var handler = new HttpClientHandler();
         handler.AllowAutoRedirect = false;
+        handler.CheckCertificateRevocationList = true;
         using var redirectClient = new HttpClient(handler);
         redirectClient.BaseAddress = httpClient.BaseAddress;
         redirectClient.Timeout = TimeSpan.FromSeconds(90);
@@ -258,6 +260,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         // Act: Access the redirect endpoint
         using var handler = new HttpClientHandler();
         handler.AllowAutoRedirect = false;
+        handler.CheckCertificateRevocationList = true;
         using var redirectClient = new HttpClient(handler);
         redirectClient.BaseAddress = httpClient.BaseAddress;
         redirectClient.Timeout = TimeSpan.FromSeconds(90);

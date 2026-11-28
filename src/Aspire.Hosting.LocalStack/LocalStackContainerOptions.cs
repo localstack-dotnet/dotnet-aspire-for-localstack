@@ -1,6 +1,3 @@
-#pragma warning disable IDE0130
-// ReSharper disable CheckNamespace
-
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Container;
 using Aspire.Hosting.LocalStack.Internal;
