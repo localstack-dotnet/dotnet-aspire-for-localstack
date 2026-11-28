@@ -1,3 +1,4 @@
+using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.Eventing;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Extensions.ResourceBuilderExtensionsTests;
@@ -75,7 +76,7 @@ public class UseLocalStackTests
     [Test]
     public async Task UseLocalStack_Should_Configure_Projects_That_Reference_AWS_Resources()
     {
-        var (_, projectResource) = TestApplicationBuilder.CreateWithResource<ProjectResource>("test-project", builder =>
+        var (_, projectResource) = TestApplicationBuilder.CreateWithResource<DotnetProjectResource>("test-project", builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
             var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
@@ -84,7 +85,7 @@ public class UseLocalStackTests
                 .WithReference(awsConfig);
 
             // Project references AWS resource
-            builder.AddProject("test-project", TestDataBuilders.GetTestProjectPath())
+            builder.AddDotnetProject("test-project", TestDataBuilders.GetTestProjectPath())
                 .WithReference(cfTemplate);
 
             // This should autoconfigure the project with LocalStack environment

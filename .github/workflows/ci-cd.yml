@@ -66,10 +66,10 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-          # global.json selects the SDK; these only add the net8.0 and net9.0 runtimes.
-          dotnet-version: |
-            8.0.x
-            9.0.x
+
+      - name: "Prepare Aspire CLI bundle before parallel AppHost builds"
+        shell: bash
+        run: dotnet dnx --yes "Aspire.Cli@$(dotnet msbuild Directory.Packages.props -getProperty:AspireVersion)" -- setup
 
       - name: "Setup Node.js"
         if: runner.os == 'Linux'
@@ -203,10 +203,9 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-          # global.json selects the SDK; these only add the net8.0 and net9.0 runtimes.
-          dotnet-version: |
-            8.0.x
-            9.0.x
+
+      - name: "Prepare Aspire CLI bundle before parallel AppHost builds"
+        run: dotnet dnx --yes "Aspire.Cli@$(dotnet msbuild Directory.Packages.props -getProperty:AspireVersion)" -- setup
 
       - name: "Cache NuGet packages"
         uses: actions/cache@v6

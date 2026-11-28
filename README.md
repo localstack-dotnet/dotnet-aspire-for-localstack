@@ -12,7 +12,7 @@ dotnet add package LocalStack.Aspire.Hosting
 
 > **Package Note**: The package is named `LocalStack.Aspire.Hosting` but uses the namespace `Aspire.Hosting.LocalStack` to align with .NET Aspire hosting conventions. This ensures consistency with other Aspire hosting integrations while maintaining a unique package identity.
 
-**Requirements**: .NET 8.0 or later (supports .NET 8, .NET 9, and .NET 10)
+**AppHost requirements:** the Aspire 17 integration targets .NET 10. The published `13.6.x` line supports .NET 8, 9, and 10. These requirements apply to the AppHost, not to every workload it runs.
 
 ## Version Policy
 
@@ -64,7 +64,7 @@ var localStack = builder.AddLocalStack(
 var awsResources = builder.AddAWSCloudFormationTemplate("resources", "template.yaml")
     .WithReference(awsConfig);
 
-var project = builder.AddProject<Projects.MyService>("api")
+var project = builder.AddDotnetProject("api", "../MyService/MyService.csproj")
     .WithReference(awsResources);
 
 // 4. Auto-configure LocalStack for all AWS resources
@@ -176,7 +176,7 @@ var awsResources = builder.AddAWSCloudFormationTemplate("resources", "template.y
     .WithReference(localStack)  // Manual LocalStack reference
     .WithReference(awsConfig);
 
-var project = builder.AddProject<Projects.MyService>("api")
+var project = builder.AddDotnetProject("api", "../MyService/MyService.csproj")
     .WithReference(localStack)  // Manual project reference
     .WithReference(awsResources);
 ```

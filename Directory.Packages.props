@@ -1,4 +1,7 @@
 <Project>
+  <PropertyGroup>
+    <AspireVersion>17.0.0</AspireVersion>
+  </PropertyGroup>
   <ItemGroup>
     <!-- third-party analyzers -->
     <PackageVersion Include="Meziantou.Analyzer" Version="3.0.340"/>
@@ -10,9 +13,10 @@
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.36.0.15337"/>
     <PackageVersion Include="NSubstitute.Analyzers.CSharp" Version="1.0.17"/>
     <!-- aspire packages -->
-    <PackageVersion Include="Aspire.Hosting" Version="13.6.5"/>
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="13.6.5"/>
-    <PackageVersion Include="Aspire.Hosting.AWS" Version="13.7.3"/>
+    <PackageVersion Include="Aspire.Hosting" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Hosting.AWS" Version="13.7.4"/>
     <!-- aws packages -->
     <PackageVersion Include="AWSSDK.Core" Version="4.1.0.1"/>
     <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.0"/>
@@ -47,7 +51,7 @@
     <PackageVersion Include="SkiaSharp" Version="4.156.1"/>
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.156.1"/>
     <!-- test packages -->
-    <PackageVersion Include="Aspire.Hosting.Testing" Version="13.6.5"/>
+    <PackageVersion Include="Aspire.Hosting.Testing" Version="$(AspireVersion)"/>
     <PackageVersion Include="NSubstitute" Version="6.2.0"/>
     <PackageVersion Include="TUnit" Version="1.85.0"/>
   </ItemGroup>

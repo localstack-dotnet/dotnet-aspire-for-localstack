@@ -26,8 +26,8 @@ Provide a clear and concise description of the changes.
 
 ## 🎯 Aspire Compatibility
 
-- [ ] Compatible with .NET Aspire 13.x
-- [ ] Supports .NET 8.0, .NET 9.0 and .NET 10.0
+- [ ] Compatible with Aspire 17
+- [ ] Supports .NET 10 AppHosts
 - [ ] Follows Aspire.Hosting.AWS patterns
 - [ ] Works with existing AWS integrations
 
@@ -39,7 +39,7 @@ Provide a clear and concise description of the changes.
 - [ ] Integration tests added/updated
 - [ ] Manual testing with playground examples
 - [ ] Tested with LocalStack container
-- [ ] Tested across multiple .NET versions
+- [ ] Tested on the supported AppHost target framework
 - [ ] Tested auto-configure (`UseLocalStack()`)
 - [ ] Tested manual configuration (`WithReference()`)
 
