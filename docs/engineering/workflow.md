@@ -32,7 +32,8 @@ exceptions local to the affected path.
 
 - **Checks** provide evidence for a revision. Review which routes and cases executed and
   inspect the artifacts required by [quality gates](quality-gates.md).
-- **Merge** follows diff review and the repository's authorization. Recheck evidence when
+- **Merge:** A green check run is not acceptance; merge only after the full diff has passed the slop review rubric.
+  Follow the repository's authorization and recheck evidence when
   a revision changes. Record unresolved conditions that affect delivery.
 - **Delivery** requires evidence for the accepted consumer contract, including any new
   backend and composition cases. Record status in the roadmap under

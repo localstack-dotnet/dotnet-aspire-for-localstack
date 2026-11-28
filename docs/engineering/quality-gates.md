@@ -21,7 +21,7 @@ manifest and run the required scan from the repository root:
 
 ```sh
 dotnet tool restore
-dotnet slopwatch analyze --fail-on warning --exclude "external/**,artifacts/**,**/bin/**,**/obj/**"
+dotnet tools/localstack-tool.cs -- check-source
 ```
 
 Review any findings using the [slop review rubric](slop-review.md#rubric).
