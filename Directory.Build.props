@@ -46,7 +46,7 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.AppHost'))">
-    <AspireCliInvocationMode Condition="'$(AspireCliInvocationMode)' == ''">Dnx</AspireCliInvocationMode>
+    <AspireCliInvocationMode>DnxPinned</AspireCliInvocationMode>
   </PropertyGroup>
 
   <ItemGroup>
