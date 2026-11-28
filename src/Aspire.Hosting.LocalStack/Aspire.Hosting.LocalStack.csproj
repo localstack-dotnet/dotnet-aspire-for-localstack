@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFrameworks>$(AllTargetFrameworks)</TargetFrameworks>
+    <PackageId>LocalStack.Aspire.Hosting</PackageId>
     <VersionPrefix>17.0.0</VersionPrefix>
     <IsPackable>true</IsPackable>
     <PackageTags>aspire hosting,aspire,localstack,aws,integration,docker,cloud</PackageTags>

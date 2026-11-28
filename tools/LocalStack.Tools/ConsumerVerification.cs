@@ -7,7 +7,6 @@ namespace LocalStack.Tools;
 
 internal static class ConsumerVerification
 {
-    private const string PackageId = "LocalStack.Aspire.Hosting";
     private const string Library = "Aspire.Hosting.LocalStack.dll";
     private const string Fixture = "tests/compatibility/LocalStack.LegacyConsumer";
     private const string BaselineVersion = "13.4.0";
@@ -15,7 +14,8 @@ internal static class ConsumerVerification
 
     internal static async Task<int> RunAsync(string root, string packages, string outputPath, CancellationToken cancellationToken)
     {
-        var (archive, version) = await FindPackageAsync(packages, cancellationToken).ConfigureAwait(false);
+        var packageId = await ToolApp.ReadProjectPropertyAsync(Path.Combine(root, ToolApp.HostingProject), "PackageId", cancellationToken).ConfigureAwait(false);
+        var (archive, version) = await FindPackageAsync(packages, packageId, cancellationToken).ConfigureAwait(false);
         var output = ToolApp.NewOutput(outputPath);
         var scratch = Directory.CreateTempSubdirectory("localstack-consumer-");
         try
@@ -25,12 +25,12 @@ internal static class ConsumerVerification
             var feed = Path.Combine(scratch.FullName, "feed");
             Directory.CreateDirectory(feed);
             File.Copy(archive, Path.Combine(feed, Path.GetFileName(archive)));
-            var (baseline, _) = await BuildAsync(root, scratch.FullName, output, "baseline", BaselineVersion, framework, null, cancellationToken).ConfigureAwait(false);
-            var (candidate, language) = await BuildAsync(root, scratch.FullName, output, "candidate", version, framework, feed, cancellationToken).ConfigureAwait(false);
+            var (baseline, _) = await BuildAsync(root, scratch.FullName, output, "baseline", BaselineVersion, framework, null, null, cancellationToken).ConfigureAwait(false);
+            var (candidate, language) = await BuildAsync(root, scratch.FullName, output, "candidate", version, framework, feed, packageId, cancellationToken).ConfigureAwait(false);
             var candidateDirectory = Path.GetDirectoryName(candidate)!;
             var caller = Path.GetFileName(candidate);
-            var cached = Path.Combine(scratch.FullName, "candidate-packages", PackageId.ToLowerInvariant(), version.ToLowerInvariant());
-            var checksum = Path.Combine(cached, $"{PackageId.ToLowerInvariant()}.{version.ToLowerInvariant()}.nupkg.sha512");
+            var cached = Path.Combine(scratch.FullName, "candidate-packages", packageId.ToLowerInvariant(), version.ToLowerInvariant());
+            var checksum = Path.Combine(cached, $"{packageId.ToLowerInvariant()}.{version.ToLowerInvariant()}.nupkg.sha512");
             var saved = await VerifyHashControlsAsync(archive, checksum, cancellationToken).ConfigureAwait(false);
             var bytes = await ReadEntryAsync(archive, $"lib/{framework}/{Library}", cancellationToken).ConfigureAwait(false);
             var expected = Convert.ToHexString(SHA256.HashData(bytes));
@@ -140,7 +140,7 @@ internal static class ConsumerVerification
         }
     }
 
-    private static async Task<(string Path, string Version)> FindPackageAsync(string directory, CancellationToken cancellationToken)
+    private static async Task<(string Path, string Version)> FindPackageAsync(string directory, string packageId, CancellationToken cancellationToken)
     {
         var matches = new List<(string Path, string Version)>();
         foreach (var path in Directory.EnumerateFiles(directory, "*.nupkg"))
@@ -152,13 +152,13 @@ internal static class ConsumerVerification
             await using var streamLifetime = stream.ConfigureAwait(false);
             var document = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
             var metadata = document.Root?.Elements().Single(element => element.Name.LocalName == "metadata");
-            if (metadata?.Elements().Single(element => element.Name.LocalName == "id").Value == PackageId)
+            if (metadata is not null && string.Equals(metadata.Elements().Single(element => element.Name.LocalName == "id").Value, packageId, StringComparison.OrdinalIgnoreCase))
             {
                 matches.Add((Path.GetFullPath(path), metadata.Elements().Single(element => element.Name.LocalName == "version").Value));
             }
         }
 
-        return matches.Count == 1 ? matches[0] : throw new InvalidDataException("Exactly one LocalStack.Aspire.Hosting candidate archive is required.");
+        return matches.Count == 1 ? matches[0] : throw new InvalidDataException($"Exactly one {packageId} candidate archive is required.");
     }
 
     private static async Task<byte[]> ReadEntryAsync(string archive, string name, CancellationToken cancellationToken)
@@ -175,7 +175,7 @@ internal static class ConsumerVerification
     }
 
     private static async Task<(string TargetPath, string LanguageVersion)> BuildAsync(string root, string scratch, string output,
-        string name, string version, string framework, string? feed, CancellationToken cancellationToken)
+        string name, string version, string framework, string? feed, string? candidateId, CancellationToken cancellationToken)
     {
         var directory = Path.Combine(scratch, name);
         Directory.CreateDirectory(directory);
@@ -200,6 +200,7 @@ internal static class ConsumerVerification
         ];
         if (feed is not null)
         {
+            properties.Add($"-p:ConsumerPackageId={candidateId}");
             properties.Add("-p:DefineConstants=CANDIDATE_FLUENT");
         }
 

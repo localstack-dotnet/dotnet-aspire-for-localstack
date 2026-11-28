@@ -12,7 +12,7 @@ internal static class PackageBuildVersion
             throw new ArgumentException("A positive workflow run number is required.", nameof(runNumber));
         }
 
-        var project = Path.Combine(root, "src", "Aspire.Hosting.LocalStack", "Aspire.Hosting.LocalStack.csproj");
+        var project = Path.Combine(root, ToolApp.HostingProject);
         var prefix = await ToolApp.ReadProjectPropertyAsync(project, "VersionPrefix", cancellationToken).ConfigureAwait(false);
         var channel = GetChannel(gitRef, defaultBranch);
         await File.AppendAllLinesAsync(output, [$"version={prefix}-{channel}.{runNumber}", $"artifact_suffix={channel}-{runNumber}"],

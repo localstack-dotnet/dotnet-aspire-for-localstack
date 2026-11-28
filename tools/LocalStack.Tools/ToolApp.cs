@@ -10,6 +10,7 @@ namespace LocalStack.Tools;
 public static class ToolApp
 {
     internal const string Configuration = "Release";
+    internal const string HostingProject = "src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj";
     internal const string RuntimeProject = "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj";
     private const string UnitProject = "tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj";
 

@@ -7,6 +7,6 @@
     <AssemblyName>LocalStack.LegacyConsumer</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="LocalStack.Aspire.Hosting"/>
+    <PackageReference Include="$(ConsumerPackageId)"/>
   </ItemGroup>
 </Project>

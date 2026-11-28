@@ -64,7 +64,6 @@ jobs:
 
       - name: "Print Package Information"
         run: |
-          echo "📦 Package: LocalStack.Aspire.Hosting"
           echo "🏷️ Version: ${{ github.event.inputs.package-version }}"
           echo "🎯 Target: ${{ github.event.inputs.package-source }}"
           echo "🔗 Repository: ${{ github.repository }}"
@@ -86,13 +85,17 @@ jobs:
           cp .github/nuget.config nuget.config
 
       - name: "Pack NuGet Package"
+        id: package
         run: |
-          echo "🔨 Packing LocalStack.Aspire.Hosting package..."
-          dotnet pack src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj \
+          project=src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj
+          package_id=$(dotnet msbuild "$project" -p:Configuration=Release -getProperty:PackageId)
+          slug=${package_id,,}
+          echo "slug=${slug//./-}" >> "$GITHUB_OUTPUT"
+          echo "🔨 Packing $package_id..."
+          dotnet pack "$project" \
             --configuration Release \
             --output ./artifacts \
-            /p:PackageVersion=${{ github.event.inputs.package-version }} \
-            /p:PackageId=LocalStack.Aspire.Hosting
+            /p:PackageVersion=${{ github.event.inputs.package-version }}
 
       - name: "Verify packed consumer compatibility"
         run: dotnet tools/localstack-tool.cs -- verify-consumer "$GITHUB_WORKSPACE/artifacts" "$GITHUB_WORKSPACE/artifacts/compatibility"
@@ -130,7 +133,7 @@ jobs:
       - name: "Upload Package Artifacts"
         uses: actions/upload-artifact@v7
         with:
-          name: "packages-localstack-aspire-hosting-${{ github.event.inputs.package-version }}"
+          name: "packages-${{ steps.package.outputs.slug }}-${{ github.event.inputs.package-version }}"
           path: |
             artifacts/*.nupkg
             artifacts/*.snupkg
