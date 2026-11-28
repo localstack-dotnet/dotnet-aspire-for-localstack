@@ -212,7 +212,7 @@ reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-curre
 GitHub environment. The calling workflows pass the organization's `LOCALSTACK_AUTH_TOKEN`
 secret, a LocalStack CI token, to the reusable workflow as `LOCALSTACK_CI_AUTH_TOKEN`;
 the job exposes it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never uses a
-developer's personal token or a fork PR checkout. It runs on canonical master pushes,
+developer's personal token or a fork PR checkout. It runs on canonical pushes to `master` or `feature/aspire-17`,
 and on a manual run of the CI workflow or of `publish-nuget.yml` in the canonical
 repository whose `trusted_revision` input equals the selected ref's SHA. A SHA
 mismatch skips the pair and publication. Every publication path
@@ -230,13 +230,13 @@ repository runs its own edited workflow files and can therefore read it. The mod
 assumes that only the owner has write access; giving others write access requires
 moving the token to an environment-only secret first.
 
-To publish an Aspire 17 preview, run **CI/CD Pipeline** manually on `feature/aspire-17`
+Because only the owner has write access, pushes to the canonical `feature/aspire-17` branch publish a GitHub Packages preview after the same-SHA checks pass, except when only Markdown files or the root `LICENSE` change.
+To publish an Aspire 17 preview manually, run **CI/CD Pipeline** on `feature/aspire-17`
 in the canonical repository. Set `trusted_revision` to the full SHA of the reviewed
 commit at the selected branch tip and enable `publish_packages`. The build, both
 runtime profiles and the packed-consumer check must pass for that revision before CI
 pushes `17.0.0-preview.N` to GitHub Packages. `N` is the workflow run number. Rerunning
-the same run reuses the version, and the package push skips duplicates. Pushes and PRs
-on the integration branch do not publish previews.
+the same run reuses the version, and the package push skips duplicates. Pull requests do not publish previews.
 
 The environment and its protection rules are repository settings, and the CI token is an
 organization secret; the owner maintains both.

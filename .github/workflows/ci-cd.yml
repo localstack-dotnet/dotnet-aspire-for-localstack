@@ -7,6 +7,7 @@ on:
       - LICENSE
     branches:
       - "master"
+      - "feature/aspire-17"
   pull_request:
     paths-ignore:
       - "**.md"
@@ -172,7 +173,7 @@ jobs:
     # A manual run is an explicit approval of this exact revision, not a PR checkout with a secret.
     if: >-
       github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+      ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feature/aspire-17')) ||
        (github.event_name == 'workflow_dispatch' && inputs.trusted_revision == github.sha))
     uses: ./.github/workflows/runtime-pair.yml
     secrets:
@@ -184,7 +185,7 @@ jobs:
     needs: [build-and-test, runtime-pair]
     if: |
       github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+      ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feature/aspire-17')) ||
        (github.event_name == 'workflow_dispatch' && inputs.trusted_revision == github.sha && inputs.publish_packages))
     env:
       NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
@@ -245,7 +246,7 @@ jobs:
           # Generate build metadata
           RUN_NUMBER="$GITHUB_RUN_NUMBER" # Stable across reruns
 
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF" == "refs/heads/feature/aspire-17" ]]; then
+          if [[ "$GITHUB_REF" == "refs/heads/feature/aspire-17" ]]; then
             # The Aspire 17 integration branch has its own preview version line.
             VERSION="17.0.0-preview.${RUN_NUMBER}"
             ARTIFACT_SUFFIX="preview-${RUN_NUMBER}"
