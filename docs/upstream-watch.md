@@ -84,22 +84,26 @@ quota error with no kubeconfig on tmpfs and successful kubeconfig creation on
 disk; this establishes the mechanism, not the unrecorded native error of every
 earlier timeout.
 
-**Owner and root cause.** In `Aspire.Hosting.AWS` 13.7.2, verified at
-`653c103df4e342a927f7ac0fd533b350ef772c34` and unchanged in 13.7.3,
-`ProjectUtilities.CreateExecutableWrapperProject` creates a GUID directory under
-`Path.GetTempPath()` and writes the wrapper project. `LambdaBeforeStartEventHandler`
-assigns that path to the Lambda project metadata and builds Debug and Release
-outputs. These generated directories retained large output trees after the runs;
-the creation path does not expose an owning temporary-directory lease.
-This is upstream AWS-hosting behavior, not LocalStack container data.
+**Owner and root cause.** In `Aspire.Hosting.AWS` 13.7.4,
+[`ProjectUtilities.CreateExecutableWrapperProject`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Utils/ProjectUtilities.cs#L153-L189)
+writes a wrapper project under a GUID directory in the canonical process temp
+path. [`LambdaBeforeStartEventHandler`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Lambda/LambdaBeforeStartEventHandler.cs#L143-L155)
+assigns the path to the Lambda project metadata before building the wrapper. The
+creation path does not expose an owning temporary-directory lease.
 
-**Repository mitigation.** The integration project's native TUnit session hooks
-create a private temporary directory and set `TMPDIR`, `TMP` and `TEMP` before
-fixtures initialize. The session-end hook restores the environment and removes
-that directory after shared AppHosts have been disposed. The directory is outside
-the checkout, so generated wrappers do not inherit repository MSBuild policy.
-Aspire.Hosting.Testing 13.6.1 already defaults resource-cleanup waiting to true (13.6.4 changes only DCP and CLI code);
-the fixtures dispose the testing builder that owns the AppHost.
+**Repository mitigation.** The Lambda fixture captures its original Lambda
+project metadata and, after disposing its AppHost builder, removes only newly
+reported wrapper directories that match the upstream temp path and filename
+layout. It does not scan system temp. If AWS fails while writing a wrapper,
+before assigning its path to the resource, the fixture cannot identify that
+directory for cleanup.
+
+Neither the runtime command nor the test session redirects `TMPDIR`, `TMP` or
+`TEMP`. In Aspire 17, [`DcpHost`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/Dcp/DcpHost.cs#L284-L306)
+hands its own temp directory to detached DCP, which may remove it after AppHost
+disposal. Recursively deleting a shared temp parent could race that removal and
+fail an otherwise passing test session. Runtime scratch is separate and holds
+only runner-owned files.
 
 The C# runtime command uses standard `dotnet test` and private build processes,
 without a Linux subreaper, `/proc` report files or cache-directory IPC aliases.

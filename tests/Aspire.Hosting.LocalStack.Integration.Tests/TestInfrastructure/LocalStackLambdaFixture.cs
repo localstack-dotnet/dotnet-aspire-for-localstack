@@ -9,6 +9,7 @@ public sealed class LocalStackLambdaFixture : IAsyncInitializer, IAsyncDisposabl
     private DistributedApplication? _app;
     private IDistributedApplicationTestingBuilder? _builder;
     private CloudFormationStackOutputs? _stackOutputs;
+    private LambdaWrappers? _wrappers;
 
     public DistributedApplication App => _app ?? throw new InvalidOperationException("App not initialized");
 
@@ -35,6 +36,7 @@ public sealed class LocalStackLambdaFixture : IAsyncInitializer, IAsyncDisposabl
         var appHost = await DistributedApplicationTestingBuilder
             .CreateAsync<Projects.LocalStack_Lambda_AppHost>(runtime.CreateAppHostArguments(), cts.Token);
         _builder = appHost;
+        _wrappers = new LambdaWrappers(appHost.Resources, Path.GetTempPath());
         await runtime.WriteImageReceiptAsync(appHost.Resources.Single(resource => resource.Name == "localstack"),
             "lambda", runtime.OutputDirectory, cts.Token);
 
@@ -73,5 +75,8 @@ public sealed class LocalStackLambdaFixture : IAsyncInitializer, IAsyncDisposabl
         {
             await _builder.DisposeAsync();
         }
+
+        // The Lambda executables use the generated projects until resource cleanup.
+        _wrappers?.Delete();
     }
 }

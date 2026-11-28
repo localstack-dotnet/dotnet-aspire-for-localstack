@@ -596,11 +596,16 @@ public sealed class RuntimeToolingTests : IDisposable
     [Test]
     public async Task Test_Platform_Pipes_Stay_In_The_System_Temp_Directory()
     {
-        string? temp = null;
+        var tempVariables = new[] { "TMPDIR", "TEMP", "TMP" };
         string? pipes = null;
         await RunFixtureAsync(async (info, _) =>
         {
-            temp = info.Environment["TMPDIR"];
+            foreach (var name in tempVariables)
+            {
+                info.Environment.TryGetValue(name, out var actual);
+                await Assert.That(actual).IsEqualTo(Environment.GetEnvironmentVariable(name));
+            }
+
             pipes = info.Environment.TryGetValue("TESTINGPLATFORM_PIPE_DIRECTORY", out var value) ? value : null;
             await EmitReportsAsync(info);
             return (0, "");
@@ -609,14 +614,13 @@ public sealed class RuntimeToolingTests : IDisposable
         // Unix domain socket paths are limited to 103 bytes on macOS, whose system temp path is
         // already about 50 bytes long, so the test platform's pipes must not follow the redirect.
         await Assert.That(pipes).IsNotNull();
-        await Assert.That(temp).StartsWith(Path.GetTempPath());
         await Assert.That(pipes).StartsWith(Path.GetTempPath());
         // The 103-byte limit applies to Unix domain sockets; Windows pipes are not file paths, and
         // there the random directory name is also longer.
         var unixSocketBudget = OperatingSystem.IsWindows() ? int.MaxValue : Path.GetTempPath().Length + 53;
         await Assert.That(Path.Combine(pipes!, "MONITORTOHOST_" + new string('0', 32)).Length)
             .IsLessThanOrEqualTo(unixSocketBudget);
-        await Assert.That(pipes.StartsWith(Path.GetDirectoryName(temp)!, StringComparison.Ordinal)).IsFalse();
+        await Assert.That(pipes.StartsWith(_scratch.Single() + Path.DirectorySeparatorChar, StringComparison.Ordinal)).IsFalse();
         await Assert.That(Directory.Exists(pipes)).IsFalse();
     }
 

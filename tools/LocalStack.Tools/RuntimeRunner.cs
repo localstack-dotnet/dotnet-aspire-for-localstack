@@ -30,9 +30,7 @@ internal static class RuntimeRunner
         var (manifest, images) = await RuntimeEvidence.ReadInputsAsync(root).ConfigureAwait(false);
         var scratch = Directory.CreateTempSubdirectory("localstack-runtime-");
         var reports = Path.Combine(scratch.FullName, "results");
-        var temp = Path.Combine(scratch.FullName, "temp");
         Directory.CreateDirectory(reports);
-        Directory.CreateDirectory(temp);
         // The test platform's IPC pipes are Unix domain sockets, whose paths may not exceed 103 bytes;
         // its longest pipe name, MONITORTOHOST_ plus 32 hex digits, is 46 bytes. macOS gives each user a
         // 49-byte private temp path, so the pipes get an unprefixed private directory of 7 bytes: 102 in all.
@@ -56,7 +54,7 @@ internal static class RuntimeRunner
         };
         await WriteRecordAsync().ConfigureAwait(false);
         await Console.Out.WriteLineAsync($"Runtime {runtime} ({framework}) started PID={Environment.ProcessId}".AsMemory(), CancellationToken.None).ConfigureAwait(false);
-        var info = CreateCommand(root, runtime, framework, reports, temp, pipes.FullName, credentials, secret, manifest["scenarios"]!.AsArray().Count);
+        var info = CreateCommand(root, runtime, framework, reports, pipes.FullName, credentials, secret, manifest["scenarios"]!.AsArray().Count);
         info.Environment["GITHUB_STEP_SUMMARY"] = summary;
         info.Environment["LOCALSTACK_TEST_EXECUTION_ID"] = executionId;
         var completed = false;
@@ -66,7 +64,7 @@ internal static class RuntimeRunner
         try
         {
             exitCode = (await ExecuteWithinLimitAsync(execute, info, stepLimit, cancellationToken).ConfigureAwait(false)).ExitCode;
-            await ProcessReportsAsync(reports, output, temp, secret, runtime, manifest, images, record, git, clean, revision, exitCode).ConfigureAwait(false);
+            await ProcessReportsAsync(reports, output, secret, runtime, manifest, images, record, git, clean, revision, exitCode).ConfigureAwait(false);
             completed = true;
         }
         catch (Exception)
@@ -131,7 +129,7 @@ internal static class RuntimeRunner
         }
     }
 
-    private static async Task ProcessReportsAsync(string reports, string output, string temp, string? secret,
+    private static async Task ProcessReportsAsync(string reports, string output, string? secret,
         string runtime, JsonNode manifest, JsonNode images, JsonObject record, Func<string[], Task<string>> git,
         bool clean, string revision, int exitCode)
     {
@@ -145,11 +143,6 @@ internal static class RuntimeRunner
         }
 
         ProcessRunner.CopyDirectory(reports, output);
-        if (Directory.EnumerateDirectories(temp, "localstack-tests-*").Any())
-        {
-            throw new IOException($"Session cleanup did not finish; owned scratch retained: {Path.GetDirectoryName(temp)}");
-        }
-
         if (exitCode == 0)
         {
             await RuntimeEvidence.ValidateResultsAsync(reports, runtime, manifest, images, record).ConfigureAwait(false);
@@ -232,7 +225,7 @@ internal static class RuntimeRunner
         return secret;
     }
 
-    private static ProcessStartInfo CreateCommand(string root, string runtime, string framework, string reports, string temp,
+    private static ProcessStartInfo CreateCommand(string root, string runtime, string framework, string reports,
         string pipes, string credentials, string? secret, int minimumTests)
     {
         var info = ProcessRunner.Create("dotnet", root,
@@ -252,9 +245,8 @@ internal static class RuntimeRunner
         info.Environment["AWS_SHARED_CREDENTIALS_FILE"] = credentials;
         info.Environment["AWS_CONFIG_FILE"] = credentials;
         info.Environment["TESTINGPLATFORM_PIPE_DIRECTORY"] = pipes;
-        info.Environment["TMPDIR"] = temp;
-        info.Environment["TEMP"] = temp;
-        info.Environment["TMP"] = temp;
+        // Keep process temp outside runner-owned scratch. The detached DCP process owns
+        // its session directory and may still use or remove it after its managed host stops.
         if (secret is not null)
         {
             info.Environment["LOCALSTACK_AUTH_TOKEN"] = secret;
