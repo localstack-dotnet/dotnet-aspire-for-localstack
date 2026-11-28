@@ -1,6 +1,6 @@
 # LocalStack Configuration Guide
 
-This guide covers configuration options for customizing LocalStack container behavior in .NET Aspire applications.
+This guide covers LocalStack configuration for Aspire 17 AppHosts targeting .NET 10. The 13.x hosting integration no longer receives updates. When migrating, replace the removed Client-shaped AppHost APIs as described in the [changelog](../CHANGELOG.md). Referenced workloads still receive the `LocalStack__*` settings used by LocalStack.Client.
 
 ## Quick Reference
 
@@ -77,8 +77,8 @@ These runtime and onboarding APIs were added in 13.6.0.
 The current preset selects `docker.io/localstack/localstack:2026.10.6`.
 `container.WithLegacy()` selects the explicitly supported token-free compatibility
 candidate `4.14.0`; `WithLegacy(false)` restores the current preference. Legacy
-describes a runtime choice, not an integration edition or the obsolete
-Client-shaped API. It does not promise every new capability or vendor backports.
+selects the container image independently of the AppHost version. It does not
+promise every new capability or vendor backports.
 
 ```csharp
 var localStack = builder.AddLocalStack(
@@ -231,19 +231,18 @@ A feature-package publication additionally needs the manual run's publication fl
 The environment and its protection rules are repository settings, and the CI token is an
 organization secret; the owner maintains both.
 
-The independent SDK8/C#12 packed-consumer check is:
+The independent packed-consumer check is:
 
 ```sh
 dotnet tools/localstack-tool.cs -- verify-consumer artifacts/runtime-baseline-pack artifacts/compatibility/consumer
 ```
 
-It needs one locally packed `LocalStack.Aspire.Hosting` archive and an already
-installed SDK8. It checks the archive's actual SHA512, builds against published
-13.4.0 and the candidate separately, then executes the old binary with the
-candidate's verified assembly/dependency graph. It neither installs an SDK nor
-starts services. Restore caches and staged binaries are temporary; logs and hash
-evidence remain in the output directory. A compatibility pass does not replace
-runtime acceptance.
+Supply one locally packed `LocalStack.Aspire.Hosting` archive. The check verifies
+the package hash and exercises the retained public contract with the candidate's
+assembly and dependency graph. Callers of the removed 13.x APIs must migrate and
+recompile. Restore caches and staged binaries are temporary; logs and hash
+evidence remain in the output directory. The check does not start services or
+replace runtime acceptance.
 
 ## Service Loading Strategy
 
