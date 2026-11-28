@@ -184,14 +184,17 @@ jobs:
         run: dotnet tools/localstack-tool.cs -- package-version "$GITHUB_REF" "$DEFAULT_BRANCH" "$GITHUB_RUN_NUMBER" "$GITHUB_OUTPUT"
 
       - name: "Pack NuGet Package"
+        id: package
         run: |
-          echo "📦 Packing LocalStack.Aspire.Hosting package..."
-          dotnet pack src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj \
+          project=src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj
+          package_id=$(dotnet msbuild "$project" -p:Configuration=Release -getProperty:PackageId)
+          echo "id=$package_id" >> "$GITHUB_OUTPUT"
+          echo "📦 Packing $package_id..."
+          dotnet pack "$project" \
             --configuration Release \
             --no-build \
             --output ./artifacts \
-            /p:PackageVersion=${{ steps.version.outputs.version }} \
-            /p:PackageId=LocalStack.Aspire.Hosting
+            /p:PackageVersion=${{ steps.version.outputs.version }}
 
       - name: "Verify packed consumer compatibility"
         run: dotnet tools/localstack-tool.cs -- verify-consumer "$GITHUB_WORKSPACE/artifacts" "$GITHUB_WORKSPACE/artifacts/compatibility"
@@ -228,7 +231,7 @@ jobs:
         run: |
           echo "📦 Generating build summary..."
           echo "## 📦 Package Build Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- **Package**: LocalStack.Aspire.Hosting" >> $GITHUB_STEP_SUMMARY
+          echo "- **Package**: ${{ steps.package.outputs.id }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Version**: ${{ steps.version.outputs.version }} (NuGet SemVer 2.0.0)" >> $GITHUB_STEP_SUMMARY
           echo "- **Branch/Ref**: $GITHUB_REF_NAME" >> $GITHUB_STEP_SUMMARY
           echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
