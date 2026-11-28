@@ -85,8 +85,8 @@ frameworks or processes. Prefer independent resources over a shared lock. Use th
 
 ### Share scenarios across supported backends
 
-Run the shared contract scenarios on each supported backend, including LocalStack and the
-selected second backend, Floci. Keep backend-specific capabilities, configuration, and
+Run the shared contract scenarios on each supported backend, including LocalStack and
+Floci. Keep backend-specific capabilities, configuration, and
 assertions in dedicated cases. Scope each exception to the particular expected behavior.
 LocalStack current and legacy are runtime profiles of one backend. The checked-in
 [runtime validation](../CONFIGURATION.md#shared-runtime-validation-and-trusted-ci) covers
