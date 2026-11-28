@@ -32,6 +32,10 @@ runs:
       if: inputs.integration == 'true'
       with:
         node-version: '24'
-    - run: npm install --global aws-cdk@2.1148.0
+    - name: Install pinned CDK CLI and verify the bootstrap template
       if: inputs.integration == 'true'
+      run: |
+        npm ci --prefix tools/cdk
+        dotnet tools/localstack-tool.cs -- check-cdk-template
+        echo "$GITHUB_WORKSPACE/tools/cdk/node_modules/.bin" >> "$GITHUB_PATH"
       shell: bash

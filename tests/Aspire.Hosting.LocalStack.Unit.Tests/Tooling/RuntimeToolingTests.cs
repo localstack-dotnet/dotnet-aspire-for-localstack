@@ -62,6 +62,19 @@ public sealed class RuntimeToolingTests : IDisposable
     }
 
     [Test]
+    public async Task Runtime_Child_Inherits_The_Parent_Path()
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            await Assert.That(info.Environment["PATH"]).IsEqualTo(Environment.GetEnvironmentVariable("PATH"));
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        });
+
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
     [Arguments("Failed")]
     [Arguments("NotExecuted")]
     public async Task Rejects_Nonpassing_Outcomes(string outcome)
