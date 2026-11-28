@@ -4,13 +4,13 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- third-party analyzers -->
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.340"/>
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.342"/>
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0"/>
-    <PackageVersion Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="10.0.404"/>
+    <PackageVersion Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="11.0.100"/>
     <PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="18.12.1"/>
     <PackageVersion Include="Roslynator.Analyzers" Version="5.0.1"/>
     <PackageVersion Include="Roslynator.Formatting.Analyzers" Version="5.0.1"/>
-    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.36.0.15337"/>
+    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.37.0.15768"/>
     <PackageVersion Include="NSubstitute.Analyzers.CSharp" Version="1.0.17"/>
     <!-- aspire packages -->
     <PackageVersion Include="Aspire.Hosting" Version="$(AspireVersion)"/>
@@ -18,12 +18,12 @@
     <PackageVersion Include="Aspire.Hosting.Dotnet" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.AWS" Version="13.7.4"/>
     <!-- aws packages -->
-    <PackageVersion Include="AWSSDK.Core" Version="4.1.0.1"/>
-    <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.0"/>
-    <PackageVersion Include="AWSSDK.SQS" Version="4.1.0"/>
-    <PackageVersion Include="AWSSDK.SimpleNotificationService" Version="4.1.0"/>
-    <PackageVersion Include="AWSSDK.S3" Version="4.1.0"/>
-    <PackageVersion Include="AWSSDK.Extensions.NETCore.Setup" Version="4.1.0"/>
+    <PackageVersion Include="AWSSDK.Core" Version="4.1.1.2"/>
+    <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.0.3"/>
+    <PackageVersion Include="AWSSDK.SQS" Version="4.1.0.2"/>
+    <PackageVersion Include="AWSSDK.SimpleNotificationService" Version="4.1.0.2"/>
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.2.1"/>
+    <PackageVersion Include="AWSSDK.Extensions.NETCore.Setup" Version="4.1.0.3"/>
     <PackageVersion Include="AWS.Messaging" Version="1.6.0"/>
     <PackageVersion Include="AWS.Messaging.Telemetry.OpenTelemetry" Version="1.0.1"/>
     <PackageVersion Include="Amazon.Lambda.Core" Version="3.4.0"/>
@@ -35,9 +35,9 @@
     <PackageVersion Include="LocalStack.Client" Version="3.0.0"/>
     <PackageVersion Include="LocalStack.Client.Extensions" Version="3.0.0"/>
     <!-- microsoft packages -->
-    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="10.0.404"/>
-    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0"/>
-    <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery.Dns" Version="10.11.0"/>
+    <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100"/>
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1"/>
+    <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery.Dns" Version="10.11.1"/>
     <!-- opentelemetry packages -->
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0"/>
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0"/>
@@ -48,11 +48,11 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0"/>
     <!-- third-party packages -->
     <PackageVersion Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1"/>
-    <PackageVersion Include="SkiaSharp" Version="4.156.1"/>
-    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.156.1"/>
+    <PackageVersion Include="SkiaSharp" Version="4.158.0"/>
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.158.0"/>
     <!-- test packages -->
     <PackageVersion Include="Aspire.Hosting.Testing" Version="$(AspireVersion)"/>
     <PackageVersion Include="NSubstitute" Version="6.2.0"/>
-    <PackageVersion Include="TUnit" Version="1.85.0"/>
+    <PackageVersion Include="TUnit" Version="1.87.12"/>
   </ItemGroup>
 </Project>

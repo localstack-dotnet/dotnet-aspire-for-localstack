@@ -56,6 +56,7 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+          dotnet-version: '10.0.x'
 
       - name: "Prepare Aspire CLI bundle before parallel AppHost builds"
         run: dotnet dnx --yes "Aspire.Cli@$(dotnet msbuild Directory.Packages.props -getProperty:AspireVersion)" -- setup
@@ -75,7 +76,11 @@ jobs:
         run: dotnet build --configuration Release --no-restore
 
       - name: "Run Unit Tests"
-        run:  dotnet test --project ./tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj --verbosity normal --configuration Release --no-build -- --timeout 5m
+        uses: ./.github/actions/run-dotnet-tests
+        with:
+          project-path: ${{ github.workspace }}/tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj
+          results-dir: ${{ github.workspace }}/artifacts/publication-unit-results
+          configuration: Release
 
       - name: "Print Package Information"
         run: |

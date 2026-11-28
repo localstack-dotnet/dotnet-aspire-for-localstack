@@ -13,21 +13,22 @@ internal static class RuntimeRunner
     /// </summary>
     internal static readonly TimeSpan StepLimit = TimeSpan.FromMinutes(30);
 
-    internal static Task<int> RunAsync(string root, string runtime, string outputPath, CancellationToken cancellationToken)
+    internal static Task<int> RunAsync(string root, string runtime, string outputPath, string framework, CancellationToken cancellationToken)
     {
         var secret = GetActivationToken(runtime);
-        return RunAsync(root, runtime, outputPath, secret,
+        return RunAsync(root, runtime, outputPath, framework, secret,
             Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY"),
             (info, token) => ProcessRunner.RunAsync(info, secret,
                 Path.Combine(info.Environment["LOCALSTACK_TEST_RESULTS_DIRECTORY"]!, "test.log"), echo: true, token),
             args => ToolApp.GitAsync(root, args), StepLimit, cancellationToken);
     }
 
-    internal static async Task<int> RunAsync(string root, string runtime, string outputPath,
+    internal static async Task<int> RunAsync(string root, string runtime, string outputPath, string framework,
         string? secret, string? summaryDestination,
         Func<ProcessStartInfo, CancellationToken, Task<(int ExitCode, string Output)>> execute,
         Func<string[], Task<string>> git, TimeSpan stepLimit, CancellationToken cancellationToken)
     {
+        var configuration = RuntimeEvidence.GetConfiguration(framework);
         var output = ToolApp.NewOutput(outputPath);
         var manifest = await RuntimeEvidence.ReadAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json")).ConfigureAwait(false);
         var images = await RuntimeEvidence.ReadAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json")).ConfigureAwait(false);
@@ -52,14 +53,14 @@ internal static class RuntimeRunner
             ["runtime_id"] = runtime,
             ["revision"] = revision,
             ["source_clean"] = clean,
-            ["configuration"] = "Release/net10.0",
+            ["configuration"] = configuration,
             ["status"] = "incomplete",
             ["execution_id"] = executionId,
             ["artifact_sha256"] = new JsonObject(),
         };
         await WriteRecordAsync().ConfigureAwait(false);
-        await Console.Out.WriteLineAsync($"Runtime {runtime} started PID={Environment.ProcessId}").ConfigureAwait(false);
-        var info = CreateCommand(root, runtime, reports, temp, pipes.FullName, credentials, secret, manifest["scenarios"]!.AsArray().Count);
+        await Console.Out.WriteLineAsync($"Runtime {runtime} ({framework}) started PID={Environment.ProcessId}").ConfigureAwait(false);
+        var info = CreateCommand(root, runtime, framework, reports, temp, pipes.FullName, credentials, secret, manifest["scenarios"]!.AsArray().Count);
         info.Environment["GITHUB_STEP_SUMMARY"] = summary;
         info.Environment["LOCALSTACK_TEST_EXECUTION_ID"] = executionId;
         var completed = false;
@@ -235,13 +236,13 @@ internal static class RuntimeRunner
         return secret;
     }
 
-    private static ProcessStartInfo CreateCommand(string root, string runtime, string reports, string temp,
+    private static ProcessStartInfo CreateCommand(string root, string runtime, string framework, string reports, string temp,
         string pipes, string credentials, string? secret, int minimumTests)
     {
         var project = Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj");
         var info = ProcessRunner.Create("dotnet", root,
         [
-            "test", "--project", project, "--configuration", "Release", "--framework", "net10.0",
+            "test", "--project", project, "--configuration", "Release", "--framework", framework,
             "--report-trx", "--report-trx-filename", "runtime.trx", "--results-directory", reports,
             "--", "--maximum-parallel-tests", "1", "--minimum-expected-tests",
             minimumTests.ToString(System.Globalization.CultureInfo.InvariantCulture), "--timeout", "10m",

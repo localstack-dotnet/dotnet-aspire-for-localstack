@@ -23,10 +23,12 @@ public static class ToolApp
             var root = FindRoot();
             var exitCode = args switch
             {
-                ["run-runtime", var runtime, var output] => await RuntimeRunner.RunAsync(root, runtime, output, cancellation.Token).ConfigureAwait(false),
-                ["validate-runtime", var current, var legacy] => await ValidatePairAsync(root, current, legacy).ConfigureAwait(false),
+                ["run-runtime", var runtime, var output] => await RuntimeRunner.RunAsync(root, runtime, output, RuntimeEvidence.DefaultFramework, cancellation.Token).ConfigureAwait(false),
+                ["run-runtime", var runtime, var output, var framework] => await RuntimeRunner.RunAsync(root, runtime, output, framework, cancellation.Token).ConfigureAwait(false),
+                ["validate-runtime", var current, var legacy] => await ValidatePairAsync(root, current, legacy, RuntimeEvidence.DefaultFramework).ConfigureAwait(false),
+                ["validate-runtime", var current, var legacy, var framework] => await ValidatePairAsync(root, current, legacy, framework).ConfigureAwait(false),
                 ["verify-consumer", var packages, var output] => await ConsumerVerification.RunAsync(root, packages, output, cancellation.Token).ConfigureAwait(false),
-                _ => throw new ArgumentException("Usage: run-runtime <current|legacy> <output> | validate-runtime <current-dir> <legacy-dir> | verify-consumer <package-dir> <output>", nameof(args)),
+                _ => throw new ArgumentException("Usage: run-runtime <current|legacy> <output> [net10.0|net11.0] | validate-runtime <current-dir> <legacy-dir> [net10.0|net11.0] | verify-consumer <package-dir> <output>", nameof(args)),
             };
             cancellation.Token.ThrowIfCancellationRequested();
             return exitCode;
@@ -78,13 +80,13 @@ public static class ToolApp
         return output;
     }
 
-    private static async Task<int> ValidatePairAsync(string root, string current, string legacy)
+    private static async Task<int> ValidatePairAsync(string root, string current, string legacy, string framework)
     {
         var manifest = await RuntimeEvidence.ReadAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json")).ConfigureAwait(false);
         var images = await RuntimeEvidence.ReadAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json")).ConfigureAwait(false);
         var revision = await GitAsync(root, "rev-parse", "HEAD").ConfigureAwait(false);
-        var count = await RuntimeEvidence.ValidatePairAsync(current, legacy, revision, manifest, images).ConfigureAwait(false);
-        await Console.Out.WriteLineAsync($"Accepted both clean runtime runs: {count} matching tests per runtime.").ConfigureAwait(false);
+        var count = await RuntimeEvidence.ValidatePairAsync(current, legacy, revision, manifest, images, framework).ConfigureAwait(false);
+        await Console.Out.WriteLineAsync($"Accepted both clean {framework} runtime runs: {count} matching tests per runtime.").ConfigureAwait(false);
         return 0;
     }
 }

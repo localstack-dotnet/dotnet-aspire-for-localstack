@@ -9,11 +9,13 @@ $ErrorActionPreference = 'Stop'
 # 1️⃣  Multi-target first
 $tfmRaw = dotnet msbuild $ProjectPath `
           -getProperty:TargetFrameworks -nologo -v:q
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # 2️⃣  Fallback to single-target
 if ([string]::IsNullOrWhiteSpace($tfmRaw)) {
   $tfmRaw = dotnet msbuild $ProjectPath `
             -getProperty:TargetFramework -nologo -v:q
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 if ([string]::IsNullOrWhiteSpace($tfmRaw)) {
@@ -32,5 +34,6 @@ foreach ($tfm in $tfms) {
     dotnet test --project $ProjectPath -c $Configuration -f $tfm --no-build `
         --report-trx --report-trx-filename "testResults-$tfm.trx" `
         --results-directory $ResultsDir `
-        -- --timeout 10m
+        -- --timeout 10m --minimum-expected-tests 1
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

@@ -12,7 +12,7 @@ dotnet add package LocalStack.Aspire.Hosting
 
 > **Package Note**: The package is named `LocalStack.Aspire.Hosting` but uses the namespace `Aspire.Hosting.LocalStack` to align with .NET Aspire hosting conventions. This ensures consistency with other Aspire hosting integrations while maintaining a unique package identity.
 
-**AppHost requirements:** the integration in this branch targets Aspire 17 and .NET 10. This requirement applies to the AppHost, not every workload it runs. The 13.x integration is no longer maintained; there is no 13.6.x servicing branch.
+**AppHost requirements:** the integration in this branch supports Aspire 17 AppHosts on .NET 10 and .NET 11. Workloads can target their own frameworks. The 13.x integration is no longer maintained.
 
 ## Version Policy
 

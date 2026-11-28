@@ -2,8 +2,8 @@
 <Project>
   <PropertyGroup>
     <DefaultTargetFramework>net10.0</DefaultTargetFramework>
-    <AllTargetFrameworks>$(DefaultTargetFramework)</AllTargetFrameworks>
-    <LangVersion>latest</LangVersion>
+    <AllTargetFrameworks>$(DefaultTargetFramework);net11.0</AllTargetFrameworks>
+    <LangVersion>15</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Authors>LocalStack.NET, Deniz İrgin</Authors>

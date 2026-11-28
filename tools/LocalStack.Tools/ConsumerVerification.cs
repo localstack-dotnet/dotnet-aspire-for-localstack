@@ -124,9 +124,10 @@ internal static class ConsumerVerification
         var matches = new List<(string Path, string Version)>();
         foreach (var path in Directory.EnumerateFiles(directory, "*.nupkg"))
         {
-            using var package = ZipFile.OpenRead(path);
+            var package = await ZipFile.OpenReadAsync(path, cancellationToken).ConfigureAwait(false);
+            await using var packageLifetime = package.ConfigureAwait(false);
             var spec = package.Entries.Single(entry => entry.FullName.EndsWith(".nuspec", StringComparison.Ordinal));
-            var stream = spec.Open();
+            var stream = await spec.OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var streamLifetime = stream.ConfigureAwait(false);
             var document = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
             var metadata = document.Root?.Elements().Single(element => element.Name.LocalName == "metadata");
@@ -141,9 +142,10 @@ internal static class ConsumerVerification
 
     private static async Task<byte[]> ReadEntryAsync(string archive, string name, CancellationToken cancellationToken)
     {
-        using var package = ZipFile.OpenRead(archive);
+        var package = await ZipFile.OpenReadAsync(archive, cancellationToken).ConfigureAwait(false);
+        await using var packageLifetime = package.ConfigureAwait(false);
         var entry = package.GetEntry(name) ?? throw new InvalidDataException("The packed net10 library is missing.");
-        var stream = entry.Open();
+        var stream = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var streamLifetime = stream.ConfigureAwait(false);
         var buffer = new MemoryStream();
         await using var bufferLifetime = buffer.ConfigureAwait(false);
