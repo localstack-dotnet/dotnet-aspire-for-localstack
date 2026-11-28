@@ -47,7 +47,11 @@ Commit only when the request asks for it; otherwise end with a concise change su
 | --- | --- |
 | Upstream Aspire, `Aspire.Hosting.AWS`, or LocalStack.Client behavior; package-version alignment; any compatibility conclusion | `.agents/skills/aspire-source-navigation/SKILL.md`. Resolve versions from `Directory.Packages.props` and verify the pinned ref; a default branch is not evidence. Narrow by design — a task merely mentioning Aspire does not qualify. |
 | Why a piece of the wiring is shaped the way it is, before changing it | `docs/architecture/hosting-model.md` |
-| Running, filtering, or debugging tests | Quality Gates below |
+| Authoring hosting, build, or public API code | [Coding style](docs/engineering/coding-style.md) |
+| Designing tests, fixtures, or backend coverage | [Testing style](docs/engineering/testing-style.md) |
+| Running, filtering, or debugging tests | [Quality gates](docs/engineering/quality-gates.md) and the runner notes below |
+| Reviewing a diff for unnecessary code or weakened evidence | [Slop review](docs/engineering/slop-review.md) |
+| Scoping a PR, recording a deviation, or reviewing delivery evidence | [Workflow](docs/engineering/workflow.md) |
 | Backlog, workstream status, open questions | [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) in `localstack-dotnet/.github` |
 | Dated research, design or implementation plans, handoffs | `products/aspire-hosting/` in the private `localstack-dotnet/localstack-internal`; see [companion repositories](docs/engineering/documentation.md#companion-repositories) |
 | Where a fact belongs, or moving documentation | [Documentation ownership](docs/engineering/documentation.md) |

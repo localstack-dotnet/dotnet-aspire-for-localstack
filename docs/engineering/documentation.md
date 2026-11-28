@@ -9,6 +9,11 @@ This repository must explain current behavior and accepted decisions without acc
 | Question | Current owner |
 | --- | --- |
 | How do agents work here, and where do they look first? | [`AGENTS.md`](../../AGENTS.md); `CLAUDE.md` and native skill relays only point to it |
+| How do we write hosting and build code or evolve the public API? | [Coding style](coding-style.md) |
+| What should a test prove, including backend and composition scenarios? | [Testing style](testing-style.md) |
+| What evidence is required for a change or a package candidate? | [Quality gates](quality-gates.md) |
+| How do we review unnecessary complexity, weakened evidence, and suppressions? | [Slop review](slop-review.md) |
+| How do we scope and review a PR, handle deviations, and decide delivery readiness? | [Workflow](workflow.md) |
 | Why is the hosting wiring shaped the way it is? | [Hosting model](../architecture/hosting-model.md) |
 | How does a consumer configure the package? | [Configuration](../CONFIGURATION.md) and the [root README](../../README.md) |
 | Which upstream defects affect this package, and what closes them? | [Upstream Watch](../upstream-watch.md) |
@@ -26,6 +31,8 @@ Documentation is part of the change, not follow-up work. Aspire Hosting's docume
 - **`localstack-dotnet/localstack-internal`** (private) holds dated research, design and implementation plans, handoffs, and roadmap snapshots under `products/aspire-hosting/`, with an `inventory.md`. Add new evidence there, under that repository's ingestion policy, in the same working session as the change it supports. Archived text is evidence: it is never current policy, open work, or approval.
 - **`localstack-dotnet/.github`** holds the [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) and the organization roadmap. When a workstream starts, lands, or is deferred, update the roadmap in a companion pull request.
 
+At session close, [check all three repositories](workflow.md#close-a-work-session) for uncommitted or unpushed documentation and checkouts left on merged branches.
+
 Canon here cites private evidence by date and title, for example: internal evidence, 2026-10-16, "Aspire/AWS evolution research". Evidence that was public before 2026-11-05 may instead be cited by a permalink pinned to its last public revision. Never link a private repository path from canon, and never move a fact that canon needs into the private archive.
 
 ## Lifecycles
@@ -40,3 +47,11 @@ Canon here cites private evidence by date and title, for example: internal evide
 - Prefer the existing natural owner to a new document.
 - Moving documentation is relocation, not summarization: keep unique claims, dates, commits, measurements, and rejected alternatives in their new owner or in dated evidence before deleting the old text.
 - Code comments and XML docs stand on their own, without reaching for a spec, plan, phase, or file path.
+- Write for the reader who needs the fact. Explain consumer-visible behavior and
+  migration in the README, configuration guide, or changelog as appropriate. Do not
+  ask consumers to read upstream source to know how this package behaves.
+- Render changed Markdown and check the links, anchors, and changed commands under
+  [quality gates](quality-gates.md#choose-checks-for-the-diff). Review enforces ownership,
+  factual currency, and the examples' claims; there is no general docs-snippet CI gate.
+- When current owners disagree, surface the contradiction using the
+  [deviation ladder](workflow.md#handle-deviations) instead of silently choosing one.

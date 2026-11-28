@@ -1,0 +1,157 @@
+# Testing style
+
+## 1. Treat test infrastructure as code
+
+Use TUnit on Microsoft.Testing.Platform. Name a scenario for the consumer behavior it
+protects. Derive expected endpoints, identities, errors, and side effects from the contract.
+Assert the outcome and include enough context in a failure to identify the resource, backend,
+and setting involved.
+
+Review builders, fixtures, and assertions like product code. Use a small inline arrangement
+for a one-off case. When setup repeats, share a domain-named builder operation or fixture;
+promote a scenario to a named type when it is reused across classes, has substantial setup,
+or represents a scenario worth recognizing by name. Fixtures own plumbing and cleanup.
+Keep the condition being varied and its expected outcome visible in the test. A model
+test builds its own AppHost model without running a playground entry point.
+
+### Test layout
+
+In the owning test project, mirror the subject's feature path and name the class
+`<Subject>Tests`. Keep related scenario classes together when one file is no longer easy
+to navigate. Keep a suite's `Fixtures/` or `Support/` files near that suite; use
+project-level support only when multiple suites share it. Keep tests of a fixture with
+that fixture's area. A test spanning several features belongs with the scenario or entry
+point it protects, not duplicated in every participating folder.
+
+## 2. Own filesystem state
+
+For logic tests, prefer in-memory input or an existing I/O seam. Use real files when
+paths, packaging, report parsing, or on-disk behavior are the contract. Give each test
+or intentional fixture scope its own temp directory, use paths relative to that root,
+and dispose resources before deleting it. Do not change the checkout, the user's home,
+or another test's output. Avoid adding a filesystem abstraction for one local read;
+reuse the existing seam when there is one. Repository artifact tests may read
+checked-in inputs or independently produced packages without modifying them.
+
+## 3. Keep test data readable
+
+Keep short literals inline when they are the behavior under test. Put bulk JSON, XML,
+HTML, or other structured samples in named fixture files, or use a typed builder for
+families of related cases. Share stable small values within the suite when they express
+one fact. Name fixture files for the behavior or boundary they isolate. Use a valid
+baseline plus one changed input for a rejection test; do not hide the change in two
+pasted payloads. Derive expected values independently of the implementation.
+
+## 4. Substitute only at a real seam
+
+Construct records, pure classes, and framework objects through their supported
+construction paths. Use a small fake, recording adapter, or NSubstitute for an owned
+seam or a published dependency contract. Assert meaningful calls when they are part of
+the behavior, especially the absence of side effects on rejection. Avoid mocking the
+entire interaction graph or reflecting over private state to force a setup. If the
+double needs a script of internal steps, simplify the seam rather than creating a
+shared base class full of unrelated test conveniences.
+
+## 5. Use TUnit lifecycle and parallelism deliberately
+
+Use one primary test class per file and name each test for the outcome and relevant
+condition, such as `Resolve_Should_Use_Explicit_Region_When_Ambient_Region_Differs`.
+Await TUnit assertions. Use a constructor or TUnit's test-scoped hooks for setup,
+and dispose owned state at the matching scope. Share immutable data or an explicitly
+owned fixture whose lifetime and concurrency are clear.
+Keep test instances independent. Use TUnit parallel constraints only for resources that
+really need them: a constraint in one test host does not serialize other target
+frameworks or processes. Prefer independent resources over a shared lock. Use the
+[runner instructions](../../AGENTS.md#quality-gates) and check the executed case totals.
+
+## 6. Own and isolate live infrastructure
+
+- Start a real AppHost or a minimal application graph for lifecycle, networking, and
+  provisioning. A project reference, model snapshot, or image receipt alone does not
+  prove behavior. A test fixture owns its process or container, configuration, temp
+  state, unique resource names, and endpoint selection. It disposes what it starts
+  even when startup, an assertion, or cancellation fails.
+- Bind to local endpoints, use dynamically allocated ports where supported, and pass
+  controlled settings at the point of launch. Prevent ambient credentials, proxies
+  and configuration from selecting a developer resource or real cloud endpoint.
+  Keep activation tokens inside the authorized runtime route; tests can inject a
+  competing sentinel where precedence is the subject. If a fixture must change
+  process-wide state, scope it, prevent conflicting tests from overlapping, and
+  restore it in teardown.
+- Wait for observable readiness and outcomes, with a bounded hang guard. If elapsed
+  time is the behavior under test, drive it through an owned clock where possible.
+  Capture diagnostics on failure. When a selected live case lacks a prerequisite,
+  report an actionable failure or missing evidence; never count it as verified.
+
+### Share scenarios across supported backends
+
+Run the shared contract scenarios on each supported backend, including LocalStack and
+Floci. Keep backend-specific capabilities, configuration, and
+assertions in dedicated cases. Scope each exception to the particular expected behavior.
+LocalStack current and legacy are runtime profiles of one backend. The checked-in
+[runtime validation](../CONFIGURATION.md#shared-runtime-validation-and-trusted-ci) covers
+that pair. Floci and composition coverage are delivery requirements for the corresponding
+support work.
+
+Cover both success and concrete failure paths where relevant to a scenario:
+
+| Behavior | Evidence to capture |
+| --- | --- |
+| Identity | Observe the identity used by provisioning, asset upload, and workloads as applicable. Supply a competing ambient identity and prove the intended client still uses the configured local identity. |
+| Region and network | Check precedence with distinct region values. Exercise host and container consumers with dynamically allocated ports and assert that each reaches its designated endpoint. |
+| Gating | Test enabled, disabled, missing or invalid required settings, and run versus publish where applicable. Assert the promised failure point or no-op, including absence of side effects. |
+| Isolation | Use distinct resource names and settings within one graph. Assert each workload reaches its intended resource and another resource or unreferenced workload keeps its own settings. |
+| Secrets | Use a test sentinel and verify the intended binding while checking unrelated environments, manifests, logs, and published reports for leakage. Keep real activation credentials in the trusted route. |
+| Cancellation | Cancel while readiness, provisioning, or a deferred binding is pending. Bound the wait and verify termination, cleanup, and the reported outcome. |
+
+### Prove the composition matrix
+
+The composition design must enumerate allowed and forbidden combinations before tests assign
+expected outcomes. Include mixed AWS local tools and a cloud emulator, and coexistence of
+AWS and Azure emulators in one AppHost. Record the selected combinations in the design and
+document supported behavior when it ships. See [documentation ownership](documentation.md).
+
+- For each allowed combination, run at least one end-to-end AppHost scenario that exercises
+  both sides. Check routing, identities, and isolation at the actual callers, including any
+  ordering or readiness guarantee the design makes.
+- For each forbidden combination, assert the actionable rejection before starting the
+  application. Use recording boundaries or an equivalent guard to prove no provisioning
+  attempt or cloud call occurred. Keep network access local for both positive and negative
+  scenarios.
+
+Check the executed totals and identities for the selected frameworks, runtime profiles, and
+backend cases. A skip or an empty run leaves that case unverified. See
+[quality gates](quality-gates.md#choose-checks-for-the-diff).
+
+## 7. Never accept false evidence
+
+- No bulk inline fixture dumps, expected values harvested from the code under test,
+  or assertions that only report `false` when the actual value would explain the failure.
+- No test that depends on another test's state, a developer's environment, fixed sleeps
+  for readiness, or a live cloud account.
+- No retry, quarantine, skip, or larger timeout just to make a flaky test green. Find the
+  race or the wrong wait. An intentional coverage change follows the
+  [root approval rules](../../AGENTS.md#autonomy-and-approval).
+- No assertion on private implementation shape, upstream internals, or framework behavior
+  unless it is evidence for our own contract. Do not auto-accept snapshots or treat a
+  present resource, successful exit, or non-empty payload as proof of a particular outcome.
+
+## 8. Show that a test detects the wrong behavior
+
+For a critical rule that changes, run a named test against the pre-fix implementation
+or a small intentional mutation, then against the real change. Alter the behavior
+the assertion is meant to detect, such as reversing configuration precedence or
+allowing provisioning after rejection, not an unrelated setup step. Characterization
+tests can use the same technique to show that the behavior they preserve matters.
+
+Use an isolated copy for a mutation and rebuild every binary the test actually loads.
+Report the case, target frameworks, changed behavior, and exact assertion failure.
+Repeat on each shipped target the rule affects. A mutant that fails to compile, a
+fixture that cannot start, or a zero-test run is not a behavioral proof. Verify the
+unmodified change passes and no mutation remains in the diff. Review enforces proof
+quality; the repository does not require a mutation runner or score.
+
+The [analyzer policy](quality-gates.md#analyzer-policy) and
+[package and runtime evidence](quality-gates.md#package-and-runtime-evidence) explain
+which checks are automated. Review enforces fixture design, layout, isolation and
+cleanup, test data, appropriate doubles, and assertion strength.
