@@ -34,9 +34,12 @@ internal static class PackageBuildVersion
             return "ci";
         }
 
-        var name = gitRef.StartsWith(heads, StringComparison.Ordinal) ? gitRef[heads.Length..]
-            : gitRef.StartsWith(tags, StringComparison.Ordinal) ? gitRef[tags.Length..]
-            : throw new ArgumentException("Expected a branch or tag ref.", nameof(gitRef));
+        if (!gitRef.StartsWith(heads, StringComparison.Ordinal) && !gitRef.StartsWith(tags, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("Expected a branch or tag ref.", nameof(gitRef));
+        }
+
+        var name = gitRef.StartsWith(heads, StringComparison.Ordinal) ? gitRef[heads.Length..] : gitRef[tags.Length..];
         return string.Concat(name.Select(character => char.IsAsciiLetterOrDigit(character) ? char.ToLowerInvariant(character) : '-'));
     }
 }

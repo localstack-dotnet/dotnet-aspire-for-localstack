@@ -20,16 +20,9 @@ internal static class ConsumerVerification
         var scratch = Directory.CreateTempSubdirectory("localstack-consumer-");
         try
         {
-            File.Copy(Path.Combine(root, Fixture, "global.json"), Path.Combine(scratch.FullName, "global.json"));
-            var sdk = await ProcessRunner.RunAsync(ProcessRunner.Create("dotnet", scratch.FullName, ["--version"]), null,
-                Path.Combine(output, "sdk.log"), echo: true, cancellationToken).ConfigureAwait(false);
-            if (sdk.ExitCode != 0 || !Version.TryParse(sdk.Output.Trim(), out var sdkVersion))
-            {
-                throw new InvalidDataException("The SDK pinned by the external fixture could not be resolved. See sdk.log.");
-            }
-
-            var sdkFamily = sdkVersion.ToString(2);
-            var framework = "net" + sdkFamily;
+            var sdkFamily = await ResolveConsumerSdkAsync(root, scratch.FullName, output, cancellationToken).ConfigureAwait(false);
+            var framework = await ToolApp.ReadProjectPropertyAsync(Path.Combine(root, "Directory.Build.props"),
+                "DefaultTargetFramework", cancellationToken).ConfigureAwait(false);
             var feed = Path.Combine(scratch.FullName, "feed");
             Directory.CreateDirectory(feed);
             File.Copy(archive, Path.Combine(feed, Path.GetFileName(archive)));
@@ -94,6 +87,16 @@ internal static class ConsumerVerification
         {
             scratch.Delete(recursive: true);
         }
+    }
+
+    private static async Task<string> ResolveConsumerSdkAsync(string root, string scratch, string output, CancellationToken cancellationToken)
+    {
+        File.Copy(Path.Combine(root, Fixture, "global.json"), Path.Combine(scratch, "global.json"));
+        var sdk = await ProcessRunner.RunAsync(ProcessRunner.Create("dotnet", scratch, ["--version"]), null,
+            Path.Combine(output, "sdk.log"), echo: true, cancellationToken).ConfigureAwait(false);
+        return sdk.ExitCode == 0 && Version.TryParse(sdk.Output.Trim(), out var sdkVersion)
+            ? sdkVersion.ToString(2)
+            : throw new InvalidDataException("The SDK pinned by the external fixture could not be resolved. See sdk.log.");
     }
 
     internal static async Task VerifyPackageHashAsync(string archive, string checksum, CancellationToken cancellationToken)

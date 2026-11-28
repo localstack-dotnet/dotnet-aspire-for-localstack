@@ -26,7 +26,7 @@ runs:
       shell: bash
     - name: Check source against the reviewed Slopwatch baseline
       if: inputs.check-source == 'true'
-      run: dotnet slopwatch analyze --fail-on warning --exclude "external/**,artifacts/**,**/bin/**,**/obj/**"
+      run: dotnet tools/localstack-tool.cs -- check-source
       shell: bash
     - uses: actions/setup-node@v6
       if: inputs.integration == 'true'

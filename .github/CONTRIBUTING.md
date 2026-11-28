@@ -55,6 +55,8 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
    The repository uses LF line endings on every OS: `.gitattributes` checks text files out with LF and `.editorconfig` sets `end_of_line = lf`. The Release build enforces formatting, so a file with CRLF endings fails with `IDE0055`. If a clone made before `.gitattributes` existed still has CRLF files, commit or stash your work, then run `git rm --cached -r . -q && git reset --hard` once to check everything out again with LF.
 
+   Keep portable tools before the platform-specific Aspire CLI in the local tool manifest until [dotnet/sdk#53783](https://github.com/dotnet/sdk/issues/53783) is fixed: the SDK can reuse the previous tool's RID-specific assets during a cold restore.
+
 3. **Run Tests**
 
    This project uses [TUnit](https://tunit.dev/) on Microsoft.Testing.Platform as its testing framework, so test options go after a `--` separator and the VSTest `--filter` option is not available.

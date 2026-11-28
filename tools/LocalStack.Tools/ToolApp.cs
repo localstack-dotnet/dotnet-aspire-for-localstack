@@ -28,6 +28,7 @@ public static class ToolApp
             var root = FindRoot();
             var exitCode = args switch
             {
+                ["check-source"] => await CheckSourceAsync(root, cancellation.Token).ConfigureAwait(false),
                 ["package-version", var gitRef, var defaultBranch, var run, var output] =>
                     await PackageBuildVersion.WriteAsync(root, gitRef, defaultBranch, run, output, cancellation.Token).ConfigureAwait(false),
                 ["run-runtime", var runtime, var output] => await RunRuntimeAsync(root, runtime, output, null, cancellation.Token).ConfigureAwait(false),
@@ -37,6 +38,7 @@ public static class ToolApp
                 ["verify-consumer", var packages, var output] => await ConsumerVerification.RunAsync(root, packages, output, cancellation.Token).ConfigureAwait(false),
                 _ => throw new ArgumentException("""
                     Usage:
+                      check-source
                       package-version <git-ref> <default-branch> <run-number> <output-file>
                       run-runtime <current|legacy> <output-root> [<framework>]
                       validate-runtime <current-root> <legacy-root>
@@ -62,6 +64,17 @@ public static class ToolApp
         {
             Console.CancelKeyPress -= handler;
         }
+    }
+
+    private static async Task<int> CheckSourceAsync(string root, CancellationToken cancellationToken)
+    {
+        // Slopwatch 0.5.0 ignores failOn, exclude and excludePatterns in config. Remove this wrapper
+        // once upstream reads both the failure threshold and path exclusions from config.
+        // https://github.com/Aaronontheweb/dotnet-slopwatch/blob/9827bcf940c555f16298980b7b2af9d205f9ece0/src/Slopwatch/Configuration/SlopwatchConfig.cs
+        var info = ProcessRunner.Create("dotnet", root,
+            ["slopwatch", "analyze", "--fail-on", "warning", "--exclude", "external/**,artifacts/**,**/bin/**,**/obj/**"]);
+        var result = await ProcessRunner.RunAsync(info, null, null, echo: true, cancellationToken).ConfigureAwait(false);
+        return result.ExitCode;
     }
 
     private static bool IsCheckFailure(Exception error) =>
