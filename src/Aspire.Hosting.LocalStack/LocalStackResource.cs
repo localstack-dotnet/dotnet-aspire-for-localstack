@@ -1,23 +1,23 @@
-#pragma warning disable IDE0130
 // ReSharper disable CheckNamespace
 
-using Aspire.Hosting.LocalStack.Internal;
+using System.Collections.Immutable;
+using Aspire.Hosting.LocalStack;
+using Aspire.Hosting.LocalStack.Aws;
+using Aspire.Hosting.LocalStack.Aws.Annotations;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
+#pragma warning disable IDE0130
 namespace Aspire.Hosting.ApplicationModel;
+#pragma warning restore IDE0130
 
 public interface ILocalStackResource : IResourceWithWaitSupport, IResourceWithConnectionString, IResourceWithEnvironment
 {
 }
 
-internal interface ILocalStackHostingStateProvider
-{
-    public LocalStackHostingState HostingState { get; }
-}
-
 /// <summary>
 /// A resource that represents a LocalStack container.
 /// </summary>
-public sealed class LocalStackResource : ContainerResource, ILocalStackResource, ILocalStackHostingStateProvider
+public sealed class LocalStackResource : ContainerResource, ILocalStackResource, ILocalStackIdentityProvider
 {
     /// <summary>
     /// The well-known endpoint name for the LocalStack
@@ -25,16 +25,45 @@ public sealed class LocalStackResource : ContainerResource, ILocalStackResource,
     internal const string PrimaryEndpointName = "http";
 
     private EndpointReference? _primaryEndpoint;
+    private readonly string? _configuredRegion;
+    private readonly string _accessKeyId;
+    private readonly string _secretAccessKey;
+    private readonly string? _sessionToken;
 
-    internal LocalStackResource(string name, LocalStackHostingState hostingState)
+    internal LocalStackResource(string name, LocalStackHostingOptions options)
         : base(name)
     {
-        HostingState = hostingState ?? throw new ArgumentNullException(nameof(hostingState));
+        ArgumentNullException.ThrowIfNull(options);
+        IsEnabled = options.Enabled;
+        _configuredRegion = options.Region;
+        _accessKeyId = options.AccessKeyId;
+        _secretAccessKey = options.SecretAccessKey;
+        _sessionToken = options.SessionToken;
     }
 
-    internal LocalStackHostingState HostingState { get; }
+    /// <summary>Gets whether this resource is enabled and added to the application model.</summary>
+    public bool IsEnabled { get; }
 
-    LocalStackHostingState ILocalStackHostingStateProvider.HostingState => HostingState;
+    internal AwsEmulatorIdentity Identity => new(
+        _configuredRegion ?? Annotations.OfType<AwsSdkConfigReferenceAnnotation>().LastOrDefault()?.Config.Region?.SystemName
+            ?? AwsEmulatorIdentity.DefaultRegion,
+        _accessKeyId, _secretAccessKey, _sessionToken);
+
+    AwsEmulatorIdentity ILocalStackIdentityProvider.Identity => Identity;
+
+    internal ImmutableArray<string> EagerServices { get; private set; } = [];
+
+    internal HealthCheckRegistration? HealthCheckRegistration { get; set; }
+
+    internal void SetEagerServices(ImmutableArray<string> services)
+    {
+        EagerServices = services;
+        if (HealthCheckRegistration is { } healthCheck)
+        {
+            healthCheck.Tags.Remove("lazy");
+            healthCheck.Tags.Add("eager");
+        }
+    }
 
     /// <summary>
     /// Gets the primary endpoint for the LocalStack edge port.
@@ -45,6 +74,6 @@ public sealed class LocalStackResource : ContainerResource, ILocalStackResource,
     /// Gets the connection string expression for the LocalStack resource.
     /// </summary>
     public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create(
-        $"{(HostingState.UseSsl ? "https://" : "http://")}{PrimaryEndpoint.Property(EndpointProperty.Host)}:{PrimaryEndpoint.Property(EndpointProperty.Port)}");
+        $"{Uri.UriSchemeHttp}://{PrimaryEndpoint.Property(EndpointProperty.Host)}:{PrimaryEndpoint.Property(EndpointProperty.Port)}");
 
 }

@@ -46,6 +46,9 @@ internal sealed class RuntimeTestConfiguration
         return options;
     }
 
+    internal IResourceBuilder<LocalStackResource> ConfigureContainer(IResourceBuilder<LocalStackResource> builder) =>
+        Profile == RuntimeTestProfile.Legacy ? builder.WithLegacyRuntime() : builder;
+
     internal string[] CreateAppHostArguments() =>
     [
         "Aspire:Hosting:LocalStack:Enabled=true",

@@ -37,7 +37,7 @@ requires `LOCALSTACK_AUTH_TOKEN` from secure AppHost configuration and suitable
 LocalStack entitlement. AWS access keys in the example are separate from this
 activation token. See [runtime selection and activation](docs/CONFIGURATION.md#runtime-selection-and-container-activation)
 for deferred secret parameters, precedence, custom images and the explicit
-token-free `container.WithLegacy()` compatibility preset. This selects the LocalStack
+token-free `WithLegacyRuntime()` compatibility preset. This selects the LocalStack
 container image independently of the AppHost version.
 
 ```csharp
@@ -49,13 +49,9 @@ var awsConfig = builder.AddAWSSDKConfig()
     .WithRegion(RegionEndpoint.USWest2);
 
 // 2. Add LocalStack container with hosting options
-var localStack = builder.AddLocalStack(
-    "localstack",
-    awsConfig,
-    options => options
-        .WithEnabled(true)
-        .WithCredentials("accessKey", "secretKey", "token"),
-    container => container.Lifetime = ContainerLifetime.Session);
+var localStack = builder.AddLocalStack(configure: options =>
+        options.WithCredentials("accessKey", "secretKey"))
+    .WithReference(awsConfig);
 
 // 3. Add your AWS resources as usual
 var awsResources = builder.AddAWSCloudFormationTemplate("resources", "template.yaml")
@@ -70,7 +66,8 @@ builder.UseLocalStack(localStack);
 builder.Build().Run();
 ```
 
-> **Region precedence:** the region comes from `awsConfig` here (`us-west-2`), which is why the options callback does not set one. Resolution order, lowest to highest, is defaults -> legacy `LocalStack:*` -> canonical `Aspire:Hosting:LocalStack:*` -> the `configureOptions` callback -> `IAWSSDKConfig.Region`, so an `awsConfig` region, when one is set, wins over `.WithRegion(...)`.
+`awsConfig` supplies the region here because no explicit region is configured.
+See [region and identity settings](docs/CONFIGURATION.md#host-configuration).
 
 Simpler configurations are also supported:
 
@@ -81,12 +78,13 @@ var localStack = builder.AddLocalStack();
 // Named resource
 var localStack = builder.AddLocalStack("localstack");
 
-// Named resource with AWS config and container options
-var localStack = builder.AddLocalStack("localstack", awsConfig,
-    configureContainer: container => container.Lifetime = ContainerLifetime.Session);
+// Named resource with an AWS region reference and container settings
+var localStack = builder.AddLocalStack("localstack").WithReference(awsConfig)
+    .WithLifetime(ContainerLifetime.Session);
 ```
 
-> **LocalStack is opt-in.** `Enabled` defaults to `false`, so an `AddLocalStack` call that is not explicitly enabled returns `null`, `UseLocalStack(null)` becomes a no-op, and no container starts. Enable it with `Aspire:Hosting:LocalStack:Enabled=true` (or the legacy `LocalStack:UseLocalStack=true`), or by calling `.WithEnabled(true)` in a `configureOptions` callback.
+`AddLocalStack` is enabled by default. When disabled, it still returns a builder,
+but `localStack.Resource.IsEnabled` is false and no container is added.
 
 The `UseLocalStack()` method automatically:
 
@@ -107,8 +105,7 @@ Host-level LocalStack settings use the canonical configuration section `Aspire:H
         "Enabled": true,
         "Region": "us-east-1",
         "AccessKeyId": "accessKey",
-        "SecretAccessKey": "secretKey",
-        "SessionToken": "token"
+        "SecretAccessKey": "secretKey"
       }
     }
   }
@@ -122,43 +119,20 @@ Aspire__Hosting__LocalStack__Enabled=true
 Aspire__Hosting__LocalStack__Region=us-east-1
 ```
 
-> **Migration note:** The legacy `LocalStack:*` section (e.g. `"LocalStack": { "UseLocalStack": true }`) remains supported for backward compatibility. Canonical `Aspire:Hosting:LocalStack:*` settings take precedence when both are present.
+See the [upgrade guide](docs/UPGRADING.md) to migrate the legacy AppHost section.
 
 #### Container Configuration
 
-The `configureContainer` parameter customizes container behavior. Lazy loading starts services when first accessed; eager loading requests preloading and adds required-service health checks. Backend dependencies and provider policy also affect the enabled set:
+Configure container behavior on the returned resource builder:
 
 ```csharp
-builder.AddLocalStack("localstack", awsConfig: null, configureContainer: container =>
-{
-    // Eagerly load specific services for faster startup
-    container.EagerLoadedServices = [AwsService.Sqs, AwsService.DynamoDb, AwsService.S3];
-
-    // Optional: Use Persistent lifetime for container reuse between runs
-    // (Default is Session - container cleaned up when application stops)
-    container.Lifetime = ContainerLifetime.Persistent;
-
-    // Optional: Enable verbose logging for troubleshooting
-    container.DebugLevel = 1;
-    container.LogLevel = LocalStackLogLevel.Debug;
-
-    // Optional: Use a specific port instead of dynamic port assignment
-    container.Port = 4566;
-});
+builder.AddLocalStack()
+    .WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3)
+    .WithLifetime(ContainerLifetime.Persistent)
+    .WithEnvironment("DEBUG", "1")
+    .WithLogLevel(LocalStackLogLevel.Debug)
+    .WithEndpoint("http", endpoint => endpoint.Port = 4566);
 ```
-
-**Available Options:**
-
-- **`EagerLoadedServices`** - Request preloading and require these services to report running before health succeeds
-- **`Lifetime`** - Container lifecycle: `Session` (default - cleaned up on stop) or `Persistent` (survives restarts)
-- **`DebugLevel`** - LocalStack debug verbosity (0 = default, 1 = verbose)
-- **`LogLevel`** - Log level control (Error, Warn, Info, Debug, Trace, etc.)
-- **`Port`** - Static port mapping for LocalStack container. If not set, Session lifetime uses dynamic ports (avoids conflicts) and Persistent lifetime uses port 4566 (default LocalStack port). Set explicitly for predictable endpoint URLs
-- **`ContainerRegistry`** - Custom container registry (default: `docker.io`). Use when pulling from private registries
-- **`ContainerImage`** - Custom image name (default: `localstack/localstack`). Use when image is mirrored with different path
-- **`ContainerImageTag`** - Override the selected runtime preset's tag; registry/image/tag overrides remain independent and win over preset selection
-- **`EnableDockerSocket`** - Mounts `/var/run/docker.sock` so LocalStack can start its own containers (required for LocalStack Lambda support; default: `false`, and it carries security implications)
-- **`AdditionalEnvironmentVariables`** - Custom environment variables for advanced scenarios
 
 > **Enabled, preloaded and health-required services are different sets.** The package emits `EAGER_SERVICE_LOADING=1` and `SERVICES=<list>`, and requires every requested service to report `running`. Backend provider availability, mandatory dependencies and strict-loading settings can change the enabled set; this is not a guarantee that every unlisted service is unavailable. See [service loading](docs/CONFIGURATION.md#service-loading-strategy).
 

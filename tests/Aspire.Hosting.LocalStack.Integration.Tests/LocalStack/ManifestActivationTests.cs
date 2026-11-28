@@ -17,8 +17,8 @@ public class ManifestActivationTests
             });
             await Assert.That(builder.ExecutionContext.IsPublishMode).IsTrue();
             builder.AddParameter("visible-input", "non-sensitive-control", publishValueAsDefault: true);
-            builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true),
-                container => container.WithAuthToken("probe-manifest-secret"));
+            builder.Configuration["LOCALSTACK_AUTH_TOKEN"] = "probe-manifest-secret";
+            builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             await using var app = builder.Build();
             using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 

@@ -57,10 +57,9 @@ This integration provides **two ways** to configure LocalStack with your AWS res
 
 ```csharp
 // 1. Add LocalStack container
-var localstack = builder.AddLocalStack("localstack", awsConfig, configureContainer: container => {
-    container.Lifetime = ContainerLifetime.Session;
-    container.LogLevel = LocalStackLogLevel.Debug;
-});
+var localstack = builder.AddLocalStack("localstack").WithReference(awsConfig)
+    .WithLifetime(ContainerLifetime.Session)
+    .WithLogLevel(LocalStackLogLevel.Debug);
 
 // 2. Add your AWS resources normally
 var awsResources = builder.AddAWSCloudFormationTemplate("resources", "app-resources.template")

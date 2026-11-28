@@ -166,9 +166,9 @@ public class LocalStackRuntimeResolverTests
     public async Task Default_Container_Uses_Qualified_Current_Image()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var resource = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+        var resource = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
         await Assert.That(resource).IsNotNull();
-        var image = resource!.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
+        var image = resource.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
 
         await Assert.That(image.Registry).IsEqualTo("docker.io");
         await Assert.That(image.Image).IsEqualTo("localstack/localstack");

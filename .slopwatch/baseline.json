@@ -23,33 +23,6 @@
       "baselinedAt": "2026-11-28T16:47:18.024191+00:00"
     },
     {
-      "hash": "daff0f2b1d38b5f4",
-      "ruleId": "SW002",
-      "filePath": "src/Aspire.Hosting.LocalStack/LocalStackCloudFormationResourceExtensions.cs",
-      "lineNumber": 1,
-      "codeSnippet": "#pragma warning disable IDE0130",
-      "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-11-28T16:47:18.0241861+00:00"
-    },
-    {
-      "hash": "25ce4fb2e2ef2ed5",
-      "ruleId": "SW002",
-      "filePath": "src/Aspire.Hosting.LocalStack/LocalStackProjectExtensions.cs",
-      "lineNumber": 1,
-      "codeSnippet": "#pragma warning disable IDE0130",
-      "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-11-28T16:47:18.0241794+00:00"
-    },
-    {
-      "hash": "04dbeb193415257f",
-      "ruleId": "SW002",
-      "filePath": "src/Aspire.Hosting.LocalStack/LocalStackResource.cs",
-      "lineNumber": 1,
-      "codeSnippet": "#pragma warning disable IDE0130",
-      "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-11-28T16:47:18.0241759+00:00"
-    },
-    {
       "hash": "7c8949e1a45d1b9c",
       "ruleId": "SW004",
       "filePath": "tests/Aspire.Hosting.LocalStack.Integration.Tests/Playground/Lambda/LocalStackLambdaFunctionalTests.cs",

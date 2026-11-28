@@ -15,8 +15,8 @@ public class ActivationGuardStartupTests
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cts.Token);
 
         await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
-        var localStack = builder.AddLocalStack(ResourceName, awsConfig: null,
-            configureContainer: container => container.WithAuthToken(""));
+        builder.Configuration["LOCALSTACK_AUTH_TOKEN"] = "";
+        var localStack = builder.AddLocalStack(ResourceName);
         await Assert.That(localStack).IsNotNull();
 
         // The testing builder forwards each resource's log lines to an ILogger category named after the resource.

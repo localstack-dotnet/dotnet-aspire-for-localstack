@@ -10,13 +10,15 @@ var awsConfig = builder.AddAWSSDKConfig().WithProfile("default").WithRegion(Regi
 
 // Bootstrap the localstack container with enhanced configuration
 var localstack = builder
-    .AddLocalStack("localstack", awsConfig, configureContainer: container =>
-    {
-        container.WithLegacy(builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"));
-        container.Lifetime = ContainerLifetime.Session;
-        container.DebugLevel = 1;
-        container.LogLevel = LocalStackLogLevel.Debug;
-    });
+    .AddLocalStack("localstack")
+    .WithReference(awsConfig)
+    .WithLifetime(ContainerLifetime.Session)
+    .WithEnvironment("DEBUG", "1")
+    .WithLogLevel(LocalStackLogLevel.Debug);
+if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
+{
+    localstack.WithLegacyRuntime();
+}
 
 // Add the CDK Bootstrap CloudFormation template for the CDK resources to be deployed to the localstack container.
 // Since LocalStack is not a real AWS account, we need to use the CDK Bootstrap CloudFormation template to deploy the CDK resources to the localstack container.

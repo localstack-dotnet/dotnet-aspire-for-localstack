@@ -1,11 +1,12 @@
-#pragma warning disable IDE0130
 // ReSharper disable CheckNamespace
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Annotations;
 using Aspire.Hosting.LocalStack.Internal;
 
+#pragma warning disable IDE0130
 namespace Aspire.Hosting;
+#pragma warning restore IDE0130
 
 /// <summary>
 /// Provides extension methods for configuring projects to automatically reference LocalStack resources.
@@ -25,7 +26,7 @@ public static class LocalStackProjectExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        if (localStackBuilder is null || !localStackBuilder.Resource.GetHostingState().Enabled)
+        if (localStackBuilder is null || !localStackBuilder.Resource.GetIdentityProvider().IsEnabled)
         {
             return builder;
         }

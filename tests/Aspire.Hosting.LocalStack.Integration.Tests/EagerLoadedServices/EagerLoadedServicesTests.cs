@@ -1,3 +1,5 @@
+using Aspire.Hosting.AWS;
+
 namespace Aspire.Hosting.LocalStack.Integration.Tests.EagerLoadedServices;
 
 [NotInParallel("IntegrationTests")]
@@ -13,14 +15,8 @@ public class EagerLoadedServicesTests
         await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
-        var localStack = builder.AddLocalStack("localstack", awsConfig, configureContainer: container =>
-        {
-            runtime.ConfigureContainer(container);
-            container.Lifetime = ContainerLifetime.Session;
-            container.DebugLevel = 1;
-            container.LogLevel = LocalStackLogLevel.Debug;
-        });
-        await runtime.WriteImageReceiptAsync(localStack!.Resource, "eager-lazy", runtime.OutputDirectory, cts.Token);
+        var localStack = AddRuntime(builder, runtime, awsConfig);
+        await runtime.WriteImageReceiptAsync(localStack.Resource, "eager-lazy", runtime.OutputDirectory, cts.Token);
 
         await using var app = await builder.BuildAsync(cts.Token);
         await app.StartAsync(cts.Token);
@@ -72,15 +68,8 @@ public class EagerLoadedServicesTests
         await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
-        var localStack = builder.AddLocalStack("localstack", awsConfig, configureContainer: container =>
-        {
-            runtime.ConfigureContainer(container);
-            container.Lifetime = ContainerLifetime.Session;
-            container.DebugLevel = 1;
-            container.LogLevel = LocalStackLogLevel.Debug;
-            container.EagerLoadedServices = [AwsService.Sqs];
-        });
-        await runtime.WriteImageReceiptAsync(localStack!.Resource, "eager-single", runtime.OutputDirectory, cts.Token);
+        var localStack = AddRuntime(builder, runtime, awsConfig).WithEagerServices(LocalStackServices.Sqs);
+        await runtime.WriteImageReceiptAsync(localStack.Resource, "eager-single", runtime.OutputDirectory, cts.Token);
 
         await using var app = await builder.BuildAsync(cts.Token);
         await app.StartAsync(cts.Token);
@@ -110,15 +99,9 @@ public class EagerLoadedServicesTests
         await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
-        var localStack = builder.AddLocalStack("localstack", awsConfig, configureContainer: container =>
-        {
-            runtime.ConfigureContainer(container);
-            container.Lifetime = ContainerLifetime.Session;
-            container.DebugLevel = 1;
-            container.LogLevel = LocalStackLogLevel.Debug;
-            container.EagerLoadedServices = [AwsService.Sqs, AwsService.DynamoDb, AwsService.S3];
-        });
-        await runtime.WriteImageReceiptAsync(localStack!.Resource, "eager-multiple", runtime.OutputDirectory, cts.Token);
+        var localStack = AddRuntime(builder, runtime, awsConfig)
+            .WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
+        await runtime.WriteImageReceiptAsync(localStack.Resource, "eager-multiple", runtime.OutputDirectory, cts.Token);
 
         await using var app = await builder.BuildAsync(cts.Token);
         await app.StartAsync(cts.Token);
@@ -153,15 +136,8 @@ public class EagerLoadedServicesTests
         await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
-        var localStack = builder.AddLocalStack("localstack", awsConfig, configureContainer: container =>
-        {
-            runtime.ConfigureContainer(container);
-            container.Lifetime = ContainerLifetime.Session;
-            container.DebugLevel = 1;
-            container.LogLevel = LocalStackLogLevel.Debug;
-            container.EagerLoadedServices = []; // Explicitly empty
-        });
-        await runtime.WriteImageReceiptAsync(localStack!.Resource, "eager-empty", runtime.OutputDirectory, cts.Token);
+        var localStack = AddRuntime(builder, runtime, awsConfig).WithEagerServices();
+        await runtime.WriteImageReceiptAsync(localStack.Resource, "eager-empty", runtime.OutputDirectory, cts.Token);
 
         await using var app = await builder.BuildAsync(cts.Token);
         await app.StartAsync(cts.Token);
@@ -184,4 +160,10 @@ public class EagerLoadedServicesTests
         }
     }
 
+    private static IResourceBuilder<LocalStackResource> AddRuntime(
+        IDistributedApplicationBuilder builder, RuntimeTestConfiguration runtime, IAWSSDKConfig awsConfig) =>
+        runtime.ConfigureContainer(builder.AddLocalStack().WithReference(awsConfig))
+            .WithLifetime(ContainerLifetime.Session)
+            .WithEnvironment("DEBUG", "1")
+            .WithLogLevel(LocalStackLogLevel.Debug);
 }

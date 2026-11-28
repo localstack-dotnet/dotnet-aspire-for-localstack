@@ -1,17 +1,17 @@
-namespace Aspire.Hosting.LocalStack.Unit.Tests.Configuration;
+namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
 public class LocalStackHostingOptionsTests
 {
     [Test]
-    public async Task Defaults_Should_Preserve_LocalStackClient_Defaults()
+    public async Task Defaults_Enable_LocalStack_And_Leave_Region_And_Session_Token_Unset()
     {
         var options = new LocalStackHostingOptions();
 
-        await Assert.That(options.Enabled).IsFalse();
-        await Assert.That(options.Region).IsEqualTo("us-east-1");
+        await Assert.That(options.Enabled).IsTrue();
+        await Assert.That(options.Region).IsNull();
         await Assert.That(options.AccessKeyId).IsEqualTo("accessKey");
         await Assert.That(options.SecretAccessKey).IsEqualTo("secretKey");
-        await Assert.That(options.SessionToken).IsEqualTo("token");
+        await Assert.That(options.SessionToken).IsNull();
     }
 
     [Test]
@@ -99,12 +99,12 @@ public class LocalStackHostingOptionsTests
     }
 
     [Test]
-    public async Task WithCredentials_NullSessionToken_ThrowsArgumentNullException()
+    public async Task WithCredentials_Without_A_Session_Token_Clears_An_Existing_Token()
     {
-        var options = new LocalStackHostingOptions();
+        var options = new LocalStackHostingOptions { SessionToken = "old-token" };
 
-        await Assert.That(() => options.WithCredentials("id", "secret", null!))
-            .ThrowsExactly<ArgumentNullException>();
+        await Assert.That(options.WithCredentials("id", "secret")).IsSameReferenceAs(options);
+        await Assert.That(options.SessionToken).IsNull();
     }
 
     [Test]

@@ -1,7 +1,5 @@
 // ReSharper disable CheckNamespace
 
-using System.Collections.Immutable;
-using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS;
 using Aspire.Hosting.AWS.CDK;
@@ -10,10 +8,13 @@ using Aspire.Hosting.AWS.DynamoDB;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Annotations;
 using Aspire.Hosting.LocalStack.Aws;
+using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.CDK;
 using Aspire.Hosting.LocalStack.Container;
 using Aspire.Hosting.LocalStack.Internal;
-using LocalStack.Client.Enums;
+using Aspire.Hosting.LocalStack.LocalStack;
+using Aspire.Hosting.Lifecycle;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
@@ -25,7 +26,7 @@ namespace Aspire.Hosting;
 /// <summary>
 /// Provides extension methods for adding LocalStack resources to the application model.
 /// </summary>
-public static class LocalStackResourceBuilderExtensions
+public static partial class LocalStackResourceBuilderExtensions
 {
     /// <summary>
     /// Configures all AWS resources in the application to use the specified LocalStack instance.
@@ -34,7 +35,7 @@ public static class LocalStackResourceBuilderExtensions
     /// projects that reference AWS resources to use LocalStack for local development.
     /// </summary>
     /// <param name="builder">The distributed application builder.</param>
-    /// <param name="localStack">The LocalStack resource to connect all AWS resources to. If null or UseLocalStack is false, no configuration is applied.</param>
+    /// <param name="localStack">The LocalStack resource to connect all AWS resources to. If null or disabled, no configuration is applied.</param>
     /// <returns>The distributed application builder for fluent chaining.</returns>
     /// <exception cref="DistributedApplicationException">
     /// Thrown when LocalStack wiring is enabled and an <c>AddAWSDynamoDBLocal</c> resource is present: DynamoDB Local and
@@ -55,7 +56,7 @@ public static class LocalStackResourceBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        if (localStack is null || !localStack.Resource.GetHostingState().Enabled)
+        if (localStack is null || !localStack.Resource.GetIdentityProvider().IsEnabled)
         {
             return builder;
         }
@@ -134,173 +135,119 @@ public static class LocalStackResourceBuilderExtensions
     }
 
     /// <summary>
-    /// Adds a LocalStack container to the application model.
-    /// </summary>
-    /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
-    /// <returns>A reference to the <see cref="IResourceBuilder{LocalStackResource}"/>. Returns null if LocalStack is disabled in the configuration.</returns>
-    public static IResourceBuilder<ILocalStackResource>? AddLocalStack(this IDistributedApplicationBuilder builder)
-        => AddLocalStackCore(
-            builder,
-            name: "localstack",
-            awsConfig: null,
-            configureOptions: null,
-            configureContainer: null);
-
-    /// <summary>
-    /// Adds a LocalStack container to the application model.
-    /// </summary>
-    /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
-    /// <param name="name">The name of the resource. This name will be used as the connection string name when referenced in a dependency.</param>
-    /// <returns>A reference to the <see cref="IResourceBuilder{LocalStackResource}"/>. Returns null if LocalStack is disabled in the configuration.</returns>
-    public static IResourceBuilder<ILocalStackResource>? AddLocalStack(this IDistributedApplicationBuilder builder, string name)
-        => AddLocalStackCore(
-            builder,
-            name,
-            awsConfig: null,
-            configureOptions: null,
-            configureContainer: null);
-
-    /// <summary>
-    /// Adds a LocalStack container to the application model.
+    /// Declares a LocalStack emulator and adds its container to the application model when enabled.
     /// </summary>
     /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
     /// <param name="name">The name of the resource.</param>
-    /// <param name="awsConfig">Optional AWS SDK configuration to inherit region settings from.</param>
-    /// <returns>A resource builder, or null if LocalStack is disabled in the configuration.</returns>
-    public static IResourceBuilder<ILocalStackResource>? AddLocalStack(
-        this IDistributedApplicationBuilder builder, string name, IAWSSDKConfig? awsConfig)
-        => AddLocalStackCore(builder, name, awsConfig, configureOptions: null, configureContainer: null);
-
-    /// <summary>
-    /// Adds a LocalStack container to the application model.
-    /// </summary>
-    /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
-    /// <param name="name">The name of the resource. This name will be used as the connection string name when referenced in a dependency.</param>
-    /// <param name="awsConfig">Optional AWS SDK configuration to inherit region settings from.</param>
-    /// <param name="configureContainer">Optional action to configure container-specific options such as lifetime, logging, and environment variables.</param>
-    /// <returns>A reference to the <see cref="IResourceBuilder{LocalStackResource}"/>. Returns null if LocalStack is disabled in the configuration.</returns>
-    public static IResourceBuilder<ILocalStackResource>? AddLocalStack(
+    /// <param name="configure">Optional action applied after binding AppHost configuration.</param>
+    /// <returns>A resource builder, even when <see cref="LocalStackResource.IsEnabled"/> is false.</returns>
+    public static IResourceBuilder<LocalStackResource> AddLocalStack(
         this IDistributedApplicationBuilder builder,
-        string name,
-        IAWSSDKConfig? awsConfig,
-        Action<LocalStackContainerOptions>? configureContainer)
-        => AddLocalStackCore(
-            builder,
-            name,
-            awsConfig,
-            configureOptions: null,
-            configureContainer);
-
-    /// <summary>
-    /// Adds a LocalStack container to the application model.
-    /// </summary>
-    /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
-    /// <param name="name">The name of the resource. This name will be used as the connection string name when referenced in a dependency.</param>
-    /// <param name="awsConfig">Optional AWS SDK configuration to inherit region settings from.</param>
-    /// <param name="configureOptions">Optional action to configure package-owned LocalStack hosting options.</param>
-    /// <param name="configureContainer">Optional action to configure container-specific options such as lifetime, logging, and environment variables.</param>
-    /// <returns>A reference to the <see cref="IResourceBuilder{LocalStackResource}"/>. Returns null if LocalStack is disabled in the configuration.</returns>
-    public static IResourceBuilder<ILocalStackResource>? AddLocalStack(
-        this IDistributedApplicationBuilder builder,
-        string name,
-        IAWSSDKConfig? awsConfig,
-        Action<LocalStackHostingOptions>? configureOptions,
-        Action<LocalStackContainerOptions>? configureContainer = null)
-        => AddLocalStackCore(
-            builder,
-            name,
-            awsConfig,
-            configureOptions,
-            configureContainer);
-
-    private static IResourceBuilder<ILocalStackResource>? AddLocalStackCore(
-        IDistributedApplicationBuilder builder,
-        string name,
-        IAWSSDKConfig? awsConfig,
-        Action<LocalStackHostingOptions>? configureOptions,
-        Action<LocalStackContainerOptions>? configureContainer)
+        [ResourceName] string name = "localstack",
+        Action<LocalStackHostingOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
-        var state = LocalStackHostingOptionsResolver.Resolve(
-            builder.Configuration,
-            awsConfig,
-            configureOptions);
+        var options = new LocalStackHostingOptions();
+        builder.Configuration.GetSection(LocalStackConfigurationKeys.Section).Bind(options);
+        configure?.Invoke(options);
 
-        if (state is null)
+        if (builder.Configuration.GetChildren().Any(static section =>
+                string.Equals(section.Key, LocalStackConfigurationKeys.LegacySection, StringComparison.OrdinalIgnoreCase)))
         {
-            return null;
+            builder.Services.TryAddEventingSubscriber<LocalStackLegacyConfigurationWarning>();
         }
 
-        var containerOptions = new LocalStackContainerOptions();
+        var resource = new LocalStackResource(name, options);
+        if (!resource.IsEnabled)
+        {
+            return builder.CreateResourceBuilder(resource);
+        }
 
-        // Apply container configuration if provided
-        configureContainer?.Invoke(containerOptions);
-
-        var resource = new LocalStackResource(name, state);
-
+        ValidateHostingOptions(options);
         var resourceBuilder = builder.AddResource(resource)
-            .ConfigureRuntimeImage(containerOptions)
-            .WithHttpEndpoint( // Map to a static port if specified or if using a persistent lifetime; otherwise, use dynamic port mapping
-                port: containerOptions.Port ?? (containerOptions.Lifetime == ContainerLifetime.Persistent ? Constants.DefaultContainerPort : null),
-                targetPort: Constants.DefaultContainerPort,
-                name: LocalStackResource.PrimaryEndpointName)
-            .WithLifetime(containerOptions.Lifetime)
-            .WithEnvironment("DEBUG", containerOptions.DebugLevel.ToString(CultureInfo.InvariantCulture))
-            .WithEnvironment("LS_LOG", containerOptions.LogLevel.ToEnvironmentValue())
-            .WithEnvironment("DOCKER_HOST", "unix:///var/run/docker.sock")
+            .ConfigureRuntimeImage(LocalStackRuntimeCatalog.Production.Current)
+            .WithHttpEndpoint(targetPort: Constants.DefaultContainerPort, name: LocalStackResource.PrimaryEndpointName)
+            .WithLifetime(ContainerLifetime.Session)
+            .WithEnvironment(LocalStackConfigurationKeys.Debug, "0")
+            .WithLogLevel(LocalStackLogLevel.Error)
+            .WithEnvironment(LocalStackConfigurationKeys.DockerHost, "unix:///var/run/docker.sock")
             .WithExternalHttpEndpoints()
             .ExcludeFromManifest(); // LocalStack is for local development only
 
-        // Mount Docker socket if enabled (required for LocalStack Lambda support)
-        if (containerOptions.EnableDockerSocket)
+        builder.OnBeforeStart((_, _) =>
         {
-            resourceBuilder = resourceBuilder.WithBindMount("/var/run/docker.sock", "/var/run/docker.sock");
-        }
-
-        // Add any additional environment variables
-        LocalStackActivationSetup.ApplyAdditionalEnvironment(resourceBuilder, containerOptions);
-
-        List<string> serviceNames = [];
-
-        if (containerOptions.EagerLoadedServices.Count > 0)
-        {
-            if (containerOptions.AdditionalEnvironmentVariables.ContainsKey("SERVICES") ||
-                containerOptions.AdditionalEnvironmentVariables.ContainsKey("EAGER_SERVICE_LOADING"))
+            if (resource.TryGetLastAnnotation<ContainerLifetimeAnnotation>(out var lifetime) &&
+                lifetime.Lifetime == ContainerLifetime.Persistent)
             {
-                throw new InvalidOperationException(
-                    "Cannot set 'SERVICES' or 'EAGER_SERVICE_LOADING' in AdditionalEnvironmentVariables " +
-                    "when using EagerLoadedServices. These environment variables are managed automatically.");
+                resourceBuilder.WithEndpoint(LocalStackResource.PrimaryEndpointName,
+                    endpoint => endpoint.Port ??= Constants.DefaultContainerPort, createIfNotExists: false);
             }
 
-            resourceBuilder = resourceBuilder.WithEnvironment("EAGER_SERVICE_LOADING", "1");
+            return Task.CompletedTask;
+        });
 
-            serviceNames.AddRange(
-                containerOptions.EagerLoadedServices
-                    .Select(awsService => AwsServiceEndpointMetadata.ByEnum(awsService)?.CliName
-                                          ?? throw new InvalidOperationException($"Eager loaded service '{awsService}' is not supported by LocalStack.")));
-
-            var servicesValue = string.Join(',', serviceNames);
-            resourceBuilder = resourceBuilder.WithEnvironment("SERVICES", servicesValue);
-        }
-
-        resourceBuilder.ConfigureHealthCheck(builder, [.. serviceNames]);
+        resourceBuilder.ConfigureHealthCheck(builder);
 
         // Configure callback for dynamic resource configuration
         var callback = LocalStackConnectionStringAvailableCallback.CreateCallback(builder);
         resourceBuilder.OnConnectionStringAvailable(callback);
 
-        LocalStackActivationSetup.ConfigureActivation(builder, resourceBuilder, containerOptions);
+        LocalStackActivationSetup.RegisterConfiguredActivation(builder, resourceBuilder);
 
         return resourceBuilder;
     }
 
+    /// <summary>Uses the AWS SDK configuration as a fallback source for the LocalStack region.</summary>
+    /// <param name="builder">The LocalStack resource builder.</param>
+    /// <param name="awsConfig">The configuration whose region to use when no explicit region is set.</param>
+    /// <returns>The LocalStack resource builder.</returns>
+    public static IResourceBuilder<LocalStackResource> WithReference(
+        this IResourceBuilder<LocalStackResource> builder, IAWSSDKConfig awsConfig)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(awsConfig);
+
+        return builder.Resource.IsEnabled
+            ? builder.WithAnnotation(new AwsSdkConfigReferenceAnnotation(awsConfig), ResourceAnnotationMutationBehavior.Replace)
+            : builder;
+    }
+
+    private static void ValidateHostingOptions(LocalStackHostingOptions options)
+    {
+        List<string> invalid = [];
+        if (options.Region is not null && string.IsNullOrWhiteSpace(options.Region))
+        {
+            invalid.Add(nameof(options.Region));
+        }
+
+        if (string.IsNullOrWhiteSpace(options.AccessKeyId))
+        {
+            invalid.Add(nameof(options.AccessKeyId));
+        }
+
+        if (string.IsNullOrWhiteSpace(options.SecretAccessKey))
+        {
+            invalid.Add(nameof(options.SecretAccessKey));
+        }
+
+        if (options.SessionToken is not null && string.IsNullOrWhiteSpace(options.SessionToken))
+        {
+            invalid.Add(nameof(options.SessionToken));
+        }
+
+        if (invalid.Count > 0)
+        {
+            throw new DistributedApplicationException(
+                $"LocalStack hosting configuration is enabled but the following properties are missing or empty: {string.Join(", ", invalid)}.");
+        }
+    }
+
     private static IResourceBuilder<LocalStackResource> ConfigureRuntimeImage(
         this IResourceBuilder<LocalStackResource> builder,
-        LocalStackContainerOptions options)
+        LocalStackRuntimeImage image)
     {
-        var image = LocalStackRuntimeResolver.Resolve(options, LocalStackRuntimeCatalog.Production).Image;
         builder.WithImage(image.Image).WithImageRegistry(image.Registry);
         if (image.Digest is { } digest)
         {
@@ -325,7 +272,7 @@ public static class LocalStackResourceBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        if (localStackBuilder is null || !localStackBuilder.Resource.GetHostingState().Enabled)
+        if (localStackBuilder is null || !localStackBuilder.Resource.GetIdentityProvider().IsEnabled)
         {
             return null;
         }
@@ -387,8 +334,7 @@ public static class LocalStackResourceBuilderExtensions
 
     private static void ConfigureHealthCheck(
         this IResourceBuilder<LocalStackResource> resourceBuilder,
-        IDistributedApplicationBuilder builder,
-        ImmutableArray<string> serviceNames)
+        IDistributedApplicationBuilder builder)
     {
         var healthCheckName = GetHealthCheckName(resourceBuilder.Resource.Name);
         builder.Services.AddHttpClient(Constants.LocalStackHealthClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
@@ -400,9 +346,9 @@ public static class LocalStackResourceBuilderExtensions
             logging.AddFilter($"System.Net.Http.HttpClient.{Constants.LocalStackHealthClientName}.LogicalHandler", LogLevel.Warning);
         });
 
-        var endpoint = resourceBuilder.Resource.GetEndpoint(LocalStackResource.PrimaryEndpointName);
-
-        builder.Services.AddHealthChecks().Add(new HealthCheckRegistration(
+        var resource = resourceBuilder.Resource;
+        var endpoint = resource.PrimaryEndpoint;
+        var registration = new HealthCheckRegistration(
             healthCheckName,
             sp =>
             {
@@ -415,10 +361,12 @@ public static class LocalStackResourceBuilderExtensions
                 var baseUrl = endpoint.Url.TrimEnd('/');
                 var healthCheckUrl = new Uri($"{baseUrl}/_localstack/health");
 
-                return new LocalStackHealthCheck(httpClientFactory, healthCheckUrl, serviceNames);
+                return new LocalStackHealthCheck(httpClientFactory, healthCheckUrl, resource.EagerServices);
             },
             failureStatus: null,
-            tags: ["localstack", serviceNames.Length > 0 ? "eager" : "lazy"]));
+            tags: ["localstack", "lazy"]);
+        resource.HealthCheckRegistration = registration;
+        builder.Services.AddHealthChecks().Add(registration);
 
         // Associate the health check with the resource
         resourceBuilder.WithHealthCheck(healthCheckName);

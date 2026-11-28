@@ -1,11 +1,10 @@
 using Microsoft.Extensions.Configuration;
+using Aspire.Hosting.LocalStack.LocalStack;
 
 namespace Aspire.Hosting.LocalStack.Internal;
 
 internal static class LocalStackAuthTokenResolver
 {
-    internal const string EnvironmentVariableName = "LOCALSTACK_AUTH_TOKEN";
-
     internal static LocalStackAuthTokenSource? Resolve(LocalStackContainerOptions options, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -16,12 +15,14 @@ internal static class LocalStackAuthTokenResolver
             return explicitSource;
         }
 
-        if (options.AdditionalEnvironmentVariables.TryGetValue(EnvironmentVariableName, out var token))
+        if (options.AdditionalEnvironmentVariables.TryGetValue(LocalStackConfigurationKeys.AuthToken, out var token))
         {
             return LocalStackAuthTokenSource.FromLiteral(token);
         }
 
-        var configuredToken = configuration[EnvironmentVariableName];
-        return configuredToken is null ? null : LocalStackAuthTokenSource.FromLiteral(configuredToken);
+        return ResolveConfiguredToken(configuration);
     }
+
+    internal static LocalStackAuthTokenSource? ResolveConfiguredToken(IConfiguration configuration) =>
+        configuration[LocalStackConfigurationKeys.AuthToken] is { } token ? LocalStackAuthTokenSource.FromLiteral(token) : null;
 }

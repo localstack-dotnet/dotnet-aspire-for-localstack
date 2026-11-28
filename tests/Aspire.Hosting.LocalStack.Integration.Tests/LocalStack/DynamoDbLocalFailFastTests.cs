@@ -16,9 +16,8 @@ public class DynamoDbLocalFailFastTests
 
         await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
 
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            configureContainer: container => runtime.ConfigureContainer(container));
-        await runtime.WriteImageReceiptAsync(localStack!.Resource, "fail-fast", runtime.OutputDirectory, cts.Token);
+        var localStack = runtime.ConfigureContainer(builder.AddLocalStack("localstack"));
+        await runtime.WriteImageReceiptAsync(localStack.Resource, "fail-fast", runtime.OutputDirectory, cts.Token);
         builder.UseLocalStack(localStack);
         builder.AddAWSDynamoDBLocal("dynamodb-local");
 

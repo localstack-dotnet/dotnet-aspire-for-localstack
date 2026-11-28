@@ -1,0 +1,137 @@
+# Upgrading an AppHost
+
+## 13.x to 17.0
+
+Migrate and rebuild the AppHost. Already compiled calls to removed signatures
+cannot bind to their replacements. These changes apply to hosting code, not to
+workloads that configure LocalStack.Client themselves.
+
+### One AddLocalStack entry
+
+Before:
+
+```csharp
+var localStack = builder.AddLocalStack("localstack", awsConfig,
+    options => options.WithCredentials("accessKey", "secretKey", "session-token"),
+    container => container.LogLevel = LocalStackLogLevel.Debug);
+```
+
+After:
+
+```csharp
+var localStack = builder.AddLocalStack("localstack",
+        options => options.WithCredentials("accessKey", "secretKey", "session-token"))
+    .WithReference(awsConfig)
+    .WithLogLevel(LocalStackLogLevel.Debug);
+```
+
+Drop Client-shaped options arguments and put their settings in the
+`configure` callback or in AppHost configuration. `name` defaults to
+`"localstack"`. Configure the container on the returned builder; see
+[container settings](CONFIGURATION.md#quick-reference).
+Select `.WithLegacyRuntime()` before applying native image overrides.
+Replace a literal activation callback with a secure `LOCALSTACK_AUTH_TOKEN`
+setting or `.WithAuthToken(secretParameter)`.
+
+### Check IsEnabled instead of null
+
+Before:
+
+```csharp
+var localStack = builder.AddLocalStack();
+if (localStack is not null)
+{
+    builder.UseLocalStack(localStack);
+}
+```
+
+After:
+
+```csharp
+var localStack = builder.AddLocalStack();
+if (localStack.Resource.IsEnabled)
+{
+    builder.UseLocalStack(localStack);
+}
+```
+
+If the condition only guarded `UseLocalStack`, you can remove it:
+`UseLocalStack` ignores disabled resources. Keep the `IsEnabled` check
+around your own logic that assumes a running container.
+
+### Enabled by default
+
+Before, this call added no resource in an unconfigured AppHost:
+
+```csharp
+var localStack = builder.AddLocalStack();
+```
+
+After, disable it explicitly when you need the same behavior:
+
+```csharp
+var localStack = builder.AddLocalStack(configure: options => options.WithEnabled(false));
+```
+
+### Move to the canonical AppHost section
+
+Before:
+
+```csharp
+builder.Configuration["LocalStack:UseLocalStack"] = "true";
+builder.Configuration["LocalStack:Session:RegionName"] = "eu-west-1";
+var localStack = builder.AddLocalStack();
+```
+
+After:
+
+```csharp
+builder.Configuration["Aspire:Hosting:LocalStack:Enabled"] = "true";
+builder.Configuration["Aspire:Hosting:LocalStack:Region"] = "eu-west-1";
+var localStack = builder.AddLocalStack();
+```
+
+The AppHost warns before startup if the legacy section is present. Move
+`LocalStack:Session:AwsAccessKeyId`, `AwsAccessKey`, and `AwsSessionToken` to
+`AccessKeyId`, `SecretAccessKey`, and `SessionToken` under the canonical section.
+Remove `LocalStack:Config:UseSsl` and `UseLegacyPorts`: the hosting integration
+uses the HTTP edge endpoint and does not use legacy service ports.
+
+### Region precedence
+
+Before, the AWS reference could override an explicit region:
+
+```csharp
+var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.APSouth1);
+var localStack = builder.AddLocalStack("localstack", awsConfig,
+    options => options.WithRegion("eu-north-1")); // ap-south-1
+```
+
+After, leave `Region` unset if the AWS configuration should supply it:
+
+```csharp
+var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.APSouth1);
+var localStack = builder.AddLocalStack().WithReference(awsConfig); // ap-south-1
+```
+
+Set `Region` in the callback to override both configuration and the reference.
+
+### Session token is optional
+
+Before, a session token was required even for local placeholder credentials:
+
+```csharp
+var localStack = builder.AddLocalStack("localstack", awsConfig: null,
+    options => options.WithCredentials("accessKey", "secretKey", "session-token"));
+```
+
+After, omit the token for basic AWS SDK credentials:
+
+```csharp
+var localStack = builder.AddLocalStack(configure: options =>
+    options.WithCredentials("accessKey", "secretKey"));
+```
+
+Keep the third argument if you need a session token. An omitted token lets
+LocalStack.Client apply its own default and does not change container
+activation. See [Host Configuration](CONFIGURATION.md#host-configuration).

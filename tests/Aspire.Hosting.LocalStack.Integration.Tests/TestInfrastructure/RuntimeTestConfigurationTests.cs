@@ -27,8 +27,7 @@ public class RuntimeTestConfigurationTests
         var returned = configuration.ConfigureContainer(options);
         var args = configuration.CreateAppHostArguments();
         var builder = DistributedApplication.CreateBuilder([]);
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            hosting => hosting.WithEnabled(true), container => configuration.ConfigureContainer(container));
+        var localStack = configuration.ConfigureContainer(builder.AddLocalStack(configure: hosting => hosting.WithEnabled(true)));
 
         await Assert.That(returned).IsSameReferenceAs(options);
         await Assert.That(options.ContainerRegistry).IsNull();
@@ -37,7 +36,7 @@ public class RuntimeTestConfigurationTests
         await Assert.That(args).Contains("Aspire:Hosting:LocalStack:Enabled=true");
         await Assert.That(args).Contains("Playground:LocalStack:UseLegacy=true");
         await Assert.That(localStack).IsNotNull();
-        await Assert.That(localStack!.Resource.Annotations.OfType<ContainerImageAnnotation>().Single().Tag)
+        await Assert.That(localStack.Resource.Annotations.OfType<ContainerImageAnnotation>().Single().Tag)
             .IsEqualTo(configuration.ExpectedImage.Tag);
     }
 
@@ -76,11 +75,10 @@ public class RuntimeTestConfigurationTests
             var configuration = await RuntimeTestConfiguration.ReadAsync("legacy",
                 Path.Combine(AppContext.BaseDirectory, "runtime-images.json"), directory.FullName);
             var builder = DistributedApplication.CreateBuilder([]);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-                hosting => hosting.WithEnabled(true), container => configuration.ConfigureContainer(container));
+            var localStack = configuration.ConfigureContainer(builder.AddLocalStack(configure: hosting => hosting.WithEnabled(true)));
             await Assert.That(localStack).IsNotNull();
 
-            var actual = RuntimeTestConfiguration.ReadEffectiveImage(localStack!.Resource);
+            var actual = RuntimeTestConfiguration.ReadEffectiveImage(localStack.Resource);
             var first = await configuration.WriteImageReceiptAsync(localStack.Resource, "pure-model", directory.FullName);
             var second = await configuration.WriteImageReceiptAsync(localStack.Resource, "pure-model", directory.FullName);
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(first));
@@ -116,9 +114,8 @@ public class RuntimeTestConfigurationTests
             var configuration = await RuntimeTestConfiguration.ReadAsync("legacy",
                 Path.Combine(AppContext.BaseDirectory, "runtime-images.json"), directory.FullName, executionId: "supplied-execution");
             var builder = DistributedApplication.CreateBuilder([]);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-                hosting => hosting.WithEnabled(true), container => configuration.ConfigureContainer(container));
-            var first = await configuration.WriteImageReceiptAsync(localStack!.Resource, "pure-model", directory.FullName);
+            var localStack = configuration.ConfigureContainer(builder.AddLocalStack(configure: hosting => hosting.WithEnabled(true)));
+            var first = await configuration.WriteImageReceiptAsync(localStack.Resource, "pure-model", directory.FullName);
             var second = await configuration.WriteImageReceiptAsync(localStack.Resource, "pure-model", directory.FullName);
             await Assert.That(first).IsNotEqualTo(second);
             foreach (var path in new[] { first, second })

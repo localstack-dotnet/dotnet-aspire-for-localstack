@@ -5,7 +5,7 @@ public class LocalStackResourceTests
     [Test]
     public async Task LocalStackResource_Should_Implement_ILocalStackResource()
     {
-        var state = TestDataBuilders.CreateHostingState();
+        var state = TestDataBuilders.CreateHostingOptions();
 
         var resource = new LocalStackResource("test-localstack", state);
 
@@ -15,21 +15,21 @@ public class LocalStackResourceTests
     }
 
     [Test]
-    public async Task LocalStackResource_Should_Store_Name_And_Adapted_Options()
+    public async Task LocalStackResource_Should_Store_Name_And_Identity()
     {
         const string resourceName = "my-localstack";
-        var state = TestDataBuilders.CreateHostingState();
+        var state = TestDataBuilders.CreateHostingOptions();
 
         var resource = new LocalStackResource(resourceName, state);
 
         await Assert.That(resource.Name).IsEqualTo(resourceName);
-        await Assert.That(resource.GetHostingState()).IsSameReferenceAs(state);
+        await Assert.That(resource.Identity).IsEqualTo(TestDataBuilders.CreateIdentity());
     }
 
     [Test]
-    public async Task LocalStackResource_Should_Generate_HTTP_Connection_String_When_SSL_Disabled()
+    public async Task LocalStackResource_Should_Generate_HTTP_Connection_String()
     {
-        var state = TestDataBuilders.CreateHostingState(useSsl: false);
+        var state = TestDataBuilders.CreateHostingOptions();
 
         var resource = new LocalStackResource("test-localstack", state);
 
@@ -38,20 +38,9 @@ public class LocalStackResourceTests
     }
 
     [Test]
-    public async Task LocalStackResource_Should_Generate_HTTPS_Connection_String_When_SSL_Enabled()
-    {
-        var state = TestDataBuilders.CreateHostingState(useSsl: true);
-
-        var resource = new LocalStackResource("test-localstack", state);
-
-        var connectionString = resource.ConnectionStringExpression.ValueExpression;
-        await Assert.That(connectionString).StartsWith("https://");
-    }
-
-    [Test]
     public async Task LocalStackResource_Should_Have_Primary_Endpoint()
     {
-        var state = TestDataBuilders.CreateHostingState();
+        var state = TestDataBuilders.CreateHostingOptions();
 
         var resource = new LocalStackResource("test-localstack", state);
 
@@ -62,7 +51,7 @@ public class LocalStackResourceTests
     [Test]
     public async Task LocalStackResource_Should_Return_Same_Primary_Endpoint_Instance()
     {
-        var state = TestDataBuilders.CreateHostingState();
+        var state = TestDataBuilders.CreateHostingOptions();
         var resource = new LocalStackResource("test-localstack", state);
 
         var endpoint1 = resource.PrimaryEndpoint;
@@ -74,7 +63,7 @@ public class LocalStackResourceTests
     [Test]
     public async Task LocalStackResource_Should_Have_Correct_Primary_Endpoint_Name()
     {
-        var state = TestDataBuilders.CreateHostingState();
+        var state = TestDataBuilders.CreateHostingOptions();
 
         var resource = new LocalStackResource("test-localstack", state);
 
@@ -87,7 +76,7 @@ public class LocalStackResourceTests
     [Arguments("   ")]
     public async Task LocalStackResource_Should_Throw_ArgumentException_For_Invalid_Name(string invalidName)
     {
-        var state = TestDataBuilders.CreateHostingState();
+        var state = TestDataBuilders.CreateHostingOptions();
 
         await Assert.That(() => new LocalStackResource(invalidName, state)).ThrowsExactly<ArgumentException>();
     }
@@ -95,7 +84,7 @@ public class LocalStackResourceTests
     [Test]
     public async Task LocalStackResource_Should_Throw_ArgumentNullException_For_Null_Name()
     {
-        var state = TestDataBuilders.CreateHostingState();
+        var state = TestDataBuilders.CreateHostingOptions();
 
         await Assert.That(() => new LocalStackResource(null!, state)).ThrowsExactly<ArgumentNullException>();
     }
@@ -113,7 +102,7 @@ public class LocalStackResourceTests
     [Test]
     public async Task LocalStackResource_Should_Be_Container_Resource()
     {
-        var state = TestDataBuilders.CreateHostingState();
+        var state = TestDataBuilders.CreateHostingOptions();
 
         var resource = new LocalStackResource("test-localstack", state);
 

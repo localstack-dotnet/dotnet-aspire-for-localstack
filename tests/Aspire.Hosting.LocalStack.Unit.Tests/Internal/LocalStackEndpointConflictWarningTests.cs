@@ -15,7 +15,7 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             var worker = AddAnnotatedWorker(builder, localStack);
 
             worker.WithEnvironment("LocalStack__UseLocalStack", "true");
@@ -43,9 +43,8 @@ public class LocalStackEndpointConflictWarningTests
     public async Task Warns_When_The_Package_Emits_The_Client_Settings_For_A_Workload_With_A_Native_Endpoint()
     {
         var builder = TestApplicationBuilder.CreateBuilder(["--AppHost:Operation=publish"]);
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true))
-                         ?? throw new InvalidOperationException("LocalStack resource was not created.");
-        AllocateLocalhostEndpoint((IResourceWithEndpoints)localStack.Resource);
+        var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
+        AllocateLocalhostEndpoint(localStack.Resource);
         builder.AddResource(new ExecutableResource("worker", "run-worker", "."))
             .WithReference(localStack)
             .WithEnvironment("AWS_ENDPOINT_URL", EndpointValue);
@@ -69,7 +68,7 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             var worker = AddAnnotatedWorker(builder, localStack);
 
             if (useLocalStackValue.Length > 0)
@@ -96,7 +95,7 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             builder.AddResource(new ExecutableResource("worker", "run-worker", "."))
                 .WithEnvironment("LocalStack__UseLocalStack", "true")
                 .WithEnvironment("AWS_ENDPOINT_URL", EndpointValue);
@@ -118,7 +117,7 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             var worker = AddAnnotatedWorker(builder, localStack);
 
             worker.WithEnvironment("LocalStack__UseLocalStack", "true");
@@ -144,7 +143,7 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             var worker = AddAnnotatedWorker(builder, localStack);
 
             worker.WithEnvironment("LocalStack__UseLocalStack", "true");
@@ -169,7 +168,7 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             var worker = AddAnnotatedWorker(builder, localStack);
 
             worker.WithEnvironment("LocalStack__UseLocalStack", "true");
@@ -198,7 +197,7 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             var worker = AddAnnotatedWorker(builder, localStack);
 
             worker.WithEnvironment("LocalStack__UseLocalStack", "true");
@@ -233,7 +232,7 @@ public class LocalStackEndpointConflictWarningTests
         return worker;
     }
 
-    private static void AllocateLocalhostEndpoint(IResourceWithEndpoints resource)
+    private static void AllocateLocalhostEndpoint(LocalStackResource resource)
     {
         var endpoint = resource.Annotations.OfType<EndpointAnnotation>().Single(annotation => annotation.Name == "http");
         endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork,

@@ -1,6 +1,6 @@
 # Hosting Model
 
-Date: 2026-10-16
+Date: 2026-11-28
 
 How this package attaches itself to an Aspire application, and why its runtime and API boundaries are shaped the way they are. Everything here describes current behavior. It records constraints whose reasoning would otherwise require pull-request comments or commit archaeology; the changelog's API inventory and the XML documentation remain separate.
 
@@ -16,11 +16,10 @@ Origin: PR #2 (`e1537db`, `82a9d33`).
 
 ## Activation uses container-only sources and a run-only metadata guard
 
-Container activation is separate from the immutable AWS/Client hosting state.
-After enablement and the container callback, the integration selects the winning
-fluent/extra-env/host source. Nonblank scalar inputs become private secret
-parameters without published defaults; caller-owned secret parameter objects go
-through Core's stock environment/reference binding. Disabled/publish paths do not
+Container activation is separate from the AWS identity used by the AppHost and workloads.
+An explicit secret parameter goes through Core's stock environment/reference binding.
+Without one, nonblank AppHost configuration becomes a private secret parameter
+without a published default before startup. Disabled/publish paths do not
 read an ambient activation source or create automatic activation resources.
 Consumer-facing precedence and runtime choices live in
 [Configuration](../CONFIGURATION.md#runtime-selection-and-container-activation).
@@ -63,7 +62,7 @@ Origin: `8fd8c99`, closing issues #29 and #30.
 
 ## Healthy means the edge responds, unless eager loading narrows it
 
-By default the health check asks LocalStack's edge endpoint whether it is up. With `EagerLoadedServices`, the package emits `EAGER_SERVICE_LOADING=1` and `SERVICES=<list>` and requires each requested service to report running. Enabled, preloaded and health-required services need not be identical: backend provider filtering, dependency expansion and strict-loading policy affect the enabled set.
+By default the health check asks LocalStack's edge endpoint whether it is up. With `WithEagerServices`, the package emits `EAGER_SERVICE_LOADING=1` and `SERVICES=<list>` and requires each requested service to report running. Enabled, preloaded and health-required services need not be identical: backend provider filtering, dependency expansion and strict-loading policy affect the enabled set.
 
 This shape arrived through an outside contribution and was reworked rather than merged as proposed. The alternatives on record in the review of [PR #8](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pull/8) were a second, separate health check for eager services, Aspire's `WithHttpHealthCheck`, and a hand-rolled `HttpClient` probe; the single-check-with-a-service-list design replaced them so that one resource has one health contract. Original work by Stuart Lang, credited in `42fe397`.
 
@@ -77,36 +76,22 @@ Two properties make it safe to live beside the framework's: the parameter type i
 
 It was named `WithLocalStack` first. The rename to `WithReference` was declared a breaking change in `9300539`.
 
-## Why the public overload set has the shape it does
+## One entry, never null
 
-`AddLocalStack` exposes five package-owned overloads. The former all-optional
-`ILocalStackOptions` overload made positional null calls ambiguous (CS0121) and
-has been removed for the next major release. Existing binaries that call that
-signature must be recompiled and migrated; an old binary cannot bind to one of
-the new overloads automatically.
+`AddLocalStack` declares the emulator through one named resource entry with an
+optional hosting-options callback. Region references and container settings
+use the returned builder. A single declaration avoids overload-resolution
+differences between C# and polyglot AppHosts.
 
-The overload taking a name and AWS config permits a two-argument positional null;
-the longer overload accepts a null `configureOptions` callback. Thus
-`AddLocalStack("localstack", null, null, container => ...)` and
-`AddLocalStack("localstack", null, null, null)` use the bound configuration,
-just as the old call with null LocalStack options and null AWS config did. The
-consumer gate compiles these calls and tests their behavior. Its 13.4.0-compiled
-binary probes the retained null/no-op forms of `UseLocalStack`, `WithReference`,
-and the CDK bootstrap helper on the candidate graph; this narrow ABI probe does
-not imply support for 13.x callers or removed APIs.
+A disabled declaration returns an Aspire builder for a resource that is not
+registered in the application model. The integration's references,
+`UseLocalStack`, and the CDK bootstrap helper check `IsEnabled` before applying
+changes. They still accept a null reference from older call sites. They require a
+resource created by `AddLocalStack` when given a non-null reference.
 
-Calls that passed a non-null Client options instance must move its settings to
-the package-owned configuration. A former positional call with null Client
-options and a non-null AWS config, such as `AddLocalStack("localstack", null,
-awsConfig, configureContainer)`, must drop the Client-options argument. Named
-`awsConfig:` or `configureContainer:` calls that omitted `name` must supply it.
-
-The removed `ILocalStackResource.Options` property was the only source of
-hosting state for an implementation outside this package. `UseLocalStack`,
-`WithReference`, and the bootstrap helper now require resources created by
-`AddLocalStack`; a different implementation fails with a clear error when
-wiring tries to read its state. Package-created resources continue to use their
-immutable internal snapshot.
+The resource snapshots the values from the hosting callback and uses the
+referenced AWS SDK region only when the snapshot has no region. The
+[upgrade guide](../UPGRADING.md) explains the behavior and signature changes.
 
 An argumentless `UseLocalStack()` was considered and rejected. The explicit `UseLocalStack(localStack)` selector keeps the enable/disable decision visible at the call site, and adding the argumentless form later stays purely additive if that judgement changes.
 

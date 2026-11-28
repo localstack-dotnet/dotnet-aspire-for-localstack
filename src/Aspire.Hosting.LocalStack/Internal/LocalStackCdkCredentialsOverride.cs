@@ -1,10 +1,10 @@
 using Amazon;
-using Amazon.Runtime;
+using Aspire.Hosting.LocalStack.Aws;
 
 namespace Aspire.Hosting.LocalStack.Internal;
 
 /// <summary>
-/// Installs a process-wide AWS SDK credential generator that returns LocalStack session credentials.
+/// Installs a process-wide AWS SDK credential generator that returns the LocalStack identity.
 /// </summary>
 /// <remarks>
 /// The CDK asset uploader builds its own STS and S3 clients and resolves credentials eagerly at
@@ -15,13 +15,13 @@ namespace Aspire.Hosting.LocalStack.Internal;
 /// </remarks>
 internal static class LocalStackCdkCredentialsOverride
 {
-    internal static void Apply(LocalStackHostingState state)
+    internal static void Apply(AwsEmulatorIdentity state)
     {
         ArgumentNullException.ThrowIfNull(state);
 
         AWSConfigs.AWSCredentialsGenerators =
         [
-            () => new SessionAWSCredentials(state.AccessKeyId, state.SecretAccessKey, state.SessionToken),
+            state.CreateCredentials,
         ];
     }
 }

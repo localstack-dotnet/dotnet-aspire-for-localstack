@@ -11,7 +11,7 @@ public class LocalStackResourceConfiguratorTests
         var endpoint = LocalStackEndpointEnvironmentEvaluator.AddEndpoint(source, url);
         var host = builder.AddResource(new ExecutableResource("host", "not-run", "."));
         var container = builder.AddResource(new ContainerResource("consumer"));
-        var state = TestDataBuilders.CreateHostingState(regionName: "eu-central-1");
+        var state = TestDataBuilders.CreateIdentity(regionName: "eu-central-1");
         LocalStackResourceConfigurator.ConfigureProjectResource(host, endpoint, state);
         LocalStackResourceConfigurator.ConfigureProjectResource(container, endpoint, state);
 
@@ -39,7 +39,7 @@ public class LocalStackResourceConfiguratorTests
         var endpoint = LocalStackEndpointEnvironmentEvaluator.AddEndpoint(source, url);
         var consumer = builder.AddResource(new ContainerResource("consumer"));
         var imported = builder.AddAWSCloudFormationStack("imported", "existing-stack");
-        var state = TestDataBuilders.CreateHostingState(regionName: "eu-central-1");
+        var state = TestDataBuilders.CreateIdentity(regionName: "eu-central-1");
         LocalStackResourceConfigurator.ConfigureCloudFormationResource(imported.Resource, url, state);
         LocalStackResourceConfigurator.ConfigureProjectResource(consumer, endpoint, state);
 
@@ -57,7 +57,7 @@ public class LocalStackResourceConfiguratorTests
     {
         var cfResource = Substitute.For<ICloudFormationTemplateResource>();
         var localStackUrl = new Uri("http://localhost:4566");
-        var state = TestDataBuilders.CreateHostingState();
+        var state = TestDataBuilders.CreateIdentity();
 
         AmazonCloudFormationClient? capturedClient = null;
         cfResource
@@ -75,7 +75,7 @@ public class LocalStackResourceConfiguratorTests
     {
         var cfResource = Substitute.For<ICloudFormationTemplateResource>();
         var localStackUrl = new Uri("http://test-host:9999");
-        var state = TestDataBuilders.CreateHostingState(useSsl: false);
+        var state = TestDataBuilders.CreateIdentity();
 
         AmazonCloudFormationClient? capturedClient = null;
         cfResource
@@ -105,7 +105,7 @@ public class LocalStackResourceConfiguratorTests
     {
         var cfResource = Substitute.For<ICloudFormationTemplateResource>();
         var localStackUrl = new Uri("https://localhost:4566");
-        var state = TestDataBuilders.CreateHostingState(useSsl: true);
+        var state = TestDataBuilders.CreateIdentity();
 
         AmazonCloudFormationClient? capturedClient = null;
         cfResource
@@ -132,9 +132,7 @@ public class LocalStackResourceConfiguratorTests
         mockBuilder.Resource.Returns(mockResource);
 
         var localStackUrl = new Uri("http://localhost:4566");
-        var state = TestDataBuilders.CreateHostingState(
-            regionName: "us-west-2",
-            useSsl: false);
+        var state = TestDataBuilders.CreateIdentity(regionName: "us-west-2");
 
         LocalStackResourceConfigurator.ConfigureProjectResource(mockBuilder, CreateEndpoint(localStackUrl), state);
 
@@ -150,7 +148,7 @@ public class LocalStackResourceConfiguratorTests
         mockBuilder.Resource.Returns(mockResource);
 
         var localStackUrl = new Uri("https://custom-host:9999");
-        var state = TestDataBuilders.CreateHostingState(useSsl: true);
+        var state = TestDataBuilders.CreateIdentity();
 
         LocalStackResourceConfigurator.ConfigureProjectResource(mockBuilder, CreateEndpoint(localStackUrl), state);
         await Assert.That(mockBuilder).IsNotNull();
@@ -164,10 +162,8 @@ public class LocalStackResourceConfiguratorTests
         builder.Resource.Returns(projectResource);
         builder.WithAnnotation(Arg.Do<EnvironmentCallbackAnnotation>(projectResource.Annotations.Add), Arg.Any<ResourceAnnotationMutationBehavior>())
             .Returns(builder);
-        var state = TestDataBuilders.CreateHostingState(
+        var state = TestDataBuilders.CreateIdentity(
             regionName: "eu-central-1",
-            useSsl: true,
-            useLegacyPorts: true,
             awsAccessKeyId: "state-key",
             awsAccessKey: "state-secret",
             awsSessionToken: "state-token");
@@ -185,32 +181,51 @@ public class LocalStackResourceConfiguratorTests
         await Assert.That(env["LocalStack__Session__AwsSessionToken"]).IsEqualTo("state-token");
         await Assert.That(env["LocalStack__Session__RegionName"]).IsEqualTo("eu-central-1");
         await Assert.That(env["LocalStack__Config__LocalStackHost"]).IsEqualTo("allocated-host");
-        await Assert.That(env["LocalStack__Config__UseSsl"]).IsEqualTo("True");
-        await Assert.That(env["LocalStack__Config__UseLegacyPorts"]).IsEqualTo("True");
+        await Assert.That(env["LocalStack__Config__UseSsl"]).IsEqualTo("False");
+        await Assert.That(env["LocalStack__Config__UseLegacyPorts"]).IsEqualTo("False");
         await Assert.That(env["LocalStack__Config__EdgePort"]).IsEqualTo("12345");
     }
 
     [Test]
-    public async Task ConfigureProjectResource_Should_Handle_All_Configuration_Options()
+    public async Task ConfigureProjectResource_Omits_The_Client_Session_Token_When_Unset()
     {
-        var mockResource = Substitute.For<IResourceWithEnvironment>();
-        var mockBuilder = Substitute.For<IResourceBuilder<IResourceWithEnvironment>>();
-        mockBuilder.Resource.Returns(mockResource);
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var worker = builder.AddResource(new ExecutableResource("worker", "not-run", "."));
+        var endpoint = CreateEndpoint(new Uri("http://localhost:4566"));
+        var state = TestDataBuilders.CreateIdentity(awsSessionToken: null);
 
-        var localStackUrl = new Uri("http://localhost:4566");
-        var state = TestDataBuilders.CreateHostingState();
+        LocalStackResourceConfigurator.ConfigureProjectResource(worker, endpoint, state);
 
-        LocalStackResourceConfigurator.ConfigureProjectResource(mockBuilder, CreateEndpoint(localStackUrl), state);
+        var env = await LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(
+            worker.Resource, builder.ExecutionContext, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+        await Assert.That(env["LocalStack__UseLocalStack"]).IsEqualTo("True");
+        await Assert.That(env["LocalStack__Session__RegionName"]).IsEqualTo("us-east-1");
+        await Assert.That(env.ContainsKey("LocalStack__Session__AwsSessionToken")).IsFalse();
+    }
 
-        await Assert.That(state.Enabled || !state.Enabled).IsTrue(); // Verifies bool is accessible
-        await Assert.That(state.Region).IsNotNull();
+    [Test]
+    public async Task Event_Source_Without_A_Session_Token_Overrides_An_Earlier_Token()
+    {
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var worker = builder.AddResource(new ExecutableResource("worker", "not-run", "."))
+            .WithEnvironment("AWS_SESSION_TOKEN", "ambient-probe");
+        var endpoint = new Uri("http://localhost:4566");
+        var identity = TestDataBuilders.CreateIdentity(awsSessionToken: null);
+
+        LocalStackResourceConfigurator.ConfigureSqsEventSourceResource(worker, endpoint, identity);
+
+        var env = await LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(
+            worker.Resource, builder.ExecutionContext, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+        await Assert.That(env["AWS_SESSION_TOKEN"]).IsEqualTo("");
+        await Assert.That(env["AWS_ACCESS_KEY_ID"]).IsEqualTo("test-key");
+        await Assert.That(env["AWS_SECRET_ACCESS_KEY"]).IsEqualTo("test-secret");
     }
 
     [Test]
     public async Task ConfigureSqsEventSourceResource_Should_Add_Environment_Annotation_With_AWS_Endpoint_URL()
     {
         var mockExecutableResource = new ExecutableResource("test-sqs-resource", "test-command", "test-workdir");
-        var state = TestDataBuilders.CreateHostingState(useSsl: false);
+        var state = TestDataBuilders.CreateIdentity();
         var mockBuilder = Substitute.For<IResourceBuilder<ExecutableResource>>();
         mockBuilder.Resource.Returns(mockExecutableResource);
 
@@ -235,7 +250,7 @@ public class LocalStackResourceConfiguratorTests
     {
         var mockExecutableResource = new ExecutableResource("test-sqs-resource", "test-command", "test-workdir");
         var mockBuilder = Substitute.For<IResourceBuilder<ExecutableResource>>();
-        var state = TestDataBuilders.CreateHostingState(useSsl: false);
+        var state = TestDataBuilders.CreateIdentity();
 
         mockBuilder.Resource.Returns(mockExecutableResource);
 
@@ -265,7 +280,7 @@ public class LocalStackResourceConfiguratorTests
     {
         var mockExecutableResource = new ExecutableResource("test-sqs-resource", "test-command", "test-workdir");
         var mockBuilder = Substitute.For<IResourceBuilder<ExecutableResource>>();
-        var state = TestDataBuilders.CreateHostingState(useSsl: false);
+        var state = TestDataBuilders.CreateIdentity();
         mockBuilder.Resource.Returns(mockExecutableResource);
 
         // Configure the mock to actually add annotations when WithAnnotation is called
@@ -287,7 +302,7 @@ public class LocalStackResourceConfiguratorTests
     {
         var mockExecutableResource = new ExecutableResource("test-sqs-resource", "test-command", "test-workdir");
         var mockBuilder = Substitute.For<IResourceBuilder<ExecutableResource>>();
-        var state = TestDataBuilders.CreateHostingState(useSsl: false);
+        var state = TestDataBuilders.CreateIdentity();
         mockBuilder.Resource.Returns(mockExecutableResource);
 
         // Configure the mock to actually add annotations when WithAnnotation is called
@@ -307,7 +322,7 @@ public class LocalStackResourceConfiguratorTests
     {
         var executableResource = new ExecutableResource("test-ddb-streams-resource", "test-command", "test-workdir");
         var builder = Substitute.For<IResourceBuilder<ExecutableResource>>();
-        var state = TestDataBuilders.CreateHostingState(regionName: "eu-central-1");
+        var state = TestDataBuilders.CreateIdentity(regionName: "eu-central-1");
 
         builder.Resource.Returns(executableResource);
         builder.WithAnnotation(Arg.Do<EnvironmentCallbackAnnotation>(executableResource.Annotations.Add), Arg.Any<ResourceAnnotationMutationBehavior>())
@@ -341,7 +356,7 @@ public class LocalStackResourceConfiguratorTests
         stackResource
             .When(static r => r.AWSSDKConfig = Arg.Any<IAWSSDKConfig?>())
             .Do(callInfo => assigned = callInfo.Arg<IAWSSDKConfig?>());
-        var state = TestDataBuilders.CreateHostingState(regionName: "eu-central-1");
+        var state = TestDataBuilders.CreateIdentity(regionName: "eu-central-1");
 
         LocalStackResourceConfigurator.ConfigureStackResource(stackResource, state);
 
@@ -359,7 +374,7 @@ public class LocalStackResourceConfiguratorTests
         stackResource
             .When(static r => r.AWSSDKConfig = Arg.Any<IAWSSDKConfig?>())
             .Do(callInfo => assigned = callInfo.Arg<IAWSSDKConfig?>());
-        var state = TestDataBuilders.CreateHostingState(regionName: "");
+        var state = TestDataBuilders.CreateIdentity(regionName: "");
 
         LocalStackResourceConfigurator.ConfigureStackResource(stackResource, state);
 

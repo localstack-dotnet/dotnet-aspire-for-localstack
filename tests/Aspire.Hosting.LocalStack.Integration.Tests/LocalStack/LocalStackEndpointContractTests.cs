@@ -46,11 +46,10 @@ public class LocalStackEndpointContractTests
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(timeout.Token);
         await using var builder = await runtime.CreateTestAppHostAsync(timeout.Token);
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true).WithRegion("eu-central-1").WithCredentials("test", "test", "test"),
-            container => runtime.ConfigureContainer(container));
+        var localStack = runtime.ConfigureContainer(builder.AddLocalStack("localstack",
+            options => options.WithEnabled(true).WithRegion("eu-central-1").WithCredentials("test", "test", "test")));
         await Assert.That(localStack).IsNotNull();
-        await runtime.WriteImageReceiptAsync(localStack!.Resource, "endpoint-contract", runtime.OutputDirectory, timeout.Token);
+        await runtime.WriteImageReceiptAsync(localStack.Resource, "endpoint-contract", runtime.OutputDirectory, timeout.Token);
         var template = Path.Combine(directory, "seed.json");
         await File.WriteAllTextAsync(template, """
             {"Resources":{"Marker":{"Type":"AWS::S3::Bucket"}},"Outputs":{"BucketName":{"Value":{"Ref":"Marker"}}}}

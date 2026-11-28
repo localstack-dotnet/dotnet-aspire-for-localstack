@@ -9,8 +9,8 @@ public class LocalStackActivationWiringTests
     public async Task Truncated_Name_With_Trailing_Hyphen_Creates_One_Secret_Parameter()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var localStack = builder.AddLocalStack("a" + new string('b', 38) + "-c", awsConfig: null,
-            options => options.WithEnabled(true), container => container.WithAuthToken("probe-long"));
+        var localStack = builder.AddLocalStack("a" + new string('b', 38) + "-c");
+        ApplyScalar(localStack, "probe-long");
 
         await Assert.That(localStack).IsNotNull();
         var parameters = builder.Resources.OfType<ParameterResource>().ToArray();
@@ -24,9 +24,8 @@ public class LocalStackActivationWiringTests
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
 
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true),
-            container => container.WithAuthToken("probe-scalar"));
+        var localStack = builder.AddLocalStack();
+        ApplyScalar(localStack, "probe-scalar");
 
         await Assert.That(localStack).IsNotNull();
         var parameters = builder.Resources.OfType<ParameterResource>().ToArray();
@@ -46,11 +45,10 @@ public class LocalStackActivationWiringTests
             getterCalls++;
             return "probe-caller";
         }, secret: true);
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true), container => container.WithAuthToken(parameter));
+        var localStack = builder.AddLocalStack().WithAuthToken(parameter);
         await Assert.That(localStack).IsNotNull();
 
-        var context = await EvaluateEnvironment(builder, localStack!.Resource);
+        var context = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(context.EnvironmentVariables).ContainsKey("LOCALSTACK_AUTH_TOKEN");
         await Assert.That(context.EnvironmentVariables["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(parameter.Resource);
@@ -59,22 +57,31 @@ public class LocalStackActivationWiringTests
     }
 
     [Test]
+    public async Task Enabled_Resource_Rejects_A_Non_Secret_Activation_Parameter()
+    {
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var localStack = builder.AddLocalStack();
+        var parameter = builder.AddParameter("public-activation", () => "synthetic", secret: false);
+
+        var exception = await Assert.That(() => localStack.WithAuthToken(parameter)).ThrowsExactly<ArgumentException>();
+
+        await Assert.That(exception!.ParamName).IsEqualTo("authToken");
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+        await Assert.That(environment.EnvironmentVariables.ContainsKey("LOCALSTACK_AUTH_TOKEN")).IsFalse();
+    }
+
+    [Test]
     public async Task Disabled_Does_Not_Read_Token_Or_Create_Parameter()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var trap = new TokenReadTrapProvider();
         builder.Configuration.Sources.Add(new TokenReadTrapSource(trap));
-        var containerCalled = false;
+        var localStack = builder.AddLocalStack(configure: options => options.WithEnabled(false));
+        var returned = localStack.WithAuthToken(null!);
 
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(false), container =>
-            {
-                containerCalled = true;
-                container.WithAuthToken("probe-disabled");
-            });
-
-        await Assert.That(localStack).IsNull();
-        await Assert.That(containerCalled).IsFalse();
+        await Assert.That(returned).IsSameReferenceAs(localStack);
+        await Assert.That(localStack.Resource.IsEnabled).IsFalse();
+        await Assert.That(localStack.Resource.Annotations).IsEmpty();
         await Assert.That(trap.Reads).IsEqualTo(0);
         await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
     }
@@ -86,16 +93,12 @@ public class LocalStackActivationWiringTests
         await Assert.That(builder.ExecutionContext.IsPublishMode).IsTrue();
         var trap = new TokenReadTrapProvider();
         builder.Configuration.Sources.Add(new TokenReadTrapSource(trap));
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true), container =>
-            {
-                container.WithAuthToken("probe-publish");
-                container.AdditionalEnvironmentVariables["LOCALSTACK_AUTH_TOKEN"] = "probe-extra";
-                container.AdditionalEnvironmentVariables["KEEP"] = "probe-keep";
-            });
+        builder.Configuration["LOCALSTACK_AUTH_TOKEN"] = "probe-extra";
+        var localStack = builder.AddLocalStack().WithEnvironment("KEEP", "probe-keep");
+        ApplyScalar(localStack, "probe-publish");
         await Assert.That(localStack).IsNotNull();
 
-        var context = await EvaluateEnvironment(builder, localStack!.Resource);
+        var context = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
         await Assert.That(trap.Reads).IsEqualTo(0);
@@ -104,16 +107,37 @@ public class LocalStackActivationWiringTests
     }
 
     [Test]
+    public async Task Configured_Activation_Is_Deferred_And_A_Later_Environment_Binding_Wins()
+    {
+        var builder = CreateRunBuilder();
+        builder.Configuration["LOCALSTACK_AUTH_TOKEN"] = "probe-configured";
+        var localStack = builder.AddLocalStack();
+        localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", " ");
+        await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+
+        var parameter = builder.Resources.OfType<ParameterResource>().Single();
+        await Assert.That(parameter.Secret).IsTrue();
+        await Assert.That(parameter.Default).IsNull();
+        var exception = await Assert.That(async () => await EvaluateEnvironment(builder, localStack.Resource))
+            .ThrowsExactly<DistributedApplicationException>();
+        await Assert.That(exception!.Message).Contains("LOCALSTACK_AUTH_TOKEN");
+        await Assert.That(exception.Message).DoesNotContain("probe-configured");
+    }
+
+    [Test]
     public async Task Missing_Current_Binding_Fails_Safely()
     {
         var builder = CreateRunBuilder();
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
+        var localStack = builder.AddLocalStack("localstack",
             options => options.WithEnabled(true));
         await Assert.That(localStack).IsNotNull();
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
-        var exception = await Assert.That(async () => await EvaluateEnvironment(builder, localStack!.Resource))
+        var exception = await Assert.That(async () => await EvaluateEnvironment(builder, localStack.Resource))
             .ThrowsExactly<DistributedApplicationException>();
 
         await Assert.That(exception!.Message).Contains("localstack");
@@ -130,10 +154,10 @@ public class LocalStackActivationWiringTests
             getterCalls++;
             throw new InvalidOperationException("Deferred activation must not be read by metadata discovery.");
         }, secret: true);
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
+        var localStack = builder.AddLocalStack("localstack",
             options => options.WithEnabled(true));
         await Assert.That(localStack).IsNotNull();
-        localStack!.WithEnvironment("LOCALSTACK_AUTH_TOKEN", parameter);
+        localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", parameter);
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
@@ -147,11 +171,10 @@ public class LocalStackActivationWiringTests
     public async Task Effective_Custom_Image_Is_Not_Required_To_Bind_A_Token()
     {
         var builder = CreateRunBuilder();
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
+        var localStack = builder.AddLocalStack("localstack",
             options => options.WithEnabled(true));
         await Assert.That(localStack).IsNotNull();
-        builder.CreateResourceBuilder((LocalStackResource)localStack!.Resource)
-            .WithImageRegistry("mirror.example");
+        localStack.WithImageRegistry("mirror.example");
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
@@ -164,10 +187,9 @@ public class LocalStackActivationWiringTests
     public async Task Legacy_Preset_Configures_The_Qualified_Image_Without_Requiring_Activation()
     {
         var builder = CreateRunBuilder();
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true), container => container.WithLegacy());
+        var localStack = builder.AddLocalStack().WithLegacyRuntime();
         await Assert.That(localStack).IsNotNull();
-        var image = localStack!.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
+        var image = localStack.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
         await Assert.That(image.Tag).IsEqualTo("4.14.0");
         await using var app = builder.Build();
 
@@ -188,13 +210,12 @@ public class LocalStackActivationWiringTests
             getterCalls++;
             throw new InvalidOperationException("Dependency discovery must not resolve a parameter value.");
         }, secret: true);
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true), container => container.WithAuthToken(parameter));
+        var localStack = builder.AddLocalStack().WithAuthToken(parameter);
         await Assert.That(localStack).IsNotNull();
         var cached = new ResourceDependencyDiscoveryOptions { CacheAnnotationCallbackResults = true };
         await using var app = builder.Build();
 
-        var before = await localStack!.Resource.GetResourceDependenciesAsync(builder.ExecutionContext, cached);
+        var before = await localStack.Resource.GetResourceDependenciesAsync(builder.ExecutionContext, cached);
         await PublishBeforeStart(app);
         var after = await localStack.Resource.GetResourceDependenciesAsync(builder.ExecutionContext, cached);
         var uncached = await localStack.Resource.GetResourceDependenciesAsync(builder.ExecutionContext);
@@ -213,17 +234,17 @@ public class LocalStackActivationWiringTests
     public async Task Cached_Missing_Or_Literal_Blank_Current_Binding_Still_Fails(bool addBinding, string? value)
     {
         var builder = CreateRunBuilder();
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
+        var localStack = builder.AddLocalStack("localstack",
             options => options.WithEnabled(true));
         await Assert.That(localStack).IsNotNull();
         if (addBinding)
         {
-            localStack!.WithEnvironment("LOCALSTACK_AUTH_TOKEN", value);
+            localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", value);
         }
 
         var cached = new ResourceDependencyDiscoveryOptions { CacheAnnotationCallbackResults = true };
         await using var app = builder.Build();
-        await localStack!.Resource.GetResourceDependenciesAsync(builder.ExecutionContext, cached);
+        await localStack.Resource.GetResourceDependenciesAsync(builder.ExecutionContext, cached);
         await PublishBeforeStart(app);
 
         await Assert.That(async () => await localStack.Resource.GetResourceDependenciesAsync(builder.ExecutionContext, cached))
@@ -234,10 +255,10 @@ public class LocalStackActivationWiringTests
     public async Task Cached_Late_Blank_Does_Not_Fall_Back_To_Earlier_Private_Parameter()
     {
         var builder = CreateRunBuilder();
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true), container => container.WithAuthToken("probe-earlier"));
+        var localStack = builder.AddLocalStack();
+        ApplyScalar(localStack, "probe-earlier");
         await Assert.That(localStack).IsNotNull();
-        localStack!.WithEnvironment("LOCALSTACK_AUTH_TOKEN", " ");
+        localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", " ");
         var cached = new ResourceDependencyDiscoveryOptions { CacheAnnotationCallbackResults = true };
         await using var app = builder.Build();
         await localStack.Resource.GetResourceDependenciesAsync(builder.ExecutionContext, cached);
@@ -253,11 +274,11 @@ public class LocalStackActivationWiringTests
     public async Task Repeated_Registration_Is_Idempotent()
     {
         var builder = CreateRunBuilder();
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true), container => container.WithAuthToken("probe-once"));
+        var localStack = builder.AddLocalStack();
+        ApplyScalar(localStack, "probe-once");
         await Assert.That(localStack).IsNotNull();
-        var resource = (LocalStackResource)localStack!.Resource;
-        var concrete = builder.CreateResourceBuilder(resource);
+        var resource = localStack.Resource;
+        var concrete = localStack;
         var originalParameter = builder.Resources.OfType<ParameterResource>().Single();
         var callbacksBefore = resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Count();
         LocalStackActivationSetup.RegisterGuard(builder, concrete, LocalStackRuntimeCatalog.Production);
@@ -283,8 +304,7 @@ public class LocalStackActivationWiringTests
         var baseName = "ls-" + resourceName[..40] + "-auth";
         var caller = builder.AddParameter(baseName.ToUpperInvariant(), () => "probe-caller", secret: true);
 
-        builder.AddLocalStack(resourceName, awsConfig: null, options => options.WithEnabled(true),
-            container => container.WithAuthToken("probe-private"));
+        ApplyScalar(builder.AddLocalStack(resourceName), "probe-private");
 
         var parameters = builder.Resources.OfType<ParameterResource>().ToArray();
         await Assert.That(parameters.Length).IsEqualTo(2);
@@ -307,12 +327,11 @@ public class LocalStackActivationWiringTests
             getterCalls++;
             throw new InvalidOperationException("Explicit activation provider failed.");
         }, secret: true);
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true), container => container.WithAuthToken(parameter));
+        var localStack = builder.AddLocalStack().WithAuthToken(parameter);
         await Assert.That(localStack).IsNotNull();
         await using var app = builder.Build();
         await PublishBeforeStart(app);
-        await localStack!.Resource.GetResourceDependenciesAsync(builder.ExecutionContext);
+        await localStack.Resource.GetResourceDependenciesAsync(builder.ExecutionContext);
         await Assert.That(getterCalls).IsEqualTo(0);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(2));
 
@@ -340,14 +359,13 @@ public class LocalStackActivationWiringTests
             ?? throw new InvalidOperationException("Core parameter initialization wait state was not found.");
         var pending = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         waitProperty.SetValue(parameter.Resource, pending);
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true), container => container.WithAuthToken(parameter));
+        var localStack = builder.AddLocalStack().WithAuthToken(parameter);
         await Assert.That(localStack).IsNotNull();
         await using var app = builder.Build();
         await PublishBeforeStart(app);
         using var discoveryCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(2));
 
-        var dependencies = await localStack!.Resource.GetResourceDependenciesAsync(builder.ExecutionContext,
+        var dependencies = await localStack.Resource.GetResourceDependenciesAsync(builder.ExecutionContext,
             new ResourceDependencyDiscoveryOptions { CacheAnnotationCallbackResults = true }, discoveryCancellation.Token);
         using var valueCancellation = new CancellationTokenSource();
         await valueCancellation.CancelAsync();
@@ -367,23 +385,22 @@ public class LocalStackActivationWiringTests
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
         builder.Configuration["LOCALSTACK_AUTH_TOKEN"] = "probe-host";
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true).WithRegion("eu-central-1").WithCredentials("aws-id", "aws-secret", "aws-session"),
-            container =>
-            {
-                if (source == "fluent")
-                {
-                    container.WithAuthToken("probe-fluent");
-                }
-                else if (source == "extra")
-                {
-                    container.AdditionalEnvironmentVariables["LOCALSTACK_AUTH_TOKEN"] = "probe-extra";
-                }
-            });
+        var localStack = builder.AddLocalStack("localstack",
+            options => options.WithEnabled(true).WithRegion("eu-central-1").WithCredentials("aws-id", "aws-secret", "aws-session"));
+        var container = new LocalStackContainerOptions();
+        if (source == "fluent")
+        {
+            container.WithAuthToken("probe-fluent");
+        }
+        else if (source == "extra")
+        {
+            container.AdditionalEnvironmentVariables["LOCALSTACK_AUTH_TOKEN"] = "probe-extra";
+        }
+        LocalStackActivationSetup.ConfigureActivation(builder, localStack, container);
         await Assert.That(localStack).IsNotNull();
         var worker = builder.AddResource(new ExecutableResource("worker", "not-run", "."))
             .WithReference(localStack);
-        var endpoint = localStack!.Resource.Annotations.OfType<EndpointAnnotation>().Single(annotation => annotation.Name == "http");
+        var endpoint = localStack.Resource.Annotations.OfType<EndpointAnnotation>().Single(annotation => annotation.Name == "http");
         endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork,
             new AllocatedEndpoint(endpoint, "localhost", 12345, EndpointBindingMode.SingleAddress,
                 targetPortExpression: null, networkId: KnownNetworkIdentifiers.LocalhostNetwork));
@@ -393,7 +410,7 @@ public class LocalStackActivationWiringTests
         var workerEnvironment = await LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(worker.Resource,
             builder.ExecutionContext, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
         var parameter = builder.Resources.OfType<ParameterResource>().Single();
-        var state = localStack.Resource.GetHostingState();
+        var state = localStack.Resource.Identity;
 
         await Assert.That(containerEnvironment.EnvironmentVariables["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(parameter);
         await Assert.That(parameter.Secret).IsTrue();
@@ -424,18 +441,16 @@ public class LocalStackActivationWiringTests
     {
         var builder = CreateRunBuilder();
         builder.Configuration["LOCALSTACK_AUTH_TOKEN"] = "probe-host";
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true), container =>
-            {
-                container.AdditionalEnvironmentVariables["LOCALSTACK_AUTH_TOKEN"] = "probe-extra";
-                container.WithAuthToken(blank);
-            });
+        var localStack = builder.AddLocalStack();
+        var container = new LocalStackContainerOptions().WithAuthToken(blank);
+        container.AdditionalEnvironmentVariables["LOCALSTACK_AUTH_TOKEN"] = "probe-extra";
+        LocalStackActivationSetup.ConfigureActivation(builder, localStack, container);
         await Assert.That(localStack).IsNotNull();
         await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
         await using var app = builder.Build();
         await PublishBeforeStart(app);
 
-        var exception = await Assert.That(async () => await EvaluateEnvironment(builder, localStack!.Resource))
+        var exception = await Assert.That(async () => await EvaluateEnvironment(builder, localStack.Resource))
             .ThrowsExactly<DistributedApplicationException>();
 
         await Assert.That(exception!.Message).DoesNotContain("probe-host");
@@ -448,25 +463,22 @@ public class LocalStackActivationWiringTests
     public async Task Legacy_And_Custom_Images_Do_Not_Strip_Provided_Activation(bool legacy)
     {
         var builder = CreateRunBuilder();
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true), container =>
-            {
-                container.WithAuthToken("probe-provided");
-                if (legacy)
-                {
-                    container.WithLegacy();
-                }
-                else
-                {
-                    container.ContainerImageTag = "custom-build";
-                }
-            });
+        var localStack = builder.AddLocalStack();
+        ApplyScalar(localStack, "probe-provided");
+        if (legacy)
+        {
+            localStack.WithLegacyRuntime();
+        }
+        else
+        {
+            localStack.WithImageTag("custom-build");
+        }
         await Assert.That(localStack).IsNotNull();
         var parameter = builder.Resources.OfType<ParameterResource>().Single();
         await using var app = builder.Build();
         await PublishBeforeStart(app);
 
-        var context = await EvaluateEnvironment(builder, localStack!.Resource);
+        var context = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(context.EnvironmentVariables["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(parameter);
         await Assert.That(parameter.Secret).IsTrue();
@@ -476,16 +488,18 @@ public class LocalStackActivationWiringTests
     public async Task Effective_Current_Image_Requires_Activation_Even_After_Legacy_Preset()
     {
         var builder = CreateRunBuilder();
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true), container => container.WithLegacy());
+        var localStack = builder.AddLocalStack().WithLegacyRuntime();
         await Assert.That(localStack).IsNotNull();
-        builder.CreateResourceBuilder((LocalStackResource)localStack!.Resource).WithImageTag(LocalStackContainerImageTags.Tag);
+        localStack.WithImageTag(LocalStackContainerImageTags.Tag);
         await using var app = builder.Build();
         await PublishBeforeStart(app);
 
         await Assert.That(async () => await EvaluateEnvironment(builder, localStack.Resource))
             .ThrowsExactly<DistributedApplicationException>();
     }
+
+    private static void ApplyScalar(IResourceBuilder<LocalStackResource> localStack, string value) =>
+        LocalStackActivationSetup.ApplyToken(localStack.ApplicationBuilder, localStack, LocalStackAuthTokenSource.FromLiteral(value));
 
     private static IDistributedApplicationBuilder CreateRunBuilder()
     {
@@ -504,7 +518,7 @@ public class LocalStackActivationWiringTests
     }
 
     private static async Task<EnvironmentCallbackContext> EvaluateEnvironment(
-        IDistributedApplicationBuilder builder, IResource resource)
+        IDistributedApplicationBuilder builder, LocalStackResource resource)
     {
         var context = new EnvironmentCallbackContext(builder.ExecutionContext, resource);
         foreach (var annotation in resource.Annotations.OfType<EnvironmentCallbackAnnotation>())

@@ -1,4 +1,3 @@
-#pragma warning disable IDE0130
 // ReSharper disable CheckNamespace
 
 using Aspire.Hosting.ApplicationModel;
@@ -6,7 +5,9 @@ using Aspire.Hosting.AWS.CloudFormation;
 using Aspire.Hosting.LocalStack.Annotations;
 using Aspire.Hosting.LocalStack.Internal;
 
+#pragma warning disable IDE0130
 namespace Aspire.Hosting;
+#pragma warning restore IDE0130
 
 /// <summary>
 /// Extension methods for configuring AWS resources to use LocalStack instead of real AWS services.
@@ -30,11 +31,11 @@ public static class LocalStackCloudFormationResourceExtensions
     ///
     /// // Works with CloudFormation templates
     /// var template = builder.AddAWSCloudFormationTemplate("infrastructure", "template.yaml")
-    ///     .WithLocalStack(localStack);
+    ///     .WithReference(localStack);
     ///
     /// // Works with CDK stacks
     /// var stack = builder.AddAWSCDKStack("my-stack", (scope) => new MyStack(scope, "MyStack"))
-    ///     .WithLocalStack(localStack);
+    ///     .WithReference(localStack);
     /// </code>
     /// </example>
     public static IResourceBuilder<T> WithReference<T>(this IResourceBuilder<T> builder, IResourceBuilder<ILocalStackResource>? localStackBuilder)
@@ -42,7 +43,7 @@ public static class LocalStackCloudFormationResourceExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        if (localStackBuilder is null || !localStackBuilder.Resource.GetHostingState().Enabled)
+        if (localStackBuilder is null || !localStackBuilder.Resource.GetIdentityProvider().IsEnabled)
         {
             return builder;
         }

@@ -3,8 +3,7 @@ using Amazon.CloudFormation;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS.CDK;
 using Aspire.Hosting.AWS.CloudFormation;
-using LocalStack.Client;
-using LocalStack.Client.Options;
+using Aspire.Hosting.LocalStack.Aws;
 
 namespace Aspire.Hosting.LocalStack.Internal;
 
@@ -19,29 +18,20 @@ internal static class LocalStackResourceConfigurator
     /// <param name="cloudFormationResource">The CloudFormation resource to configure.</param>
     /// <param name="localStackUrl">The AppHost-side allocated LocalStack URL.</param>
     /// <param name="state">The resolved LocalStack hosting state.</param>
-    internal static void ConfigureCloudFormationResource(ICloudFormationResource cloudFormationResource, Uri localStackUrl, LocalStackHostingState state)
+    internal static void ConfigureCloudFormationResource(ICloudFormationResource cloudFormationResource, Uri localStackUrl, AwsEmulatorIdentity state)
     {
         ArgumentNullException.ThrowIfNull(cloudFormationResource);
         ArgumentNullException.ThrowIfNull(localStackUrl);
         ArgumentNullException.ThrowIfNull(state);
 
-        var sessionOptions = new SessionOptions(
-            state.AccessKeyId,
-            state.SecretAccessKey,
-            state.SessionToken,
-            state.Region);
-        var configOptions = new ConfigOptions(
-            localStackHost: localStackUrl.Host,
-            useSsl: string.Equals(localStackUrl.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase),
-            useLegacyPorts: state.UseLegacyPorts,
-            edgePort: localStackUrl.Port);
-
-        var session = SessionStandalone.Init()
-            .WithSessionOptions(sessionOptions)
-            .WithConfigurationOptions(configOptions)
-            .Create();
-
-        cloudFormationResource.CloudFormationClient = session.CreateClientByImplementation<AmazonCloudFormationClient>();
+        var config = new AmazonCloudFormationConfig
+        {
+            UseHttp = localStackUrl.Scheme == Uri.UriSchemeHttp,
+            ProxyHost = localStackUrl.Host,
+            ProxyPort = localStackUrl.Port,
+            RegionEndpoint = RegionEndpoint.GetBySystemName(state.Region),
+        };
+        cloudFormationResource.CloudFormationClient = new AmazonCloudFormationClient(state.CreateCredentials(), config);
     }
 
     /// <summary>
@@ -52,12 +42,12 @@ internal static class LocalStackResourceConfigurator
     /// </summary>
     /// <param name="stackResource">The CDK stack resource to configure.</param>
     /// <param name="state">The resolved LocalStack hosting state.</param>
-    internal static void ConfigureStackResource(IStackResource stackResource, LocalStackHostingState state)
+    internal static void ConfigureStackResource(IStackResource stackResource, AwsEmulatorIdentity state)
     {
         ArgumentNullException.ThrowIfNull(stackResource);
         ArgumentNullException.ThrowIfNull(state);
 
-        var regionName = string.IsNullOrEmpty(state.Region) ? "us-east-1" : state.Region;
+        var regionName = string.IsNullOrEmpty(state.Region) ? AwsEmulatorIdentity.DefaultRegion : state.Region;
         var region = RegionEndpoint.GetBySystemName(regionName);
 
         stackResource.AWSSDKConfig = new LocalStackAwsSdkConfig(region, stackResource.AWSSDKConfig?.SDKValidationEnabled ?? false);
@@ -69,7 +59,7 @@ internal static class LocalStackResourceConfigurator
     /// <param name="projectResourceBuilder">The project resource to configure.</param>
     /// <param name="endpoint">The LocalStack endpoint resolved in the workload's network context.</param>
     /// <param name="state">The resolved LocalStack hosting state.</param>
-    internal static void ConfigureProjectResource(IResourceBuilder<IResourceWithEnvironment> projectResourceBuilder, EndpointReference endpoint, LocalStackHostingState state)
+    internal static void ConfigureProjectResource(IResourceBuilder<IResourceWithEnvironment> projectResourceBuilder, EndpointReference endpoint, AwsEmulatorIdentity state)
     {
         ArgumentNullException.ThrowIfNull(projectResourceBuilder);
         ArgumentNullException.ThrowIfNull(endpoint);
@@ -78,18 +68,21 @@ internal static class LocalStackResourceConfigurator
         projectResourceBuilder.WithEnvironment(context =>
         {
             // Main LocalStack configuration
-            context.EnvironmentVariables["LocalStack__UseLocalStack"] = state.Enabled.ToString();
+            context.EnvironmentVariables["LocalStack__UseLocalStack"] = bool.TrueString;
 
             // Session configuration - AWS credentials and region
             context.EnvironmentVariables["LocalStack__Session__AwsAccessKeyId"] = state.AccessKeyId;
             context.EnvironmentVariables["LocalStack__Session__AwsAccessKey"] = state.SecretAccessKey;
-            context.EnvironmentVariables["LocalStack__Session__AwsSessionToken"] = state.SessionToken;
+            if (state.SessionToken is { } token)
+            {
+                context.EnvironmentVariables[LocalStackClientSessionToken] = token;
+            }
             context.EnvironmentVariables["LocalStack__Session__RegionName"] = state.Region;
 
             // Config configuration - LocalStack connection settings
             context.EnvironmentVariables["LocalStack__Config__LocalStackHost"] = ReferenceExpression.Create($"{endpoint.Property(EndpointProperty.Host)}");
-            context.EnvironmentVariables["LocalStack__Config__UseSsl"] = state.UseSsl.ToString();
-            context.EnvironmentVariables["LocalStack__Config__UseLegacyPorts"] = state.UseLegacyPorts.ToString();
+            context.EnvironmentVariables["LocalStack__Config__UseSsl"] = bool.FalseString;
+            context.EnvironmentVariables["LocalStack__Config__UseLegacyPorts"] = bool.FalseString;
             context.EnvironmentVariables["LocalStack__Config__EdgePort"] = ReferenceExpression.Create($"{endpoint.Property(EndpointProperty.Port)}");
         });
     }
@@ -101,7 +94,7 @@ internal static class LocalStackResourceConfigurator
     /// <param name="resourceBuilder">The SQS Event Source resource to configure.</param>
     /// <param name="localStackUrl">The LocalStack URL.</param>
     /// <param name="state">The resolved LocalStack hosting state.</param>
-    internal static void ConfigureSqsEventSourceResource(IResourceBuilder<ExecutableResource> resourceBuilder, Uri localStackUrl, LocalStackHostingState state)
+    internal static void ConfigureSqsEventSourceResource(IResourceBuilder<ExecutableResource> resourceBuilder, Uri localStackUrl, AwsEmulatorIdentity state)
     {
         ArgumentNullException.ThrowIfNull(resourceBuilder);
         ArgumentNullException.ThrowIfNull(localStackUrl);
@@ -112,7 +105,8 @@ internal static class LocalStackResourceConfigurator
             context.EnvironmentVariables["AWS_ENDPOINT_URL"] = localStackUrl.ToString();
             context.EnvironmentVariables["AWS_ACCESS_KEY_ID"] = state.AccessKeyId;
             context.EnvironmentVariables["AWS_SECRET_ACCESS_KEY"] = state.SecretAccessKey;
-            context.EnvironmentVariables["AWS_SESSION_TOKEN"] = state.SessionToken;
+            // An explicit empty value prevents the tool from reusing an inherited session token.
+            context.EnvironmentVariables[AwsSessionToken] = state.SessionToken ?? string.Empty;
             context.EnvironmentVariables["AWS_DEFAULT_REGION"] = state.Region;
         });
     }
@@ -124,7 +118,7 @@ internal static class LocalStackResourceConfigurator
     /// <param name="resourceBuilder">The DynamoDB Streams event source resource to configure.</param>
     /// <param name="localStackUrl">The LocalStack URL.</param>
     /// <param name="state">The resolved LocalStack hosting state.</param>
-    internal static void ConfigureDynamoDbStreamsEventSourceResource(IResourceBuilder<ExecutableResource> resourceBuilder, Uri localStackUrl, LocalStackHostingState state)
+    internal static void ConfigureDynamoDbStreamsEventSourceResource(IResourceBuilder<ExecutableResource> resourceBuilder, Uri localStackUrl, AwsEmulatorIdentity state)
     {
         ArgumentNullException.ThrowIfNull(resourceBuilder);
         ArgumentNullException.ThrowIfNull(localStackUrl);
@@ -138,8 +132,11 @@ internal static class LocalStackResourceConfigurator
             context.EnvironmentVariables["AWS_ENDPOINT_URL_DYNAMODB_STREAMS"] = endpoint;
             context.EnvironmentVariables["AWS_ACCESS_KEY_ID"] = state.AccessKeyId;
             context.EnvironmentVariables["AWS_SECRET_ACCESS_KEY"] = state.SecretAccessKey;
-            context.EnvironmentVariables["AWS_SESSION_TOKEN"] = state.SessionToken;
+            context.EnvironmentVariables[AwsSessionToken] = state.SessionToken ?? string.Empty;
             context.EnvironmentVariables["AWS_DEFAULT_REGION"] = state.Region;
         });
     }
+
+    private const string LocalStackClientSessionToken = "LocalStack__Session__AwsSessionToken";
+    private const string AwsSessionToken = "AWS_SESSION_TOKEN";
 }

@@ -24,13 +24,14 @@ internal static class LocalStackConnectionStringAvailableCallback
 
         return async (localStackResource, _, ct) =>
         {
-            var hostingState = localStackResource.GetHostingState();
+            var provider = localStackResource.GetIdentityProvider();
 
-            if (!hostingState.Enabled)
+            if (!provider.IsEnabled)
             {
                 return;
             }
 
+            var hostingState = provider.Identity;
             var connectionString = await localStackResource.ConnectionStringExpression.GetValueAsync(ct).ConfigureAwait(false)
                                    ?? throw new DistributedApplicationException(
                                        $"ConnectionStringAvailableEvent was published for the '{localStackResource.Name}' resource but the connection string was null.");

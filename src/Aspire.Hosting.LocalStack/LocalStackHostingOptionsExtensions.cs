@@ -52,26 +52,27 @@ public static class LocalStackHostingOptionsExtensions
     /// <param name="options">The hosting options instance.</param>
     /// <param name="accessKeyId">The AWS access key ID.</param>
     /// <param name="secretAccessKey">The AWS secret access key.</param>
-    /// <param name="sessionToken">The AWS session token.</param>
+    /// <param name="sessionToken">The optional AWS session token.</param>
     /// <returns>The same <paramref name="options"/> instance for chaining.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="accessKeyId"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="secretAccessKey"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="sessionToken"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">Thrown when any credential argument is empty or whitespace.</exception>
+    /// <exception cref="ArgumentException">Thrown when a supplied credential argument is empty or whitespace.</exception>
     public static LocalStackHostingOptions WithCredentials(
         this LocalStackHostingOptions options,
         string accessKeyId,
         string secretAccessKey,
-        string sessionToken)
+        string? sessionToken = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(accessKeyId);
         ArgumentException.ThrowIfNullOrWhiteSpace(accessKeyId);
         ArgumentNullException.ThrowIfNull(secretAccessKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(secretAccessKey);
-        ArgumentNullException.ThrowIfNull(sessionToken);
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionToken);
+        if (sessionToken is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(sessionToken);
+        }
 
         options.AccessKeyId = accessKeyId;
         options.SecretAccessKey = secretAccessKey;

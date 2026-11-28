@@ -38,8 +38,8 @@ public class LocalStackConnectionStringAvailableCallbackTests
         var builder = Substitute.For<IDistributedApplicationBuilder>();
         var localStackResource = new TestLocalStackResource(
             "localstack",
-            TestDataBuilders.CreateHostingState(enabled: false),
-            "http://localhost:4566");
+            TestDataBuilders.CreateIdentity(),
+            "http://localhost:4566", enabled: false);
 
         var callback = LocalStackConnectionStringAvailableCallback.CreateCallback(builder);
 
@@ -61,7 +61,7 @@ public class LocalStackConnectionStringAvailableCallbackTests
             var connectionString = "http://localhost:4566";
             var localStackResource = new TestLocalStackResource(
                 "localstack",
-                TestDataBuilders.CreateHostingState(regionName: "us-west-2"),
+                TestDataBuilders.CreateIdentity(regionName: "us-west-2"),
                 connectionString);
 
             var awsSdkConfig = Substitute.For<IAWSSDKConfig>();
@@ -106,7 +106,7 @@ public class LocalStackConnectionStringAvailableCallbackTests
 
         var localStackResource = new TestLocalStackResource(
             "localstack",
-            TestDataBuilders.CreateHostingState(regionName: "eu-central-1"),
+            TestDataBuilders.CreateIdentity(regionName: "eu-central-1"),
             connectionString);
         helperResource.Annotations.Add(new LocalStackEnabledAnnotation(localStackResource));
 
@@ -131,7 +131,7 @@ public class LocalStackConnectionStringAvailableCallbackTests
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var localStack = new TestLocalStackResource("localstack",
-            TestDataBuilders.CreateHostingState(regionName: "eu-central-1"), "http://localhost:12345");
+            TestDataBuilders.CreateIdentity(regionName: "eu-central-1"), "http://localhost:12345");
         var worker = builder.AddResource(new ExecutableResource("worker", "not-run", "."))
             .WithReference(builder.CreateResourceBuilder(localStack));
 
@@ -162,7 +162,7 @@ public class LocalStackConnectionStringAvailableCallbackTests
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var localStack = new TestLocalStackResource("localstack",
-            TestDataBuilders.CreateHostingState(regionName: "eu-central-1"), "http://localhost:12345");
+            TestDataBuilders.CreateIdentity(regionName: "eu-central-1"), "http://localhost:12345");
         var imported = builder.AddAWSCloudFormationStack("imported", "existing-stack")
             .WithReference(builder.CreateResourceBuilder(localStack));
 
@@ -181,8 +181,8 @@ public class LocalStackConnectionStringAvailableCallbackTests
     public async Task Unrelated_Or_OtherSource_Destination_Is_Untouched(bool staleReverseReference)
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var first = new TestLocalStackResource("first", TestDataBuilders.CreateHostingState(), "http://localhost:12345");
-        var other = new TestLocalStackResource("other", TestDataBuilders.CreateHostingState(), "http://localhost:12346");
+        var first = new TestLocalStackResource("first", TestDataBuilders.CreateIdentity(), "http://localhost:12345");
+        var other = new TestLocalStackResource("other", TestDataBuilders.CreateIdentity(), "http://localhost:12346");
         var worker = builder.AddResource(new ExecutableResource("worker", "not-run", "."))
             .WithReference(builder.CreateResourceBuilder(other));
         if (staleReverseReference)
@@ -202,7 +202,7 @@ public class LocalStackConnectionStringAvailableCallbackTests
     public async Task Whole_Template_And_Sqs_Tool_Keep_Their_Specialized_Configuration()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var source = new TestLocalStackResource("localstack", TestDataBuilders.CreateHostingState(), "http://localhost:12345");
+        var source = new TestLocalStackResource("localstack", TestDataBuilders.CreateIdentity(), "http://localhost:12345");
         var template = builder.AddAWSCloudFormationTemplate("template", "not-read.json")
             .WithReference(builder.CreateResourceBuilder(source));
         var tool = TestResourceFactory.CreateExecutableResourceByTypeName(AwsUpstreamTypes.SqsEventSourceResource, "sqs-helper");
@@ -221,7 +221,7 @@ public class LocalStackConnectionStringAvailableCallbackTests
     public async Task Manual_Environment_Added_After_Adaptation_Retains_Core_Precedence()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var source = new TestLocalStackResource("localstack", TestDataBuilders.CreateHostingState(), "http://localhost:12345");
+        var source = new TestLocalStackResource("localstack", TestDataBuilders.CreateIdentity(), "http://localhost:12345");
         var worker = builder.AddResource(new ExecutableResource("worker", "not-run", "."))
             .WithReference(builder.CreateResourceBuilder(source));
         await LocalStackConnectionStringAvailableCallback.CreateCallback(builder)(source, null!, CancellationToken.None);
@@ -260,8 +260,8 @@ public class LocalStackConnectionStringAvailableCallbackTests
 
     private sealed class TestLocalStackResource(
         string name,
-        LocalStackHostingState hostingState,
-        string connectionString) : ILocalStackResource, ILocalStackHostingStateProvider, IResourceWithEndpoints
+        AwsEmulatorIdentity identity,
+        string connectionString, bool enabled = true) : ILocalStackResource, ILocalStackIdentityProvider, IResourceWithEndpoints
     {
         public string Name { get; } = name;
 
@@ -269,7 +269,9 @@ public class LocalStackConnectionStringAvailableCallbackTests
 
         public ReferenceExpression ConnectionStringExpression { get; } = ReferenceExpression.Create($"{connectionString}");
 
-        public LocalStackHostingState HostingState { get; } = hostingState;
+        public bool IsEnabled { get; } = enabled;
+
+        public AwsEmulatorIdentity Identity { get; } = identity;
 
         private static ResourceAnnotationCollection CreateEndpointAnnotations(string connection)
         {

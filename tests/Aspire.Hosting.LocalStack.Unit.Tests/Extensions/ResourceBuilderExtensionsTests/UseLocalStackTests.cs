@@ -19,7 +19,7 @@ public class UseLocalStackTests
     {
         await using var app = TestApplicationBuilder.Create(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(false));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(false));
             builder.UseLocalStack(localStack);
         });
 
@@ -32,7 +32,7 @@ public class UseLocalStackTests
         var (app, cfResource) = TestApplicationBuilder.CreateWithResource<ICloudFormationTemplateResource>("test-cf", builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             // Add CloudFormation template BEFORE calling UseLocalStack
             builder.AddAWSCloudFormationTemplate("test-cf", "template.yaml")
@@ -54,7 +54,6 @@ public class UseLocalStackTests
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
             var localStack = builder.AddLocalStack(
                 "localstack",
-                awsConfig: null,
                 options => options.WithEnabled(true));
 
             // Add multiple CloudFormation resources
@@ -80,7 +79,7 @@ public class UseLocalStackTests
         var (_, projectResource) = TestApplicationBuilder.CreateWithResource<DotnetProjectResource>("test-project", builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             var cfTemplate = builder.AddAWSCloudFormationTemplate("cf-template", "template.yaml")
                 .WithReference(awsConfig);
@@ -101,7 +100,7 @@ public class UseLocalStackTests
     {
         await using var app = TestApplicationBuilder.Create(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             // Explicitly create CDK bootstrap (this tests the actual method)
             builder.AddAWSCDKBootstrapCloudFormationTemplateForLocalStack(localStack);
@@ -122,7 +121,7 @@ public class UseLocalStackTests
     {
         await using var app = TestApplicationBuilder.Create(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             // Call UseLocalStack on an empty application - should not throw
             builder.UseLocalStack(localStack);
@@ -137,7 +136,7 @@ public class UseLocalStackTests
         await using var app = TestApplicationBuilder.Create(builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             // Manually configure a CloudFormation resource with LocalStack first
             builder.AddAWSCloudFormationTemplate("manually-configured", "template.yaml")
@@ -165,7 +164,7 @@ public class UseLocalStackTests
         await using var app = TestApplicationBuilder.Create(builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             builder.AddAWSCloudFormationTemplate("test-resource", "template.yaml")
                 .WithReference(awsConfig);
@@ -188,7 +187,7 @@ public class UseLocalStackTests
     {
         await using var app = TestApplicationBuilder.Create(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             builder.AddResource(TestResourceFactory.CreateExecutableResourceByTypeName(AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "ddb-streams-helper"));
 
             builder.UseLocalStack(localStack);
@@ -207,7 +206,7 @@ public class UseLocalStackTests
     {
         await Assert.That(() => TestApplicationBuilder.Create(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             builder.AddAWSDynamoDBLocal("dynamodb-local");
 
             builder.UseLocalStack(localStack);
@@ -218,7 +217,7 @@ public class UseLocalStackTests
     public async Task UseLocalStack_Should_Throw_Before_Start_When_DynamoDb_Local_Is_Added_After_UseLocalStack()
     {
         var builder = TestApplicationBuilder.CreateBuilder(["--AppHost:Operation=publish"]);
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+        var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
         builder.UseLocalStack(localStack);
         builder.AddAWSDynamoDBLocal("dynamodb-local");

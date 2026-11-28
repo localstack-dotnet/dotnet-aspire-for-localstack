@@ -23,24 +23,27 @@ public class PublicApiCompatibilityTests
     }
 
     [Test]
-    public async Task AddLocalStack_Should_Expose_Approved_PackageOwned_Overload_Metadata()
+    public async Task AddLocalStack_Has_One_Entry_With_A_Name_And_One_Options_Callback()
     {
-        await Assert.That(FindPublicAddLocalStack(BuilderType)).IsNotNull();
-        await Assert.That(FindPublicAddLocalStack(BuilderType, StringType)).IsNotNull();
-        await Assert.That(FindPublicAddLocalStack(BuilderType, StringType, AwsConfigType)).IsNotNull();
-        await Assert.That(FindPublicAddLocalStack(BuilderType, StringType, AwsConfigType, ContainerCallbackType)).IsNotNull();
-
-        var explicitCallbackOverload = FindPublicAddLocalStack(
-            BuilderType,
-            StringType,
-            AwsConfigType,
-            HostingCallbackType,
-            ContainerCallbackType);
-
-        await Assert.That(explicitCallbackOverload).IsNotNull();
-        await Assert.That(explicitCallbackOverload!.GetParameters()[4].IsOptional).IsTrue();
-        var nullability = new NullabilityInfoContext().Create(explicitCallbackOverload.GetParameters()[3]);
-        await Assert.That(nullability.ReadState).IsEqualTo(NullabilityState.Nullable);
+        var methods = PublicAddLocalStackMethods().ToArray();
+        await Assert.That(methods).HasSingleItem();
+        var method = methods.Single();
+        var nullability = new NullabilityInfoContext();
+        await Assert.That(method.ReturnType).IsEqualTo(typeof(IResourceBuilder<LocalStackResource>));
+        await Assert.That(nullability.Create(method.ReturnParameter).ReadState).IsEqualTo(NullabilityState.NotNull);
+        var parameters = method.GetParameters();
+        await Assert.That(parameters.Length).IsEqualTo(3);
+        await Assert.That(parameters[0].ParameterType).IsEqualTo(BuilderType);
+        await Assert.That(parameters[1].ParameterType).IsEqualTo(StringType);
+        await Assert.That(parameters[2].ParameterType).IsEqualTo(HostingCallbackType);
+        await Assert.That(parameters[1].Name).IsEqualTo("name");
+        await Assert.That(parameters[1].IsOptional).IsTrue();
+        await Assert.That(parameters[1].DefaultValue as string).IsEqualTo("localstack");
+        await Assert.That(parameters[1].GetCustomAttribute<ResourceNameAttribute>()).IsNotNull();
+        await Assert.That(parameters[2].Name).IsEqualTo("configure");
+        await Assert.That(parameters[2].IsOptional).IsTrue();
+        await Assert.That(parameters[2].DefaultValue).IsNull();
+        await Assert.That(nullability.Create(parameters[2]).ReadState).IsEqualTo(NullabilityState.Nullable);
     }
 
     [Test]

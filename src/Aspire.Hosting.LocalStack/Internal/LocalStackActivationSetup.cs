@@ -1,24 +1,55 @@
 using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.LocalStack.LocalStack;
 
 namespace Aspire.Hosting.LocalStack.Internal;
 
 internal static class LocalStackActivationSetup
 {
-    internal static void ApplyAdditionalEnvironment(
-        IResourceBuilder<LocalStackResource> resource,
-        LocalStackContainerOptions options)
+    internal static void RegisterConfiguredActivation(
+        IDistributedApplicationBuilder builder, IResourceBuilder<LocalStackResource> resource)
     {
-        ArgumentNullException.ThrowIfNull(resource);
-        ArgumentNullException.ThrowIfNull(options);
-
-        foreach (var (key, value) in options.AdditionalEnvironmentVariables)
+        if (!builder.ExecutionContext.IsRunMode)
         {
-            if (!string.Equals(key, LocalStackAuthTokenResolver.EnvironmentVariableName, StringComparison.Ordinal))
-            {
-                resource.WithEnvironment(key, value);
-            }
+            return;
         }
+
+        var state = GetState(resource.Resource);
+        // Keep the configuration binding before any environment callbacks added by the caller.
+        resource.WithEnvironment(context =>
+        {
+            if (state.ConfiguredParameter is { } parameter)
+            {
+                context.EnvironmentVariables[LocalStackConfigurationKeys.AuthToken] = parameter;
+            }
+        });
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+        {
+            if (!state.TokenApplied)
+            {
+                var source = LocalStackAuthTokenResolver.ResolveConfiguredToken(builder.Configuration);
+                if (source?.Literal is { } literal && !string.IsNullOrWhiteSpace(literal))
+                {
+                    var parameter = CreatePrivateParameter(builder, resource, literal);
+                    resource.WithReferenceRelationship(parameter.Resource);
+                    state.ConfiguredParameter = parameter.Resource;
+                    state.Parameter = parameter.Resource;
+                }
+
+                state.TokenApplied = true;
+            }
+
+            return Task.CompletedTask;
+        });
+        RegisterGuard(builder, resource, LocalStackRuntimeCatalog.Production);
+    }
+
+    internal static void BindCallerParameter(
+        IResourceBuilder<LocalStackResource> resource, LocalStackAuthTokenSource source)
+    {
+        var state = GetState(resource.Resource);
+        state.TokenApplied = false;
+        ApplyToken(resource.ApplicationBuilder, resource, source);
     }
 
     internal static void ConfigureActivation(
@@ -101,11 +132,11 @@ internal static class LocalStackActivationSetup
             return;
         }
 
-        if (!context.EnvironmentVariables.TryGetValue(LocalStackAuthTokenResolver.EnvironmentVariableName, out var binding)
+        if (!context.EnvironmentVariables.TryGetValue(LocalStackConfigurationKeys.AuthToken, out var binding)
             || binding is null || (binding is string literal && string.IsNullOrWhiteSpace(literal)))
         {
             throw new DistributedApplicationException(
-                $"LocalStack resource '{localStack.Name}' requires '{LocalStackAuthTokenResolver.EnvironmentVariableName}'. " +
+                $"LocalStack resource '{localStack.Name}' requires '{LocalStackConfigurationKeys.AuthToken}'. " +
                 "Configure WithAuthToken or a secret parameter environment binding.");
         }
     }
@@ -131,7 +162,7 @@ internal static class LocalStackActivationSetup
         state.TokenApplied = true;
         if (source?.Parameter is { } callerParameter)
         {
-            resource.WithEnvironment(LocalStackAuthTokenResolver.EnvironmentVariableName, callerParameter);
+            resource.WithEnvironment(LocalStackConfigurationKeys.AuthToken, callerParameter);
             state.Parameter = callerParameter.Resource;
             return callerParameter.Resource;
         }
@@ -141,11 +172,17 @@ internal static class LocalStackActivationSetup
             return null;
         }
 
-        var name = GetParameterName(builder, resource.Resource.Name);
-        var parameter = builder.AddParameter(name, () => literal, secret: true);
-        resource.WithEnvironment(LocalStackAuthTokenResolver.EnvironmentVariableName, parameter);
+        var parameter = CreatePrivateParameter(builder, resource, literal);
+        resource.WithEnvironment(LocalStackConfigurationKeys.AuthToken, parameter);
         state.Parameter = parameter.Resource;
         return parameter.Resource;
+    }
+
+    private static IResourceBuilder<ParameterResource> CreatePrivateParameter(
+        IDistributedApplicationBuilder builder, IResourceBuilder<LocalStackResource> resource, string literal)
+    {
+        var name = GetParameterName(builder, resource.Resource.Name);
+        return builder.AddParameter(name, () => literal, secret: true);
     }
 
     private static string GetParameterName(IDistributedApplicationBuilder builder, string resourceName)
@@ -179,6 +216,8 @@ internal static class LocalStackActivationSetup
         internal bool TokenApplied { get; set; }
 
         internal ParameterResource? Parameter { get; set; }
+
+        internal ParameterResource? ConfiguredParameter { get; set; }
 
         internal bool GuardRegistered { get; set; }
 

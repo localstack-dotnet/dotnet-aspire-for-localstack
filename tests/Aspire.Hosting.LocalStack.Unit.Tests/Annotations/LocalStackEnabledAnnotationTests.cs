@@ -46,6 +46,6 @@ public class LocalStackEnabledAnnotationTests
 
     private static LocalStackResource CreateTestLocalStackResource()
     {
-        return new LocalStackResource("test-localstack", TestDataBuilders.CreateHostingState());
+        return new LocalStackResource("test-localstack", TestDataBuilders.CreateHostingOptions());
     }
 }

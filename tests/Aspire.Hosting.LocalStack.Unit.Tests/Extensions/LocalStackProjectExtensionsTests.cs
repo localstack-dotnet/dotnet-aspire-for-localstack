@@ -11,7 +11,7 @@ public class LocalStackProjectExtensionsTests
 
         var (app, projectResource) = TestApplicationBuilder.CreateWithResource<DotnetProjectResource>(testProjectResourceName, builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             builder.AddDotnetProject(testProjectResourceName, TestDataBuilders.GetTestProjectPath())
                 .WithReference(localStack);
         });
@@ -52,7 +52,7 @@ public class LocalStackProjectExtensionsTests
         var (app, cfResource) = TestApplicationBuilder.CreateWithResource<DotnetProjectResource>(testProjectResourceName, builder =>
         {
             var projectBuilder = builder.AddDotnetProject(testProjectResourceName, TestDataBuilders.GetTestProjectPath());
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(false));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(false));
 
             projectBuilder.WithReference(localStackBuilder: localStack);
         });
@@ -77,7 +77,7 @@ public class LocalStackProjectExtensionsTests
 
         await using var app = TestApplicationBuilder.Create(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             builder.AddDotnetProject(testProjectResourceName, TestDataBuilders.GetTestProjectPath())
                 .WithReference(localStack);
         });
@@ -96,7 +96,7 @@ public class LocalStackProjectExtensionsTests
 
         await using var app = TestApplicationBuilder.Create(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             builder.AddDotnetProject(testProjectResourceName, TestDataBuilders.GetTestProjectPath())
                 .WithReference(localStack);
         });
@@ -114,7 +114,7 @@ public class LocalStackProjectExtensionsTests
 
         await using var app = TestApplicationBuilder.Create(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options
+            var localStack = builder.AddLocalStack("localstack", options => options
                 .WithEnabled(true)
                 .WithRegion("us-west-1"));
             builder.AddDotnetProject(testProjectResourceName, TestDataBuilders.GetTestProjectPath())
@@ -134,7 +134,7 @@ public class LocalStackProjectExtensionsTests
 
         await using var app = TestApplicationBuilder.Create(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
             var projectBuilder = builder.AddDotnetProject(testProjectResourceName, TestDataBuilders.GetTestProjectPath());
 
             // Call WithReference multiple times

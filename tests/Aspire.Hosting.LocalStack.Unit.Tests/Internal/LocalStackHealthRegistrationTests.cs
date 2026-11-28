@@ -22,12 +22,12 @@ public class LocalStackHealthRegistrationTests
     public async Task Two_Resources_Resolve_HealthCheckService_And_Probe_Independent_Endpoints()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var first = builder.AddLocalStack("first", awsConfig: null, options => options.WithEnabled(true));
-        var second = builder.AddLocalStack("second", awsConfig: null, options => options.WithEnabled(true));
+        var first = builder.AddLocalStack("first", options => options.WithEnabled(true));
+        var second = builder.AddLocalStack("second", options => options.WithEnabled(true));
         await Assert.That(first).IsNotNull();
         await Assert.That(second).IsNotNull();
-        Allocate(first!.Resource, 12345);
-        Allocate(second!.Resource, 12346);
+        Allocate(first.Resource, 12345);
+        Allocate(second.Resource, 12346);
         using var handler = new EndpointRoutingHandler();
         using var client = new HttpClient(handler);
         var factory = Substitute.For<IHttpClientFactory>();
@@ -53,7 +53,29 @@ public class LocalStackHealthRegistrationTests
         }
     }
 
-    private static void Allocate(ILocalStackResource resource, int port)
+    [Test]
+    public async Task Eager_Services_Are_Required_By_The_Existing_Health_Check()
+    {
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var eager = builder.AddLocalStack("eager").WithEagerServices(LocalStackServices.Sqs);
+        var lazy = builder.AddLocalStack("lazy");
+        Allocate(eager.Resource, 12346);
+        Allocate(lazy.Resource, 12346);
+        using var handler = new EndpointRoutingHandler();
+        using var client = new HttpClient(handler);
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient(Constants.LocalStackHealthClientName).Returns(client);
+        builder.Services.AddSingleton(factory);
+        await using var app = builder.Build();
+
+        var service = app.Services.GetRequiredService<HealthCheckService>();
+        var report = await service.CheckHealthAsync(registration => registration.Tags.Contains("localstack"));
+
+        await Assert.That(report.Entries["localstack_health_lazy"].Status).IsEqualTo(HealthStatus.Healthy);
+        await Assert.That(report.Entries["localstack_health_eager"].Status).IsEqualTo(HealthStatus.Unhealthy);
+    }
+
+    private static void Allocate(LocalStackResource resource, int port)
     {
         var endpoint = resource.Annotations.OfType<EndpointAnnotation>().Single(annotation => annotation.Name == "http");
         endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork,

@@ -10,7 +10,7 @@ public class LocalStackCloudFormationResourceExtensionsTests
         var (app, cfResource) = TestApplicationBuilder.CreateWithResource<ICloudFormationTemplateResource>(cfResourceName, builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             builder.AddAWSCloudFormationTemplate(cfResourceName, "template.yaml")
                 .WithReference(awsConfig)
@@ -30,7 +30,7 @@ public class LocalStackCloudFormationResourceExtensionsTests
         await using var app = TestApplicationBuilder.Create(builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             builder.AddAWSCloudFormationTemplate(cfResourceName, "template.yaml")
                 .WithReference(awsConfig)
@@ -52,7 +52,7 @@ public class LocalStackCloudFormationResourceExtensionsTests
         await using var app = TestApplicationBuilder.Create(builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             builder.AddAWSCloudFormationTemplate(cfResourceName, "template.yaml")
                 .WithReference(awsConfig)
@@ -77,7 +77,7 @@ public class LocalStackCloudFormationResourceExtensionsTests
         await using var app = TestApplicationBuilder.Create(builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             builder.AddAWSCloudFormationTemplate(cfResourceName, "template.yaml")
                 .WithReference(awsConfig)
@@ -115,7 +115,7 @@ public class LocalStackCloudFormationResourceExtensionsTests
         var (app, cfResource) = TestApplicationBuilder.CreateWithResource<ICloudFormationTemplateResource>(cfResourceName, builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(false));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(false));
 
             builder.AddAWSCloudFormationTemplate(cfResourceName, "template.yaml")
                 .WithReference(awsConfig)
@@ -143,7 +143,7 @@ public class LocalStackCloudFormationResourceExtensionsTests
         await using var app = TestApplicationBuilder.Create(builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             var cfBuilder = builder.AddAWSCloudFormationTemplate(cfResourceName, "template.yaml")
                 .WithReference(awsConfig);
@@ -168,7 +168,7 @@ public class LocalStackCloudFormationResourceExtensionsTests
         await using var app = TestApplicationBuilder.Create(builder =>
         {
             var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.USEast1);
-            var localStack = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
             builder.AddAWSCloudFormationTemplate("cf-1", "template1.yaml")
                 .WithReference(awsConfig)

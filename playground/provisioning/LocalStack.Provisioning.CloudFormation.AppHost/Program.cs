@@ -14,13 +14,15 @@ var awsConfig = builder.AddAWSSDKConfig().WithProfile("default").WithRegion(regi
 
 // Bootstrap the localstack container with enhanced configuration
 var localstack = builder
-    .AddLocalStack("localstack", awsConfig, configureContainer: container =>
-    {
-        container.WithLegacy(builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"));
-        container.Lifetime = ContainerLifetime.Session;
-        container.DebugLevel = 1;
-        container.LogLevel = LocalStackLogLevel.Debug;
-    });
+    .AddLocalStack("localstack")
+    .WithReference(awsConfig)
+    .WithLifetime(ContainerLifetime.Session)
+    .WithEnvironment("DEBUG", "1")
+    .WithLogLevel(LocalStackLogLevel.Debug);
+if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
+{
+    localstack.WithLegacyRuntime();
+}
 
 // Provision application level resources like SQS queues and SNS topics defined in the CloudFormation template file app-resources.template.
 var awsResources = builder.AddAWSCloudFormationTemplate("AspireSampleDevResources", "app-resources.template")

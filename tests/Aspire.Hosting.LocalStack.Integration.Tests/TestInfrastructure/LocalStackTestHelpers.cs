@@ -67,10 +67,14 @@ internal static class LocalStackTestHelpers
             throw new InvalidOperationException("The consumer settings do not select the LocalStack backend.");
         }
 
+        var accessKey = Required("LocalStack__Session__AwsAccessKeyId");
+        var secretKey = Required("LocalStack__Session__AwsAccessKey");
+        var region = Required("LocalStack__Session__RegionName");
+        var session = settings.TryGetValue("LocalStack__Session__AwsSessionToken", out var token)
+            ? new SessionOptions(accessKey, secretKey, token, region)
+            : new SessionOptions(accessKey, secretKey, regionName: region);
         return SessionStandalone.Init()
-            .WithSessionOptions(new SessionOptions(
-                Required("LocalStack__Session__AwsAccessKeyId"), Required("LocalStack__Session__AwsAccessKey"),
-                Required("LocalStack__Session__AwsSessionToken"), Required("LocalStack__Session__RegionName")))
+            .WithSessionOptions(session)
             .WithConfigurationOptions(new ConfigOptions(
                 Required("LocalStack__Config__LocalStackHost"),
                 bool.Parse(Required("LocalStack__Config__UseSsl")),

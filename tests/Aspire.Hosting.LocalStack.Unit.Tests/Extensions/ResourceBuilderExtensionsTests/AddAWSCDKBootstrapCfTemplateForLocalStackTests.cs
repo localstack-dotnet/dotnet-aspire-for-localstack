@@ -16,7 +16,7 @@ public class AddAWSCDKBootstrapCfTemplateForLocalStackTests
     public async Task AddAWSCDKBootstrapCloudFormationTemplateForLocalStack_Should_Return_Null_When_UseLocalStack_Is_False()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var localStackBuilder = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(false));
+        var localStackBuilder = builder.AddLocalStack("localstack", options => options.WithEnabled(false));
 
         var result = builder.AddAWSCDKBootstrapCloudFormationTemplateForLocalStack(localStackBuilder);
 
@@ -27,7 +27,7 @@ public class AddAWSCDKBootstrapCfTemplateForLocalStackTests
     public async Task AddAWSCDKBootstrapCloudFormationTemplateForLocalStack_Should_Create_Template_When_LocalStack_Enabled()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var localStackBuilder = builder.AddLocalStack("localstack", awsConfig: null, options => options.WithEnabled(true));
+        var localStackBuilder = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
 
         var result = builder.AddAWSCDKBootstrapCloudFormationTemplateForLocalStack(localStackBuilder);
 
