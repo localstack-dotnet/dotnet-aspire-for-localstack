@@ -8,7 +8,7 @@ Defects that live in upstream code, not in this package. Each entry records the 
 
 Slopwatch.Cmd **0.5.0** ([configuration schema](https://github.com/Aaronontheweb/dotnet-slopwatch/blob/9827bcf940c555f16298980b7b2af9d205f9ece0/src/Slopwatch/Configuration/SlopwatchConfig.cs#L12-L34), [CLI options](https://github.com/Aaronontheweb/dotnet-slopwatch/blob/9827bcf940c555f16298980b7b2af9d205f9ece0/src/Slopwatch.Cmd/Commands/AnalyzeCommand.cs#L30-L40)) loads `.slopwatch/config.json` but ignores `failOn`, `exclude` and `excludePatterns`. With a new warning, plain `analyze` exited 0; the CLI warning threshold produced exit 1. Only CLI exclusions removed findings in the test `external/` and `artifacts/` directories.
 
-**Current handling:** `LocalStack.Tools check-source` calls the manifest-pinned tool with the repository policy and returns its exit status. The upstream feature request is a draft, not a filed issue.
+**Current handling:** `LocalStack.Tools check-source` calls the manifest-pinned tool with the repository policy and returns its exit status. [Aaronontheweb/dotnet-slopwatch#168](https://github.com/Aaronontheweb/dotnet-slopwatch/issues/168) tracks support for both settings.
 
 **Closing trigger:** when a released Slopwatch reads both the threshold and path exclusions from repository config, repeat the warning-only and excluded-path controls with plain `dotnet slopwatch analyze`. If those pass, move the policy into config and remove the wrapper.
 
