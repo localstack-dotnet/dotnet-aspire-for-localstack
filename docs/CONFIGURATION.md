@@ -230,7 +230,7 @@ repository runs its own edited workflow files and can therefore read it. The mod
 assumes that only the owner has write access; giving others write access requires
 moving the token to an environment-only secret first.
 
-Every push to the canonical `feature/aspire-17` branch publishes a GitHub Packages preview after the same-SHA checks pass because only the owner has write access.
+Because only the owner has write access, pushes to the canonical `feature/aspire-17` branch publish a GitHub Packages preview after the same-SHA checks pass, except when only Markdown files or the root `LICENSE` change.
 To publish an Aspire 17 preview manually, run **CI/CD Pipeline** on `feature/aspire-17`
 in the canonical repository. Set `trusted_revision` to the full SHA of the reviewed
 commit at the selected branch tip and enable `publish_packages`. The build, both
