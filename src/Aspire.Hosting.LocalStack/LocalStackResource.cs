@@ -17,7 +17,7 @@ public interface ILocalStackResource : IResourceWithWaitSupport, IResourceWithCo
 /// <summary>
 /// A resource that represents a LocalStack container.
 /// </summary>
-public sealed class LocalStackResource : ContainerResource, ILocalStackResource, ILocalStackIdentityProvider
+public sealed class LocalStackResource : ContainerResource, ILocalStackResource, ILocalStackIdentityProvider, IAwsEmulatorBackend
 {
     /// <summary>
     /// The well-known endpoint name for the LocalStack
@@ -50,6 +50,19 @@ public sealed class LocalStackResource : ContainerResource, ILocalStackResource,
         _accessKeyId, _secretAccessKey, _sessionToken);
 
     AwsEmulatorIdentity ILocalStackIdentityProvider.Identity => Identity;
+
+    bool IAwsEmulatorBackend.IsEnabled => IsEnabled;
+
+    EndpointReference IAwsEmulatorBackend.Edge => PrimaryEndpoint;
+
+    AwsEmulatorIdentity IAwsEmulatorBackend.Identity => Identity;
+
+    string IAwsEmulatorBackend.BackendDisplayName => "LocalStack";
+
+    void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
+    {
+        // Activation validation runs in the container's environment callback.
+    }
 
     internal ImmutableArray<string> EagerServices { get; private set; } = [];
 

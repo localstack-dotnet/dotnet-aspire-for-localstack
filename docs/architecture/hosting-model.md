@@ -6,7 +6,7 @@ How this package attaches itself to an Aspire application, and why its runtime a
 
 ## Wiring is deferred to the connection-string callback
 
-`AddLocalStack` creates the container resource and almost nothing else. The work that needs the container's real endpoint — emitting `LocalStack__*` to referencing workloads, pointing the CloudFormation client at LocalStack, overriding CDK credentials, customizing the asset-upload endpoint — is registered as a single callback keyed on `ConnectionStringAvailableEvent` (`Internal/LocalStackConnectionStringAvailableCallback.cs:19`). The callback fires once the container's endpoint is allocated, and dispatches per resource kind from there.
+`AddLocalStack` creates the container resource and registers the AWS bridge. The work that needs the container's real endpoint — emitting `LocalStack__*` to referencing workloads, pointing the CloudFormation client at LocalStack, overriding CDK credentials, customizing the asset-upload endpoint — is still registered as a single callback keyed on `ConnectionStringAvailableEvent` (`Internal/LocalStackConnectionStringAvailableCallback.cs:19`). The callback fires once the container's endpoint is allocated, and dispatches per resource kind from there.
 
 The endpoint is the reason. Aspire assigns the host port late, and under the default session lifetime it is dynamic, so nothing downstream can be computed at model-construction time. Registering at event time also gives this package a property it quietly depends on: **its environment callbacks always run last**, because they are added after everything else has registered its own.
 
@@ -93,7 +93,27 @@ The resource snapshots the values from the hosting callback and uses the
 referenced AWS SDK region only when the snapshot has no region. The
 [upgrade guide](../UPGRADING.md) explains the behavior and signature changes.
 
-An argumentless `UseLocalStack()` was considered and rejected. The explicit `UseLocalStack(localStack)` selector keeps the enable/disable decision visible at the call site, and adding the argumentless form later stays purely additive if that judgement changes.
+## Auto-wire registration runs from AddLocalStack; the composition guard runs first
+
+`AddLocalStack` calls `AwsBridge.EnsureRegistered` even when the declaration is
+disabled. A builder-local singleton records the declared backends and gives the
+bridge one builder-phase `BeforeStartEvent` subscription. Aspire dispatches it
+before the AWS provisioner's DI-registered `BeforeStartEvent` handler. It reads
+the final application model, so the order of the resource declarations does
+not affect the composition check. The bridge does nothing in publish mode.
+
+In run mode, the guard first selects the single enabled backend in the model
+or rejects an unsupported combination. The bridge then calls that backend's
+`ValidateBeforeStart` hook. The full bridge order is guard, backend validation,
+auto-wire rules, connection styles, and identity sentinel. The last three
+steps do not run in the bridge yet; `UseLocalStack` and explicit references
+still supply the existing AWS wiring.
+
+If the model has no enabled backend but has a disabled declaration, the bridge
+removes startup waits that target disabled emulators. Aspire would otherwise
+wait for a resource that was never added to the model. Other waits are
+untouched; Aspire's separate display relationships do not control startup.
+The bridge logs the disabled declaration and the waits it removed in one entry.
 
 ## The endpoint-conflict warning reads an ordered environment snapshot
 

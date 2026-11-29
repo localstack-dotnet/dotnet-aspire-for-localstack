@@ -1,5 +1,4 @@
 using Aspire.Hosting.Dotnet;
-using Aspire.Hosting.Eventing;
 using Aspire.Hosting.LocalStack.Aws;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Extensions.ResourceBuilderExtensionsTests;
@@ -199,34 +198,5 @@ public class UseLocalStackTests
         await helperResource.ShouldHaveLocalStackEnabledAnnotation(localStackResource);
         await helperResource.ShouldWaitFor(localStackResource);
         await localStackResource.ShouldHaveReferenceToResource(helperResource);
-    }
-
-    [Test]
-    public async Task UseLocalStack_Should_Throw_When_DynamoDb_Local_Is_Present()
-    {
-        await Assert.That(() => TestApplicationBuilder.Create(builder =>
-        {
-            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
-            builder.AddAWSDynamoDBLocal("dynamodb-local");
-
-            builder.UseLocalStack(localStack);
-        })).ThrowsExactly<DistributedApplicationException>();
-    }
-
-    [Test]
-    public async Task UseLocalStack_Should_Throw_Before_Start_When_DynamoDb_Local_Is_Added_After_UseLocalStack()
-    {
-        var builder = TestApplicationBuilder.CreateBuilder(["--AppHost:Operation=publish"]);
-        var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
-
-        builder.UseLocalStack(localStack);
-        builder.AddAWSDynamoDBLocal("dynamodb-local");
-
-        await using var app = builder.Build();
-
-        var eventing = app.Services.GetRequiredService<IDistributedApplicationEventing>();
-        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-
-        await Assert.That(async () => await eventing.PublishAsync(new BeforeStartEvent(app.Services, model))).ThrowsExactly<DistributedApplicationException>();
     }
 }

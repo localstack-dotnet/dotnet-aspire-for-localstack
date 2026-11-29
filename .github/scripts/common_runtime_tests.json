@@ -4,7 +4,8 @@
   "scenarios": [
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.LocalStackEndpointContractTests","method":"Host_And_Managed_Container_Client_Requests_Use_Their_Own_Network","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.ExplicitReferenceContractTests","method":"Explicit_Import_Is_ReadOnly_And_Bare_Workload_Receives_Client9","case":null},
-    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.DynamoDbLocalFailFastTests","method":"UseLocalStack_Should_Fail_Fast_When_DynamoDb_Local_Is_Registered","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Composition.ForbiddenCompositionTests","method":"Two_Emulators_Fail_Before_Any_Container_Starts","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Composition.ForbiddenCompositionTests","method":"DynamoDb_Local_Fails_Before_Any_Container_Starts","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.EagerLoadedServices.EagerLoadedServicesTests","method":"LocalStack_Should_Lazy_Load_Services_By_Default_Async","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.EagerLoadedServices.EagerLoadedServicesTests","method":"LocalStack_Should_Eagerly_Load_Services_When_Configured_Async","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.EagerLoadedServices.EagerLoadedServicesTests","method":"LocalStack_Should_Eagerly_Load_Multiple_Services_Async","case":null},

@@ -78,6 +78,24 @@ supplies only a region, not an AWS profile or credentials.
 
 An explicit session token is used by the SDK clients and passed to the pollers and referenced workloads.
 
+## Supported Combinations
+
+The composition guard runs before resource startup and provisioning in run
+mode. It does not run in publish mode.
+
+| Run-mode composition | Result |
+| --- | --- |
+| One enabled AWS cloud emulator | Allowed. `UseLocalStack` and explicit references still configure resources for LocalStack. |
+| One enabled AWS cloud emulator and AWS local tools, such as Lambda tooling | Allowed. |
+| Two or more enabled AWS cloud emulators | Rejected before startup. |
+| One enabled AWS cloud emulator and DynamoDB Local | Rejected before startup. The LocalStack.Client connection style cannot send just DynamoDB to another endpoint, and tables declared in a CloudFormation or CDK stack exist only in the cloud emulator. |
+| Only disabled emulator declarations, with or without DynamoDB Local | Allowed. There is no emulator container or LocalStack auto-wire. AWS resources use their configured AWS account; DynamoDB Local keeps its own explicit references. |
+
+When no AWS cloud emulator is enabled, a disabled declaration produces one
+startup entry: `AWS cloud emulator '<name>' is disabled (Aspire:Hosting:LocalStack:Enabled=false); AWS resources use the configured AWS account`.
+The entry also lists the waits that were dropped because they targeted a
+disabled emulator, or says that none were dropped.
+
 ## Runtime Selection and Container Activation
 
 The current preset selects `docker.io/localstack/localstack:2026.10.6`.

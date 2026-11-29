@@ -4,7 +4,6 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS;
 using Aspire.Hosting.AWS.CDK;
 using Aspire.Hosting.AWS.CloudFormation;
-using Aspire.Hosting.AWS.DynamoDB;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Annotations;
 using Aspire.Hosting.LocalStack.Aws;
@@ -37,10 +36,6 @@ public static partial class LocalStackResourceBuilderExtensions
     /// <param name="builder">The distributed application builder.</param>
     /// <param name="localStack">The LocalStack resource to connect all AWS resources to. If null or disabled, no configuration is applied.</param>
     /// <returns>The distributed application builder for fluent chaining.</returns>
-    /// <exception cref="DistributedApplicationException">
-    /// Thrown when LocalStack wiring is enabled and an <c>AddAWSDynamoDBLocal</c> resource is present: DynamoDB Local and
-    /// LocalStack's DynamoDB are competing backends, so combining them would split DynamoDB state across two stores.
-    /// </exception>
     /// <remarks>
     /// This method performs the following operations:
     /// <list type="bullet">
@@ -61,8 +56,6 @@ public static partial class LocalStackResourceBuilderExtensions
             return builder;
         }
 
-        ThrowIfDynamoDbLocalPresent(builder.Resources);
-        SubscribeToDynamoDbLocalGuard(builder, localStack.Resource);
         SubscribeToEndpointConflictWarning(builder);
 
         // Check if we have any CDK stacks (IStackResource) - if so, we need CDK bootstrap
@@ -141,6 +134,7 @@ public static partial class LocalStackResourceBuilderExtensions
     /// <param name="name">The name of the resource.</param>
     /// <param name="configure">Optional action applied after binding AppHost configuration.</param>
     /// <returns>A resource builder, even when <see cref="LocalStackResource.IsEnabled"/> is false.</returns>
+    /// <remarks>When the AppHost starts, composition validation rejects another enabled AWS cloud emulator or DynamoDB Local alongside an enabled emulator.</remarks>
     public static IResourceBuilder<LocalStackResource> AddLocalStack(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name = "localstack",
@@ -160,12 +154,17 @@ public static partial class LocalStackResourceBuilderExtensions
         }
 
         var resource = new LocalStackResource(name, options);
+        if (resource.IsEnabled)
+        {
+            ValidateHostingOptions(options);
+        }
+
+        AwsBridge.EnsureRegistered(builder, resource);
         if (!resource.IsEnabled)
         {
             return builder.CreateResourceBuilder(resource);
         }
 
-        ValidateHostingOptions(options);
         var resourceBuilder = builder.AddResource(resource)
             .ConfigureRuntimeImage(LocalStackRuntimeCatalog.Production.Current)
             .WithHttpEndpoint(targetPort: Constants.DefaultContainerPort, name: LocalStackResource.PrimaryEndpointName)
@@ -287,23 +286,6 @@ public static partial class LocalStackResourceBuilderExtensions
         return addAwsCloudFormationTemplate;
     }
 
-    private static void SubscribeToDynamoDbLocalGuard(IDistributedApplicationBuilder builder, ILocalStackResource localStack)
-    {
-        if (localStack.Annotations.Any(annotation => annotation is DynamoDbLocalGuardAnnotation))
-        {
-            return;
-        }
-
-        localStack.Annotations.Add(new DynamoDbLocalGuardAnnotation());
-
-        builder.OnBeforeStart((beforeStartEvent, _) =>
-        {
-            ThrowIfDynamoDbLocalPresent(beforeStartEvent.Model.Resources);
-
-            return Task.CompletedTask;
-        });
-    }
-
     private static void SubscribeToEndpointConflictWarning(IDistributedApplicationBuilder builder)
     {
         builder.OnBeforeStart((beforeStartEvent, _) =>
@@ -319,17 +301,6 @@ public static partial class LocalStackResourceBuilderExtensions
 
             return Task.CompletedTask;
         });
-    }
-
-    private static void ThrowIfDynamoDbLocalPresent(IEnumerable<IResource> resources)
-    {
-        if (resources.OfType<IDynamoDBLocalResource>().Any())
-        {
-            throw new DistributedApplicationException(
-                "AddAWSDynamoDBLocal cannot be combined with UseLocalStack(): DynamoDB Local and LocalStack's DynamoDB are competing backends, " +
-                "and data written to one is invisible to the other. Model DynamoDB through the CDK or CloudFormation path so LocalStack serves it, " +
-                "or remove UseLocalStack() to keep using DynamoDB Local.");
-        }
     }
 
     private static void ConfigureHealthCheck(

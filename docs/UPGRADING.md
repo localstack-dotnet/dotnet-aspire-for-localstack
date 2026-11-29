@@ -59,6 +59,27 @@ If the condition only guarded `UseLocalStack`, you can remove it:
 `UseLocalStack` ignores disabled resources. Keep the `IsEnabled` check
 around your own logic that assumes a running container.
 
+### Multiple LocalStack resources require separate AppHosts
+
+Before, one AppHost could declare multiple enabled LocalStack containers:
+
+```csharp
+var billing = builder.AddLocalStack("billing");
+var catalog = builder.AddLocalStack("catalog");
+```
+
+After, declare one enabled AWS cloud emulator per AppHost and share it across
+its AWS resources:
+
+```csharp
+var localStack = builder.AddLocalStack();
+```
+
+Use separate AppHosts if you need independent emulator instances. Run mode
+rejects multiple enabled emulators before startup. It also rejects DynamoDB
+Local alongside an enabled AWS cloud emulator even if you never call
+`UseLocalStack`. See [supported combinations](CONFIGURATION.md#supported-combinations).
+
 ### Enabled by default
 
 Before, this call added no resource in an unconfigured AppHost:
