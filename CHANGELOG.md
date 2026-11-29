@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The AWS session token is optional. With no token, AppHost AWS SDK clients use basic credentials, event-source pollers receive an empty `AWS_SESSION_TOKEN`, and the omitted Client setting lets LocalStack.Client apply its default. See [session token migration](docs/UPGRADING.md#session-token-is-optional).
 - Missing activation for the qualified current LocalStack image now throws from `StartAsync` before Aspire creates the container. The [activation inputs](docs/CONFIGURATION.md#activation-is-not-aws-identity) are a secret parameter or secure AppHost configuration.
 - Persistent lifetime no longer pins the host port to 4566. Aspire can persist and reuse its dynamically assigned host port.
+- The package no longer sets `LOCALSTACK_HOST` to the host's mapped address. SQS queue URLs follow the caller through `SQS_ENDPOINT_STRATEGY=dynamic`, and LocalStack keeps its own container view for other advertised URLs. See [advertised addresses](docs/UPGRADING.md#advertised-addresses).
 
 ### Removed
 

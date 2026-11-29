@@ -57,6 +57,20 @@ explicit host port. When activation is missing for the qualified current image,
 handle the `DistributedApplicationException` from `StartAsync`; do not wait for
 a container-level `FailedToStart` notification.
 
+### Advertised addresses
+
+Before, the package set `LOCALSTACK_HOST` on the emulator to the host's mapped
+address, so LocalStack advertised that one address to every caller, including
+workloads on the container network.
+
+After, the package sets `SQS_ENDPOINT_STRATEGY=dynamic` and does not set
+`LOCALSTACK_HOST`. An SQS `QueueUrl` follows the address its caller used.
+LocalStack keeps its own container view for other advertised URLs, such as S3
+virtual-host URLs, and those are not guaranteed to work from host workloads.
+No code change is required. To set either variable yourself, call
+`WithEnvironment` on the builder that `AddLocalStack` returns; see
+[advertised addresses](CONFIGURATION.md#advertised-addresses).
+
 ### Check IsEnabled instead of null
 
 Before:

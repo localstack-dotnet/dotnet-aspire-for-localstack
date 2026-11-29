@@ -1,5 +1,4 @@
-﻿using System.Globalization;
-using Aspire.Hosting.ApplicationModel;
+﻿using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS.CDK;
 using Aspire.Hosting.AWS.CloudFormation;
 using Aspire.Hosting.LocalStack.Annotations;
@@ -37,9 +36,6 @@ internal static class LocalStackConnectionStringAvailableCallback
                                        $"ConnectionStringAvailableEvent was published for the '{localStackResource.Name}' resource but the connection string was null.");
 
             var localStackUrl = new Uri(connectionString);
-
-            var resourceBuilder = builder.CreateResourceBuilder(localStackResource);
-            resourceBuilder.WithEnvironment("LOCALSTACK_HOST", $"{localStackUrl.Host}:{localStackUrl.Port.ToString(CultureInfo.InvariantCulture)}");
 
             var referencedResources = localStackResource.Annotations.OfType<LocalStackReferenceAnnotation>();
             var hasCdkStackResources = false;

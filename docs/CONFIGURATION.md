@@ -422,11 +422,12 @@ network receives the container address and target port it used. To choose a
 different strategy, call `WithEnvironment("SQS_ENDPOINT_STRATEGY", "standard")`
 after `AddLocalStack`.
 
-The package does not set `LOCALSTACK_HOST` to the host's mapped address. The
-emulator keeps its own container-network view for URLs that depend on that
-setting, such as S3 virtual-host URLs. Those URLs are not guaranteed to work
-from host workloads. This SQS behavior does not configure the SDK endpoint for
-a workload.
+The package does not set `LOCALSTACK_HOST`. For URLs that depend on that
+setting, such as S3 virtual-host URLs, LocalStack keeps its own container view
+of its address: `localhost.localstack.cloud` on its gateway port, 4566, in the
+qualified legacy image. Those URLs are not guaranteed to work from workloads
+outside the emulator container. This SQS behavior does not configure the SDK
+endpoint for a workload.
 
 ## Custom Container Registry
 

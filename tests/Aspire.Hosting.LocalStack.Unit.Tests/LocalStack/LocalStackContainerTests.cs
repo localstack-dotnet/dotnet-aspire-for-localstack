@@ -37,13 +37,19 @@ public class LocalStackContainerTests
     [Test]
     public async Task No_Localstack_Host_Is_Injected_And_A_Pinned_Host_Port_Does_Not_Leak_Into_The_Container()
     {
-        var builder = TestApplicationBuilder.CreateBuilder([]);
-        var localStack = builder.AddLocalStack().WithEndpoint("http", endpoint => endpoint.Port = 4567);
+        const int pinnedHostPort = 4567;
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack().WithLegacyRuntime().WithEndpoint("http", endpoint => endpoint.Port = pinnedHostPort);
+        await using var app = builder.Build();
 
+        // Aspire allocates the endpoint and publishes the connection-string event before it builds the container's environment.
+        await PublishBeforeStart(app);
+        AllocateHostEndpoint(localStack, pinnedHostPort);
+        await PublishConnectionStringAvailable(app, localStack.Resource);
         var variables = await EvaluateEnvironment(localStack);
 
         await Assert.That(variables).DoesNotContainKey("LOCALSTACK_HOST");
-        await Assert.That(localStack.Resource.Annotations.OfType<EndpointAnnotation>().Single().Port).IsEqualTo(4567);
+        await Assert.That(localStack.Resource.Annotations.OfType<EndpointAnnotation>().Single().Port).IsEqualTo(pinnedHostPort);
     }
 
     [Test]
@@ -250,6 +256,18 @@ public class LocalStackContainerTests
     private static Task PublishBeforeStart(DistributedApplication app) =>
         app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
             new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
+
+    private static Task PublishConnectionStringAvailable(DistributedApplication app, LocalStackResource resource) =>
+        app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
+            new ConnectionStringAvailableEvent(resource, app.Services));
+
+    private static void AllocateHostEndpoint(IResourceBuilder<LocalStackResource> localStack, int port)
+    {
+        var endpoint = localStack.Resource.Annotations.OfType<EndpointAnnotation>().Single();
+        endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork,
+            new AllocatedEndpoint(endpoint, "localhost", port, EndpointBindingMode.SingleAddress,
+                targetPortExpression: null, networkId: KnownNetworkIdentifiers.LocalhostNetwork));
+    }
 
     private static async Task<Dictionary<string, object>> EvaluateEnvironment(IResourceBuilder<LocalStackResource> resource)
     {
