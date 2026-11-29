@@ -76,9 +76,29 @@ var localStack = builder.AddLocalStack();
 ```
 
 Use separate AppHosts if you need independent emulator instances. Run mode
-rejects multiple enabled emulators before startup. It also rejects DynamoDB
-Local alongside an enabled AWS cloud emulator even if you never call
-`UseLocalStack`. See [supported combinations](CONFIGURATION.md#supported-combinations).
+rejects multiple enabled LocalStack resources before startup.
+
+### DynamoDB Local and LocalStack cannot both be enabled
+
+Before, with LocalStack enabled, the AppHost could declare both resources if
+it did not call `UseLocalStack`:
+
+```csharp
+builder.AddLocalStack("localstack");
+builder.AddAWSDynamoDBLocal("dynamodb-local");
+```
+
+After, to keep DynamoDB Local, remove LocalStack or disable it:
+
+```csharp
+builder.AddLocalStack("localstack", options => options.WithEnabled(false));
+builder.AddAWSDynamoDBLocal("dynamodb-local");
+```
+
+To keep LocalStack instead, remove `AddAWSDynamoDBLocal` and declare your
+tables in a CloudFormation or CDK stack served by LocalStack. Removing
+`UseLocalStack` alone does not prevent startup rejection. See
+[supported combinations](CONFIGURATION.md#supported-combinations).
 
 ### Enabled by default
 

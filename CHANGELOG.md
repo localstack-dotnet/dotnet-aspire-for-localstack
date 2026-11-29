@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AppHosts now require Aspire 17. The hosting package ships .NET 10 and .NET 11 assets, and the unit and integration suites run on both frameworks. Workloads can target their own frameworks. The 13.x integration no longer receives updates.
 - Repository builds use the .NET 11 SDK and C# 15. The packed-consumer compatibility check still uses the .NET 10 SDK and C# 12.
 - `AddLocalStack` is [enabled by default](docs/UPGRADING.md#enabled-by-default) and returns a builder even when disabled. [Check `Resource.IsEnabled`](docs/UPGRADING.md#check-isenabled-instead-of-null) instead of checking for null.
-- Two enabled AWS cloud emulators are rejected before startup. The same [composition guard](docs/CONFIGURATION.md#supported-combinations) rejects DynamoDB Local alongside an enabled emulator, regardless of declaration order or whether `UseLocalStack` was called.
+- Two enabled LocalStack resources are rejected before startup. The same [composition guard](docs/CONFIGURATION.md#supported-combinations) rejects DynamoDB Local alongside an enabled LocalStack resource, regardless of declaration order or whether `UseLocalStack` was called.
 - An explicit LocalStack region now wins over `WithReference(awsConfig)`. See [region precedence](docs/UPGRADING.md#region-precedence).
 - The AWS session token is optional. With no token, AppHost AWS SDK clients use basic credentials, event-source pollers receive an empty `AWS_SESSION_TOKEN`, and the omitted Client setting lets LocalStack.Client apply its default. See [session token migration](docs/UPGRADING.md#session-token-is-optional).
 

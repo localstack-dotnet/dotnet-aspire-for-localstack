@@ -100,20 +100,25 @@ disabled. A builder-local singleton records the declared backends and gives the
 bridge one builder-phase `BeforeStartEvent` subscription. Aspire dispatches it
 before the AWS provisioner's DI-registered `BeforeStartEvent` handler. It reads
 the final application model, so the order of the resource declarations does
-not affect the composition check. The bridge does nothing in publish mode.
+not affect the composition check. The guard recognizes the resources that
+implement the bridge's internal backend contract; LocalStack is the only such
+backend today. The bridge does nothing in publish mode.
 
 In run mode, the guard first selects the single enabled backend in the model
-or rejects an unsupported combination. The bridge then calls that backend's
-`ValidateBeforeStart` hook. The full bridge order is guard, backend validation,
+or rejects an unsupported combination. Only after successful validation of
+the composition does the bridge remove waits that target disabled emulators
+and report any disabled declarations. It then calls the enabled backend's
+`ValidateBeforeStart` hook if there is one. The full bridge order is guard,
+disabled-wait cleanup, backend validation,
 auto-wire rules, connection styles, and identity sentinel. The last three
 steps do not run in the bridge yet; `UseLocalStack` and explicit references
 still supply the existing AWS wiring.
 
-If the model has no enabled backend but has a disabled declaration, the bridge
-removes startup waits that target disabled emulators. Aspire would otherwise
-wait for a resource that was never added to the model. Other waits are
-untouched; Aspire's separate display relationships do not control startup.
-The bridge logs the disabled declaration and the waits it removed in one entry.
+Aspire would otherwise wait for a disabled resource that was never added to
+the model, even when another emulator is enabled. Other waits and Aspire's
+separate display relationships remain untouched. The bridge logs the disabled
+declarations and the waits it removed in one entry. Each backend supplies its
+own enablement key for the message; the bridge does not use it to make decisions.
 
 ## The endpoint-conflict warning reads an ordered environment snapshot
 

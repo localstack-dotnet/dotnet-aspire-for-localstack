@@ -12,5 +12,8 @@ internal interface IAwsEmulatorBackend : IResourceWithEndpoints, IResourceWithWa
 
     public string BackendDisplayName { get; }
 
+    /// <summary>Gets the enablement configuration key for diagnostics only.</summary>
+    public string EnabledConfigurationKey { get; }
+
     public void ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent);
 }

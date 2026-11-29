@@ -1,5 +1,4 @@
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.LocalStack.LocalStack;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -34,27 +33,34 @@ internal static partial class AwsBridge
 
     private static void BeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent, AwsBridgeRegistration registration)
     {
-        if (AwsCompositionGuard.SingleEnabledEmulatorOrThrow(startEvent.Model) is { } emulator)
-        {
-            emulator.ValidateBeforeStart(builder, startEvent);
-            return;
-        }
-
-        var disabledBackends = registration.Backends.Where(backend => !backend.IsEnabled).ToArray();
-        if (disabledBackends.Length == 0)
-        {
-            return;
-        }
-
+        var emulator = AwsCompositionGuard.SingleEnabledEmulatorOrThrow(startEvent.Model);
         var droppedWaits = DropDisabledWaits(startEvent.Model);
-        var logger = startEvent.Services.GetRequiredService<ILogger<DistributedApplication>>();
-        if (logger.IsEnabled(LogLevel.Information))
+
+        ReportDisabledBackends(startEvent, registration, emulator, droppedWaits);
+        emulator?.ValidateBeforeStart(builder, startEvent);
+    }
+
+    private static void ReportDisabledBackends(BeforeStartEvent startEvent, AwsBridgeRegistration registration,
+        IAwsEmulatorBackend? enabled, List<string> droppedWaits)
+    {
+        var disabled = registration.Backends.Where(backend => !backend.IsEnabled).ToArray();
+        if (disabled.Length == 0)
         {
-            var names = string.Join(", ", disabledBackends.Select(backend => $"'{backend.Name}'"));
-            var status = disabledBackends.Length == 1 ? $"emulator {names} is disabled" : $"emulators {names} are disabled";
-            LogDisabledEmulator(logger, status, LocalStackConfigurationKeys.Enabled,
-                droppedWaits.Count == 0 ? "none" : string.Join(", ", droppedWaits));
+            return;
         }
+
+        var logger = startEvent.Services.GetRequiredService<ILogger<DistributedApplication>>();
+        if (!logger.IsEnabled(LogLevel.Information))
+        {
+            return;
+        }
+
+        var status = string.Join("; ", disabled.Select(backend =>
+            $"AWS cloud emulator '{backend.Name}' is disabled ({backend.EnabledConfigurationKey}=false)"));
+        var outcome = enabled is null
+            ? "AWS resources use the configured AWS account"
+            : $"AWS cloud emulator '{enabled.Name}' remains enabled";
+        LogDisabledEmulators(logger, status, outcome, droppedWaits.Count == 0 ? "none" : string.Join(", ", droppedWaits));
     }
 
     private static List<string> DropDisabledWaits(DistributedApplicationModel model)
@@ -76,8 +82,8 @@ internal static partial class AwsBridge
     }
 
     [LoggerMessage(Level = LogLevel.Information, SkipEnabledCheck = true,
-        Message = "AWS cloud {EmulatorStatus} ({EnabledKey}=false); AWS resources use the configured AWS account. Dropped waits: {DroppedWaits}.")]
-    private static partial void LogDisabledEmulator(ILogger logger, string emulatorStatus, string enabledKey, string droppedWaits);
+        Message = "{EmulatorStatus}; {Outcome}. Dropped waits: {DroppedWaits}.")]
+    private static partial void LogDisabledEmulators(ILogger logger, string emulatorStatus, string outcome, string droppedWaits);
 
     private sealed class AwsBridgeRegistration
     {

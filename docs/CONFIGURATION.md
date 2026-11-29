@@ -81,20 +81,27 @@ An explicit session token is used by the SDK clients and passed to the pollers a
 ## Supported Combinations
 
 The composition guard runs before resource startup and provisioning in run
-mode. It does not run in publish mode.
+mode. It does not run in publish mode. LocalStack is the AWS cloud emulator
+recognized by this package today. The guard does not detect arbitrary
+third-party emulators.
 
 | Run-mode composition | Result |
 | --- | --- |
 | One enabled AWS cloud emulator | Allowed. `UseLocalStack` and explicit references still configure resources for LocalStack. |
 | One enabled AWS cloud emulator and AWS local tools, such as Lambda tooling | Allowed. |
+| One enabled AWS cloud emulator and other disabled declarations | Allowed. The enabled emulator remains in use. |
 | Two or more enabled AWS cloud emulators | Rejected before startup. |
 | One enabled AWS cloud emulator and DynamoDB Local | Rejected before startup. The LocalStack.Client connection style cannot send just DynamoDB to another endpoint, and tables declared in a CloudFormation or CDK stack exist only in the cloud emulator. |
 | Only disabled emulator declarations, with or without DynamoDB Local | Allowed. There is no emulator container or LocalStack auto-wire. AWS resources use their configured AWS account; DynamoDB Local keeps its own explicit references. |
 
-When no AWS cloud emulator is enabled, a disabled declaration produces one
-startup entry: `AWS cloud emulator '<name>' is disabled (Aspire:Hosting:LocalStack:Enabled=false); AWS resources use the configured AWS account`.
-The entry also lists the waits that were dropped because they targeted a
-disabled emulator, or says that none were dropped.
+For a supported run-mode combination, startup drops waits that target disabled
+emulators, even when another emulator is enabled. Waits on enabled or unrelated
+resources remain in place. All disabled declarations appear in one startup log
+entry, each with its own enablement key. If none is enabled, the entry reads
+`AWS cloud emulator '<name>' is disabled (Aspire:Hosting:LocalStack:Enabled=false); AWS resources use the configured AWS account`
+for a single disabled LocalStack declaration. Otherwise it names the emulator
+that remains enabled. The entry lists the dropped waits, or says that none were
+dropped. Publish mode does not emit this entry.
 
 ## Runtime Selection and Container Activation
 

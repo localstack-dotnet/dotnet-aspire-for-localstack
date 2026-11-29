@@ -134,7 +134,7 @@ public static partial class LocalStackResourceBuilderExtensions
     /// <param name="name">The name of the resource.</param>
     /// <param name="configure">Optional action applied after binding AppHost configuration.</param>
     /// <returns>A resource builder, even when <see cref="LocalStackResource.IsEnabled"/> is false.</returns>
-    /// <remarks>When the AppHost starts, composition validation rejects another enabled AWS cloud emulator or DynamoDB Local alongside an enabled emulator.</remarks>
+    /// <remarks>In run mode, startup rejects two enabled LocalStack resources or an enabled LocalStack resource alongside DynamoDB Local.</remarks>
     public static IResourceBuilder<LocalStackResource> AddLocalStack(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name = "localstack",

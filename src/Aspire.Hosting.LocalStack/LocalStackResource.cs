@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
+using Aspire.Hosting.LocalStack.LocalStack;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 #pragma warning disable IDE0130
@@ -58,6 +59,8 @@ public sealed class LocalStackResource : ContainerResource, ILocalStackResource,
     AwsEmulatorIdentity IAwsEmulatorBackend.Identity => Identity;
 
     string IAwsEmulatorBackend.BackendDisplayName => "LocalStack";
+
+    string IAwsEmulatorBackend.EnabledConfigurationKey => LocalStackConfigurationKeys.Enabled;
 
     void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
     {
