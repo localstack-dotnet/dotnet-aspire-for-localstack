@@ -1,4 +1,4 @@
-namespace Aspire.Hosting.LocalStack.Unit.Tests.Internal;
+namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
 public class LocalStackRuntimeResolverTests
 {
