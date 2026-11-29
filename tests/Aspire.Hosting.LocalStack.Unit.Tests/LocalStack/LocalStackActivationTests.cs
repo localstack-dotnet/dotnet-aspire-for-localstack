@@ -124,6 +124,21 @@ public class LocalStackActivationTests
     }
 
     [Test]
+    public async Task Activation_Parameter_Name_Drops_A_Hyphen_That_Shortening_The_Prefix_Exposes()
+    {
+        var builder = CreateRunBuilder("synthetic-name-probe");
+        var prefix = "a" + new string('b', 50);
+        builder.AddLocalStack(prefix + "-c-auth-token");
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+
+        // Giving up the "c" leaves a hyphen before the suffix, and Aspire rejects consecutive hyphens.
+        var parameter = builder.Resources.OfType<ParameterResource>().Single();
+        await Assert.That(parameter.Name).IsEqualTo(prefix + "-auth-token");
+    }
+
+    [Test]
     public async Task Configured_Activation_Rejects_The_Parameter_Name_Collision()
     {
         var builder = CreateRunBuilder("synthetic-collision-probe");
