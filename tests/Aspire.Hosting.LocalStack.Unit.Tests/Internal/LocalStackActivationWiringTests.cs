@@ -107,6 +107,31 @@ public class LocalStackActivationWiringTests
     }
 
     [Test]
+    public async Task Configured_Activation_Binds_The_Generated_Secret_Parameter_By_Reference()
+    {
+        var builder = CreateRunBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["LOCALSTACK_AUTH_TOKEN"] = "synthetic-configured-activation",
+        });
+        // The legacy preset lets the binding assertion detect a missing callback without the current-image guard throwing first.
+        var localStack = builder.AddLocalStack().WithLegacyRuntime();
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        var context = await EvaluateEnvironment(builder, localStack.Resource);
+
+        var parameter = builder.Resources.OfType<ParameterResource>().Single();
+        await Assert.That(parameter.Name).IsEqualTo("ls-localstack-auth");
+        await Assert.That(parameter.Secret).IsTrue();
+        var hasNoPublishedDefault = parameter.Default is null;
+        await Assert.That(hasNoPublishedDefault).IsTrue();
+        var isBoundToExpectedParameter = context.EnvironmentVariables.TryGetValue("LOCALSTACK_AUTH_TOKEN", out var binding)
+            && ReferenceEquals(binding, parameter);
+        await Assert.That(isBoundToExpectedParameter).IsTrue();
+    }
+
+    [Test]
     public async Task Configured_Activation_Is_Deferred_And_A_Later_Environment_Binding_Wins()
     {
         var builder = CreateRunBuilder();

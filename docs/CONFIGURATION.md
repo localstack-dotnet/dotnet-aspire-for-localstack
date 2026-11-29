@@ -70,19 +70,20 @@ The AppHost binds `Aspire:Hosting:LocalStack` first, then runs `configure`. If
 LocalStack uses `us-east-1` when neither source supplies one. The reference
 supplies only a region, not an AWS profile or credentials.
 
-`SessionToken` is optional and separate from container activation. When omitted,
-AppHost AWS SDK clients use basic credentials with the configured access and
-secret keys, and the package omits `LocalStack__Session__AwsSessionToken` so
-LocalStack.Client can apply its own default. An explicit session token is used
-by the SDK and passed to referenced workloads.
+`SessionToken` is optional and separate from container activation. When omitted:
+
+- AppHost AWS SDK clients use basic credentials with the configured access and secret keys.
+- AWS SDK event-source pollers receive an empty `AWS_SESSION_TOKEN` so they do not inherit an ambient session token.
+- The package omits `LocalStack__Session__AwsSessionToken` from the Client settings so LocalStack.Client can apply its own default.
+
+An explicit session token is used by the SDK clients and passed to the pollers and referenced workloads.
 
 ## Runtime Selection and Container Activation
 
 The current preset selects `docker.io/localstack/localstack:2026.10.6`.
-`WithLegacyRuntime()` selects the explicitly supported token-free compatibility
-candidate `4.14.0`. Legacy
-selects the container image independently of the AppHost version. It does not
-promise every new capability or vendor backports.
+`WithLegacyRuntime()` selects the supported token-free legacy image, `4.14.0`,
+independently of the AppHost version. The legacy image does not include every
+new capability or vendor backport.
 
 ```csharp
 var localStack = builder.AddLocalStack().WithLegacyRuntime();
@@ -274,6 +275,13 @@ builder.AddLocalStack().WithEagerServices(LocalStackServices.Sqs, LocalStackServ
 ```
 
 This sets the [`EAGER_SERVICE_LOADING=1`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) and [`SERVICES`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) environment variables automatically.
+
+Each nonempty `WithEagerServices` call replaces the previous list; it does not
+append to it. Calling it with no arguments leaves the existing list unchanged.
+Do not also set `SERVICES` or `EAGER_SERVICE_LOADING` with `WithEnvironment`:
+values supplied before the eager callback cause an error when Aspire evaluates
+the environment. Callbacks added after the first nonempty `WithEagerServices`
+call can overwrite those values without updating the health requirements.
 
 > **Enabled, preloaded and health-required sets differ.** The package emits `SERVICES` and requests eager loading, but the selected backend applies its available-provider filtering, mandatory dependencies and strict-loading policy. Do not assume the list is an exact final allow-list across images. Package health still requires every requested service to report `running`; relaxing backend restrictions does not preload or health-check everything.
 
@@ -541,7 +549,7 @@ For advanced scenarios, you can pass custom environment variables to the LocalSt
 localStack.WithAuthToken(activation).WithEnvironment("PERSISTENCE", "1");
 ```
 
-**Important:** Do not set `SERVICES` or `EAGER_SERVICE_LOADING` manually when using `WithEagerServices`; it owns those settings.
+**Important:** Do not set `SERVICES` or `EAGER_SERVICE_LOADING` manually when using `WithEagerServices`; see [eager loading](#eager-loading) for callback ordering.
 
 **Common Use Cases:**
 

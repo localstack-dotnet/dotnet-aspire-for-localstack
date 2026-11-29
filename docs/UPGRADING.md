@@ -91,8 +91,11 @@ builder.Configuration["Aspire:Hosting:LocalStack:Region"] = "eu-west-1";
 var localStack = builder.AddLocalStack();
 ```
 
-The AppHost warns before startup if the legacy section is present. Move
-`LocalStack:Session:AwsAccessKeyId`, `AwsAccessKey`, and `AwsSessionToken` to
+The AppHost warns before startup if the legacy section is present.
+**`LocalStack:UseLocalStack=false` no longer disables the emulator.** To keep it
+disabled, set `Aspire:Hosting:LocalStack:Enabled=false` instead.
+
+Move `LocalStack:Session:AwsAccessKeyId`, `AwsAccessKey`, and `AwsSessionToken` to
 `AccessKeyId`, `SecretAccessKey`, and `SessionToken` under the canonical section.
 Remove `LocalStack:Config:UseSsl` and `UseLegacyPorts`: the hosting integration
 uses the HTTP edge endpoint and does not use legacy service ports.
@@ -132,6 +135,7 @@ var localStack = builder.AddLocalStack(configure: options =>
     options.WithCredentials("accessKey", "secretKey"));
 ```
 
-Keep the third argument if you need a session token. An omitted token lets
-LocalStack.Client apply its own default and does not change container
-activation. See [Host Configuration](CONFIGURATION.md#host-configuration).
+Keep the third argument if you need a session token. If omitted, AWS SDK
+event-source pollers receive an empty `AWS_SESSION_TOKEN`, while the Client
+setting is omitted so LocalStack.Client can apply its own default. Neither
+behavior changes container activation. See [Host Configuration](CONFIGURATION.md#host-configuration).
