@@ -154,14 +154,29 @@ sources:
 3. A `LOCALSTACK_AUTH_TOKEN` value set with `WithEnvironment` on the LocalStack
    resource. It is used only when neither of the first two sources exists.
 
-The package binds source 1 or 2 before Aspire creates the container, after the
-AppHost's own `WithEnvironment` calls, including those made from a `BeforeStart`
-handler.
-If the environment already holds a `LOCALSTACK_AUTH_TOKEN` value from
-`WithEnvironment`, the package replaces it and writes one warning to the
-resource log for each start of the resource. The warning names the resource and the `WithEnvironment` source. It
-never contains the value. Remove the `WithEnvironment` call and keep
-`WithAuthToken` or configuration.
+The package binds source 1 or 2 just before Aspire evaluates the container
+environment, after the AppHost's own `WithEnvironment` calls, including those
+made from a `BeforeStart` handler. If the environment then holds a
+`LOCALSTACK_AUTH_TOKEN` value from `WithEnvironment`, the package replaces it and
+writes one warning to the resource log for each start of the resource. The
+warning names the resource and the `WithEnvironment` source. It never contains
+the value. Remove the `WithEnvironment` call and keep `WithAuthToken` or
+configuration.
+
+The exception is a `WithEnvironment` value written after the package has added
+its binding. The package does not see it in time. When Aspire evaluates the
+environment with such a value, the value overwrites the package's token, and on
+the current image without another source it does not count. A value is too
+late when it is written:
+
+- on an explicit-start resource: from a `ConnectionStringAvailable` or
+  `BeforeResourceStarted` handler, or from an endpoint-allocation handler
+  registered after the package's;
+- on any other resource: from a `BeforeResourceStarted` handler registered after
+  the package's.
+
+Set the token while the AppHost model is built, or use `WithAuthToken` or
+configuration, which have no such limit.
 
 The exact qualified current image needs one of the three sources. A
 `WithEnvironment` value that is empty or only whitespace counts as missing. A

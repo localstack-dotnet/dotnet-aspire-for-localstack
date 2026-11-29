@@ -23,7 +23,8 @@ public class LocalStackActivationTests
         var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
 
         await Assert.That(error!.Message).Contains("LocalStack resource 'enabled' needs an activation token for image")
-            .And.Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(").And.Contains("WithLegacyRuntime()");
+            .And.Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(").And.Contains("WithLegacyRuntime()")
+            .And.Contains(TooLateGuidance);
         await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
     }
 
@@ -42,7 +43,8 @@ public class LocalStackActivationTests
         var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
 
         await Assert.That(error!.Message).Contains("LocalStack resource 'enabled' needs an activation token")
-            .And.Contains("WithAuthToken(").And.Contains("A blank LOCALSTACK_AUTH_TOKEN set with WithEnvironment does not count");
+            .And.Contains("WithAuthToken(").And.Contains("A blank LOCALSTACK_AUTH_TOKEN set with WithEnvironment does not count")
+            .And.Contains(TooLateGuidance);
     }
 
     [Test]
@@ -377,6 +379,113 @@ public class LocalStackActivationTests
     }
 
     [Test]
+    public async Task Raw_Token_From_ConnectionStringAvailable_Activates_The_Current_Image_On_A_Normal_Start()
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("emulator");
+        builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(localStack.Resource, (_, _) =>
+        {
+            localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
+            return Task.CompletedTask;
+        });
+        await using var app = builder.Build();
+
+        await StartNormally(app, localStack.Resource);
+        await DiscoverDependencies(builder, localStack.Resource);
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo("synthetic-raw-token");
+        await Assert.That(await ResourceLog(app, localStack.Resource)).IsEmpty();
+    }
+
+    [Test]
+    public async Task Caller_Token_Wins_Over_A_Raw_Value_From_ConnectionStringAvailable_On_A_Normal_Start()
+    {
+        var builder = CreateRunBuilder();
+        var caller = builder.AddParameter("caller-token", () => "synthetic-caller", secret: true);
+        var localStack = builder.AddLocalStack("emulator").WithAuthToken(caller);
+        builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(localStack.Resource, (_, _) =>
+        {
+            localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
+            return Task.CompletedTask;
+        });
+        await using var app = builder.Build();
+
+        await StartNormally(app, localStack.Resource);
+        await DiscoverDependencies(builder, localStack.Resource);
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+
+        await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], caller.Resource)).IsTrue();
+        await Assert.That(await ResourceLog(app, localStack.Resource)).HasSingleItem();
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Limit_A_Raw_Value_From_A_Later_Start_Handler_Wins_Or_Fails_On_A_Normal_Start(bool callerOwned)
+    {
+        // Limit pin, deliberately the opposite of the precedence rule: a raw value written after the package's callback
+        // was added is not seen in time, so it overrides the package's token or fails the current image.
+        var builder = CreateRunBuilder();
+        var caller = builder.AddParameter("caller-token", () => "synthetic-caller", secret: true);
+        var localStack = builder.AddLocalStack("emulator");
+        if (callerOwned)
+        {
+            localStack.WithAuthToken(caller);
+        }
+
+        // Runs after the package's BeforeStart work, so this start handler is registered after the package's.
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+        {
+            builder.Eventing.Subscribe<BeforeResourceStartedEvent>(localStack.Resource, (_, _) =>
+            {
+                localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
+                return Task.CompletedTask;
+            });
+            return Task.CompletedTask;
+        });
+        await using var app = builder.Build();
+
+        await StartNormally(app, localStack.Resource);
+
+        await AssertTooLateRawValue(builder, app, localStack.Resource, callerOwned);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Limit_A_Raw_Value_From_A_Later_Allocation_Handler_Wins_Or_Fails_On_A_Persistent_Explicit_Start(bool callerOwned)
+    {
+        // Limit pin, deliberately the opposite of the precedence rule: a raw value written after the package's callback
+        // was added is not seen in time, so it overrides the package's token or fails the current image.
+        var builder = CreateRunBuilder();
+        var caller = builder.AddParameter("caller-token", () => "synthetic-caller", secret: true);
+        var localStack = builder.AddLocalStack("emulator").WithLifetime(ContainerLifetime.Persistent).WithExplicitStart();
+        if (callerOwned)
+        {
+            localStack.WithAuthToken(caller);
+        }
+
+        // Runs after the package's BeforeStart work, so this allocation handler is registered after the package's.
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+        {
+            builder.Eventing.Subscribe<ResourceEndpointsAllocatedEvent>(localStack.Resource, (_, _) =>
+            {
+                localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
+                return Task.CompletedTask;
+            });
+            return Task.CompletedTask;
+        });
+        await using var app = builder.Build();
+
+        // Aspire creates this container, and evaluates its environment, before any start event.
+        await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
+
+        await AssertTooLateRawValue(builder, app, localStack.Resource, callerOwned);
+    }
+
+    [Test]
     public async Task Caller_Token_Reaches_A_Persistent_Explicit_Start_Container_Created_Before_Its_Start_Event()
     {
         var builder = CreateRunBuilder();
@@ -625,6 +734,38 @@ public class LocalStackActivationTests
     private static Task PublishBeforeStart(DistributedApplication app) =>
         app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
             new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
+
+    private const string TooLateGuidance = "a WithEnvironment value counts only when it is set while the AppHost model is built";
+
+    private static async Task AssertTooLateRawValue(
+        IDistributedApplicationBuilder builder, DistributedApplication app, LocalStackResource resource, bool callerOwned)
+    {
+        if (callerOwned)
+        {
+            var environment = await EvaluateEnvironment(builder, resource);
+            await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo("synthetic-raw-token");
+            await Assert.That(await ResourceLog(app, resource)).IsEmpty();
+        }
+        else
+        {
+            var error = await Assert.That(async () => { await EvaluateEnvironment(builder, resource); }).ThrowsExactly<DistributedApplicationException>();
+            await Assert.That(error!.Message).Contains(TooLateGuidance).And.DoesNotContain("synthetic-raw-token");
+        }
+    }
+
+    /// <summary>Publishes Aspire's normal-start order: BeforeStart, endpoint allocation, ConnectionStringAvailable, start.</summary>
+    private static async Task StartNormally(DistributedApplication app, LocalStackResource resource)
+    {
+        await PublishBeforeStart(app);
+        await AllocateEndpoints(app, resource);
+        var endpoint = resource.Annotations.OfType<EndpointAnnotation>().Single();
+        endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork,
+            new AllocatedEndpoint(endpoint, "localhost", 12345, EndpointBindingMode.SingleAddress,
+                targetPortExpression: null, networkId: KnownNetworkIdentifiers.LocalhostNetwork));
+        await app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
+            new ConnectionStringAvailableEvent(resource, app.Services));
+        await StartResource(app, resource);
+    }
 
     /// <summary>Publishes the event Aspire raises once per run after allocating the resource's endpoints, before creating it.</summary>
     private static Task AllocateEndpoints(DistributedApplication app, IResource resource) =>

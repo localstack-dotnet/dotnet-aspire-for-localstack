@@ -27,29 +27,45 @@ internal static partial class LocalStackActivation
             builder.CreateResourceBuilder(resource).WithReferenceRelationship(parameter);
         }
 
-        // Aspire publishes ResourceEndpointsAllocatedEvent once per run, after every BeforeStart subscriber and before it
-        // creates any container. A persistent explicit-start container is created and its environment evaluated without
-        // a BeforeResourceStartedEvent, so the callback cannot wait for that event. Added here, it follows every
-        // WithEnvironment the AppHost adds by then and sees a raw value.
+        // The callback must follow every WithEnvironment the AppHost adds in time, so it is added as late as each path
+        // allows: from the first start event, which follows ConnectionStringAvailableEvent. An explicit-start container
+        // can be created, and its environment evaluated, before any start event; it binds when its endpoints are
+        // allocated, which Aspire does once per run after every BeforeStart subscriber and before creating containers.
         builder.Eventing.Subscribe<ResourceEndpointsAllocatedEvent>(resource, (allocated, _) =>
         {
-            if (!resource.ActivationCallbackAdded)
+            if (BindsAtEndpointAllocation(resource))
             {
-                AddActivationCallback(builder.CreateResourceBuilder(resource), parameter, requiredImage,
-                    allocated.Services.GetRequiredService<ResourceLoggerService>());
-                resource.ActivationCallbackAdded = true;
+                AddActivationCallbackOnce(builder, resource, parameter, requiredImage, allocated.Services);
             }
 
             return Task.CompletedTask;
         });
-
-        // Each start, including a restart, evaluates the environment again and may warn again.
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(resource, (_, _) =>
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(resource, (started, _) =>
         {
+            // Each start, including a restart, evaluates the environment again and may warn again.
             resource.ResetActivationOverrideWarning();
+            AddActivationCallbackOnce(builder, resource, parameter, requiredImage, started.Services);
             return Task.CompletedTask;
         });
         resource.ActivationSelected = true;
+    }
+
+    /// <summary>
+    /// Aspire creates a persistent explicit-start container at application start, before any start event. Aspire has no
+    /// public API for a resource's effective lifetime, so every explicit-start resource binds at endpoint allocation.
+    /// </summary>
+    private static bool BindsAtEndpointAllocation(LocalStackResource resource) =>
+        resource.HasAnnotationOfType<ExplicitStartupAnnotation>();
+
+    private static void AddActivationCallbackOnce(IDistributedApplicationBuilder builder, LocalStackResource resource,
+        ParameterResource? parameter, LocalStackRuntimeImage? requiredImage, IServiceProvider services)
+    {
+        if (!resource.ActivationCallbackAdded)
+        {
+            AddActivationCallback(builder.CreateResourceBuilder(resource), parameter, requiredImage,
+                services.GetRequiredService<ResourceLoggerService>());
+            resource.ActivationCallbackAdded = true;
+        }
     }
 
     private static void AddActivationCallback(IResourceBuilder<LocalStackResource> builder, ParameterResource? parameter,
@@ -118,7 +134,8 @@ internal static partial class LocalStackActivation
             throw new DistributedApplicationException(
                 $"LocalStack resource '{resource.Name}' needs an activation token for image {image.Image}:{image.Tag}. " +
                 $"Configure {LocalStackConfigurationKeys.AuthToken}, pass a secret parameter with WithAuthToken(...), or call WithLegacyRuntime(). " +
-                $"A blank {LocalStackConfigurationKeys.AuthToken} set with WithEnvironment does not count.");
+                $"A blank {LocalStackConfigurationKeys.AuthToken} set with WithEnvironment does not count. " +
+                "Prefer WithAuthToken(...) or configuration; a WithEnvironment value counts only when it is set while the AppHost model is built.");
         }
     }
 

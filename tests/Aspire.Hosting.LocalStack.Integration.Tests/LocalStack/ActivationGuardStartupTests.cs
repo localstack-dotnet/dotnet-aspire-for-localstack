@@ -35,7 +35,8 @@ public class ActivationGuardStartupTests
         // Completes only when the guard's error was forwarded; the timeout fails the test otherwise.
         var guardLog = await capture.Found.Task.WaitAsync(cancellationToken);
         await Assert.That(guardLog).Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(")
-            .And.Contains("A blank LOCALSTACK_AUTH_TOKEN set with WithEnvironment does not count");
+            .And.Contains("A blank LOCALSTACK_AUTH_TOKEN set with WithEnvironment does not count")
+            .And.Contains("a WithEnvironment value counts only when it is set while the AppHost model is built");
         await Assert.That(snapshots[^1].State?.Text).IsEqualTo(KnownResourceStates.FailedToStart);
         foreach (var property in snapshots.SelectMany(snapshot => snapshot.Properties).Where(property => property.Name == "container.id"))
         {
@@ -70,7 +71,8 @@ public class ActivationGuardStartupTests
             await Assert.That(snapshot.Properties.Where(property => property.Name == "container.id")
                 .Select(property => property.Value?.ToString() ?? string.Empty)).All(static id => id.Length == 0);
             var guardLog = await capture.Found.Task.WaitAsync(cancellationToken);
-            await Assert.That(guardLog).Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(");
+            await Assert.That(guardLog).Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(")
+                .And.Contains("a WithEnvironment value counts only when it is set while the AppHost model is built");
         }
         finally
         {

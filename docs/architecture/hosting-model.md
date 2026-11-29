@@ -26,18 +26,25 @@ Consumer-facing precedence and runtime choices live in
 [Configuration](../CONFIGURATION.md#runtime-selection-and-container-activation).
 
 The binding and the current-image check are one environment callback. The backend
-adds it once per resource, from the resource's `ResourceEndpointsAllocatedEvent`. In
-Aspire 17.0 that event is raised once per run, after every `BeforeStartEvent` subscriber
-has returned, and its handlers finish before Aspire creates any container.
-`BeforeResourceStartedEvent` is too late for this: a persistent explicit-start container
-is created, and its environment evaluated, at application start without that event.
-Aspire evaluates environment callbacks in annotation order, so this callback runs after
-every `WithEnvironment` from model construction and from any `BeforeStartEvent`
-handler, and it sees a raw `LOCALSTACK_AUTH_TOKEN`. `BeforeStartEvent` itself cannot see
-that value: Aspire keeps a literal in an internal annotation's private fields, and the
-parameter and expression overloads keep only a callback. The configured
-`{name}-auth-token` parameter is still created at `BeforeStartEvent`, because it has to
-be in the model before start.
+adds it once per resource, as late as the resource's start path allows, so that it
+follows every `WithEnvironment` the AppHost adds in time and sees a raw
+`LOCALSTACK_AUTH_TOKEN`. In Aspire 17.0 the paths differ:
+
+- Most resources take it from their first `BeforeResourceStartedEvent`. On a normal
+  start, a restart and a later explicit start, that event follows
+  `ConnectionStringAvailableEvent` and precedes the environment evaluation.
+- An explicit-start resource takes it from its `ResourceEndpointsAllocatedEvent`.
+  Aspire creates a persistent explicit-start container, and evaluates its
+  environment, at application start without a start event. The allocation event is
+  raised once per run, after every `BeforeStartEvent` subscriber, and its handlers
+  finish before Aspire creates any container. Aspire has no public API for a
+  resource's effective lifetime, so every explicit-start resource takes this path,
+  not only persistent ones.
+
+`BeforeStartEvent` itself cannot see a raw value: Aspire keeps a literal in an
+internal annotation's private fields, and the parameter and expression overloads
+keep only a callback. The configured `{name}-auth-token` parameter is still created
+at `BeforeStartEvent`, because it has to be in the model before start.
 
 With a package source, the callback replaces a raw value and writes one warning per
 start to the resource's own log through `ResourceLoggerService`. It does not use the
@@ -54,10 +61,14 @@ the raw value is missing or blank. Aspire then logs the error to the resource, m
 explicit-start container before any start command, and `ActivationOverrideWarningTests`
 checks the warning on a real start and on a restart.
 
-The remaining blind spot is a `WithEnvironment` added after the backend's
-`ResourceEndpointsAllocatedEvent` handler has run: from a handler for the same event
-registered after the backend's, or from `ConnectionStringAvailableEvent` or
-`BeforeResourceStartedEvent` handlers. The callback does not see such a value.
+The remaining blind spot is a `WithEnvironment` added after the callback. On an
+explicit-start resource that means one from `ConnectionStringAvailableEvent` or
+`BeforeResourceStartedEvent` handlers, or from a `ResourceEndpointsAllocatedEvent`
+handler registered after the backend's. On any other resource it means one from a
+`BeforeResourceStartedEvent` handler registered after the backend's. Such a value is
+evaluated after the callback, so it overwrites the package's token, and on the
+current image without a package source the callback has already failed the start.
+Tests pin both cases.
 
 ## The CDK asset uploader is redirected through AWS SDK hooks, not process environment
 
