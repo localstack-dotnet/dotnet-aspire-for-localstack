@@ -3,9 +3,10 @@ using System.Collections.Immutable;
 using System.Net.Http.Json;
 #endif
 using System.Text.Json.Nodes;
+using Aspire.Hosting.LocalStack.Internal;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-namespace Aspire.Hosting.LocalStack.Internal;
+namespace Aspire.Hosting.LocalStack.LocalStack;
 
 internal sealed class LocalStackHealthCheck(IHttpClientFactory httpClientFactory, Uri uri, ImmutableArray<string> services) : IHealthCheck
 {

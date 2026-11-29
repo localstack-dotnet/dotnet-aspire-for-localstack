@@ -1,6 +1,4 @@
-using Aspire.Hosting.LocalStack.Container;
-
-namespace Aspire.Hosting.LocalStack.Internal;
+namespace Aspire.Hosting.LocalStack.LocalStack;
 
 internal enum LocalStackRuntimeKind
 {

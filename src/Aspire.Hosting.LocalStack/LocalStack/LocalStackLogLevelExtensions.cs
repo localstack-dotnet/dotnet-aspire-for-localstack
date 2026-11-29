@@ -1,4 +1,6 @@
-﻿namespace Aspire.Hosting.LocalStack.Container;
+﻿using Aspire.Hosting.LocalStack.Container;
+
+namespace Aspire.Hosting.LocalStack.LocalStack;
 
 /// <summary>
 /// Extension methods for LocalStackLogLevel enum.

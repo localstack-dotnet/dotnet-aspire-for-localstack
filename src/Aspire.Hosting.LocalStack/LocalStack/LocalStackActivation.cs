@@ -1,5 +1,4 @@
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.LocalStack.Internal;
 
 namespace Aspire.Hosting.LocalStack.LocalStack;
 

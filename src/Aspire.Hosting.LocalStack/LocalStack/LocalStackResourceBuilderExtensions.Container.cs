@@ -2,7 +2,6 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Container;
-using Aspire.Hosting.LocalStack.Internal;
 using Aspire.Hosting.LocalStack.LocalStack;
 
 #pragma warning disable IDE0130

@@ -1,4 +1,4 @@
-namespace Aspire.Hosting.LocalStack.Container;
+namespace Aspire.Hosting.LocalStack.LocalStack;
 
 /// <summary>
 /// Container image tags for LocalStack.

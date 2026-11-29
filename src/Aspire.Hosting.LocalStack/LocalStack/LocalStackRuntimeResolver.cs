@@ -1,7 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.LocalStack.Container;
 
-namespace Aspire.Hosting.LocalStack.Internal;
+namespace Aspire.Hosting.LocalStack.LocalStack;
 
 internal static class LocalStackRuntimeResolver
 {
