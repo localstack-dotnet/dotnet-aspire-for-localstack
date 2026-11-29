@@ -67,6 +67,8 @@ public sealed class LocalStackResource : ContainerResource, ILocalStackResource,
 
     internal IResourceBuilder<ParameterResource>? ActivationParameter { get; set; }
 
+    internal bool ActivationSelected { get; set; }
+
     internal bool ActivationCallbackAdded { get; set; }
 
     private int _activationOverrideWarned;

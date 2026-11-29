@@ -25,28 +25,34 @@ read the activation configuration or create automatic activation resources.
 Consumer-facing precedence and runtime choices live in
 [Configuration](../CONFIGURATION.md#runtime-selection-and-container-activation).
 
-The binding and the current-image check are one environment callback that the backend
-adds at `BeforeStartEvent`. Aspire evaluates environment callbacks in annotation order
-when it builds the container (aspire `v17.0.0`,
-`src/Aspire.Hosting/ApplicationModel/EnvironmentVariablesConfigurationGatherer.cs:33-36`),
-so this callback runs after every `WithEnvironment` from model construction. It sees
-a raw `LOCALSTACK_AUTH_TOKEN` there. `BeforeStartEvent` cannot see it: Aspire keeps a
-literal in an internal annotation's private fields, and the parameter and expression
-overloads keep only a callback.
+The binding and the current-image check are one environment callback. The backend
+adds it once per resource, from the resource's first `BeforeResourceStartedEvent`. In
+Aspire 17.0, that event follows every `BeforeStartEvent` subscriber and comes before each
+evaluation of the container environment, including the one after a restart. Aspire
+evaluates environment callbacks in annotation order, so this callback runs after every
+`WithEnvironment` from model construction and from any `BeforeStartEvent` handler, and
+it sees a raw `LOCALSTACK_AUTH_TOKEN`. `BeforeStartEvent` itself cannot see that value:
+Aspire keeps a literal in an internal annotation's private fields, and the parameter and
+expression overloads keep only a callback. The configured `{name}-auth-token` parameter
+is still created at `BeforeStartEvent`, because it has to be in the model before start.
 
-With a package source, the callback replaces a raw value and warns once per start. A
-`BeforeResourceStartedEvent` handler resets the flag, because Aspire publishes that
-event on every start and clears cached environment results before a restart
-(`Dcp/DcpExecutor.cs:1283-1288`, `:1338-1340`).
+With a package source, the callback replaces a raw value and writes one warning per
+start to the resource's own log through `ResourceLoggerService`. It does not use the
+callback context's logger: the first evaluation on a start is Aspire's dependency
+discovery, which runs without a logger and caches the result for the later pass. The
+same `BeforeResourceStartedEvent` handler resets the once-per-start flag, because Aspire
+clears its cached environment results and publishes the event again on a restart.
 
 Without a package source, the backend checks the last image annotation, not a preset
 flag. Only the qualified current identity requires a token. The callback throws when
 the raw value is missing or blank. Aspire then logs the error to the resource, marks it
-`FailedToStart` and creates no container (`Dcp/DcpExecutor.cs:1089-1111`;
-`Dcp/ContainerCreator.cs:255`, `:301`). `StartAsync` returns.
-`ActivationGuardStartupTests` exercises that boundary. An entry added after
-`BeforeStartEvent`, for example from a later `BeforeStartEvent` handler or at
-`ConnectionStringAvailable`, comes after the callback and is not seen by it.
+`FailedToStart` and creates no container. `StartAsync` returns.
+`ActivationGuardStartupTests` exercises that boundary, and
+`ActivationOverrideWarningTests` checks the warning on a real start and on a restart.
+
+The remaining blind spot is a later entry. A `BeforeResourceStartedEvent` handler
+registered after the backend's, or a `WithEnvironment` added at `ConnectionStringAvailable`
+or later, comes after the callback and is not seen by it.
 
 ## The CDK asset uploader is redirected through AWS SDK hooks, not process environment
 

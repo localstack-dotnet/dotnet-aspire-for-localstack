@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.LocalStack.LocalStack;
@@ -8,35 +9,53 @@ internal static partial class LocalStackActivation
     internal static void ValidateBeforeStart(
         LocalStackResource resource, IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
     {
-        if (!builder.ExecutionContext.IsRunMode || resource.ActivationCallbackAdded)
+        if (!builder.ExecutionContext.IsRunMode || resource.ActivationSelected)
         {
             return;
         }
 
-        var resourceBuilder = builder.CreateResourceBuilder(resource);
-        if ((resource.ActivationParameter?.Resource ?? CreateConfiguredParameter(resource, builder, startEvent)) is { } parameter)
+        // The configured parameter must be in the model before start, so the source is chosen here.
+        var parameter = resource.ActivationParameter?.Resource ?? CreateConfiguredParameter(resource, builder, startEvent);
+        var requiredImage = parameter is null ? RequiredActivationImage(resource) : null;
+        if (parameter is null && requiredImage is null)
         {
-            // Aspire restarts a resource by evaluating its environment again, so the override warning resets per start.
-            builder.Eventing.Subscribe<BeforeResourceStartedEvent>(resource, (_, _) =>
+            return;
+        }
+
+        if (parameter is not null)
+        {
+            builder.CreateResourceBuilder(resource).WithReferenceRelationship(parameter);
+        }
+
+        // Aspire publishes BeforeResourceStartedEvent after every BeforeStart subscriber and before each evaluation of
+        // the environment, including the one after a restart. A callback added here therefore follows every
+        // WithEnvironment the AppHost adds by then and sees a raw value.
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(resource, (started, _) =>
+        {
+            resource.ResetActivationOverrideWarning();
+            if (!resource.ActivationCallbackAdded)
             {
-                resource.ResetActivationOverrideWarning();
-                return Task.CompletedTask;
-            });
-            resourceBuilder.WithReferenceRelationship(parameter);
+                AddActivationCallback(builder.CreateResourceBuilder(resource), parameter, requiredImage,
+                    started.Services.GetRequiredService<ResourceLoggerService>());
+                resource.ActivationCallbackAdded = true;
+            }
 
-            // Added at BeforeStart, after the AppHost's own environment callbacks, so a raw value they set is visible here.
-            resourceBuilder.WithEnvironment(context => Bind(resource, parameter, context));
-        }
-        else if (RequiredActivationImage(resource) is { } image)
-        {
-            resourceBuilder.WithEnvironment(context => RequireRawToken(resource, image, context));
-        }
-        else
-        {
-            return;
-        }
+            return Task.CompletedTask;
+        });
+        resource.ActivationSelected = true;
+    }
 
-        resource.ActivationCallbackAdded = true;
+    private static void AddActivationCallback(IResourceBuilder<LocalStackResource> builder, ParameterResource? parameter,
+        LocalStackRuntimeImage? requiredImage, ResourceLoggerService logs)
+    {
+        if (parameter is not null)
+        {
+            builder.WithEnvironment(context => Bind(builder.Resource, parameter, logs, context));
+        }
+        else if (requiredImage is not null)
+        {
+            builder.WithEnvironment(context => RequireRawToken(builder.Resource, requiredImage, context));
+        }
     }
 
     private static ParameterResource? CreateConfiguredParameter(
@@ -71,12 +90,15 @@ internal static partial class LocalStackActivation
             : null;
     }
 
-    private static void Bind(LocalStackResource resource, ParameterResource parameter, EnvironmentCallbackContext context)
+    private static void Bind(
+        LocalStackResource resource, ParameterResource parameter, ResourceLoggerService logs, EnvironmentCallbackContext context)
     {
+        // The first evaluation of a start is Aspire's dependency discovery, whose context has no logger, and its
+        // result is cached. The resource's own log is the one place the warning reliably reaches.
         var variables = context.EnvironmentVariables;
         if (variables.ContainsKey(LocalStackConfigurationKeys.AuthToken) && resource.TryClaimActivationOverrideWarning())
         {
-            LogRawTokenReplaced(context.Logger, resource.Name, LocalStackConfigurationKeys.AuthToken);
+            LogRawTokenReplaced(logs.GetLogger(resource), resource.Name, LocalStackConfigurationKeys.AuthToken);
         }
 
         variables[LocalStackConfigurationKeys.AuthToken] = parameter;
