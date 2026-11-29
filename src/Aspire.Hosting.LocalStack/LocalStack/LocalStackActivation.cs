@@ -57,7 +57,14 @@ internal static class LocalStackActivation
     {
         // Aspire rejects consecutive hyphens, so a truncated prefix that ends in one drops it before the suffix.
         var prefixLength = Math.Min(resourceName.Length, MaxResourceNameLength - ParameterNameSuffix.Length);
-        return resourceName[..prefixLength].TrimEnd('-') + ParameterNameSuffix;
+        var prefix = resourceName[..prefixLength].TrimEnd('-');
+        var name = prefix + ParameterNameSuffix;
+
+        // Aspire compares resource names ignoring case. A name that already ends in the suffix would map to itself,
+        // so the prefix gives up one more character.
+        return string.Equals(name, resourceName, StringComparison.OrdinalIgnoreCase)
+            ? prefix[..^1].TrimEnd('-') + ParameterNameSuffix
+            : name;
     }
 
     private const string ParameterNameSuffix = "-auth-token";

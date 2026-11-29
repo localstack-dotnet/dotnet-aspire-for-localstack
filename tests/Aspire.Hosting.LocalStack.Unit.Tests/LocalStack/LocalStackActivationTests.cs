@@ -105,6 +105,25 @@ public class LocalStackActivationTests
     }
 
     [Test]
+    [Arguments(64, "-auth-token")]
+    [Arguments(63, "-auth-token")]
+    [Arguments(64, "-AUTH-TOKEN")]
+    public async Task Activation_Parameter_Name_Differs_From_An_Emulator_Name_That_Already_Ends_With_The_Suffix(
+        int emulatorNameLength, string ending)
+    {
+        var builder = CreateRunBuilder("synthetic-name-probe");
+        var prefix = "a" + new string('b', emulatorNameLength - ending.Length - 1);
+        builder.AddLocalStack(prefix + ending);
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+
+        // The bounded name would equal the emulator's own name, so the prefix gives up one more character.
+        var parameter = builder.Resources.OfType<ParameterResource>().Single();
+        await Assert.That(parameter.Name).IsEqualTo(prefix[..^1] + "-auth-token");
+    }
+
+    [Test]
     public async Task Configured_Activation_Rejects_The_Parameter_Name_Collision()
     {
         var builder = CreateRunBuilder("synthetic-collision-probe");
