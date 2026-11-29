@@ -14,23 +14,39 @@ That property is the cost as well as the benefit. Annotations added after a targ
 
 Origin: PR #2 (`e1537db`, `82a9d33`).
 
-## Activation is a secret parameter checked before start
+## Activation is decided in the emulator's environment
 
 Container activation is separate from the AWS identity used by the AppHost and workloads.
-The AWS bridge validates activation after the composition guard and disabled-wait
-cleanup. The backend binds a caller-owned secret parameter or creates a secret
-parameter with Aspire's `AddParameterFromConfiguration`. Neither path resolves
-the parameter in the backend. Disabled declarations and publish mode do not
+The AWS bridge selects the activation source after the composition guard and
+disabled-wait cleanup. The backend takes a caller-owned secret parameter or creates
+a secret parameter with Aspire's `AddParameterFromConfiguration`. Neither path
+resolves the parameter in the backend. Disabled declarations and publish mode do not
 read the activation configuration or create automatic activation resources.
 Consumer-facing precedence and runtime choices live in
 [Configuration](../CONFIGURATION.md#runtime-selection-and-container-activation).
 
-If neither source is present, the backend checks the last image annotation, not a
-preset flag. Only the qualified current identity requires a parameter. The
-`BeforeStartEvent` failure propagates from `StartAsync` before Aspire starts the
-host or creates a container. `ActivationGuardStartupTests` exercises that boundary.
-This is not a guarantee about image or environment mutations registered by later
-lifecycle hooks.
+The binding and the current-image check are one environment callback that the backend
+adds at `BeforeStartEvent`. Aspire evaluates environment callbacks in annotation order
+when it builds the container (aspire `v17.0.0`,
+`src/Aspire.Hosting/ApplicationModel/EnvironmentVariablesConfigurationGatherer.cs:33-36`),
+so this callback runs after every `WithEnvironment` from model construction. It sees
+a raw `LOCALSTACK_AUTH_TOKEN` there. `BeforeStartEvent` cannot see it: Aspire keeps a
+literal in an internal annotation's private fields, and the parameter and expression
+overloads keep only a callback.
+
+With a package source, the callback replaces a raw value and warns once per start. A
+`BeforeResourceStartedEvent` handler resets the flag, because Aspire publishes that
+event on every start and clears cached environment results before a restart
+(`Dcp/DcpExecutor.cs:1283-1288`, `:1338-1340`).
+
+Without a package source, the backend checks the last image annotation, not a preset
+flag. Only the qualified current identity requires a token. The callback throws when
+the raw value is missing or blank. Aspire then logs the error to the resource, marks it
+`FailedToStart` and creates no container (`Dcp/DcpExecutor.cs:1089-1111`;
+`Dcp/ContainerCreator.cs:255`, `:301`). `StartAsync` returns.
+`ActivationGuardStartupTests` exercises that boundary. An entry added after
+`BeforeStartEvent`, for example from a later `BeforeStartEvent` handler or at
+`ConnectionStringAvailable`, comes after the callback and is not seen by it.
 
 ## The CDK asset uploader is redirected through AWS SDK hooks, not process environment
 

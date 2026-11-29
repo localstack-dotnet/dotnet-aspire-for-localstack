@@ -1,36 +1,90 @@
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
 public class ActivationGuardStartupTests
 {
+    private const string ResourceName = "localstack-guard";
+    private const string GuardError = "LocalStack resource 'localstack-guard' needs an activation token";
+
     [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     [Timeout(120_000)]
-    public async Task Blank_Activation_Fails_Before_A_Container_Is_Created(CancellationToken cancellationToken)
+    public async Task Blank_Activation_Fails_Before_A_Container_Is_Created(bool blankRawValue, CancellationToken cancellationToken)
     {
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
         await using var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
         builder.Configuration["LOCALSTACK_AUTH_TOKEN"] = "";
-        var localStack = builder.AddLocalStack("localstack-guard", options => options.WithEnabled(true));
-        var starts = 0;
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(localStack.Resource, (_, _) =>
+        var localStack = builder.AddLocalStack(ResourceName, options => options.WithEnabled(true));
+        if (blankRawValue)
         {
-            Interlocked.Increment(ref starts);
-            return Task.CompletedTask;
-        });
-        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
-            throw new InvalidOperationException("The activation check did not reject startup."));
+            localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", " ");
+        }
+
+        // The testing builder forwards each resource's log lines to an ILogger category named after the resource.
+        using var capture = new GuardLogCapture();
+        builder.Services.AddLogging(logging => logging.AddProvider(capture));
         await using var app = await builder.BuildAsync(cancellationToken);
-        var notifications = app.ResourceNotifications;
+        var snapshots = new List<CustomResourceSnapshot>();
 
-        var error = await Assert.That(() => app.StartAsync(cancellationToken)).ThrowsExactly<DistributedApplicationException>();
+        // Aspire reports a resource-creation failure through the resource state; StartAsync itself returns.
+        var failed = CollectSnapshotsUntilFailedAsync(app.ResourceNotifications, snapshots, cancellationToken);
+        await app.StartAsync(cancellationToken);
+        await failed;
 
-        await Assert.That(error!.Message).Contains("'localstack-guard'").And.Contains("LOCALSTACK_AUTH_TOKEN");
-        await Assert.That(starts).IsEqualTo(0);
-        if (notifications.TryGetCurrentState(localStack.Resource.Name, out var update))
+        // Completes only when the guard's error was forwarded; the timeout fails the test otherwise.
+        var guardLog = await capture.Found.Task.WaitAsync(cancellationToken);
+        await Assert.That(guardLog).Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(")
+            .And.Contains("A blank LOCALSTACK_AUTH_TOKEN set with WithEnvironment does not count");
+        await Assert.That(snapshots[^1].State?.Text).IsEqualTo(KnownResourceStates.FailedToStart);
+        foreach (var property in snapshots.SelectMany(snapshot => snapshot.Properties).Where(property => property.Name == "container.id"))
         {
-            await Assert.That(update.Snapshot.State?.Text).IsNotEqualTo(KnownResourceStates.Starting);
-            await Assert.That(update.Snapshot.Properties
-                .Where(property => property.Name == "container.id")
-                .Select(property => property.Value).OfType<string>()).IsEmpty();
+            await Assert.That(property.Value?.ToString() ?? string.Empty).IsEqualTo(string.Empty);
+        }
+    }
+
+    private static async Task CollectSnapshotsUntilFailedAsync(
+        ResourceNotificationService notifications, List<CustomResourceSnapshot> snapshots, CancellationToken cancellationToken)
+    {
+        // Ends at FailedToStart; the timeout fails the test otherwise.
+        await foreach (var update in notifications.WatchAsync(cancellationToken))
+        {
+            if (update.Resource.Name != ResourceName)
+            {
+                continue;
+            }
+
+            snapshots.Add(update.Snapshot);
+            if (update.Snapshot.State?.Text == KnownResourceStates.FailedToStart)
+            {
+                return;
+            }
+        }
+    }
+
+    private sealed class GuardLogCapture : ILoggerProvider, ILogger
+    {
+        public TaskCompletionSource<string> Found { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName.EndsWith(".Resources." + ResourceName, StringComparison.Ordinal) ? this : NullLogger.Instance;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            var text = formatter(state, exception) + exception;
+            if (text.Contains(GuardError, StringComparison.Ordinal))
+            {
+                Found.TrySetResult(text);
+            }
+        }
+
+        public void Dispose()
+        {
         }
     }
 }

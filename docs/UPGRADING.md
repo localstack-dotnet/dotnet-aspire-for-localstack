@@ -53,9 +53,30 @@ the builder returned by `AddLocalStack`:
 
 Persistent lifetime no longer implies host port 4566. Let Aspire
 [persist the allocated port](CONFIGURATION.md#port-configuration), or set an
-explicit host port. When activation is missing for the qualified current image,
-handle the `DistributedApplicationException` from `StartAsync`; do not wait for
-a container-level `FailedToStart` notification.
+explicit host port.
+
+### Activation token precedence
+
+Before, a raw `WithEnvironment("LOCALSTACK_AUTH_TOKEN", …)` on the LocalStack
+resource could win over the token from configuration.
+
+After, a raw value is used only when neither `WithAuthToken` nor
+`LOCALSTACK_AUTH_TOKEN` in AppHost configuration supplies a token. Otherwise
+the package replaces it and writes a warning to the resource log that names the
+resource but not the value:
+
+```csharp
+// Before
+var localStack = builder.AddLocalStack()
+    ?.WithEnvironment("LOCALSTACK_AUTH_TOKEN", token);
+
+// After: set LOCALSTACK_AUTH_TOKEN in user secrets, or pass a secret parameter
+var activation = builder.AddParameter("localstack-activation", secret: true);
+var localStack = builder.AddLocalStack().WithAuthToken(activation);
+```
+
+Delete the old `WithEnvironment` line. See
+[activation](CONFIGURATION.md#activation-is-not-aws-identity) for the full order.
 
 ### Advertised addresses
 

@@ -141,25 +141,39 @@ var localStack = builder.AddLocalStack().WithAuthToken(activation);
 
 Do not hardcode tokens or commit them to configuration files. `WithAuthToken`
 requires `Secret == true`. It retains the original parameter without reading
-its value. At `BeforeStart`, the package:
+its value. In run mode the package takes the token from the first of these
+sources:
 
-1. Binds the caller's secret parameter, if present. A failed explicit parameter
-   does not fall back to AppHost configuration.
-2. Otherwise, uses nonblank AppHost configuration at `LOCALSTACK_AUTH_TOKEN`
-   to create and bind a secret parameter named `{name}-auth-token`. The package
-   truncates the resource-name prefix and trims trailing hyphens to fit Aspire's
-   64-character limit. If the name is already in use, startup rejects it. Pass
-   a secret parameter explicitly with `WithAuthToken(parameter)`.
-3. Otherwise, rejects the exact qualified current image with a
-   `DistributedApplicationException` from `StartAsync`, before container
-   creation. The error names the resource and image and lists the configuration,
-   parameter, and legacy-runtime options.
+1. The caller's secret parameter from `WithAuthToken`. A failed explicit
+   parameter does not fall back to AppHost configuration.
+2. Nonblank AppHost configuration at `LOCALSTACK_AUTH_TOKEN`. At `BeforeStart`
+   the package turns it into a secret parameter named `{name}-auth-token`. The
+   package truncates the resource-name prefix and trims trailing hyphens to fit
+   Aspire's 64-character limit. If the name is already in use, startup rejects
+   it. Pass a secret parameter explicitly with `WithAuthToken(parameter)`.
+3. A `LOCALSTACK_AUTH_TOKEN` value set with `WithEnvironment` on the LocalStack
+   resource. It is used only when neither of the first two sources exists.
 
-Legacy and custom images can start without an activation parameter and keep one
-when supplied. `LOCALSTACK_AUTH_TOKEN` is managed by these two inputs; a raw
-`WithEnvironment` binding is not an activation source. Configure image and
-activation settings during ordinary model construction. Aspire resolves the
-parameter value and LocalStack validates the token and entitlement.
+The package binds source 1 or 2 when Aspire builds the container environment,
+after the AppHost's own `WithEnvironment` calls. If the environment already
+holds a `LOCALSTACK_AUTH_TOKEN` value from `WithEnvironment`, the package
+replaces it and writes one warning to the resource log for each start of the
+resource. The warning names the resource and the `WithEnvironment` source. It
+never contains the value. Remove the `WithEnvironment` call and keep
+`WithAuthToken` or configuration.
+
+The exact qualified current image needs one of the three sources. A
+`WithEnvironment` value that is empty or only whitespace counts as missing. A
+parameter or expression passed to `WithEnvironment` counts without the package
+resolving it. Without a source, the missing-token error comes before any
+container is created: the resource reaches `FailedToStart`, and its log names
+the resource and `LOCALSTACK_AUTH_TOKEN` and lists the configuration, parameter
+and legacy-runtime options. `StartAsync` does not throw for it.
+
+Legacy and custom images can start without an activation token and keep one
+when supplied. Configure image and activation settings during ordinary model
+construction. Aspire resolves the parameter value and LocalStack validates the
+token and entitlement.
 
 Disabled resources and publish mode do not run activation validation or create
 an automatic parameter or environment binding. The package does not remove

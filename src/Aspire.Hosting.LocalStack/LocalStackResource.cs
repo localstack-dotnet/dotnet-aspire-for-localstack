@@ -67,7 +67,13 @@ public sealed class LocalStackResource : ContainerResource, ILocalStackResource,
 
     internal IResourceBuilder<ParameterResource>? ActivationParameter { get; set; }
 
-    internal bool ActivationBound { get; set; }
+    internal bool ActivationCallbackAdded { get; set; }
+
+    private int _activationOverrideWarned;
+
+    internal bool TryClaimActivationOverrideWarning() => Interlocked.Exchange(ref _activationOverrideWarned, 1) == 0;
+
+    internal void ResetActivationOverrideWarning() => Volatile.Write(ref _activationOverrideWarned, 0);
 
     internal ImmutableArray<string> EagerServices { get; private set; } = [];
 

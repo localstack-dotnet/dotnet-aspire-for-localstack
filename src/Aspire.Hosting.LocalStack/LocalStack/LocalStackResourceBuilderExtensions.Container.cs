@@ -17,7 +17,9 @@ public static partial class LocalStackResourceBuilderExtensions
     /// <exception cref="ArgumentNullException"><paramref name="authToken"/> is <see langword="null"/> on an enabled resource.</exception>
     /// <exception cref="ArgumentException"><paramref name="authToken"/> is not a secret parameter.</exception>
     /// <remarks>
-    /// The parameter wins over AppHost configuration and is bound in run mode only.
+    /// The parameter wins over AppHost configuration and is bound in run mode only. It also replaces a
+    /// <c>LOCALSTACK_AUTH_TOKEN</c> value set with <c>WithEnvironment</c>, and the resource log records a warning
+    /// that does not include the value.
     /// On a disabled resource the call does nothing.
     /// </remarks>
     public static IResourceBuilder<LocalStackResource> WithAuthToken(

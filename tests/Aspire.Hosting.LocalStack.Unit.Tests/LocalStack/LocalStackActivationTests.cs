@@ -1,5 +1,6 @@
 using Aspire.Hosting.Eventing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
@@ -10,17 +11,94 @@ public class LocalStackActivationTests
     [Arguments(null)]
     [Arguments("")]
     [Arguments(" \t")]
-    public async Task Missing_Token_On_The_Current_Image_Throws_At_BeforeStart_With_The_Ways_Out(string? token)
+    public async Task Missing_Token_On_The_Current_Image_Fails_Environment_Evaluation_With_The_Ways_Out(string? token)
     {
         var builder = CreateRunBuilder(token);
-        builder.AddLocalStack("enabled");
+        var localStack = builder.AddLocalStack("enabled");
         await using var app = builder.Build();
 
-        var error = await Assert.That(() => PublishBeforeStart(app)).ThrowsExactly<DistributedApplicationException>();
+        // The decision waits for the environment, where a raw WithEnvironment value would be visible.
+        await PublishBeforeStart(app);
+        var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
 
         await Assert.That(error!.Message).Contains("LocalStack resource 'enabled' needs an activation token for image")
             .And.Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(").And.Contains("WithLegacyRuntime()");
         await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments(" \t")]
+    public async Task Blank_Raw_Token_On_The_Current_Image_Fails_With_The_Guidance(string raw)
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("enabled").WithEnvironment("LOCALSTACK_AUTH_TOKEN", raw);
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message).Contains("LocalStack resource 'enabled' needs an activation token")
+            .And.Contains("WithAuthToken(").And.Contains("A blank LOCALSTACK_AUTH_TOKEN set with WithEnvironment does not count");
+    }
+
+    [Test]
+    [Arguments(RawTokenForm.Literal)]
+    [Arguments(RawTokenForm.Parameter)]
+    [Arguments(RawTokenForm.Expression)]
+    public async Task Non_Blank_Raw_Token_Activates_The_Current_Image_Without_A_Warning(RawTokenForm form)
+    {
+        var builder = CreateRunBuilder();
+        // Resolving the raw parameter would throw; a parameter or expression counts as present without resolution.
+        var rawParameter = builder.AddParameter("raw-token", () => throw new InvalidOperationException("The raw parameter was resolved."));
+        var expression = ReferenceExpression.Create($"{rawParameter.Resource}");
+        object expected = form switch
+        {
+            RawTokenForm.Literal => "synthetic-raw-token",
+            RawTokenForm.Parameter => rawParameter.Resource,
+            RawTokenForm.Expression => expression,
+            _ => throw new ArgumentOutOfRangeException(nameof(form)),
+        };
+        var localStack = builder.AddLocalStack("enabled");
+        _ = form switch
+        {
+            RawTokenForm.Literal => localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token"),
+            RawTokenForm.Parameter => localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", rawParameter),
+            RawTokenForm.Expression => localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", expression),
+            _ => throw new ArgumentOutOfRangeException(nameof(form)),
+        };
+        var logger = CaptureLogs();
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        var environment = await EvaluateEnvironment(builder, localStack.Resource, logger);
+
+        await Assert.That(Equals(environment["LOCALSTACK_AUTH_TOKEN"], expected)).IsTrue();
+        await Assert.That(builder.Resources.OfType<ParameterResource>().Single()).IsSameReferenceAs(rawParameter.Resource);
+        await Assert.That(LoggedMessages(logger)).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Raw_Token_Passes_Through_Unchanged_Without_A_Package_Source(bool legacy)
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack().WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
+        if (legacy)
+        {
+            localStack.WithLegacyRuntime();
+        }
+
+        var logger = CaptureLogs();
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        var environment = await EvaluateEnvironment(builder, localStack.Resource, logger);
+
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo("synthetic-raw-token");
+        await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
+        await Assert.That(LoggedMessages(logger)).IsEmpty();
     }
 
     [Test]
@@ -34,16 +112,16 @@ public class LocalStackActivationTests
         var worker = builder.AddContainer("worker", "unused-test-image").WaitFor(disabled).WaitFor(enabled);
         await using var app = builder.Build();
 
+        await PublishBeforeStart(app);
         if (token is null)
         {
-            var error = await Assert.That(() => PublishBeforeStart(app)).ThrowsExactly<DistributedApplicationException>();
+            var error = await Assert.That(async () => { await EvaluateEnvironment(builder, enabled.Resource); }).ThrowsExactly<DistributedApplicationException>();
             await Assert.That(error!.Message).Contains("'enabled'").And.Contains("LOCALSTACK_AUTH_TOKEN")
                 .And.DoesNotContain("'disabled'");
             await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
         }
         else
         {
-            await PublishBeforeStart(app);
             var parameter = builder.Resources.OfType<ParameterResource>().Single();
             await Assert.That(parameter.Name).IsEqualTo("enabled-auth-token");
             var environment = await EvaluateEnvironment(builder, enabled.Resource);
@@ -153,25 +231,84 @@ public class LocalStackActivationTests
     }
 
     [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task Selected_Parameter_Uses_The_Reserved_Activation_Binding(bool callerOwned)
+    [Arguments(" ")]
+    [Arguments("synthetic-raw-token")]
+    public async Task Configured_Token_Wins_Over_A_Raw_Environment_Value(string raw)
     {
         var builder = CreateRunBuilder("synthetic-configured");
-        var localStack = builder.AddLocalStack();
-        if (callerOwned)
-        {
-            localStack.WithAuthToken(builder.AddParameter("caller-token", () => "synthetic-caller", secret: true));
-        }
-        localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", " ");
+        var localStack = builder.AddLocalStack().WithEnvironment("LOCALSTACK_AUTH_TOKEN", raw);
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         var parameter = builder.Resources.OfType<ParameterResource>().Single();
-        await Assert.That(parameter.Name).IsEqualTo(callerOwned ? "caller-token" : "localstack-auth-token");
+        await Assert.That(parameter.Name).IsEqualTo("localstack-auth-token");
         await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], parameter)).IsTrue();
+    }
+
+    [Test]
+    public async Task Caller_Token_Wins_Over_Configuration_And_A_Raw_Environment_Value()
+    {
+        var builder = CreateRunBuilder("synthetic-configured");
+        var caller = builder.AddParameter("caller-token", () => "synthetic-caller", secret: true);
+        var localStack = builder.AddLocalStack().WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token").WithAuthToken(caller);
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+
+        await Assert.That(builder.Resources.OfType<ParameterResource>().Single()).IsSameReferenceAs(caller.Resource);
+        await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], caller.Resource)).IsTrue();
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Replacing_A_Raw_Token_Writes_One_Warning_Without_The_Value(bool callerOwned)
+    {
+        var builder = CreateRunBuilder("synthetic-configured-value");
+        var localStack = builder.AddLocalStack("emulator").WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-value");
+        if (callerOwned)
+        {
+            localStack.WithAuthToken(builder.AddParameter("caller-token", () => "synthetic-caller-value", secret: true));
+        }
+
+        var logger = CaptureLogs();
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        await EvaluateEnvironment(builder, localStack.Resource, logger);
+
+        var warning = await Assert.That(LoggedMessages(logger)).HasSingleItem();
+        await Assert.That(warning.Level).IsEqualTo(LogLevel.Warning);
+        await Assert.That(warning.Text).Contains("'emulator'").And.Contains("LOCALSTACK_AUTH_TOKEN")
+            .And.Contains("WithEnvironment").And.Contains("WithAuthToken");
+        foreach (var value in new[] { "synthetic-raw-value", "synthetic-configured-value", "synthetic-caller-value" })
+        {
+            await Assert.That(warning.Everything).DoesNotContain(value);
+        }
+    }
+
+    [Test]
+    public async Task Override_Warning_Is_Written_Once_Per_Start_And_Again_After_A_Restart()
+    {
+        var builder = CreateRunBuilder("synthetic-configured");
+        var localStack = builder.AddLocalStack().WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
+        var logger = CaptureLogs();
+        await using var app = builder.Build();
+        var eventing = app.Services.GetRequiredService<IDistributedApplicationEventing>();
+
+        // Aspire publishes BeforeResourceStartedEvent on every start, then evaluates the environment.
+        await PublishBeforeStart(app);
+        await eventing.PublishAsync(new BeforeResourceStartedEvent(localStack.Resource, app.Services));
+        await EvaluateEnvironment(builder, localStack.Resource, logger);
+        await EvaluateEnvironment(builder, localStack.Resource, logger);
+        await Assert.That(LoggedMessages(logger)).HasSingleItem();
+
+        await eventing.PublishAsync(new BeforeResourceStartedEvent(localStack.Resource, app.Services));
+        await EvaluateEnvironment(builder, localStack.Resource, logger);
+        await Assert.That(LoggedMessages(logger).Length).IsEqualTo(2);
     }
 
     [Test]
@@ -300,7 +437,8 @@ public class LocalStackActivationTests
         var localStack = builder.AddLocalStack().WithLegacyRuntime().WithImageTag(LocalStackContainerImageTags.Tag);
         await using var app = builder.Build();
 
-        var error = await Assert.That(() => PublishBeforeStart(app)).ThrowsExactly<DistributedApplicationException>();
+        await PublishBeforeStart(app);
+        var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
 
         await Assert.That(error!.Message).Contains(localStack.Resource.Name).And.Contains("LOCALSTACK_AUTH_TOKEN");
     }
@@ -360,15 +498,47 @@ public class LocalStackActivationTests
             new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
 
     private static async Task<Dictionary<string, object>> EvaluateEnvironment(
-        IDistributedApplicationBuilder builder, LocalStackResource resource)
+        IDistributedApplicationBuilder builder, LocalStackResource resource, ILogger? logger = null)
     {
-        var context = new EnvironmentCallbackContext(builder.ExecutionContext, resource);
+        // Calls each callback directly, as an uncached evaluation does, in Aspire's annotation order.
+        var context = new EnvironmentCallbackContext(builder.ExecutionContext, resource) { Logger = logger ?? Substitute.For<ILogger>() };
         foreach (var annotation in resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
         {
             await annotation.Callback(context);
         }
 
         return context.EnvironmentVariables;
+    }
+
+    private static ILogger CaptureLogs()
+    {
+        var logger = Substitute.For<ILogger>();
+        logger.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
+        return logger;
+    }
+
+    private static LoggedMessage[] LoggedMessages(ILogger logger) =>
+    [
+        .. logger.ReceivedCalls()
+            .Where(static call => call.GetMethodInfo().Name == nameof(ILogger.Log))
+            .Select(static call =>
+            {
+                var arguments = call.GetArguments();
+                var state = arguments[2];
+                var values = state as IEnumerable<KeyValuePair<string, object?>> ?? [];
+                return new LoggedMessage((LogLevel)arguments[0]!, state?.ToString() ?? string.Empty,
+                    string.Join('|', values.Select(static pair => $"{pair.Key}={pair.Value}")) + "|" + arguments[3]);
+            }),
+    ];
+
+    /// <summary>A captured log call: its level, formatted text, and every structured value and exception it carried.</summary>
+    private sealed record LoggedMessage(LogLevel Level, string Text, string Everything);
+
+    public enum RawTokenForm
+    {
+        Literal,
+        Parameter,
+        Expression,
     }
 
     private sealed class TokenReadTrapSource(TokenReadTrapProvider provider) : IConfigurationSource
