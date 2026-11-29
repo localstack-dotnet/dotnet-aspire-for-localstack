@@ -154,8 +154,9 @@ sources:
 3. A `LOCALSTACK_AUTH_TOKEN` value set with `WithEnvironment` on the LocalStack
    resource. It is used only when neither of the first two sources exists.
 
-The package binds source 1 or 2 when the resource starts, after the AppHost's
-own `WithEnvironment` calls, including those made from a `BeforeStart` handler.
+The package binds source 1 or 2 before Aspire creates the container, after the
+AppHost's own `WithEnvironment` calls, including those made from a `BeforeStart`
+handler.
 If the environment already holds a `LOCALSTACK_AUTH_TOKEN` value from
 `WithEnvironment`, the package replaces it and writes one warning to the
 resource log for each start of the resource. The warning names the resource and the `WithEnvironment` source. It

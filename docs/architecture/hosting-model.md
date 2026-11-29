@@ -26,33 +26,38 @@ Consumer-facing precedence and runtime choices live in
 [Configuration](../CONFIGURATION.md#runtime-selection-and-container-activation).
 
 The binding and the current-image check are one environment callback. The backend
-adds it once per resource, from the resource's first `BeforeResourceStartedEvent`. In
-Aspire 17.0, that event follows every `BeforeStartEvent` subscriber and comes before each
-evaluation of the container environment, including the one after a restart. Aspire
-evaluates environment callbacks in annotation order, so this callback runs after every
-`WithEnvironment` from model construction and from any `BeforeStartEvent` handler, and
-it sees a raw `LOCALSTACK_AUTH_TOKEN`. `BeforeStartEvent` itself cannot see that value:
-Aspire keeps a literal in an internal annotation's private fields, and the parameter and
-expression overloads keep only a callback. The configured `{name}-auth-token` parameter
-is still created at `BeforeStartEvent`, because it has to be in the model before start.
+adds it once per resource, from the resource's `ResourceEndpointsAllocatedEvent`. In
+Aspire 17.0 that event is raised once per run, after every `BeforeStartEvent` subscriber
+has returned, and its handlers finish before Aspire creates any container.
+`BeforeResourceStartedEvent` is too late for this: a persistent explicit-start container
+is created, and its environment evaluated, at application start without that event.
+Aspire evaluates environment callbacks in annotation order, so this callback runs after
+every `WithEnvironment` from model construction and from any `BeforeStartEvent`
+handler, and it sees a raw `LOCALSTACK_AUTH_TOKEN`. `BeforeStartEvent` itself cannot see
+that value: Aspire keeps a literal in an internal annotation's private fields, and the
+parameter and expression overloads keep only a callback. The configured
+`{name}-auth-token` parameter is still created at `BeforeStartEvent`, because it has to
+be in the model before start.
 
 With a package source, the callback replaces a raw value and writes one warning per
 start to the resource's own log through `ResourceLoggerService`. It does not use the
 callback context's logger: the first evaluation on a start is Aspire's dependency
-discovery, which runs without a logger and caches the result for the later pass. The
-same `BeforeResourceStartedEvent` handler resets the once-per-start flag, because Aspire
-clears its cached environment results and publishes the event again on a restart.
+discovery, which runs without a logger and caches the result for the later pass. A
+`BeforeResourceStartedEvent` handler resets the once-per-start flag, because a restart
+clears Aspire's cached environment results and evaluates the callback again.
 
 Without a package source, the backend checks the last image annotation, not a preset
 flag. Only the qualified current identity requires a token. The callback throws when
 the raw value is missing or blank. Aspire then logs the error to the resource, marks it
 `FailedToStart` and creates no container. `StartAsync` returns.
-`ActivationGuardStartupTests` exercises that boundary, and
-`ActivationOverrideWarningTests` checks the warning on a real start and on a restart.
+`ActivationGuardStartupTests` exercises that boundary, including a persistent
+explicit-start container before any start command, and `ActivationOverrideWarningTests`
+checks the warning on a real start and on a restart.
 
-The remaining blind spot is a later entry. A `BeforeResourceStartedEvent` handler
-registered after the backend's, or a `WithEnvironment` added at `ConnectionStringAvailable`
-or later, comes after the callback and is not seen by it.
+The remaining blind spot is a `WithEnvironment` added after the backend's
+`ResourceEndpointsAllocatedEvent` handler has run: from a handler for the same event
+registered after the backend's, or from `ConnectionStringAvailableEvent` or
+`BeforeResourceStartedEvent` handlers. The callback does not see such a value.
 
 ## The CDK asset uploader is redirected through AWS SDK hooks, not process environment
 
@@ -90,7 +95,7 @@ persisted port, container identity, and CloudFormation stack identity.
 
 ## `WithReference` deliberately overloads Aspire's own extension
 
-`LocalStackProjectExtensions.cs:23` declares `WithReference<TDestination>(this IResourceBuilder<TDestination>, IResourceBuilder<ILocalStackResource>?)` in the `Aspire.Hosting` namespace — the same method name Aspire uses for its own reference family. It is an overload of a framework extension method, chosen so that referencing LocalStack reads exactly like referencing anything else in an AppHost, and it delegates to Aspire's own overload at `:34` after adding this package's annotation.
+The package declares `WithReference<TDestination>(this IResourceBuilder<TDestination>, IResourceBuilder<ILocalStackResource>?)` in the `Aspire.Hosting` namespace — the same method name Aspire uses for its own reference family. It is an overload of a framework extension method, chosen so that referencing LocalStack reads exactly like referencing anything else in an AppHost, and it delegates to Aspire's own overload after adding this package's annotation.
 
 Two properties make it safe to live beside the framework's: the parameter type is this package's own `IResourceBuilder<ILocalStackResource>`, so no call that previously bound Aspire's overload changes meaning; and a null or disabled argument makes the call a no-op rather than an error, which is what lets an AppHost keep its wiring intact while LocalStack is switched off.
 

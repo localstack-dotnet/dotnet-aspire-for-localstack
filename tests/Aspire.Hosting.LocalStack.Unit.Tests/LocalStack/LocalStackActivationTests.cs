@@ -18,6 +18,7 @@ public class LocalStackActivationTests
 
         // The decision waits for the environment, where a raw WithEnvironment value would be visible.
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
 
@@ -36,6 +37,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
 
@@ -71,6 +73,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
@@ -95,6 +98,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
@@ -116,6 +120,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, enabled.Resource);
         await StartResource(app, enabled.Resource);
         if (token is null)
         {
@@ -151,6 +156,7 @@ public class LocalStackActivationTests
         await Assert.That(trap.Reads).IsEqualTo(0);
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
@@ -245,6 +251,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
@@ -262,6 +269,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
@@ -284,6 +292,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         // Aspire's first evaluation on a start is cached dependency discovery, whose context has no logger.
         await DiscoverDependencies(builder, localStack.Resource);
@@ -306,6 +315,7 @@ public class LocalStackActivationTests
 
         // Within one start: cached discovery first, then the cached result again and an uncached evaluation.
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
@@ -337,6 +347,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
@@ -358,10 +369,45 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo("synthetic-raw-token");
+    }
+
+    [Test]
+    public async Task Caller_Token_Reaches_A_Persistent_Explicit_Start_Container_Created_Before_Its_Start_Event()
+    {
+        var builder = CreateRunBuilder();
+        var caller = builder.AddParameter("caller-token", () => "synthetic-caller", secret: true);
+        var localStack = builder.AddLocalStack("emulator").WithLifetime(ContainerLifetime.Persistent).WithExplicitStart()
+            .WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token").WithAuthToken(caller);
+        await using var app = builder.Build();
+
+        // Aspire creates a persistent explicit-start container, evaluating its environment, before any start event.
+        await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
+        await DiscoverDependencies(builder, localStack.Resource);
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+
+        await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], caller.Resource)).IsTrue();
+        var warning = await Assert.That(await ResourceLog(app, localStack.Resource)).HasSingleItem();
+        await Assert.That(warning).Contains("'emulator'").And.DoesNotContain("synthetic-");
+    }
+
+    [Test]
+    public async Task Missing_Token_Fails_A_Persistent_Explicit_Start_Container_At_Creation()
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("emulator").WithLifetime(ContainerLifetime.Persistent).WithExplicitStart();
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
+        var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message).Contains("LocalStack resource 'emulator' needs an activation token");
     }
 
     [Test]
@@ -375,7 +421,11 @@ public class LocalStackActivationTests
         await PublishBeforeStart(app);
         var beforeStart = localStack.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Count();
 
+        await AllocateEndpoints(app, localStack.Resource);
+
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
 
@@ -435,6 +485,7 @@ public class LocalStackActivationTests
 
         await PublishBeforeStart(app);
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
         var dependencies = await localStack.Resource.GetResourceDependenciesAsync(builder.ExecutionContext);
@@ -485,6 +536,7 @@ public class LocalStackActivationTests
 
         await PublishBeforeStart(app);
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
         var image = localStack.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
@@ -511,6 +563,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
 
@@ -528,6 +581,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
@@ -572,6 +626,12 @@ public class LocalStackActivationTests
         app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
             new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
 
+    /// <summary>Publishes the event Aspire raises once per run after allocating the resource's endpoints, before creating it.</summary>
+    private static Task AllocateEndpoints(DistributedApplication app, IResource resource) =>
+        app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
+            new ResourceEndpointsAllocatedEvent(resource, app.Services));
+
+    /// <summary>Publishes the event Aspire raises on every start of the resource, including a restart.</summary>
     private static Task StartResource(DistributedApplication app, IResource resource) =>
         app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
             new BeforeResourceStartedEvent(resource, app.Services));

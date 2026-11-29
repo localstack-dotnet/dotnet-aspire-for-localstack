@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Amazon.CloudFormation;
 using Amazon.CloudFormation.Model;
 using Amazon.Runtime;
@@ -35,12 +34,7 @@ public class PersistentLifetimeTests
         {
             try
             {
-                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                var id = await DockerAsync(["ps", "-aq", "--filter", $"name=^/{name}$"], cleanup.Token);
-                if (id.Length > 0)
-                {
-                    await DockerAsync(["rm", "--force", "--volumes", id], cleanup.Token);
-                }
+                await DockerCli.RemoveContainerAsync(name);
             }
             finally
             {
@@ -105,35 +99,5 @@ public class PersistentLifetimeTests
         await using var stream = File.OpenRead(secrets);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
         return int.Parse(document.RootElement.GetProperty($"Resources:{name}:http:port").GetString()!, CultureInfo.InvariantCulture);
-    }
-
-    private static async Task<string> DockerAsync(string[] args, CancellationToken cancellationToken)
-    {
-        var command = new ProcessStartInfo("docker") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var arg in args)
-        {
-            command.ArgumentList.Add(arg);
-        }
-        using var docker = Process.Start(command) ?? throw new InvalidOperationException("Could not start Docker.");
-        try
-        {
-            var output = docker.StandardOutput.ReadToEndAsync(cancellationToken);
-            var error = docker.StandardError.ReadToEndAsync(cancellationToken);
-            await docker.WaitForExitAsync(cancellationToken);
-            await error;
-            if (docker.ExitCode != 0)
-            {
-                throw new InvalidOperationException($"Docker cleanup command '{args[0]}' failed with exit code {docker.ExitCode}.");
-            }
-            return (await output).Trim();
-        }
-        finally
-        {
-            if (!docker.HasExited)
-            {
-                docker.Kill();
-                await docker.WaitForExitAsync(CancellationToken.None);
-            }
-        }
     }
 }

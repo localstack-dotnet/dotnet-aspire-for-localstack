@@ -27,19 +27,26 @@ internal static partial class LocalStackActivation
             builder.CreateResourceBuilder(resource).WithReferenceRelationship(parameter);
         }
 
-        // Aspire publishes BeforeResourceStartedEvent after every BeforeStart subscriber and before each evaluation of
-        // the environment, including the one after a restart. A callback added here therefore follows every
+        // Aspire publishes ResourceEndpointsAllocatedEvent once per run, after every BeforeStart subscriber and before it
+        // creates any container. A persistent explicit-start container is created and its environment evaluated without
+        // a BeforeResourceStartedEvent, so the callback cannot wait for that event. Added here, it follows every
         // WithEnvironment the AppHost adds by then and sees a raw value.
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(resource, (started, _) =>
+        builder.Eventing.Subscribe<ResourceEndpointsAllocatedEvent>(resource, (allocated, _) =>
         {
-            resource.ResetActivationOverrideWarning();
             if (!resource.ActivationCallbackAdded)
             {
                 AddActivationCallback(builder.CreateResourceBuilder(resource), parameter, requiredImage,
-                    started.Services.GetRequiredService<ResourceLoggerService>());
+                    allocated.Services.GetRequiredService<ResourceLoggerService>());
                 resource.ActivationCallbackAdded = true;
             }
 
+            return Task.CompletedTask;
+        });
+
+        // Each start, including a restart, evaluates the environment again and may warn again.
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(resource, (_, _) =>
+        {
+            resource.ResetActivationOverrideWarning();
             return Task.CompletedTask;
         });
         resource.ActivationSelected = true;
