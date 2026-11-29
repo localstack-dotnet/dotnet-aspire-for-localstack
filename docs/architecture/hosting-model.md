@@ -61,10 +61,11 @@ the raw value is missing or blank. Aspire then logs the error to the resource, m
 explicit-start container before any start command, and `ActivationOverrideWarningTests`
 checks the warning on a real start and on a restart.
 
-The remaining blind spot is a `WithEnvironment` added after the callback. Such a
-value is evaluated after it, so it overwrites the package's token. On the current
-image without a package source, the callback has already failed the start. What
-counts as after depends on the path:
+The remaining blind spot is a `WithEnvironment` added after the callback. When
+Aspire evaluates the environment with such a value already on the resource, the
+value is applied after the callback, so it overwrites the package's token, and on
+the current image without a package source it does not count. What counts as
+after, and when that evaluation happens, depends on the path:
 
 - On a resource that is not explicit-start, a `BeforeResourceStartedEvent` handler
   registered after the backend's.

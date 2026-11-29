@@ -49,7 +49,7 @@ the builder returned by `AddLocalStack`:
 | `EnableDockerSocket = true` | `.WithDockerSocket()` |
 | `Port = 4567` | `.WithEndpoint("http", endpoint => endpoint.Port = 4567)` |
 | `.WithLegacy()` | `.WithLegacyRuntime()` before native image overrides |
-| `.WithAuthToken(literal)` | Secure AppHost configuration at `LOCALSTACK_AUTH_TOKEN`, or `.WithAuthToken(secretParameter)` |
+| `.WithAuthToken(literal)` (the `WithAuthToken(string)` overload is removed) | Secure AppHost configuration at `LOCALSTACK_AUTH_TOKEN`, or `.WithAuthToken(secretParameter)` |
 
 Persistent lifetime no longer implies host port 4566. Let Aspire
 [persist the allocated port](CONFIGURATION.md#port-configuration), or set an
@@ -77,6 +77,11 @@ var localStack = builder.AddLocalStack().WithAuthToken(activation);
 
 Delete the old `WithEnvironment` line. See
 [activation](CONFIGURATION.md#activation-is-not-aws-identity) for the full order.
+
+A missing token on the current image still fails the same way as in 13.x: the
+LocalStack resource reaches `FailedToStart`, no container is created, the
+resource log names the resource and `LOCALSTACK_AUTH_TOKEN`, and `StartAsync`
+does not throw.
 
 ### Advertised addresses
 
