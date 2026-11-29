@@ -165,9 +165,11 @@ configuration.
 
 The exception is a `WithEnvironment` value written after the package has added
 its binding. The package does not see it in time. When Aspire evaluates the
-environment with such a value, the value overwrites the package's token, and on
-the current image without another source it does not count. A value is too
-late when it is written:
+environment with such a value, the outcome depends on the package's sources:
+with `WithAuthToken` or configuration, the later value overwrites the package's
+token; on the current image without another source, the start fails before the
+later value is applied, so it does not count. A value is too late when it is
+written:
 
 - on an explicit-start resource: from a `ConnectionStringAvailable` or
   `BeforeResourceStarted` handler, or from an endpoint-allocation handler
