@@ -1,10 +1,41 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace Aspire.Hosting.LocalStack.Unit.Tests.Internal;
+namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
 public class LocalStackHealthRegistrationTests
 {
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Health_Registration_Names_Are_Per_Resource_And_The_Http_Client_Is_Registered_Once(bool detachFirst)
+    {
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var first = builder.AddLocalStack("first");
+        if (detachFirst)
+        {
+            builder.Resources.Remove(first.Resource);
+        }
+        builder.AddLocalStack("second");
+        await using var app = builder.Build();
+
+        var health = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+        await Assert.That(health.Registrations.Select(registration => registration.Name))
+            .IsEquivalentTo(["localstack_health_first", "localstack_health_second"]);
+        var clients = app.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>();
+        var clientOptions = clients.Get(Constants.LocalStackHealthClientName);
+        await Assert.That(clientOptions.HttpClientActions).HasSingleItem();
+        var filters = app.Services.GetRequiredService<IOptions<LoggerFilterOptions>>().Value.Rules;
+        foreach (var handler in new[] { "ClientHandler", "LogicalHandler" })
+        {
+            var category = $"System.Net.Http.HttpClient.{Constants.LocalStackHealthClientName}.{handler}";
+            var rule = filters.Single(filter => filter.CategoryName == category);
+            await Assert.That(rule.LogLevel).IsEqualTo(LogLevel.Warning);
+        }
+    }
+
     [Test]
     [Arguments("alpha-beta", "alphabeta")]
     [Arguments("prod-a", "prod-a1")]

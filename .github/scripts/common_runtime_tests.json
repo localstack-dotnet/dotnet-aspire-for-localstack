@@ -1,8 +1,11 @@
 {
   "schema_version": 1,
-  "scenario_groups": ["lambda", "cdk", "eager-lazy", "eager-single", "eager-multiple", "eager-empty", "fail-fast", "explicit-reference", "endpoint-contract"],
+  "scenario_groups": ["lambda", "cdk", "eager-lazy", "eager-single", "eager-multiple", "eager-empty", "fail-fast", "explicit-reference", "endpoint-contract", "queue-url-host", "queue-url-container", "persistent-restart"],
   "scenarios": [
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.LocalStackEndpointContractTests","method":"Host_And_Managed_Container_Client_Requests_Use_Their_Own_Network","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.LocalStackEndpointContractTests","method":"Host_Executable_Sends_To_The_Returned_QueueUrl_With_A_Pinned_Host_Port","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.LocalStackEndpointContractTests","method":"Container_Sends_To_The_Returned_QueueUrl_From_The_Container_Network","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.PersistentLifetimeTests","method":"Persistent_Emulator_Keeps_Its_Host_Port_Across_Two_AppHost_Runs","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.ExplicitReferenceContractTests","method":"Explicit_Import_Is_ReadOnly_And_Bare_Workload_Receives_Client9","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Composition.ForbiddenCompositionTests","method":"Two_Emulators_Fail_Before_Any_Container_Starts","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Composition.ForbiddenCompositionTests","method":"DynamoDb_Local_Fails_Before_Any_Container_Starts","case":null},

@@ -9,45 +9,16 @@ public class LocalStackRuntimeResolverTests
     [Test]
     public async Task Legacy_Preset_Does_Not_Mutate_Explicit_Image_Fields()
     {
-        var options = new LocalStackContainerOptions
-        {
-            ContainerRegistry = "mirror.example",
-            ContainerImage = "team/localstack",
-            ContainerImageTag = "test-tag",
-        };
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var localStack = builder.AddLocalStack().WithImageRegistry("mirror.example").WithImage("team/localstack", "test-tag");
 
-        var returned = options.WithLegacy();
+        var returned = localStack.WithLegacyRuntime();
+        var image = localStack.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
 
-        await Assert.That(returned).IsSameReferenceAs(options);
-        await Assert.That(options.ContainerRegistry).IsEqualTo("mirror.example");
-        await Assert.That(options.ContainerImage).IsEqualTo("team/localstack");
-        await Assert.That(options.ContainerImageTag).IsEqualTo("test-tag");
-    }
-
-    [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task Explicit_Fields_Win_In_Either_Call_Order(bool presetFirst)
-    {
-        var options = new LocalStackContainerOptions();
-        if (presetFirst)
-        {
-            options.WithLegacy();
-        }
-
-        options.ContainerRegistry = "mirror.example";
-        if (!presetFirst)
-        {
-            options.WithLegacy();
-        }
-
-        var selected = LocalStackRuntimeResolver.Resolve(options, Catalog);
-
-        await Assert.That(selected.Image.Registry).IsEqualTo("mirror.example");
-        await Assert.That(selected.Image.Image).IsEqualTo("localstack/localstack");
-        await Assert.That(selected.Image.Tag).IsEqualTo("test-legacy");
-        await Assert.That(selected.Kind).IsEqualTo(LocalStackRuntimeKind.Custom);
-        await Assert.That(options.ContainerImageTag).IsNull();
+        await Assert.That(returned).IsSameReferenceAs(localStack);
+        await Assert.That(image.Registry).IsEqualTo("mirror.example");
+        await Assert.That(image.Image).IsEqualTo("team/localstack");
+        await Assert.That(image.Tag).IsEqualTo("test-tag");
     }
 
     [Test]
@@ -57,17 +28,15 @@ public class LocalStackRuntimeResolverTests
         {
             Legacy = new LocalStackRuntimeImage("docker.io", "localstack/localstack", null, new string('a', 64)),
         };
-        var options = new LocalStackContainerOptions
-        {
-            ContainerImageTag = "custom-tag",
-        };
-        options.WithLegacy();
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var localStack = builder.AddLocalStack().WithLegacyRuntime().WithImageSHA256(new string('a', 64));
+        localStack.WithImageTag("custom-tag");
 
-        var selected = LocalStackRuntimeResolver.Resolve(options, catalog);
+        var image = ReadEffectiveImage(localStack);
 
-        await Assert.That(selected.Image.Tag).IsEqualTo("custom-tag");
-        await Assert.That(selected.Image.Digest).IsNull();
-        await Assert.That(selected.Kind).IsEqualTo(LocalStackRuntimeKind.Custom);
+        await Assert.That(image.Tag).IsEqualTo("custom-tag");
+        await Assert.That(image.Digest).IsNull();
+        await Assert.That(LocalStackRuntimeResolver.Classify(image, catalog)).IsEqualTo(LocalStackRuntimeKind.Custom);
     }
 
     [Test]
@@ -88,42 +57,64 @@ public class LocalStackRuntimeResolverTests
     }
 
     [Test]
-    public async Task Legacy_False_Restores_Current_Preference()
+    public async Task Native_Image_Without_A_Tag_Uses_Latest_While_An_Explicit_Tag_Is_Kept()
     {
-        var options = new LocalStackContainerOptions();
-        options.WithLegacy().WithLegacy(false);
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var latest = builder.AddLocalStack("floating").WithLegacyRuntime().WithImage("team/localstack");
+        var explicitTag = builder.AddLocalStack("pinned").WithLegacyRuntime().WithImage("team/localstack", "custom-tag");
 
-        var selected = LocalStackRuntimeResolver.Resolve(options, Catalog);
-
-        await Assert.That(selected.Image.Tag).IsEqualTo("test-current");
-        await Assert.That(selected.Kind).IsEqualTo(LocalStackRuntimeKind.KnownCurrent);
+        await Assert.That(ReadEffectiveImage(latest).Tag).IsEqualTo("latest");
+        await Assert.That(ReadEffectiveImage(explicitTag).Tag).IsEqualTo("custom-tag");
     }
 
     [Test]
-    [Arguments(null, null, null, "docker.io", "localstack/localstack", "test-legacy", "KnownLegacy")]
-    [Arguments("mirror.example", null, null, "mirror.example", "localstack/localstack", "test-legacy", "Custom")]
-    [Arguments(null, "team/localstack", null, "docker.io", "team/localstack", "test-legacy", "Custom")]
+    public async Task Native_Same_Value_Tag_Override_Is_Indistinguishable_From_The_Default()
+    {
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var localStack = builder.AddLocalStack();
+        var original = localStack.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
+        var originalImage = ReadEffectiveImage(localStack);
+        var originalAnnotationCount = localStack.Resource.Annotations.Count;
+
+        localStack.WithImageTag(LocalStackContainerImageTags.Tag);
+
+        await Assert.That(localStack.Resource.Annotations.OfType<ContainerImageAnnotation>().Single()).IsSameReferenceAs(original);
+        await Assert.That(ReadEffectiveImage(localStack)).IsEqualTo(originalImage);
+        await Assert.That(localStack.Resource.Annotations.Count).IsEqualTo(originalAnnotationCount);
+    }
+
+    [Test]
+    [Arguments(null, null, null, "docker.io", "localstack/localstack", null, "KnownLegacy")]
+    [Arguments("mirror.example", null, null, "mirror.example", "localstack/localstack", null, "Custom")]
+    [Arguments(null, "team/localstack", null, "docker.io", "team/localstack", "latest", "Custom")]
     [Arguments(null, null, "custom-tag", "docker.io", "localstack/localstack", "custom-tag", "Custom")]
     [Arguments("mirror.example", "team/localstack", "custom-tag", "mirror.example", "team/localstack", "custom-tag", "Custom")]
     [Arguments(null, null, "", "docker.io", "localstack/localstack", "", "Custom")]
     public async Task Explicit_Components_Override_Only_Their_Preset_Component(
         string? registry, string? image, string? tag,
-        string expectedRegistry, string expectedImage, string expectedTag, string expectedKind)
+        string expectedRegistry, string expectedImage, string? expectedTag, string expectedKind)
     {
-        var options = new LocalStackContainerOptions
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var localStack = builder.AddLocalStack().WithLegacyRuntime();
+        if (registry is not null)
         {
-            ContainerRegistry = registry,
-            ContainerImage = image,
-            ContainerImageTag = tag,
-        };
-        options.WithLegacy();
+            localStack.WithImageRegistry(registry);
+        }
+        if (image is not null)
+        {
+            localStack.WithImage(image);
+        }
+        if (tag is not null)
+        {
+            localStack.WithImageTag(tag);
+        }
 
-        var selected = LocalStackRuntimeResolver.Resolve(options, Catalog);
+        var selected = ReadEffectiveImage(localStack);
 
-        await Assert.That(selected.Image.Registry).IsEqualTo(expectedRegistry);
-        await Assert.That(selected.Image.Image).IsEqualTo(expectedImage);
-        await Assert.That(selected.Image.Tag).IsEqualTo(expectedTag);
-        await Assert.That(selected.Kind.ToString()).IsEqualTo(expectedKind);
+        await Assert.That(selected.Registry).IsEqualTo(expectedRegistry);
+        await Assert.That(selected.Image).IsEqualTo(expectedImage);
+        await Assert.That(selected.Tag).IsEqualTo(expectedTag ?? LocalStackContainerImageTags.LegacyTag);
+        await Assert.That(LocalStackRuntimeResolver.Classify(selected, LocalStackRuntimeCatalog.Production).ToString()).IsEqualTo(expectedKind);
     }
 
     [Test]
@@ -179,16 +170,14 @@ public class LocalStackRuntimeResolverTests
     [Test]
     public async Task Production_Catalog_Resolves_Qualified_Legacy_Image()
     {
-        var options = new LocalStackContainerOptions();
-        options.WithLegacy();
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var selected = ReadEffectiveImage(builder.AddLocalStack().WithLegacyRuntime());
 
-        var selected = LocalStackRuntimeResolver.Resolve(options, LocalStackRuntimeCatalog.Production);
-
-        await Assert.That(selected.Image.Registry).IsEqualTo("docker.io");
-        await Assert.That(selected.Image.Image).IsEqualTo("localstack/localstack");
-        await Assert.That(selected.Image.Tag).IsEqualTo("4.14.0");
-        await Assert.That(selected.Image.Digest).IsNull();
-        await Assert.That(selected.Kind).IsEqualTo(LocalStackRuntimeKind.KnownLegacy);
+        await Assert.That(selected.Registry).IsEqualTo("docker.io");
+        await Assert.That(selected.Image).IsEqualTo("localstack/localstack");
+        await Assert.That(selected.Tag).IsEqualTo(LocalStackContainerImageTags.LegacyTag);
+        await Assert.That(selected.Digest).IsNull();
+        await Assert.That(LocalStackRuntimeResolver.Classify(selected, LocalStackRuntimeCatalog.Production)).IsEqualTo(LocalStackRuntimeKind.KnownLegacy);
     }
 
     [Test]
@@ -213,9 +202,12 @@ public class LocalStackRuntimeResolverTests
     }
 
     [Test]
-    public async Task Legacy_Preset_Rejects_Null_Options()
+    public async Task Legacy_Preset_Rejects_Null_Builder()
     {
-        await Assert.That(() => LocalStackContainerOptionsExtensions.WithLegacy(null!))
+        await Assert.That(() => LocalStackResourceBuilderExtensions.WithLegacyRuntime(null!))
             .ThrowsExactly<ArgumentNullException>();
     }
+
+    private static LocalStackRuntimeImage ReadEffectiveImage(IResourceBuilder<LocalStackResource> builder) =>
+        LocalStackRuntimeResolver.FromAnnotation(builder.Resource.Annotations.OfType<ContainerImageAnnotation>().Single());
 }

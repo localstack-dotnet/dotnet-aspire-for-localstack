@@ -22,22 +22,16 @@ public class RuntimeTestConfigurationTests
     {
         var configuration = await RuntimeTestConfiguration.ReadAsync("legacy",
             Path.Combine(AppContext.BaseDirectory, "runtime-images.json"));
-        var options = new LocalStackContainerOptions();
-
-        var returned = configuration.ConfigureContainer(options);
         var args = configuration.CreateAppHostArguments();
         var builder = DistributedApplication.CreateBuilder([]);
-        var localStack = configuration.ConfigureContainer(builder.AddLocalStack(configure: hosting => hosting.WithEnabled(true)));
+        var localStack = builder.AddLocalStack(configure: hosting => hosting.WithEnabled(true));
+        var returned = configuration.ConfigureContainer(localStack);
 
-        await Assert.That(returned).IsSameReferenceAs(options);
-        await Assert.That(options.ContainerRegistry).IsNull();
-        await Assert.That(options.ContainerImage).IsNull();
-        await Assert.That(options.ContainerImageTag).IsNull();
+        await Assert.That(returned).IsSameReferenceAs(localStack);
         await Assert.That(args).Contains("Aspire:Hosting:LocalStack:Enabled=true");
         await Assert.That(args).Contains("Playground:LocalStack:UseLegacy=true");
         await Assert.That(localStack).IsNotNull();
-        await Assert.That(localStack.Resource.Annotations.OfType<ContainerImageAnnotation>().Single().Tag)
-            .IsEqualTo(configuration.ExpectedImage.Tag);
+        await Assert.That(RuntimeTestConfiguration.ReadEffectiveImage(localStack.Resource)).IsEqualTo(configuration.ExpectedImage);
     }
 
     [Test]

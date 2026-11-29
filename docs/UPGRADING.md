@@ -29,9 +29,33 @@ Drop Client-shaped options arguments and put their settings in the
 `configure` callback or in AppHost configuration. `name` defaults to
 `"localstack"`. Configure the container on the returned builder; see
 [container settings](CONFIGURATION.md#quick-reference).
-Select `.WithLegacyRuntime()` before applying native image overrides.
-Replace a literal activation callback with a secure `LOCALSTACK_AUTH_TOKEN`
-setting or `.WithAuthToken(secretParameter)`.
+
+### Configure the container on the resource builder
+
+`LocalStackContainerOptions` and its fluent extensions were removed. Recompile
+the AppHost and replace the old callback settings with the following calls on
+the builder returned by `AddLocalStack`:
+
+| Before (container options) | After (resource builder) |
+| --- | --- |
+| `Lifetime = ContainerLifetime.Persistent` | `.WithLifetime(ContainerLifetime.Persistent)` |
+| `ContainerRegistry = "mirror.example"` | `.WithImageRegistry("mirror.example")` |
+| `ContainerImage = "team/localstack"` | `.WithImage("team/localstack", "my-tag")`; omitting the tag selects Aspire's `latest` |
+| `ContainerImageTag = "my-tag"` | `.WithImageTag("my-tag")` |
+| `DebugLevel = 1` | `.WithEnvironment("DEBUG", "1")`; no `DEBUG` is set by default |
+| `LogLevel = LocalStackLogLevel.Debug` | `.WithLogLevel(LocalStackLogLevel.Debug)` |
+| `AdditionalEnvironmentVariables["PERSISTENCE"] = "1"` | `.WithEnvironment("PERSISTENCE", "1")` |
+| `EagerLoadedServices = [AwsService.Sqs]` | `.WithEagerServices(LocalStackServices.Sqs)` |
+| `EnableDockerSocket = true` | `.WithDockerSocket()` |
+| `Port = 4567` | `.WithEndpoint("http", endpoint => endpoint.Port = 4567)` |
+| `.WithLegacy()` | `.WithLegacyRuntime()` before native image overrides |
+| `.WithAuthToken(literal)` | Secure AppHost configuration at `LOCALSTACK_AUTH_TOKEN`, or `.WithAuthToken(secretParameter)` |
+
+Persistent lifetime no longer implies host port 4566. Let Aspire
+[persist the allocated port](CONFIGURATION.md#port-configuration), or set an
+explicit host port. When activation is missing for the qualified current image,
+handle the `DistributedApplicationException` from `StartAsync`; do not wait for
+a container-level `FailedToStart` notification.
 
 ### Check IsEnabled instead of null
 

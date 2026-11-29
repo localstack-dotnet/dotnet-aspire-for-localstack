@@ -12,23 +12,43 @@ namespace Aspire.Hosting;
 public static partial class LocalStackResourceBuilderExtensions
 {
     /// <summary>Binds a secret parameter as the LocalStack activation token without resolving its value.</summary>
+    /// <param name="builder">The LocalStack resource builder.</param>
+    /// <param name="authToken">The secret parameter that supplies <c>LOCALSTACK_AUTH_TOKEN</c>.</param>
+    /// <returns>The LocalStack resource builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="authToken"/> is <see langword="null"/> on an enabled resource.</exception>
+    /// <exception cref="ArgumentException"><paramref name="authToken"/> is not a secret parameter.</exception>
+    /// <remarks>
+    /// The parameter wins over AppHost configuration and is bound in run mode only.
+    /// On a disabled resource the call does nothing.
+    /// </remarks>
     public static IResourceBuilder<LocalStackResource> WithAuthToken(
         this IResourceBuilder<LocalStackResource> builder, IResourceBuilder<ParameterResource> authToken)
     {
         ArgumentNullException.ThrowIfNull(builder);
         if (builder.Resource.IsEnabled)
         {
-            var source = LocalStackAuthTokenSource.FromParameter(authToken);
+            ArgumentNullException.ThrowIfNull(authToken);
+            if (!authToken.Resource.Secret)
+            {
+                throw new ArgumentException("The LocalStack activation parameter must be secret.", nameof(authToken));
+            }
+
             if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
             {
-                LocalStackActivationSetup.BindCallerParameter(builder, source);
+                builder.Resource.ActivationParameter = authToken;
             }
         }
 
         return builder;
     }
 
-    /// <summary>Selects the legacy LocalStack runtime. Apply native image overrides after selecting a preset.</summary>
+    /// <summary>Selects the qualified legacy LocalStack image, which needs no activation token.</summary>
+    /// <param name="builder">The LocalStack resource builder.</param>
+    /// <returns>The LocalStack resource builder.</returns>
+    /// <remarks>
+    /// Registry, image, tag and digest set with Aspire's <c>WithImage*</c> methods win in either call order.
+    /// On a disabled resource the call does nothing.
+    /// </remarks>
     public static IResourceBuilder<LocalStackResource> WithLegacyRuntime(this IResourceBuilder<LocalStackResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -56,6 +76,17 @@ public static partial class LocalStackResourceBuilderExtensions
     }
 
     /// <summary>Eagerly loads the named LocalStack services and requires them to be healthy.</summary>
+    /// <param name="builder">The LocalStack resource builder.</param>
+    /// <param name="services">LocalStack service names, for example the values of <see cref="Aspire.Hosting.LocalStack.LocalStackServices"/>.</param>
+    /// <returns>The LocalStack resource builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/> on an enabled resource.</exception>
+    /// <exception cref="ArgumentException">A service name is blank or contains a comma.</exception>
+    /// <remarks>
+    /// Sets <c>EAGER_SERVICE_LOADING=1</c> and <c>SERVICES</c>, and the health check then requires each service to run.
+    /// A nonempty call replaces the previous list; an empty call leaves it unchanged. Setting either variable with
+    /// <c>WithEnvironment</c> as well fails environment evaluation, whichever call came first.
+    /// On a disabled resource the call does nothing.
+    /// </remarks>
     public static IResourceBuilder<LocalStackResource> WithEagerServices(
         this IResourceBuilder<LocalStackResource> builder, params string[] services)
     {
@@ -75,19 +106,11 @@ public static partial class LocalStackResourceBuilderExtensions
         {
             if (builder.Resource.EagerServices.IsEmpty)
             {
-                builder.WithEnvironment(context =>
+                // Inspect bindings after the AppHost has added its model callbacks, whichever call came first.
+                builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
                 {
-                    var variables = context.EnvironmentVariables;
-                    if (variables.ContainsKey(LocalStackConfigurationKeys.Services) ||
-                        variables.ContainsKey(LocalStackConfigurationKeys.EagerServiceLoading))
-                    {
-                        throw new InvalidOperationException(
-                            $"Cannot set '{LocalStackConfigurationKeys.Services}' or '{LocalStackConfigurationKeys.EagerServiceLoading}' " +
-                            "when using WithEagerServices. These environment variables are managed automatically.");
-                    }
-
-                    variables[LocalStackConfigurationKeys.Services] = string.Join(',', builder.Resource.EagerServices);
-                    variables[LocalStackConfigurationKeys.EagerServiceLoading] = "1";
+                    builder.WithEnvironment(context => ApplyEagerServices(builder.Resource, context));
+                    return Task.CompletedTask;
                 });
             }
 
@@ -97,7 +120,27 @@ public static partial class LocalStackResourceBuilderExtensions
         return builder;
     }
 
-    /// <summary>Mounts the host Docker socket for LocalStack container-based features.</summary>
+    private static void ApplyEagerServices(LocalStackResource resource, EnvironmentCallbackContext context)
+    {
+        var variables = context.EnvironmentVariables;
+        var keys = new[] { LocalStackConfigurationKeys.Services, LocalStackConfigurationKeys.EagerServiceLoading };
+        if (Array.Find(keys, variables.ContainsKey) is { } key)
+        {
+            throw new InvalidOperationException(
+                $"Cannot set '{key}' when using WithEagerServices. This environment variable is managed automatically.");
+        }
+
+        variables[LocalStackConfigurationKeys.Services] = string.Join(',', resource.EagerServices);
+        variables[LocalStackConfigurationKeys.EagerServiceLoading] = "1";
+    }
+
+    /// <summary>Mounts the host Docker socket for LocalStack container-based features such as Lambda.</summary>
+    /// <param name="builder">The LocalStack resource builder.</param>
+    /// <returns>The LocalStack resource builder.</returns>
+    /// <remarks>
+    /// Bind mounts the socket and sets <c>DOCKER_HOST</c>; neither is set without this call.
+    /// On a disabled resource the call does nothing.
+    /// </remarks>
     public static IResourceBuilder<LocalStackResource> WithDockerSocket(this IResourceBuilder<LocalStackResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -108,6 +151,10 @@ public static partial class LocalStackResourceBuilderExtensions
     }
 
     /// <summary>Sets the LocalStack container log level.</summary>
+    /// <param name="builder">The LocalStack resource builder.</param>
+    /// <param name="level">The level written to <c>LS_LOG</c>; <see cref="LocalStackLogLevel.Error"/> by default.</param>
+    /// <returns>The LocalStack resource builder.</returns>
+    /// <remarks>The last call wins. On a disabled resource the call does nothing.</remarks>
     public static IResourceBuilder<LocalStackResource> WithLogLevel(
         this IResourceBuilder<LocalStackResource> builder, LocalStackLogLevel level)
     {

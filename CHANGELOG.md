@@ -20,11 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two enabled LocalStack resources are rejected before startup. The same [composition guard](docs/CONFIGURATION.md#supported-combinations) rejects DynamoDB Local alongside an enabled LocalStack resource, regardless of declaration order or whether `UseLocalStack` was called.
 - An explicit LocalStack region now wins over `WithReference(awsConfig)`. See [region precedence](docs/UPGRADING.md#region-precedence).
 - The AWS session token is optional. With no token, AppHost AWS SDK clients use basic credentials, event-source pollers receive an empty `AWS_SESSION_TOKEN`, and the omitted Client setting lets LocalStack.Client apply its default. See [session token migration](docs/UPGRADING.md#session-token-is-optional).
+- Missing activation for the qualified current LocalStack image now throws from `StartAsync` before Aspire creates the container. The [activation inputs](docs/CONFIGURATION.md#activation-is-not-aws-identity) are a secret parameter or secure AppHost configuration.
+- Persistent lifetime no longer pins the host port to 4566. Aspire can persist and reuse its dynamically assigned host port.
 
 ### Removed
 
 - The `AddLocalStack` overloads, including the Client-shaped overload, are replaced by [one entry](docs/UPGRADING.md#one-addlocalstack-entry). Configure container behavior on the returned builder.
 - The legacy AppHost `LocalStack:*` section and its `UseSsl` and `UseLegacyPorts` flags are no longer read. See [configuration migration](docs/UPGRADING.md#move-to-the-canonical-apphost-section).
+- `LocalStackContainerOptions` and its extensions (including `WithLegacy` and literal `WithAuthToken`) are removed. Use [native Aspire container configuration and the LocalStack builder methods](docs/UPGRADING.md#configure-the-container-on-the-resource-builder). `WithEagerServices` takes service names instead of the Client's `AwsService` enum.
 - **Client-shaped hosting APIs.** Migrate these entries to the package-owned configuration and resource model:
   - `AddLocalStackOptions()`: configure `Aspire:Hosting:LocalStack` and call `AddLocalStack`.
   - `ILocalStackResource.Options` and `LocalStackResource.Options`: retain the configuration in the AppHost rather than reading Client options back from the resource.
@@ -35,6 +38,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `LocalStackConfigurationExtensions.WithConfigOptions`, `WithEdgePort`, `WithLocalStackHost`, and `WithUseSsl`: endpoints are discovered through Aspire. Use `WithEndpoint` to set a fixed host port when needed.
 
   Recompile and migrate callers of removed methods, constructors, or property getters; already-compiled callers cannot bind to them. Externally implemented `ILocalStackResource` instances no longer supply hosting state and cannot be used with this package's wiring; create the resource with `AddLocalStack` instead. The 13.x line is unsupported.
+
+### Fixed
+
+- [#24](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/24): SQS `QueueUrl` follows the requesting workload's address instead of a single shared host address.
+- [#34](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/34): Resource-specific health checks share one named HTTP client registration per AppHost.
+- [#35](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/35): The package sets `DOCKER_HOST` only when mounting the Docker socket with `WithDockerSocket()`.
 
 ## [13.6.0] - 2026-11-15
 

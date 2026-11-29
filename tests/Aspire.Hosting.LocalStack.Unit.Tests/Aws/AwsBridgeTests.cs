@@ -77,7 +77,7 @@ public class AwsBridgeTests
     {
         var builder = CreateRunBuilder();
         var logger = CaptureAppHostLogs(builder);
-        var enabled = builder.AddLocalStack("enabled");
+        var enabled = builder.AddLocalStack("enabled").WithLegacyRuntime();
         var disabled = builder.AddLocalStack("disabled", options => options.WithEnabled(false));
         var unrelated = builder.AddContainer("unrelated", "unused-test-image");
         var worker = builder.AddContainer("worker", "unused-test-image")

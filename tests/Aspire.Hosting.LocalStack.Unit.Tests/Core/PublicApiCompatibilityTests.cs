@@ -6,20 +6,14 @@ public class PublicApiCompatibilityTests
     private static readonly Type StringType = typeof(string);
     private static readonly Type LegacyOptionsType = typeof(ILocalStackOptions);
     private static readonly Type AwsConfigType = typeof(IAWSSDKConfig);
-    private static readonly Type ContainerCallbackType = typeof(Action<LocalStackContainerOptions>);
     private static readonly Type HostingCallbackType = typeof(Action<LocalStackHostingOptions>);
 
     [Test]
     public async Task AddLocalStack_Should_Remove_Released_AllOptional_ClientOptions_Overload()
     {
-        var method = FindPublicAddLocalStack(
-            BuilderType,
-            StringType,
-            LegacyOptionsType,
-            AwsConfigType,
-            ContainerCallbackType);
-
-        await Assert.That(method).IsNull();
+        var methods = PublicAddLocalStackMethods().Where(method => method.GetParameters()
+            .Any(parameter => parameter.ParameterType == LegacyOptionsType || parameter.ParameterType == AwsConfigType));
+        await Assert.That(methods).IsEmpty();
     }
 
     [Test]
@@ -90,47 +84,31 @@ public class PublicApiCompatibilityTests
     }
 
     [Test]
-    public async Task AwsService_Should_Remain_NonObsolete()
+    public async Task Vendor_Fluent_Methods_Extend_The_LocalStack_Builder()
     {
-        await Assert.That(typeof(AwsService).GetCustomAttribute<ObsoleteAttribute>()).IsNull();
+        var localStackBuilder = typeof(IResourceBuilder<LocalStackResource>);
+        await AssertVendorExtension("WithAuthToken", localStackBuilder, typeof(IResourceBuilder<ParameterResource>));
+        await AssertVendorExtension("WithLegacyRuntime", localStackBuilder);
+        await AssertVendorExtension("WithEagerServices", localStackBuilder, typeof(string[]));
+        await AssertVendorExtension("WithDockerSocket", localStackBuilder);
+        await AssertVendorExtension("WithLogLevel", localStackBuilder, typeof(LocalStackLogLevel));
+        var assembly = typeof(LocalStackResource).Assembly;
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStack.LocalStackContainerOptions")).IsNull();
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStackContainerOptionsExtensions")).IsNull();
     }
 
-    [Test]
-    public async Task Runtime_Preset_Should_Be_An_Additive_Options_Extension()
+    private static async Task AssertVendorExtension(string name, Type builder, params Type[] parameters)
     {
-        var method = typeof(LocalStackContainerOptionsExtensions).GetMethod(
-            nameof(LocalStackContainerOptionsExtensions.WithLegacy),
-            BindingFlags.Public | BindingFlags.Static,
-            [typeof(LocalStackContainerOptions), typeof(bool)]);
-
-        await Assert.That(method).IsNotNull();
-        await Assert.That(method!.ReturnType).IsEqualTo(typeof(LocalStackContainerOptions));
-        await Assert.That(method.GetParameters()[1].IsOptional).IsTrue();
-        await Assert.That(method.GetParameters()[1].DefaultValue is true).IsTrue();
+        var methods = typeof(LocalStackResourceBuilderExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => string.Equals(method.Name, name, StringComparison.Ordinal)).ToArray();
+        await Assert.That(methods).HasSingleItem();
+        var method = methods.Single();
+        await Assert.That(method.GetParameters().Select(parameter => parameter.ParameterType))
+            .IsEquivalentTo([builder, .. parameters], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(method.ReturnType).IsEqualTo(builder);
+        await Assert.That(method.GetCustomAttribute<ExtensionAttribute>()).IsNotNull();
         await Assert.That(method.GetCustomAttribute<ObsoleteAttribute>()).IsNull();
     }
-
-    [Test]
-    public async Task Activation_Input_Should_Be_Additive_Options_Overloads()
-    {
-        var extensionType = typeof(LocalStackContainerOptionsExtensions);
-        var literal = extensionType.GetMethod(nameof(LocalStackContainerOptionsExtensions.WithAuthToken),
-            BindingFlags.Public | BindingFlags.Static, [typeof(LocalStackContainerOptions), typeof(string)]);
-        var parameter = extensionType.GetMethod(nameof(LocalStackContainerOptionsExtensions.WithAuthToken),
-            BindingFlags.Public | BindingFlags.Static,
-            [typeof(LocalStackContainerOptions), typeof(IResourceBuilder<ParameterResource>)]);
-
-        await Assert.That(literal).IsNotNull();
-        await Assert.That(parameter).IsNotNull();
-        await Assert.That(literal!.ReturnType).IsEqualTo(typeof(LocalStackContainerOptions));
-        await Assert.That(parameter!.ReturnType).IsEqualTo(typeof(LocalStackContainerOptions));
-    }
-
-    private static MethodInfo? FindPublicAddLocalStack(params Type[] parameterTypes)
-        => typeof(LocalStackResourceBuilderExtensions).GetMethod(
-            nameof(LocalStackResourceBuilderExtensions.AddLocalStack),
-            BindingFlags.Public | BindingFlags.Static,
-            parameterTypes);
 
     private static IEnumerable<MethodInfo> PublicAddLocalStackMethods()
         => typeof(LocalStackResourceBuilderExtensions)

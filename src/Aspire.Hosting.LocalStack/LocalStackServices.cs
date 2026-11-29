@@ -11,4 +11,22 @@ public static class LocalStackServices
 
     /// <summary>Amazon DynamoDB.</summary>
     public const string DynamoDb = "dynamodb";
+
+    /// <summary>Amazon SNS.</summary>
+    public const string Sns = "sns";
+
+    /// <summary>AWS Lambda.</summary>
+    public const string Lambda = "lambda";
+
+    /// <summary>AWS CloudFormation.</summary>
+    public const string CloudFormation = "cloudformation";
+
+    /// <summary>AWS Identity and Access Management.</summary>
+    public const string Iam = "iam";
+
+    /// <summary>AWS Security Token Service.</summary>
+    public const string Sts = "sts";
+
+    /// <summary>AWS Systems Manager.</summary>
+    public const string Ssm = "ssm";
 }

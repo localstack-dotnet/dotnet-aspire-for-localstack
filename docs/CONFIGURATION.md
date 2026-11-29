@@ -12,7 +12,7 @@ This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting
 | `WithImage`, `WithImageRegistry`, `WithImageTag` | Image, registry, tag | Selected runtime preset | Override the selected image |
 | `WithDockerSocket` | — | Not mounted | Mount Docker socket for Lambda support |
 | `WithLogLevel` | `LocalStackLogLevel` | `Error` | LocalStack `LS_LOG` level |
-| `WithEnvironment` | Name and value | `DEBUG=0` | Set `DEBUG` or other container environment variables |
+| `WithEnvironment` | Name and value | No `DEBUG` setting | Set `DEBUG` or other container environment variables |
 
 ## Host Configuration
 
@@ -115,7 +115,9 @@ var localStack = builder.AddLocalStack().WithLegacyRuntime();
 ```
 
 Select the preset before applying native `WithImage`, `WithImageRegistry` or
-`WithImageTag` overrides.
+`WithImageTag` overrides. Aspire does not record whether a field was explicitly
+set to the same value as the default. `WithImage(image)` without a tag or
+digest selects Aspire's `latest`; pass an explicit tag to keep a pinned image.
 A different mirror, image or floating tag is custom, not a verified legacy/current
 identity. There is no runtime registry lookup, automatic downgrade or real-AWS
 fallback. An explicit override that exactly matches the qualified current image
@@ -138,35 +140,34 @@ var localStack = builder.AddLocalStack().WithAuthToken(activation);
 ```
 
 Do not hardcode tokens or commit them to configuration files. `WithAuthToken`
-requires `Secret == true` and retains the original parameter without reading its
-value. It wins over AppHost configuration; a failed explicit parameter never
-falls back. Without an explicit parameter, nonblank
-`builder.Configuration["LOCALSTACK_AUTH_TOKEN"]` becomes a private secret
-parameter with no published default before startup. Caller-owned
-secret parameters stay deferred. The package creates no automatic activation
-parameter/binding/guard when disabled or publishing, and does not remove
-caller-owned parameters used elsewhere. LocalStack itself remains excluded from
-the deployment manifest.
+requires `Secret == true`. It retains the original parameter without reading
+its value. At `BeforeStart`, the package:
 
-The exact known-current image gets a safe missing-binding error before any container
-is created: the resource reaches `FailedToStart`, and its log names the resource and
-`LOCALSTACK_AUTH_TOKEN`. `StartAsync` does not throw for it.
-Deferred bindings are left to Core's resolution/cancellation behavior;
-LocalStack validates actual token/license/entitlement validity. Legacy/custom
-images do not acquire an inferred token requirement, and supplied values are
-not stripped from them.
+1. Binds the caller's secret parameter, if present. A failed explicit parameter
+   does not fall back to AppHost configuration.
+2. Otherwise, uses nonblank AppHost configuration at `LOCALSTACK_AUTH_TOKEN`
+   to create and bind a secret parameter named `{name}-auth-token`. The package
+   truncates the resource-name prefix and trims trailing hyphens to fit Aspire's
+   64-character limit. If the name is already in use, startup rejects it. Pass
+   a secret parameter explicitly with `WithAuthToken(parameter)`.
+3. Otherwise, rejects the exact qualified current image with a
+   `DistributedApplicationException` from `StartAsync`, before container
+   creation. The error names the resource and image and lists the configuration,
+   parameter, and legacy-runtime options.
 
-Configure image/binding changes during ordinary model construction. Later generic
-Core environment calls retain their normal precedence, but deliberately injecting
-a raw string through `WithEnvironment` does not retroactively gain secret
-protection. Prefer a secret parameter. Hooks appended after this integration's
-finalization are outside the guard's ordering guarantee.
+Legacy and custom images can start without an activation parameter and keep one
+when supplied. `LOCALSTACK_AUTH_TOKEN` is managed by these two inputs; a raw
+`WithEnvironment` binding is not an activation source. Configure image and
+activation settings during ordinary model construction. Aspire resolves the
+parameter value and LocalStack validates the token and entitlement.
+
+Disabled resources and publish mode do not run activation validation or create
+an automatic parameter or environment binding. The package does not remove
+caller-owned parameters. LocalStack itself stays out of the deployment manifest.
 
 Secret flags protect normal framework presentation, not host/container
-administrators, arbitrary object serialization or vendor logs. Scalar selection
-is snapshotted before startup; it is not hot credential rotation.
-Persistent-container reuse/recreation and rotation still need runtime acceptance;
-the package does not delete user data or license caches to make them work.
+administrators, arbitrary object serialization or vendor logs. This is not hot
+credential rotation; the package does not delete user data or license caches.
 
 ### Shared Runtime Validation and Trusted CI
 
@@ -303,10 +304,9 @@ This sets the [`EAGER_SERVICE_LOADING=1`](https://docs.localstack.cloud/aws/capa
 
 Each nonempty `WithEagerServices` call replaces the previous list; it does not
 append to it. Calling it with no arguments leaves the existing list unchanged.
-Do not also set `SERVICES` or `EAGER_SERVICE_LOADING` with `WithEnvironment`:
-values supplied before the eager callback cause an error when Aspire evaluates
-the environment. Callbacks added after the first nonempty `WithEagerServices`
-call can overwrite those values without updating the health requirements.
+Do not also set `SERVICES` or `EAGER_SERVICE_LOADING` with `WithEnvironment`.
+If both were configured during model construction, Aspire's environment
+evaluation rejects the conflicting key regardless of declaration order.
 
 > **Enabled, preloaded and health-required sets differ.** The package emits `SERVICES` and requests eager loading, but the selected backend applies its available-provider filtering, mandatory dependencies and strict-loading policy. Do not assume the list is an exact final allow-list across images. Package health still requires every requested service to report `running`; relaxing backend restrictions does not preload or health-check everything.
 
@@ -321,7 +321,7 @@ call can overwrite those values without updating the health requirements.
 You can eagerly load any AWS service supported by LocalStack. Common examples:
 
 ```csharp
-localStack.WithEagerServices(LocalStackServices.Sqs, "sns", "secretsmanager");
+localStack.WithEagerServices(LocalStackServices.Sqs, LocalStackServices.Sns, "secretsmanager");
 ```
 
 For a complete list of supported services, check the [LocalStack health endpoint](https://docs.localstack.cloud/aws/capabilities/networking/internal-endpoints/#localstack-endpoints) at `/_localstack/health`.
@@ -354,6 +354,10 @@ Container survives application restarts. Data may persist between debugging sess
 localStack.WithLifetime(ContainerLifetime.Persistent);
 ```
 
+Aspire reuses the container only while its configuration, including the host
+port, stays the same. See [port configuration](#port-configuration) for how the
+allocated port is kept across runs.
+
 **When to use:**
 
 - Local development when you want container reuse between runs
@@ -366,17 +370,14 @@ Controls how LocalStack's port is mapped from the container to the host machine.
 
 ### Default Behavior
 
-By default, port mapping depends on container lifetime:
-
-```csharp
-// Session lifetime (Default) - uses dynamic port assignment
-localStack.WithLifetime(ContainerLifetime.Session);
-// Port will be: random available port
-
-// Persistent lifetime - uses default LocalStack port (4566)
-localStack.WithLifetime(ContainerLifetime.Persistent);
-// Port will be: 4566
-```
+Aspire allocates a host port when none is set. LocalStack still listens on
+container port `4566`; unlike 13.x, persistent lifetime does not pin the host
+port to `4566`. For the default proxyless persistent endpoint, Aspire reuses
+its allocated host port from the AppHost's user secrets or the file designated
+by `ASPIRE_SECRETS_FILE` (with `DcpPublisher:RandomizePorts=false`). If it
+cannot persist a dynamic port, Aspire warns and may recreate the container on
+restart. Use a fixed host port or an explicitly proxied endpoint if that suits
+your AppHost better.
 
 ### Static Port Mapping
 
@@ -409,10 +410,23 @@ If you encounter port conflicts:
 // Option 1: Use a different static port
 localStack.WithEndpoint("http", endpoint => endpoint.Port = 4567);
 
-// Option 2: Switch to Session lifetime for dynamic port assignment
-localStack.WithLifetime(ContainerLifetime.Session);
-// Dynamic ports are used when no host port is set.
+// Option 2: Remove the fixed port and let Aspire assign one.
 ```
+
+## Advertised Addresses
+
+With `SQS_ENDPOINT_STRATEGY=dynamic` (the default set by `AddLocalStack`),
+LocalStack derives each SQS `QueueUrl` from the request. A host workload
+receives the host address and mapped port it used; a workload on the container
+network receives the container address and target port it used. To choose a
+different strategy, call `WithEnvironment("SQS_ENDPOINT_STRATEGY", "standard")`
+after `AddLocalStack`.
+
+The package does not set `LOCALSTACK_HOST` to the host's mapped address. The
+emulator keeps its own container-network view for URLs that depend on that
+setting, such as S3 virtual-host URLs. Those URLs are not guaranteed to work
+from host workloads. This SQS behavior does not configure the SDK endpoint for
+a workload.
 
 ## Custom Container Registry
 
@@ -514,9 +528,9 @@ Controls LocalStack's [`DEBUG`](https://docs.localstack.cloud/aws/capabilities/c
 localStack.WithEnvironment("DEBUG", "1");
 ```
 
-**Values:**
+The package does not set `DEBUG` by default. LocalStack accepts:
 
-- `0` (default): Standard log level
+- `0`: Standard log level
 - `1`: Increased log level with more verbose logs (useful for troubleshooting)
 
 ### Log Level
@@ -551,7 +565,9 @@ LocalStack Lambda requires access to Docker on the host to create containers for
 localStack.WithDockerSocket();
 ```
 
-This mounts `/var/run/docker.sock` from the host into the LocalStack container, allowing it to manage Docker containers.
+This bind mounts `/var/run/docker.sock` and sets
+`DOCKER_HOST=unix:///var/run/docker.sock` in the LocalStack container. The
+package sets neither by default.
 
 ### When to use
 
@@ -574,7 +590,9 @@ For advanced scenarios, you can pass custom environment variables to the LocalSt
 localStack.WithAuthToken(activation).WithEnvironment("PERSISTENCE", "1");
 ```
 
-**Important:** Do not set `SERVICES` or `EAGER_SERVICE_LOADING` manually when using `WithEagerServices`; see [eager loading](#eager-loading) for callback ordering.
+**Important:** Use [activation configuration](#activation-is-not-aws-identity)
+for the activation token and [eager loading](#eager-loading) for `SERVICES` and
+`EAGER_SERVICE_LOADING`.
 
 **Common Use Cases:**
 
@@ -634,11 +652,14 @@ builder.AddLocalStack().WithEagerServices(LocalStackServices.Sqs, LocalStackServ
 
 ### Environment Variable Conflicts
 
-If you get an error about environment variable conflicts:
+If startup reports an environment variable conflict:
 
 ```text
-InvalidOperationException: Cannot set 'SERVICES' or 'EAGER_SERVICE_LOADING' when using WithEagerServices.
+InvalidOperationException: Cannot set 'SERVICES' when using WithEagerServices. This environment variable is managed automatically.
 ```
+
+The message names `SERVICES` or `EAGER_SERVICE_LOADING`, whichever was set with
+`WithEnvironment`.
 
 **Solution:** Pass the service names to `WithEagerServices` instead of setting those variables:
 

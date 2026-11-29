@@ -35,17 +35,6 @@ internal sealed class RuntimeTestConfiguration
     internal static Task<RuntimeTestConfiguration> ForCurrentProcessAsync(CancellationToken cancellationToken = default)
         => ProcessConfiguration.WaitAsync(cancellationToken);
 
-    internal LocalStackContainerOptions ConfigureContainer(LocalStackContainerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        if (Profile == RuntimeTestProfile.Legacy)
-        {
-            options.WithLegacy();
-        }
-
-        return options;
-    }
-
     internal IResourceBuilder<LocalStackResource> ConfigureContainer(IResourceBuilder<LocalStackResource> builder) =>
         Profile == RuntimeTestProfile.Legacy ? builder.WithLegacyRuntime() : builder;
 

@@ -14,43 +14,23 @@ That property is the cost as well as the benefit. Annotations added after a targ
 
 Origin: PR #2 (`e1537db`, `82a9d33`).
 
-## Activation uses container-only sources and a run-only metadata guard
+## Activation is a secret parameter checked before start
 
 Container activation is separate from the AWS identity used by the AppHost and workloads.
-An explicit secret parameter goes through Core's stock environment/reference binding.
-Without one, nonblank AppHost configuration becomes a private secret parameter
-without a published default before startup. Disabled/publish paths do not
-read an ambient activation source or create automatic activation resources.
+The AWS bridge validates activation after the composition guard and disabled-wait
+cleanup. The backend binds a caller-owned secret parameter or creates a secret
+parameter with Aspire's `AddParameterFromConfiguration`. Neither path resolves
+the parameter in the backend. Disabled declarations and publish mode do not
+read the activation configuration or create automatic activation resources.
 Consumer-facing precedence and runtime choices live in
 [Configuration](../CONFIGURATION.md#runtime-selection-and-container-activation).
 
-The per-resource `BeforeStartEvent` subscriber appends an environment guard after
-ordinary model construction. It checks the last effective image annotation and
-the accumulated binding metadata, never a preset-intent flag or a secret value.
-Only a qualified current identity requires a binding. The guard does not await
-parameters, stringify them, probe licensing or move the connection event/SDK hooks.
-
-On a real start (Aspire 13.6.5), the guard's `DistributedApplicationException`
-surfaces during DCP resource creation. `StartAsync` itself returns. The LocalStack
-resource reaches `FailedToStart` before any container is created, and its resource
-log carries the error, which names the resource and `LOCALSTACK_AUTH_TOKEN`.
-`ActivationGuardStartupTests` pins this behaviour.
-
-Core's cached dependency-discovery path can reuse earlier callback snapshots
-without repopulating a newly appended callback's context dictionary. To avoid a
-false missing binding, finalization gives only this container's existing
-environment callbacks a fresh annotation generation, retaining the same delegates
-at the same positions, then appends the guard. No private Core cache is inspected
-and no secret object is mutated. Callbacks cached before finalization can therefore
-execute again; callbacks should assemble deferred parameters/reference metadata
-rather than wait for secret values or depend on exactly-once side effects.
-Cached and uncached dependency discovery, including genuinely missing and late
-blank bindings, are covered independently.
-
-This is not a global last-subscriber guarantee. Environment/image edits by later
-lifecycle hooks may fall outside the guard's observed prefix; normal before/after
-Add model-construction changes are supported. Actual provider failure, container
-activation, persistent reuse and credential rotation remain runtime concerns.
+If neither source is present, the backend checks the last image annotation, not a
+preset flag. Only the qualified current identity requires a parameter. The
+`BeforeStartEvent` failure propagates from `StartAsync` before Aspire starts the
+host or creates a container. `ActivationGuardStartupTests` exercises that boundary.
+This is not a guarantee about image or environment mutations registered by later
+lifecycle hooks.
 
 ## The CDK asset uploader is redirected through AWS SDK hooks, not process environment
 
@@ -66,7 +46,25 @@ By default the health check asks LocalStack's edge endpoint whether it is up. Wi
 
 This shape arrived through an outside contribution and was reworked rather than merged as proposed. The alternatives on record in the review of [PR #8](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pull/8) were a second, separate health check for eager services, Aspire's `WithHttpHealthCheck`, and a hand-rolled `HttpClient` probe; the single-check-with-a-service-list design replaced them so that one resource has one health contract. Original work by Stuart Lang, credited in `42fe397`.
 
-Do not interpret the requested list as an exact cross-image allow-list. It remains the health-required set, so adding names makes health stricter. Each resource now registers and attaches the same literal `localstack_health_{resourceName}` key; two resources cannot collide on a shared health-registration name. This fixes health registration, not multi-backend CDK isolation.
+Do not interpret the requested list as an exact cross-image allow-list. Each
+resource attaches its own `localstack_health_{resourceName}` check. The
+named HTTP client and its log filters are shared per AppHost builder.
+
+## Advertised addresses follow the caller
+
+The package sets `SQS_ENDPOINT_STRATEGY=dynamic` and does not set
+`LOCALSTACK_HOST`. In the qualified legacy image, `localstack/localstack:4.14.0`,
+`SqsQueue.url` takes the scheme and host from the request for that strategy.
+Local endpoint tests check the host and container views and send a signed message
+to the returned `QueueUrl`. The configuration setting also exists in the
+qualified current image; see [advertised addresses](../CONFIGURATION.md#advertised-addresses)
+for the limit on other advertised URLs.
+
+Aspire [`v17.0.0`](https://github.com/microsoft/aspire/blob/v17.0.0/src/Aspire.Hosting/Dcp/DcpExecutor.cs#L848-L879)
+allocates and persists the public port of a proxyless persistent endpoint
+through the AppHost's secrets store when ports are not randomized. The package
+does not fix that port. A restart test uses a test-owned store and checks the
+persisted port, container identity, and CloudFormation stack identity.
 
 ## `WithReference` deliberately overloads Aspire's own extension
 

@@ -134,7 +134,13 @@ public static partial class LocalStackResourceBuilderExtensions
     /// <param name="name">The name of the resource.</param>
     /// <param name="configure">Optional action applied after binding AppHost configuration.</param>
     /// <returns>A resource builder, even when <see cref="LocalStackResource.IsEnabled"/> is false.</returns>
-    /// <remarks>In run mode, startup rejects two enabled LocalStack resources or an enabled LocalStack resource alongside DynamoDB Local.</remarks>
+    /// <remarks>
+    /// Configure the container on the returned builder with Aspire's container methods, such as <c>WithLifetime</c>,
+    /// <c>WithImage</c>, <c>WithEndpoint</c> and <c>WithEnvironment</c>, and with the LocalStack methods such as
+    /// <c>WithLegacyRuntime</c> and <c>WithAuthToken</c>. In run mode, startup rejects two enabled LocalStack resources
+    /// or an enabled LocalStack resource alongside DynamoDB Local, and rejects the qualified current image when no
+    /// activation token is configured.
+    /// </remarks>
     public static IResourceBuilder<LocalStackResource> AddLocalStack(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name = "localstack",
@@ -169,31 +175,16 @@ public static partial class LocalStackResourceBuilderExtensions
             .ConfigureRuntimeImage(LocalStackRuntimeCatalog.Production.Current)
             .WithHttpEndpoint(targetPort: Constants.DefaultContainerPort, name: LocalStackResource.PrimaryEndpointName)
             .WithLifetime(ContainerLifetime.Session)
-            .WithEnvironment(LocalStackConfigurationKeys.Debug, "0")
             .WithLogLevel(LocalStackLogLevel.Error)
-            .WithEnvironment(LocalStackConfigurationKeys.DockerHost, "unix:///var/run/docker.sock")
+            .WithEnvironment(LocalStackConfigurationKeys.SqsEndpointStrategy, LocalStackConfigurationKeys.SqsEndpointStrategyDynamic)
             .WithExternalHttpEndpoints()
             .ExcludeFromManifest(); // LocalStack is for local development only
-
-        builder.OnBeforeStart((_, _) =>
-        {
-            if (resource.TryGetLastAnnotation<ContainerLifetimeAnnotation>(out var lifetime) &&
-                lifetime.Lifetime == ContainerLifetime.Persistent)
-            {
-                resourceBuilder.WithEndpoint(LocalStackResource.PrimaryEndpointName,
-                    endpoint => endpoint.Port ??= Constants.DefaultContainerPort, createIfNotExists: false);
-            }
-
-            return Task.CompletedTask;
-        });
 
         resourceBuilder.ConfigureHealthCheck(builder);
 
         // Configure callback for dynamic resource configuration
         var callback = LocalStackConnectionStringAvailableCallback.CreateCallback(builder);
         resourceBuilder.OnConnectionStringAvailable(callback);
-
-        LocalStackActivationSetup.RegisterConfiguredActivation(builder, resourceBuilder);
 
         return resourceBuilder;
     }
@@ -308,14 +299,7 @@ public static partial class LocalStackResourceBuilderExtensions
         IDistributedApplicationBuilder builder)
     {
         var healthCheckName = GetHealthCheckName(resourceBuilder.Resource.Name);
-        builder.Services.AddHttpClient(Constants.LocalStackHealthClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
-
-        // Suppress noisy logs from the health check client during startup
-        builder.Services.AddLogging(logging =>
-        {
-            logging.AddFilter($"System.Net.Http.HttpClient.{Constants.LocalStackHealthClientName}.ClientHandler", LogLevel.Warning);
-            logging.AddFilter($"System.Net.Http.HttpClient.{Constants.LocalStackHealthClientName}.LogicalHandler", LogLevel.Warning);
-        });
+        ConfigureHealthClient(builder.Services);
 
         var resource = resourceBuilder.Resource;
         var endpoint = resource.PrimaryEndpoint;
@@ -344,4 +328,23 @@ public static partial class LocalStackResourceBuilderExtensions
     }
 
     internal static string GetHealthCheckName(string resourceName) => Constants.LocalStackHealthCheckName + "_" + resourceName;
+
+    private static void ConfigureHealthClient(IServiceCollection services)
+    {
+        // Each emulator has its own health check; the named client and its log filters are shared.
+        if (services.Any(static descriptor => descriptor.ServiceType == typeof(LocalStackHealthClientRegistration)))
+        {
+            return;
+        }
+
+        services.AddSingleton(new LocalStackHealthClientRegistration());
+        services.AddHttpClient(Constants.LocalStackHealthClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
+        services.AddLogging(logging =>
+        {
+            logging.AddFilter($"System.Net.Http.HttpClient.{Constants.LocalStackHealthClientName}.ClientHandler", LogLevel.Warning);
+            logging.AddFilter($"System.Net.Http.HttpClient.{Constants.LocalStackHealthClientName}.LogicalHandler", LogLevel.Warning);
+        });
+    }
+
+    private sealed class LocalStackHealthClientRegistration;
 }

@@ -2,12 +2,6 @@ using Aspire.Hosting.LocalStack.Container;
 
 namespace Aspire.Hosting.LocalStack.Internal;
 
-internal enum LocalStackRuntimePreset
-{
-    Current,
-    Legacy,
-}
-
 internal enum LocalStackRuntimeKind
 {
     KnownCurrent,
@@ -23,5 +17,3 @@ internal sealed record LocalStackRuntimeCatalog(LocalStackRuntimeImage Current, 
         new LocalStackRuntimeImage(LocalStackContainerImageTags.Registry, LocalStackContainerImageTags.Image, LocalStackContainerImageTags.Tag, null),
         new LocalStackRuntimeImage(LocalStackContainerImageTags.Registry, LocalStackContainerImageTags.Image, LocalStackContainerImageTags.LegacyTag, null));
 }
-
-internal sealed record LocalStackRuntimeSelection(LocalStackRuntimeImage Image, LocalStackRuntimeKind Kind);

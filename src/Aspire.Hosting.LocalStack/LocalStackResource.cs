@@ -62,10 +62,12 @@ public sealed class LocalStackResource : ContainerResource, ILocalStackResource,
 
     string IAwsEmulatorBackend.EnabledConfigurationKey => LocalStackConfigurationKeys.Enabled;
 
-    void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
-    {
-        // Activation validation runs in the container's environment callback.
-    }
+    void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent) =>
+        LocalStackActivation.ValidateBeforeStart(this, builder, startEvent);
+
+    internal IResourceBuilder<ParameterResource>? ActivationParameter { get; set; }
+
+    internal bool ActivationBound { get; set; }
 
     internal ImmutableArray<string> EagerServices { get; private set; } = [];
 

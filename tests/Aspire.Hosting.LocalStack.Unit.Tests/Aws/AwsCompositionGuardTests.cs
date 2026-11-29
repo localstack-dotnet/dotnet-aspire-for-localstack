@@ -21,7 +21,7 @@ public class AwsCompositionGuardTests
         await using var app = CreateRunModel(builder =>
         {
             builder.AddLocalStack("disabled", options => options.WithEnabled(false));
-            builder.AddLocalStack("enabled");
+            builder.AddLocalStack("enabled").WithLegacyRuntime();
         });
 
         await Assert.That(() => AwsBridgeTests.PublishBeforeStartAsync(app)).ThrowsNothing();
@@ -77,7 +77,7 @@ public class AwsCompositionGuardTests
     {
         await using var app = CreateRunModel(builder =>
         {
-            builder.AddLocalStack("emulator");
+            builder.AddLocalStack("emulator").WithLegacyRuntime();
             builder.AddAWSLambdaServiceEmulator();
         });
 
