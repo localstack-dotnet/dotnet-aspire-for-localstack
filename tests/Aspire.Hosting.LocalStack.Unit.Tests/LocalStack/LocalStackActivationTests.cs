@@ -486,6 +486,35 @@ public class LocalStackActivationTests
     }
 
     [Test]
+    public async Task Limit_A_Raw_Value_From_ConnectionStringAvailable_Misses_A_Persistent_Explicit_Start_Creation_And_Wins_On_Restart()
+    {
+        // Limit pin: on the first creation the caller's token sticks, because Aspire evaluates this container before
+        // ConnectionStringAvailable. On a restart the late raw value is evaluated after the package's callback and wins,
+        // deliberately the opposite of the precedence rule.
+        var builder = CreateRunBuilder();
+        var caller = builder.AddParameter("caller-token", () => "synthetic-caller", secret: true);
+        var localStack = builder.AddLocalStack("emulator").WithLifetime(ContainerLifetime.Persistent).WithExplicitStart()
+            .WithAuthToken(caller);
+        builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(localStack.Resource, (_, _) =>
+        {
+            localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
+            return Task.CompletedTask;
+        });
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
+        var created = await EvaluateEnvironment(builder, localStack.Resource);
+        await PublishConnectionStringAvailable(app, localStack.Resource);
+        await StartResource(app, localStack.Resource);
+        await StartResource(app, localStack.Resource);
+        var restarted = await EvaluateEnvironment(builder, localStack.Resource);
+
+        await Assert.That(ReferenceEquals(created["LOCALSTACK_AUTH_TOKEN"], caller.Resource)).IsTrue();
+        await Assert.That(restarted["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo("synthetic-raw-token");
+    }
+
+    [Test]
     public async Task Caller_Token_Reaches_A_Persistent_Explicit_Start_Container_Created_Before_Its_Start_Event()
     {
         var builder = CreateRunBuilder();
@@ -735,7 +764,7 @@ public class LocalStackActivationTests
         app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
             new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
 
-    private const string TooLateGuidance = "a WithEnvironment value counts only when it is set while the AppHost model is built";
+    private const string TooLateGuidance = "a WithEnvironment value set after the package adds this check does not count";
 
     private static async Task AssertTooLateRawValue(
         IDistributedApplicationBuilder builder, DistributedApplication app, LocalStackResource resource, bool callerOwned)
@@ -758,13 +787,19 @@ public class LocalStackActivationTests
     {
         await PublishBeforeStart(app);
         await AllocateEndpoints(app, resource);
+        await PublishConnectionStringAvailable(app, resource);
+        await StartResource(app, resource);
+    }
+
+    /// <summary>Allocates the host endpoint, which the connection string needs, and publishes ConnectionStringAvailable.</summary>
+    private static Task PublishConnectionStringAvailable(DistributedApplication app, LocalStackResource resource)
+    {
         var endpoint = resource.Annotations.OfType<EndpointAnnotation>().Single();
         endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork,
             new AllocatedEndpoint(endpoint, "localhost", 12345, EndpointBindingMode.SingleAddress,
                 targetPortExpression: null, networkId: KnownNetworkIdentifiers.LocalhostNetwork));
-        await app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
+        return app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
             new ConnectionStringAvailableEvent(resource, app.Services));
-        await StartResource(app, resource);
     }
 
     /// <summary>Publishes the event Aspire raises once per run after allocating the resource's endpoints, before creating it.</summary>

@@ -175,8 +175,13 @@ late when it is written:
 - on any other resource: from a `BeforeResourceStarted` handler registered after
   the package's.
 
-Set the token while the AppHost model is built, or use `WithAuthToken` or
-configuration, which have no such limit.
+On a persistent explicit-start resource, a value from a `ConnectionStringAvailable`
+or `BeforeResourceStarted` handler is not part of the container Aspire creates at
+application start, so the package's token stays until the environment is
+evaluated again, for example on a restart.
+
+A value written while the AppHost model is built, or from a `BeforeStart`
+handler, is in time. `WithAuthToken` and configuration have no such limit.
 
 The exact qualified current image needs one of the three sources. A
 `WithEnvironment` value that is empty or only whitespace counts as missing. A

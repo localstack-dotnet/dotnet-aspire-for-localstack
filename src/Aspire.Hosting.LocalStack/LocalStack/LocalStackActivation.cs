@@ -135,7 +135,7 @@ internal static partial class LocalStackActivation
                 $"LocalStack resource '{resource.Name}' needs an activation token for image {image.Image}:{image.Tag}. " +
                 $"Configure {LocalStackConfigurationKeys.AuthToken}, pass a secret parameter with WithAuthToken(...), or call WithLegacyRuntime(). " +
                 $"A blank {LocalStackConfigurationKeys.AuthToken} set with WithEnvironment does not count. " +
-                "Prefer WithAuthToken(...) or configuration; a WithEnvironment value counts only when it is set while the AppHost model is built.");
+                "Prefer WithAuthToken(...) or configuration; a WithEnvironment value set after the package adds this check does not count.");
         }
     }
 

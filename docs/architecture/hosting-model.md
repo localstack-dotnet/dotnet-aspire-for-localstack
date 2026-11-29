@@ -61,14 +61,30 @@ the raw value is missing or blank. Aspire then logs the error to the resource, m
 explicit-start container before any start command, and `ActivationOverrideWarningTests`
 checks the warning on a real start and on a restart.
 
-The remaining blind spot is a `WithEnvironment` added after the callback. On an
-explicit-start resource that means one from `ConnectionStringAvailableEvent` or
-`BeforeResourceStartedEvent` handlers, or from a `ResourceEndpointsAllocatedEvent`
-handler registered after the backend's. On any other resource it means one from a
-`BeforeResourceStartedEvent` handler registered after the backend's. Such a value is
-evaluated after the callback, so it overwrites the package's token, and on the
-current image without a package source the callback has already failed the start.
-Tests pin both cases.
+The remaining blind spot is a `WithEnvironment` added after the callback. Such a
+value is evaluated after it, so it overwrites the package's token. On the current
+image without a package source, the callback has already failed the start. What
+counts as after depends on the path:
+
+- On a resource that is not explicit-start, a `BeforeResourceStartedEvent` handler
+  registered after the backend's.
+- On a persistent explicit-start resource, a `ResourceEndpointsAllocatedEvent`
+  handler registered after the backend's. A value written from
+  `ConnectionStringAvailableEvent` or `BeforeResourceStartedEvent` handlers misses
+  the first creation: Aspire evaluates that container before both events, and the
+  later explicit start only starts it. The package's token stays until the
+  environment is evaluated again, for example on a restart, and then the late
+  value wins.
+- On a non-persistent explicit-start resource, Aspire creates the container only
+  after `ConnectionStringAvailableEvent` and `BeforeResourceStartedEvent`. Because
+  every explicit-start resource binds at endpoint allocation, a value written from
+  either event is too late here as well. The conservative choice exists because
+  Aspire 17.0 has no public, non-experimental API for a resource's effective
+  lifetime.
+
+Tests pin the later start handler, the later allocation handler, and the
+`ConnectionStringAvailableEvent` value on a persistent explicit-start creation and
+restart.
 
 ## The CDK asset uploader is redirected through AWS SDK hooks, not process environment
 

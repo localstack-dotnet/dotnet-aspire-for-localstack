@@ -36,7 +36,7 @@ public class ActivationGuardStartupTests
         var guardLog = await capture.Found.Task.WaitAsync(cancellationToken);
         await Assert.That(guardLog).Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(")
             .And.Contains("A blank LOCALSTACK_AUTH_TOKEN set with WithEnvironment does not count")
-            .And.Contains("a WithEnvironment value counts only when it is set while the AppHost model is built");
+            .And.Contains("a WithEnvironment value set after the package adds this check does not count");
         await Assert.That(snapshots[^1].State?.Text).IsEqualTo(KnownResourceStates.FailedToStart);
         foreach (var property in snapshots.SelectMany(snapshot => snapshot.Properties).Where(property => property.Name == "container.id"))
         {
@@ -72,7 +72,7 @@ public class ActivationGuardStartupTests
                 .Select(property => property.Value?.ToString() ?? string.Empty)).All(static id => id.Length == 0);
             var guardLog = await capture.Found.Task.WaitAsync(cancellationToken);
             await Assert.That(guardLog).Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(")
-                .And.Contains("a WithEnvironment value counts only when it is set while the AppHost model is built");
+                .And.Contains("a WithEnvironment value set after the package adds this check does not count");
         }
         finally
         {
