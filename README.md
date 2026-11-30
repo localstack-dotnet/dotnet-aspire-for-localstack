@@ -193,7 +193,7 @@ The Client settings follow the standard [.NET configuration hierarchy](https://l
 
 ## Features
 
-- **Auto-Configuration**: A single `UseLocalStack()` call [wires supported resources](#host-configuration-apphost)
+- **Auto-Configuration**: A single `UseLocalStack(localStack)` call [wires supported resources](#host-configuration-apphost)
 - **Manual Configuration**: Fine-grained control with explicit `WithReference()` calls for each resource
 - **AWS Service Integration**: Works with CloudFormation templates, CDK stacks, and AWS service clients
 - **Automatic Fallback**: Falls back to real AWS services when LocalStack is disabled

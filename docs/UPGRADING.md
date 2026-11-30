@@ -2,6 +2,9 @@
 
 ## 13.x to 17.0
 
+The "before" examples describe 13.6.0, the last 13.x release; earlier 13.x
+versions did not have every feature shown.
+
 Migrate and rebuild the AppHost. Already compiled calls to removed signatures
 cannot bind to their replacements. These changes apply to hosting code, not to
 workloads that configure LocalStack.Client themselves.
@@ -276,8 +279,9 @@ Ordinary referenced workloads received the `LocalStack__*` settings and
 they did not get a native AWS SDK endpoint from the package. The two pollers
 received a named connection too, but used native `AWS_*` settings for their
 endpoints, credentials (including the resolved session token), and region.
-With `UseLocalStack`, the package warned when it observed LocalStack.Client
-proxy routing and a native `AWS_ENDPOINT_URL*` setting on the same workload.
+With `UseLocalStack`, the package warned when it observed both LocalStack.Client
+proxy configuration and a native `AWS_ENDPOINT_URL*` setting on a
+LocalStack-wired workload.
 If the Floci toolkit supplied that endpoint, the same warning applied. The
 check did not detect Floci itself, select a winner, or reject the workload.
 

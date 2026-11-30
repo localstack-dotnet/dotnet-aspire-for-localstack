@@ -1,6 +1,6 @@
 # Hosting Model
 
-Date: 2026-11-28
+Date: 2026-11-30
 
 How this package attaches itself to an Aspire application, and why its runtime and API boundaries are shaped the way they are. Everything here describes current behavior. It records constraints whose reasoning would otherwise require pull-request comments or commit archaeology; the changelog's API inventory and the XML documentation remain separate.
 
