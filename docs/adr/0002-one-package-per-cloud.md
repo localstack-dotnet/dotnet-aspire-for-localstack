@@ -6,7 +6,7 @@ status: accepted (17.0, implementation pending)
 
 The AWS package and the Azure package each contain their cloud's bridge and every supported backend for that cloud: LocalStack and Floci. Dependency weight follows the cloud a developer uses, and the bridge-to-backend contract stays internal, so it can change without breaking anyone. The backend folders never reference each other, so splitting a vendor into its own package later is a mechanical extraction.
 
-Package IDs keep the current scheme (`LocalStack.Aspire.Hosting`, `LocalStack.Aspire.Hosting.Azure`) unless the `Aspire.Hosting.*` prefix is shared with this project, in which case they become `Aspire.Hosting.LocalStack` and `Aspire.Hosting.LocalStack.Azure`. The namespace is `Aspire.Hosting.LocalStack[.Azure]` either way.
+The package IDs are `LocalStack.Aspire.Hosting` and `LocalStack.Aspire.Hosting.Azure`. The namespaces are `Aspire.Hosting.LocalStack` and `Aspire.Hosting.LocalStack.Azure`.
 
 **Considered options:** vendor × cloud packages with a public bridge package make the bridge public API; one package per vendor or a single package makes every app carry both clouds' dependencies.
 
