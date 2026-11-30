@@ -6,7 +6,7 @@ How this package attaches itself to an Aspire application, and why its runtime a
 
 ## Wiring is deferred to the connection-string callback
 
-`AddLocalStack` creates the container resource and registers the AWS bridge. The work that needs the container's real endpoint — emitting `LocalStack__*` to referencing workloads, pointing the CloudFormation client at LocalStack, overriding CDK credentials, customizing the asset-upload endpoint — is still registered as a single callback keyed on `ConnectionStringAvailableEvent` (`Internal/LocalStackConnectionStringAvailableCallback.cs:19`). The callback fires once the container's endpoint is allocated, and dispatches per resource kind from there.
+`AddLocalStack` creates the container resource and registers the AWS bridge. A single `ConnectionStringAvailableEvent` callback runs the work that needs the allocated endpoint. It emits `LocalStack__*` to ordinary referenced workloads and native `AWS_*` settings to the SQS and DynamoDB Streams pollers. It also points the CloudFormation client at LocalStack, overrides CDK credentials, and customizes the asset-upload endpoint.
 
 The endpoint is the reason. Aspire assigns the host port late, and under the default session lifetime it is dynamic, so nothing downstream can be computed at model-construction time. Registering at event time also gives this package a property it quietly depends on: **its environment callbacks always run last**, because they are added after everything else has registered its own.
 

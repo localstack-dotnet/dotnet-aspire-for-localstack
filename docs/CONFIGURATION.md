@@ -1,6 +1,6 @@
 # LocalStack Configuration Guide
 
-This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting integration no longer receives updates. See the [upgrade guide](UPGRADING.md) to migrate an existing AppHost. Referenced workloads still receive the `LocalStack__*` settings used by LocalStack.Client.
+This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting integration no longer receives updates. See the [upgrade guide](UPGRADING.md) to migrate an existing AppHost, or [configuration integration](../README.md#configuration-integration) for the settings passed to workloads.
 
 ## Quick Reference
 
@@ -407,14 +407,13 @@ Controls how LocalStack's port is mapped from the container to the host machine.
 
 ### Default Behavior
 
-Aspire allocates a host port when none is set. LocalStack still listens on
-container port `4566`; unlike 13.x, persistent lifetime does not pin the host
-port to `4566`. For the default proxyless persistent endpoint, Aspire reuses
-its allocated host port from the AppHost's user secrets or the file designated
-by `ASPIRE_SECRETS_FILE` (with `DcpPublisher:RandomizePorts=false`). If it
-cannot persist a dynamic port, Aspire warns and may recreate the container on
-restart. Use a fixed host port or an explicitly proxied endpoint if that suits
-your AppHost better.
+Aspire allocates a host port when none is set, even with persistent lifetime.
+LocalStack still listens on container port `4566`. For the default proxyless
+persistent endpoint, Aspire reuses its allocated host port from the AppHost's
+user secrets or the file designated by `ASPIRE_SECRETS_FILE`
+(with `DcpPublisher:RandomizePorts=false`). If it cannot persist a dynamic
+port, Aspire warns and may recreate the container on restart. Use a fixed host
+port or an explicitly proxied endpoint if that suits your AppHost better.
 
 ### Static Port Mapping
 

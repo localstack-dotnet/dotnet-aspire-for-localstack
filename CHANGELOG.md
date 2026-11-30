@@ -20,8 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two enabled LocalStack resources are rejected before startup. The same [composition guard](docs/CONFIGURATION.md#supported-combinations) rejects DynamoDB Local alongside an enabled LocalStack resource, regardless of declaration order or whether `UseLocalStack` was called.
 - An explicit LocalStack region now wins over `WithReference(awsConfig)`. See [region precedence](docs/UPGRADING.md#region-precedence).
 - The AWS session token is optional. With no token, AppHost AWS SDK clients use basic credentials, event-source pollers receive an empty `AWS_SESSION_TOKEN`, and the omitted Client setting lets LocalStack.Client apply its default. See [session token migration](docs/UPGRADING.md#session-token-is-optional).
-- A `LOCALSTACK_AUTH_TOKEN` value set with `WithEnvironment` is used only when neither `WithAuthToken` nor AppHost configuration supplies the token. Otherwise the package replaces it and logs a warning that does not contain the value. See [activation token precedence](docs/UPGRADING.md#activation-token-precedence).
-- Persistent lifetime no longer pins the host port to 4566. Aspire can persist and reuse its dynamically assigned host port.
+- `WithAuthToken` and AppHost configuration now take precedence over a raw `LOCALSTACK_AUTH_TOKEN` set during model construction or `BeforeStart`. Replacing the raw binding logs one warning per resource start, without the value. See [activation token precedence](docs/UPGRADING.md#activation-token-precedence).
+- Persistent lifetime no longer defaults to host port `4566` when no port is specified. Aspire can persist and reuse its dynamically assigned host port. See [port migration](docs/UPGRADING.md#configure-the-container-on-the-resource-builder).
 - The package no longer sets `LOCALSTACK_HOST` to the host's mapped address. SQS queue URLs follow the caller through `SQS_ENDPOINT_STRATEGY=dynamic`, and LocalStack keeps its own container view for other advertised URLs. See [advertised addresses](docs/UPGRADING.md#advertised-addresses).
 
 ### Removed
@@ -38,7 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `LocalStackConfigurationExtensions.WithSessionOptions`: use `WithRegion` and `WithCredentials` on `LocalStackHostingOptions`.
   - `LocalStackConfigurationExtensions.WithConfigOptions`, `WithEdgePort`, `WithLocalStackHost`, and `WithUseSsl`: endpoints are discovered through Aspire. Use `WithEndpoint` to set a fixed host port when needed.
 
-  Recompile and migrate callers of removed methods, constructors, or property getters; already-compiled callers cannot bind to them. Externally implemented `ILocalStackResource` instances no longer supply hosting state and cannot be used with this package's wiring; create the resource with `AddLocalStack` instead. The 13.x line is unsupported.
+  Recompile and migrate callers of removed methods, constructors, or property getters; already-compiled callers cannot bind to them. The wiring no longer accepts an external `ILocalStackResource` implementation through its `Options` property; create the resource with `AddLocalStack` instead. The 13.x line is unsupported.
 
 ### Fixed
 
@@ -50,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Explicit runtime and activation options.** `WithLegacy(bool enabled = true)` selects the qualified token-free compatibility preset; current runtime activation accepts an explicit scalar or a caller-owned secret parameter through `WithAuthToken`. Input precedence is fluent → exact extra-env key → host configuration. Explicit blanks suppress fallback; deferred values are not resolved during dependency discovery.
+- **Explicit runtime and activation options.** `WithLegacy(bool enabled = true)` selects the qualified token-free compatibility preset; current runtime activation accepts an explicit scalar or a caller-owned secret parameter through `WithAuthToken`. The package selects the input from the fluent call, exact extra-env key, then host configuration. Explicit blanks suppress fallback. A later raw `WithEnvironment` binding can still override the selected token, even with a blank. The activation guard does not resolve deferred values during dependency discovery.
 - **Shared runtime acceptance infrastructure.** The same declared scenarios run against the current and the legacy image, one test process per profile.
   - Each run's record (`schema_version` 2) binds the TRX and every image receipt to its `execution_id` by SHA-256. `validate-runtime` rejects stale, dirty, incomplete or mismatched evidence.
   - Reports are masked and checked for the activation token before publication, and the check fails closed.
@@ -61,7 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Canonical `Aspire:Hosting:LocalStack` configuration section.** Host settings bind from `Aspire:Hosting:LocalStack` (`Aspire__Hosting__LocalStack__*` as environment variables). The legacy `LocalStack:*` section remains honored at lower precedence; resolution runs defaults → legacy `LocalStack:*` → canonical `Aspire:Hosting:LocalStack:*` → the `configureOptions` callback → `IAWSSDKConfig.Region`.
 - **New `AddLocalStack` overloads.** `AddLocalStack()`, `AddLocalStack(name)`, `AddLocalStack(name, awsConfig, configureContainer)`, and `AddLocalStack(name, awsConfig, configureOptions, configureContainer)` replace the previous all-optional signature. `Enabled` defaults to `false`, so each overload still returns `null` — and starts no container — until LocalStack is enabled through configuration or the `configureOptions` callback.
 - **Fail-fast validation of enabled hosting options.** When LocalStack is enabled, a missing or whitespace `Region`, `AccessKeyId`, `SecretAccessKey`, or `SessionToken` throws a `DistributedApplicationException` that aggregates every invalid property name without echoing the supplied credential values. When LocalStack is disabled, validation is skipped entirely.
-- **Endpoint-conflict warning.** When LocalStack.Client proxy configuration and native `AWS_ENDPOINT_URL*` configuration coexist on the same workload, the package emits a read-only, best-effort warning through the resource logger. It never adds, removes, or overwrites environment values.
+- **Endpoint-conflict warning.** `UseLocalStack` registers a best-effort, read-only resource warning when it observes LocalStack.Client proxy configuration and native `AWS_ENDPOINT_URL*` configuration on the same LocalStack-wired workload. It does not choose between the two configurations.
 
 ### Changed
 
@@ -123,9 +123,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking Changes
 
-- **DynamoDB Local Combination Rejected**: `UseLocalStack()` now fails fast when `AddAWSDynamoDBLocal` is present
+- **DynamoDB Local Combination Rejected**: `UseLocalStack()` with enabled LocalStack rejects DynamoDB Local regardless of declaration order.
   - **Impact**:
-    - AppHosts that previously combined `UseLocalStack()` with `AddAWSDynamoDBLocal` now fail during AppHost startup
+    - The call throws immediately if DynamoDB Local is already declared; for a later declaration, the guard throws before startup.
     - Complementary compute emulators (Lambda, API Gateway, SQS/DynamoDB Streams pollers) remain supported
   - **Rationale**:
     - DynamoDB Local and LocalStack's DynamoDB are competing backends

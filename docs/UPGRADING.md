@@ -51,19 +51,27 @@ the builder returned by `AddLocalStack`:
 | `.WithLegacy()` | `.WithLegacyRuntime()` before native image overrides |
 | `.WithAuthToken(literal)` (the `WithAuthToken(string)` overload is removed) | Secure AppHost configuration at `LOCALSTACK_AUTH_TOKEN`, or `.WithAuthToken(secretParameter)` |
 
-Persistent lifetime no longer implies host port 4566. Let Aspire
-[persist the allocated port](CONFIGURATION.md#port-configuration), or set an
-explicit host port.
+In 13.x, persistent lifetime defaulted to host port `4566` only if `Port`
+was unset; an explicit `Port` took precedence. The container target port was
+`4566` in either case. In 17.0, let Aspire
+[persist the allocated host port](CONFIGURATION.md#port-configuration), or set
+an explicit host port.
 
 ### Activation token precedence
 
-Before, a raw `WithEnvironment("LOCALSTACK_AUTH_TOKEN", …)` on the LocalStack
-resource could win over the token from configuration.
+Before, the package selected a token from `WithAuthToken` on the container
+options, then `AdditionalEnvironmentVariables`, then AppHost configuration.
+A raw `WithEnvironment("LOCALSTACK_AUTH_TOKEN", …)` added after `AddLocalStack`
+during model construction overrode the package binding, even if the raw value
+was blank. On the current image, a blank override failed the activation check
+instead of falling back.
 
-After, a raw value is used only when neither `WithAuthToken` nor
-`LOCALSTACK_AUTH_TOKEN` in AppHost configuration supplies a token. Otherwise
-the package replaces it and writes a warning to the resource log that names the
-resource but not the value:
+After, `WithAuthToken(secretParameter)` takes precedence over nonblank
+`LOCALSTACK_AUTH_TOKEN` in AppHost configuration, which takes precedence over
+a raw `WithEnvironment` value set during model construction or `BeforeStart`.
+When the package replaces a raw value, it logs one warning per resource start
+and never logs the value. For handlers that add a raw value later, see the
+[activation timing exceptions](CONFIGURATION.md#activation-is-not-aws-identity).
 
 ```csharp
 // Before
@@ -75,8 +83,8 @@ var activation = builder.AddParameter("localstack-activation", secret: true);
 var localStack = builder.AddLocalStack().WithAuthToken(activation);
 ```
 
-Delete the old `WithEnvironment` line. See
-[activation](CONFIGURATION.md#activation-is-not-aws-identity) for the full order.
+Delete the old `WithEnvironment` line when moving the token to a secret
+parameter or AppHost configuration.
 
 A missing token on the current image still fails the same way as in 13.x: the
 LocalStack resource reaches `FailedToStart`, no container is created, the
@@ -144,8 +152,10 @@ rejects multiple enabled LocalStack resources before startup.
 
 ### DynamoDB Local and LocalStack cannot both be enabled
 
-Before, with LocalStack enabled, the AppHost could declare both resources if
-it did not call `UseLocalStack`:
+Before, the check only ran when the AppHost called `UseLocalStack` with an
+enabled LocalStack resource. If DynamoDB Local already existed, `UseLocalStack`
+threw immediately; if it was declared later, the guard threw before startup.
+An AppHost that did not call `UseLocalStack` could declare both resources:
 
 ```csharp
 builder.AddLocalStack("localstack");
@@ -226,7 +236,9 @@ Set `Region` in the callback to override both configuration and the reference.
 
 ### Session token is optional
 
-Before, a session token was required even for local placeholder credentials:
+Before, enabled LocalStack required a nonblank resolved session token. The
+package supplied a default, but `WithCredentials` required a third argument
+when setting local placeholder credentials explicitly:
 
 ```csharp
 var localStack = builder.AddLocalStack("localstack", awsConfig: null,
@@ -244,3 +256,32 @@ Keep the third argument if you need a session token. If omitted, AWS SDK
 event-source pollers receive an empty `AWS_SESSION_TOKEN`, while the Client
 setting is omitted so LocalStack.Client can apply its own default. Neither
 behavior changes container activation. See [Host Configuration](CONFIGURATION.md#host-configuration).
+
+### Existing AWS wiring
+
+In 13.x, `UseLocalStack(localStack)` referenced the CloudFormation templates
+and CDK stacks already declared, as well as their related projects and
+executables when the template or stack had a CloudFormation reference. The
+sweep also referenced the SQS and DynamoDB Streams event-source pollers
+already declared. Those resources did not need a second, explicit
+`WithReference(localStack)`. Imported CloudFormation stacks were outside the
+template sweep and needed an explicit reference.
+
+The CDK sweep created a bootstrap template immediately after LocalStack and
+added waits to the CDK stacks it wired. The bootstrap helper and manual
+`WaitFor` were the alternative for an AppHost that wired the CDK stack itself.
+
+Ordinary referenced workloads received the `LocalStack__*` settings and
+`ConnectionStrings__localstack` (the suffix followed the resource name);
+they did not get a native AWS SDK endpoint from the package. The two pollers
+received a named connection too, but used native `AWS_*` settings for their
+endpoints, credentials (including the resolved session token), and region.
+With `UseLocalStack`, the package warned when it observed LocalStack.Client
+proxy routing and a native `AWS_ENDPOINT_URL*` setting on the same workload.
+If the Floci toolkit supplied that endpoint, the same warning applied. The
+check did not detect Floci itself, select a winner, or reject the workload.
+
+For current workload wiring, see
+[configuration integration](../README.md#configuration-integration) for
+workloads and [session tokens](CONFIGURATION.md#host-configuration) for the
+new behavior when no session token is configured.

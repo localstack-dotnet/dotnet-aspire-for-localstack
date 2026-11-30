@@ -33,9 +33,9 @@ When explicitly disabled, this integration leaves resources on the official AWS 
 Configure LocalStack integration in your Aspire AppHost project using the package-owned hosting API:
 
 Since 13.6.0 the package defaults to a qualified current LocalStack image, which
-requires `LOCALSTACK_AUTH_TOKEN` from secure AppHost configuration and suitable
-LocalStack entitlement. AWS access keys in the example are separate from this
-activation token. See [runtime selection and activation](docs/CONFIGURATION.md#runtime-selection-and-container-activation)
+requires a `LOCALSTACK_AUTH_TOKEN` binding and suitable LocalStack entitlement.
+AWS access keys in the example are separate from this activation token.
+See [runtime selection and activation](docs/CONFIGURATION.md#runtime-selection-and-container-activation)
 for deferred secret parameters, precedence, custom images and the explicit
 token-free `WithLegacyRuntime()` compatibility preset. This selects the LocalStack
 container image independently of the AppHost version.
@@ -60,7 +60,7 @@ var awsResources = builder.AddAWSCloudFormationTemplate("resources", "template.y
 var project = builder.AddDotnetProject("api", "../MyService/MyService.csproj")
     .WithReference(awsResources);
 
-// 4. Auto-configure LocalStack for all AWS resources
+// 4. Wire the declared template and its project to LocalStack
 builder.UseLocalStack(localStack);
 
 builder.Build().Run();
@@ -86,12 +86,14 @@ var localStack = builder.AddLocalStack("localstack").WithReference(awsConfig)
 `AddLocalStack` is enabled by default. When disabled, it still returns a builder,
 but `localStack.Resource.IsEnabled` is false and no container is added.
 
-The `UseLocalStack()` method automatically:
+Call `UseLocalStack(localStack)` after declaring the resources to wire. It:
 
-- Detects all AWS resources (CloudFormation, CDK stacks)
-- Configures LocalStack endpoints for all AWS services and project resources
-- Sets up proper dependency ordering and CDK bootstrap if needed
-- Transfers LocalStack configuration to service projects via environment variables
+- References CloudFormation templates and CDK stacks, and adds the CDK bootstrap and waits when needed.
+- References projects and executables related to a template or stack with a CloudFormation reference.
+- References SQS and DynamoDB Streams event-source pollers.
+
+Use an explicit `WithReference(localStack)` for imported CloudFormation stacks
+or workloads outside the sweep.
 
 #### AppHost Configuration
 
@@ -178,13 +180,20 @@ For more details on client configuration options, see the [LocalStack.NET Client
 
 ### Configuration Integration
 
-The `LocalStack.Aspire.Hosting` host automatically transfers LocalStack configuration to service projects via environment variables. This works with the standard [.NET configuration hierarchy](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/?view=aspnetcore-9.0#configuration-providers): appsettings.json files -> Environment variables (can override appsettings) -> Command line arguments
+Workloads wired to LocalStack through `UseLocalStack` or an explicit reference
+get a named connection string (`ConnectionStrings__localstack` for the default
+resource name). Ordinary workloads also get `LocalStack__*` settings for
+LocalStack.Client, not a package-supplied native AWS SDK endpoint. SQS and
+DynamoDB Streams event-source pollers use native `AWS_*` endpoint, credential,
+and region settings instead of the Client settings.
+
+The Client settings follow the standard [.NET configuration hierarchy](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/?view=aspnetcore-9.0#configuration-providers): appsettings.json files -> Environment variables (can override appsettings) -> Command line arguments
 
 **Important**: Ensure your service projects include the [EnvironmentVariablesConfigurationProvider](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/?view=aspnetcore-9.0) in the correct order for automatic configuration to work.
 
 ## Features
 
-- **Auto-Configuration**: Single `UseLocalStack()` call automatically detects and configures all AWS resources
+- **Auto-Configuration**: A single `UseLocalStack()` call [wires supported resources](#host-configuration-apphost)
 - **Manual Configuration**: Fine-grained control with explicit `WithReference()` calls for each resource
 - **AWS Service Integration**: Works with CloudFormation templates, CDK stacks, and AWS service clients
 - **Automatic Fallback**: Falls back to real AWS services when LocalStack is disabled
