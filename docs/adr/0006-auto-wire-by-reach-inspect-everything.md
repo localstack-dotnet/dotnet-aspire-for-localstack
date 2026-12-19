@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0, implementation pending)
+status: accepted (17.0, implemented by workload auto-wiring and the identity sentinel)
 ---
 
 # Auto-wire by reach and inspect every workload
@@ -12,7 +12,7 @@ For AWS, treat a Dockerfile build as application code. A prebuilt container need
 
 Inspect every workload, including containers that receive no settings. Reject an unsignalled container's AWS credentials mount before orchestration. The read-only identity sentinel fails an individual workload's start if its visible environment supplies a forbidden identity or real-cloud endpoint. On an auto-wired workload the package owns its cloud's identity settings. Mask inherited AWS profile selections with empty `AWS_PROFILE` and `AWS__Profile` on host processes; on containers remove those model keys without injecting empty profiles.
 
-Reconcile newly discovered workloads before orchestration. An enabled AWS emulator in run mode requires sequential hosted-service startup: a concurrent start can enter the orchestrator even after an earlier service rejected the model. Reject that configuration early. Do not impose this restriction for disabled AWS declarations.
+Reconcile newly discovered workloads before orchestration. An enabled AWS emulator in run mode requires sequential hosted-service startup: a concurrent start can enter the orchestrator even after an earlier service rejected the model. Reject that configuration early. Do not impose this restriction for disabled AWS declarations. See the [hosting model](../architecture/hosting-model.md#the-identity-sentinel) for when the checks run.
 
 **Considered options:** auto-wiring every workload, including third-party containers such as Redis or Postgres, adds unused settings and startup coupling without safety, and redirects images that read cloud settings for other purposes; auto-wiring only on a reference leaves host processes with the developer's identity; network-level egress control has no public Aspire seam.
 

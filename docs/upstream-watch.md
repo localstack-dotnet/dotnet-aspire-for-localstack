@@ -4,36 +4,75 @@ Date: 2026-11-30
 
 Defects that live in upstream code, not in this package. Each entry records the evidence, what this repository does in the meantime, and the trigger that closes it. A workaround here is a holding position with an exit, never a design.
 
-## Live: Aspire has no post-StartingAsync, pre-DCP preparation hook
+## Live: appending an environment callback after a gather can drop settings
 
-In Aspire 17.0.0, [`DistributedApplication.StartAsync`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/DistributedApplication.cs#L481-L490)
-runs the `BeforeStart` hooks before starting the Generic Host, so those hooks
-cannot see changes from hosted-service `StartingAsync` callbacks. Normal
-`AddHostedService` registration appends the capture after
-[Aspire's orchestrator registration](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/DistributedApplicationBuilder.cs#L602-L606).
-The orchestrator starts DCP in its
-[`StartAsync`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/Orchestrator/OrchestratorHostService.cs#L32-L41),
-and [DCP copies the image into the spec](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/Dcp/ContainerCreator.cs#L82-L92)
-before endpoint allocation. No public Aspire hook runs between the end of the
-host's `StartingAsync` phase and DCP preparation.
+In Aspire.Hosting 17.0.0, gather a workload's environment through
+`ExecutionConfigurationBuilder.WithEnvironmentVariablesConfig()`, append a
+callback, and gather again. The first gather includes the original callback's
+setting; the second includes the appended callback's setting but loses the
+original one. A Docker-free repro with two synthetic keys shows this on
+`net10.0` and `net11.0`.
 
-The run-mode LocalStack integration prepends its own hosted-service descriptor
-without identifying or modifying Aspire's descriptor. Its `StartAsync` captures
-the image synchronously. The Generic Host awaits the entire `StartingAsync`
-phase before invoking `StartAsync` in registration order; even concurrent
-startup invokes each synchronous portion in that order
-([.NET 10](https://github.com/dotnet/runtime/blob/v10.0.15/src/libraries/Microsoft.Extensions.Hosting/src/Internal/Host.cs#L110-L126),
-[.NET 11](https://github.com/dotnet/runtime/blob/v11.0.0/src/libraries/Microsoft.Extensions.Hosting/src/Internal/Host.cs#L201-L217)).
-Run `Capture_Is_Registered_Before_The_Aspire_Orchestrator_In_The_Built_Host` in
-[`LocalStackActivationTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackActivationTests.cs)
-on each Aspire upgrade. It checks the actual hosted-service order on a built
-run-mode AppHost. The missing hook is a draft for
+[`EnvironmentCallbackAnnotation`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ApplicationModel/EnvironmentCallbackAnnotation.cs#L86-L96)
+returns the cached result for the first callback without replaying its changes
+into the new callback context.
+[`EnvironmentVariablesConfigurationGatherer`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ApplicationModel/EnvironmentVariablesConfigurationGatherer.cs#L16-L53)
+runs the appended callback on that context and uses its result as the final
+environment.
+
+The package registers workload callbacks in the builder phase of
+`BeforeStartEvent` for resources already present. It reconciles newly seen
+resources in the DI phase and again in a hosted `StartAsync` before Aspire's
+orchestrator starts gathering their environment.
+[`Preexisting_Workload_Keeps_Its_Setting_In_Two_Later_Builder_Gathers`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AutoWire/AwsWorkloadAutoWirePhaseTests.cs)
+checks that a later builder subscriber can gather an already-wired workload
+twice without losing its original setting.
+[`Late_Workload_Reconciliation_Precedes_The_First_Environment_Gather`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsIdentitySentinelTests.cs)
+checks that reconciliation does not gather and that the first gather sees both
+the workload's original setting and the emulator identity. If a workload's environment is gathered
+before the package attaches its callbacks, the early gather bypasses inspection
+and a later gather can lose previously evaluated settings.
+[`Preexisting_Workload_Loses_Its_Setting_When_Gathered_Before_Wiring`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AutoWire/AwsWorkloadAutoWirePhaseTests.cs)
+pins this for a predeclared workload. `Workload_Gathered_Before_Wiring_Loses_Its_Original_Setting`
+pins it for a workload added during startup.
+
+**Closing trigger:** an Aspire release where the repro passes.
+
+## Live: no supported hook between hosted StartingAsync and DCP start
+
+Aspire.Hosting 17.0.0 [publishes `BeforeStartEvent` before starting the Generic Host](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/DistributedApplication.cs#L481-L491).
+Aspire registers its internal
+[`OrchestratorHostService`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/DistributedApplicationBuilder.cs#L602-L606)
+while creating the builder, before extensions can append hosted services. Its
+[`StartAsync`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/Orchestrator/OrchestratorHostService.cs#L32-L41)
+starts DCP, which [copies the image into the spec](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/Dcp/ContainerCreator.cs#L82-L92)
+before endpoint allocation. Neither `BeforeStartEvent` nor a hosted
+`StartingAsync` waits for every other hosted `StartingAsync` to finish.
+
+The package uses public DI APIs to insert both the image capture and late workload
+reconciliation immediately before the orchestrator's unkeyed `IHostedService` descriptor, identified by the
+implementation type's assembly and full name. It rejects a missing registration
+instead of silently appending the service. The Generic Host
+([.NET 10](https://github.com/dotnet/runtime/blob/v10.0.15/src/libraries/Microsoft.Extensions.Hosting/src/Internal/Host.cs#L110-L134),
+[.NET 11](https://github.com/dotnet/runtime/blob/v11.0.0/src/libraries/Microsoft.Extensions.Hosting/src/Internal/Host.cs#L201-L229))
+finishes all `StartingAsync` calls before starting services. It invokes
+[synchronous startup work](https://github.com/dotnet/runtime/blob/v11.0.0/src/libraries/Microsoft.Extensions.Hosting/src/Internal/Host.cs#L436-L520)
+in registration order, even with concurrent startup enabled. With concurrent
+startup enabled, a hosted `StartAsync` failure does not prevent the host from
+invoking later services. The package therefore
+[rejects concurrent startup](CONFIGURATION.md#supported-combinations) while an
+AWS cloud emulator is enabled.
+
+[`Sentinel_Starts_Before_The_Real_Aspire_Orchestrator`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsIdentitySentinelTests.cs)
+and [`Capture_Is_Registered_Before_The_Aspire_Orchestrator_In_The_Built_Host`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackActivationTests.cs)
+pin both registrations in a real run-mode host without launching DCP. Run both
+on each Aspire upgrade. The missing hook is a draft for
 [roadmap W9](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w9--upstream);
 no upstream issue has been filed.
 
-**Removal condition:** Aspire exposes a supported hook that runs after every
-hosted `StartingAsync` and before DCP prepares resources. Move image capture to
-that hook and replace the registration-order test with a test of the new seam.
+**Closing trigger:** Aspire exposes a supported hook that runs after every hosted
+`StartingAsync` and before DCP prepares resources. Move both services to that hook
+and replace their registration-order tests with tests of the new seam.
 
 ## Live: Internal AWS hosting types recognized by name
 

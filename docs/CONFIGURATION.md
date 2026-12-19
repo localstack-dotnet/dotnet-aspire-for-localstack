@@ -100,6 +100,7 @@ other third-party emulators.
 | Two or more enabled AWS cloud emulators | Rejected before startup. |
 | One enabled AWS cloud emulator and the CommunityToolkit Floci AWS emulator (`AddFlociAws`) | Rejected before startup. The error names both resources; use one AWS emulator per AppHost. The toolkit's Floci Azure and GCP emulators are not AWS emulators and are allowed. |
 | One enabled AWS cloud emulator and DynamoDB Local | Rejected before startup. The LocalStack.Client connection style cannot send just DynamoDB to another endpoint, and tables declared in a CloudFormation or CDK stack exist only in the cloud emulator. |
+| One enabled AWS cloud emulator and concurrent hosted-service startup (`HostOptions.ServicesStartConcurrently = true`, in code or configuration) | Rejected before any hosted service starts, because the AWS cloud emulator needs sequential hosted-service startup: with concurrent startup, the host still starts Aspire's orchestrator, and with it DCP, after the package's pre-orchestrator inspection fails. |
 | Only disabled emulator declarations, with or without DynamoDB Local | Allowed. There is no emulator container or LocalStack auto-wire. AWS resources use their configured AWS account; DynamoDB Local keeps its own explicit references. |
 
 For a supported run-mode combination, startup drops waits that target disabled
@@ -128,11 +129,8 @@ they are declared in. No call on the resource is needed:
 Because the CloudFormation client targets the emulator's own address, the
 dashboard shows no AWS console link for these resources.
 
-The package adds these settings and callbacks from its own `BeforeStart`
-handler. A `WithEnvironment` call made while the model is built runs before them,
-so the package's values win; one made from a `BeforeStart` handler registered after
-`AddLocalStack` runs after them and wins. See
-[when the package writes workload settings](UPGRADING.md#workload-settings-are-written-at-startup).
+See [workload callback precedence](#conflicting-settings-stop-the-workload)
+for how the package's settings and callbacks interact with `WithEnvironment`.
 
 The emulator is an endpoint resource, not a connection string. AppHost code
 that needs its address uses `GetEndpoint("http")` on the builder, or
@@ -228,6 +226,8 @@ the AppHost's environment and the developer's identity; containers inherit none.
   JavaScript, Python, Go, Java and Rust app resources. The package adds no wait
   and no dashboard relationship, so such a workload starts even while the
   emulator is unhealthy.
+  Aspire's hidden docked-terminal host is auto-wired as a host process; an AWS CLI
+  running in an attached host shell uses that shell's emulator settings.
 - **A container** is auto-wired only on a signal: `WithReference(localStack)`,
   `WithAwsConnectionStyle(...)`, `WithReference(awsConfig)`, a reference or a
   wait to an AWS resource (the AWS integration's `WithReference(stack)` adds a
@@ -289,8 +289,13 @@ written. On Linux, macOS, and in containers the check is case-sensitive. Select
 On `AwsSdk` and `Contained`, an
 `AWS_ENDPOINT_URL_<service>` that points elsewhere, for example at a MinIO
 container, is kept; on `LocalStackClient`, one that names the emulator is kept.
-A setting added after the package's, for example from
-a `BeforeStart` handler registered after `AddLocalStack`, is not compared and wins.
+The package adds its callbacks to workloads already in the model in its builder
+`BeforeStart` handler. It wires workloads added by later builder handlers in the
+DI phase of `BeforeStart`, then reconciles workloads added after that phase just
+before the orchestrator starts. A `WithEnvironment` callback registered before
+the package's callbacks is checked against the selected connection style. A
+callback appended after them, including by a later startup handler on an
+already-wired workload, is not checked and can override them.
 
 ### AWS SDK style notes
 
@@ -326,13 +331,55 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
   `Kinesis`, yields a dotted capital `İ`, and the SDK silently does not read your
   `AWS_ENDPOINT_URL_KINESIS`. The global key is not affected.
 
-### What the connection styles do not cover
+### What the guarantee covers
 
-- Credentials written into code or baked into an image, and a profile selected
-  by name in code.
-- A container without a signal. The identity sentinel that will stop such a
-  container from starting with cloud credentials is not in this preview.
-- Settings added after the package's, as described above.
+With an enabled emulator in run mode, the AppHost assigns the emulator's
+identity to the workloads it auto-wires. The identity sentinel rejects
+the keys `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`,
+`AWS_PROFILE` and `AWS__Profile` in the model environment of other containers,
+even when a value is empty. It matches `AWS__Profile` case-insensitively. Native
+keys follow the host's environment name casing.
+
+For those containers, the sentinel also inspects the model's mount annotations.
+It rejects a bind source or container target with a `.aws` path segment, and a
+volume named `.aws`. Bind sources are compared case-insensitively on Windows and
+macOS, and case-sensitively on Linux. Container targets and volume names use
+case-sensitive matching.
+
+On any workload, the sentinel checks the model's `AWS_ENDPOINT_URL` and
+`AWS_ENDPOINT_URL_<SERVICE>` values when they are strings, `Uri` values, or
+reference expressions made entirely of literal text. It rejects endpoints at
+`amazonaws.com`, `amazonaws.com.cn`, `api.aws`, and their subdomains, including
+bare host names and host names with a port. For host processes, it also checks
+endpoint settings inherited from the AppHost environment. A same-name model
+setting that reaches the launch environment takes precedence. An empty string
+clears an inherited value; an empty literal reference expression does not,
+because Aspire drops it. Containers receive no AppHost environment settings
+through inheritance.
+
+The sentinel captures the endpoint key names and whether each points to a real
+AWS host once, at the first host workload environment evaluation that reaches
+the sentinel or in its hosted service's synchronous `StartAsync` after every
+`StartingAsync` has finished, whichever comes first. All host workloads share
+that classification, including on workload restart. Aspire copies the AppHost environment into DCP's
+launch configuration later, during the orchestrator's `StartAsync`, after DCP
+runtime and certificate preparation. A change between those two reads can make
+the sentinel's classification differ from what DCP inherits. Changes after
+DCP takes its copy do not affect the environment it passes to workloads.
+
+A violation during resource startup leaves the resource in `FailedToStart`;
+an early environment gather during `BeforeStartEvent` that reaches the sentinel
+throws on a violation and aborts AppHost startup if the exception propagates.
+If a workload's environment is gathered before the package attaches its
+callbacks, the early gather bypasses inspection and a later gather can lose
+previously evaluated settings. The cause is that
+[Aspire caches evaluated callbacks](upstream-watch.md#live-appending-an-environment-callback-after-a-gather-can-drop-settings).
+
+The sentinel does not inspect deferred values such as parameters and endpoint
+references, or callbacks added after the sentinel.
+Later launch configuration such as certificate trust, container runtime
+arguments, credentials in code or an image, and profiles selected in code are
+also outside the inspection.
 
 ## Runtime Selection and Container Activation
 
@@ -964,6 +1011,26 @@ Resource 'worker' sets 'AWS_ENDPOINT_URL', which points at an endpoint other tha
 remove the setting from the workload, or select `Contained` with
 `WithAwsConnectionStyle(AwsConnectionStyle.Contained)`. See
 [conflicting settings](#conflicting-settings-stop-the-workload).
+
+### The Identity Sentinel Rejects AWS Settings
+
+The environment-setting cases below leave the workload in `FailedToStart` when
+detected during resource startup. An [early environment gather](#what-the-guarantee-covers)
+throws instead and can abort AppHost startup.
+
+- **A container outside auto-wiring sets a credential or profile key.**
+  Remove the key. If the container uses AWS
+  locally, also select `WithAwsConnectionStyle(AwsConnectionStyle.AwsSdk)` or
+  reference the emulator with `WithReference(localStack)` so it receives the
+  emulator's settings.
+- **A container outside auto-wiring mounts a `.aws` path.** AppHost startup
+  fails. Remove the mount and use a connection style or emulator reference if
+  the container needs emulator credentials.
+- **A workload sets an endpoint on a real AWS host.** Remove the setting so its
+  connection style can supply the endpoint, or point the service at a local
+  endpoint. To run against real AWS, disable the emulator for the AppHost.
+- **A host process inherits a real AWS endpoint.** Unset the named key in the
+  AppHost environment or set the key in the AppHost model.
 
 ### Container Health Checks Fail
 

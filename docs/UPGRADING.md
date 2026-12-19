@@ -228,10 +228,10 @@ builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
 });
 ```
 
-After, the package adds the settings from its own `BeforeStart` handler. The same
-handler, registered after `AddLocalStack`, now runs after the package and its value
-wins. Remove such overrides, or move them to ordinary model construction, where the
-package's values win.
+After, the package adds its settings during startup. If the workload is already
+in the model when the package's builder-phase `BeforeStart` handler runs, a later
+handler can append a setting that goes unchecked and wins. See
+[workload callback precedence](CONFIGURATION.md#conflicting-settings-stop-the-workload).
 
 ### The emulator has no connection string
 
@@ -274,6 +274,28 @@ builder.AddExecutable("worker", "node", "../worker", "index.js"); // AwsSdk styl
 Keep `WithReference(localStack)` where you want the wait and the dashboard
 relationship; auto-wiring adds neither. Select `Contained` for a host process
 that must reach neither the emulator nor the real cloud.
+
+### Containers that carried AWS credentials now need a connection style or a reference
+
+Before, containers could start with independently supplied AWS credentials:
+
+```csharp
+builder.AddContainer("consumer", "my-image")
+    .WithEnvironment("AWS_ACCESS_KEY_ID", "example-key")
+    .WithEnvironment("AWS_SECRET_ACCESS_KEY", "example-secret");
+```
+
+After, remove the supplied credentials and select a style so the container
+receives the emulator's credentials:
+
+```csharp
+builder.AddContainer("consumer", "my-image")
+    .WithAwsConnectionStyle(AwsConnectionStyle.AwsSdk);
+```
+
+Use `WithReference(localStack)` to select the default style for containers and
+wait for the emulator. Remove developer credential mounts as part of the
+migration. See [identity sentinel errors](CONFIGURATION.md#the-identity-sentinel-rejects-aws-settings).
 
 ### Non-.NET workloads get the AWS SDK style
 

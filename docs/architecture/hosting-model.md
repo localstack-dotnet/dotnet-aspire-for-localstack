@@ -7,23 +7,24 @@ How this package attaches itself to an Aspire application, and why its runtime a
 ## Auto-wire rules register deferred callbacks once
 
 `AddLocalStack` creates the container resource and registers the AWS bridge. In
-run mode the bridge's `BeforeStartEvent` handler runs one auto-wire sweep over the
-final model. Each rule in `Aws/AutoWire/` handles one kind of AWS resource, and the
-first rule that applies wins:
+run mode, the bridge wires the model in the builder and DI phases of
+`BeforeStartEvent`, then reconciles new workloads just before the orchestrator
+starts. Each rule in `Aws/AutoWire/` handles one kind of resource, and the first
+applicable rule wins.
 
-- The event-source poller rule recognizes the Lambda tooling's SQS and DynamoDB
-  Streams pollers by their internal type names, makes them wait for the emulator,
-  and adds one environment callback that writes the standard AWS endpoint,
-  credentials and region.
-- The CloudFormation rule covers templates, imported stacks and CDK stacks. It
-  makes them wait for the emulator and subscribes to the emulator's
-  `ResourceEndpointsAllocatedEvent`. That handler assigns a CloudFormation client
-  whose service URL is the emulator's host endpoint and, for a CDK stack, a
-  profileless region-pinned AWS SDK configuration and the CDK process hooks below.
-
-- The workload rules come last: AWS local tools, then host processes, then
-  containers with a signal. Each adds one environment callback that writes the
-  workload's connection style, described below.
+- The builder-phase subscriber inserts CDK bootstrap and wires CloudFormation
+  templates, imported stacks and CDK stacks before AWS takes its provisioning
+  snapshot. The CloudFormation rule makes them wait for the emulator and
+  subscribes to the emulator's `ResourceEndpointsAllocatedEvent`. That handler
+  assigns a CloudFormation client whose service URL is the emulator's host
+  endpoint and, for a CDK stack, a profileless region-pinned AWS SDK
+  configuration and the CDK process hooks below. The builder subscriber then
+  wires and attaches the identity sentinel to workloads already in the model.
+- The DI subscriber runs after all builder-phase subscribers and handles only
+  newly seen workloads. The same workload rules apply in every pass: first the
+  Lambda tooling's SQS and DynamoDB Streams pollers, which wait for the
+  emulator and receive its endpoint, credentials and region; then AWS local
+  tools, host processes, and containers with a signal.
 
 Every auto-wired resource is marked, so a second `BeforeStartEvent` on an
 unchanged model adds nothing.
@@ -39,9 +40,9 @@ so a restart does not run the handlers again.
 
 In 13.6.0, the package did this work in a `ConnectionStringAvailableEvent` callback,
 which made its environment callbacks run after everything else. Those callbacks
-now come from the bridge's `BeforeStartEvent` handler. A `WithEnvironment` added
-while the model is built runs before them; one added from a later `BeforeStart`
-handler runs after them and wins. The emulator is an endpoint resource and has no
+now come from the workload's first wiring pass. See
+[workload callback precedence](../CONFIGURATION.md#conflicting-settings-stop-the-workload).
+The emulator is an endpoint resource and has no
 connection string ([ADR 0007](../adr/0007-emulators-are-endpoint-resources.md)).
 
 The `Aws/` layer takes the endpoint and identity only from the backend contract
@@ -119,8 +120,8 @@ clears Aspire's cached environment results and evaluates the callback again.
 Without a package source, the backend checks Aspire's rendered image
 reference, captured synchronously in a run-mode hosted service's `StartAsync` after
 the `BeforeStart` event, pipeline, and all hosted-service `StartingAsync` callbacks.
-The capture service is prepended to the hosted-service list so it runs before
-Aspire prepares its DCP container spec. An edit made
+The capture service uses the same insert-before-orchestrator mechanism as late
+workload reconciliation, so it runs before Aspire prepares its DCP container spec. An edit made
 during endpoint allocation or before a resource restart does not change the prepared
 image or its activation requirement. Only the current image, unqualified or with
 the exact `docker.io` or `index.docker.io` prefix, gets a token guard. The backend leaves the environment
@@ -224,21 +225,21 @@ referenced AWS SDK region only when the snapshot has no region. The
 ## Auto-wire registration runs from AddLocalStack; the composition guard runs first
 
 `AddLocalStack` calls `AwsBridge.EnsureRegistered` even when the declaration is
-disabled. A builder-local singleton records the declared backends and gives the
-bridge one builder-phase `BeforeStartEvent` subscription. Aspire dispatches it
-before the AWS provisioner's DI-registered `BeforeStartEvent` handler. It reads
-the final application model, so the order of the resource declarations does
-not affect the composition check. The guard recognizes the resources that
-implement the bridge's internal backend contract; LocalStack is the only such
-backend today. The bridge does nothing in publish mode.
+disabled. A builder-local singleton records the declared backends. In run mode,
+the bridge always registers one builder-phase `BeforeStartEvent` subscription.
+It registers the DI subscriber and hosted sentinel once, at the first enabled
+declaration. Aspire dispatches the builder-phase subscription before the AWS
+provisioner's DI-registered `BeforeStartEvent` handler. The order of ordinary
+resource declarations does not affect the composition check. The guard
+recognizes the resources that implement the bridge's internal backend contract;
+LocalStack is the only such backend today. The bridge does nothing in publish mode.
 
 In run mode, the guard first selects the single enabled backend in the model
 or rejects an unsupported combination. Only after successful validation of
 the composition does the bridge remove waits that target disabled emulators
 and report any disabled declarations. It then calls the enabled backend's
-`ValidateBeforeStart` hook if there is one. The full bridge order is guard,
-disabled-wait cleanup, backend validation, auto-wire rules, connection styles,
-and identity sentinel. The identity sentinel does not run yet.
+`ValidateBeforeStart` hook if there is one. The builder phase then inserts CDK
+bootstrap and wires CloudFormation before the first workload pass.
 
 Aspire would otherwise wait for a disabled resource that was never added to
 the model, even when another emulator is enabled. Other waits and Aspire's
@@ -249,9 +250,8 @@ own enablement key for the message; the bridge does not use it to make decisions
 ## Connection styles are written by one owner
 
 `AwsConnectionSettings` is the only code that writes identity and endpoint
-settings into an auto-wired workload. Each workload gets one environment callback
-with one style, so one owner decides every value a workload sees. The style is
-chosen once at the sweep, from the workload's own annotation, then the backend's
+settings into an auto-wired workload. One environment callback writes the settings for the selected style. The style is
+chosen once during auto-wiring, from the workload's own annotation, then the backend's
 option, then the workload type.
 
 The LocalStack.Client style carries both setting families: the `LocalStack__*`
@@ -336,7 +336,32 @@ can carry one ([ADR 0006](../adr/0006-auto-wire-by-reach-inspect-everything.md))
   custom-endpoint requests for `us-east-1`
   ([Upstream Watch](../upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1)).
 
-The sweep runs from the builder-phase `BeforeStartEvent` subscription, before
-Aspire's own DI subscribers add the dashboard, so the dashboard is never
-auto-wired. The hidden rebuilder executable that Aspire adds for a project is a
-host process and is auto-wired like any other.
+All workload passes skip auto-wiring Aspire's dashboard. The hidden rebuilder executable
+that Aspire adds for a project is a host process and is auto-wired like any other.
+
+## The identity sentinel
+
+With an enabled emulator in run mode, the bridge runs the sweep to mark the
+workloads it auto-wires and then inspects mount annotations on other containers for
+credentials-directory mounts. It checks new workloads in both phases of
+`BeforeStartEvent` and checks the full model again in a synchronous hosted
+`StartAsync`, after every hosted `StartingAsync` and before Aspire's orchestrator
+starts DCP. See [Upstream Watch](../upstream-watch.md#live-no-supported-hook-between-hosted-startingasync-and-dcp-start)
+for the ordering mechanism and its limits.
+
+The bridge appends one read-only environment callback to each resource that
+supports environment variables, excluding the emulator. This callback runs
+after the callbacks added by the sweep. The pre-orchestrator pass applies the
+same poller-first workload rules to resources added after the DI pass, then
+attaches the sentinel to those workloads.
+This does not evaluate any environment callback, repeat provisioning, or move
+or duplicate callbacks on swept workloads. The sentinel rejects model credential
+and profile keys on containers outside auto-wiring, even when a
+value is empty. For any workload, it checks AWS endpoint settings in the model
+environment that are strings, `Uri` values, or literal-only reference expressions.
+For projects and executables, it also checks a shared startup classification of
+inherited endpoint settings. An environment violation stops the affected resource
+before Aspire creates its container or starts its process.
+
+See [what the guarantee covers](../CONFIGURATION.md#what-the-guarantee-covers)
+for the timing and inspection limits.

@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Configure the LocalStack resource builder with `WithAuthToken(secretParameter)`, `WithLegacyRuntime()`, `WithEagerServices(...)`, `WithDockerSocket()`, and `WithLogLevel(...)`. `LocalStackServices` supplies common eager-service names. See the [configuration guide](docs/CONFIGURATION.md).
 - Declaring an enabled emulator [auto-wires](docs/CONFIGURATION.md#what-auto-wiring-covers) every CloudFormation template, imported CloudFormation stack, CDK stack and Lambda event-source poller, in any declaration order. `WithReference(localStack)` on a workload adds the wait and the dashboard reference.
 - [Connection styles](docs/CONFIGURATION.md#connection-styles): each auto-wired workload gets exactly one of `AwsConnectionStyle.LocalStackClient` (the default for .NET projects), `AwsSdk` (the default for every other workload: `AWS_ENDPOINT_URL`, credentials and `AWS_REGION`) or `Contained` (credentials and region, no endpoint). Select one per workload with `WithAwsConnectionStyle(...)`, or for every workload with `options.WithConnectionStyle(...)` or `Aspire:Hosting:LocalStack:ConnectionStyle`.
+- The [identity sentinel](docs/CONFIGURATION.md#what-the-guarantee-covers) rejects AWS credential keys and `.aws` mounts on containers outside auto-wiring, and real AWS endpoint settings on workloads, while an emulator is enabled.
+
+### Fixed
+
+- Workloads added after the AWS auto-wire sweep receive the same [connection settings](docs/CONFIGURATION.md#auto-wire-by-reach) as workloads declared earlier, before the identity sentinel inspects them.
 
 ### Changed
 
@@ -22,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `AddLocalStack` is [enabled by default](docs/UPGRADING.md#enabled-by-default) and returns a builder even when disabled. [Check `Resource.IsEnabled`](docs/UPGRADING.md#check-isenabled-instead-of-null) instead of checking for null.
 - Two enabled LocalStack resources are rejected before startup. The same [composition guard](docs/CONFIGURATION.md#supported-combinations) rejects DynamoDB Local, and the CommunityToolkit Floci AWS emulator (`AddFlociAws`), alongside an enabled LocalStack resource, regardless of declaration order.
 - AppHost CloudFormation and CDK provisioning uses a CloudFormation client whose service URL is the emulator's host endpoint, instead of LocalStack.Client's proxy mode. Aspire.Hosting.AWS deploys `CDKBootstrap` before any CDK stack, regardless of declaration order. It reuses a matching template digest on a persistent emulator, and a failed bootstrap stops dependent CDK stacks. See [CDK bootstrap behavior](docs/CONFIGURATION.md#cdk-bootstrap).
-- Workload `LocalStack__*` settings are added when the AppHost starts, before later `BeforeStart` handlers run, instead of when the emulator's connection string became available. A `WithEnvironment` value from such a later handler now wins.
+- Workload `LocalStack__*` settings are added during AppHost startup, instead of when the emulator's connection string became available. See [workload callback precedence](docs/CONFIGURATION.md#conflicting-settings-stop-the-workload).
 - Every project and executable is [auto-wired by reach](docs/UPGRADING.md#every-host-process-is-auto-wired) without `WithReference(localStack)` and without a wait on the emulator. A container is auto-wired on a signal: an emulator, AWS resource or AWS SDK configuration reference, a style, or a Dockerfile build. The Lambda test tool and the API Gateway emulator get the emulator's credentials and region and no endpoint.
 - Non-.NET workloads that reference the emulator now get the AWS SDK style instead of the `LocalStack__*` settings. See [workloads keep one style](docs/UPGRADING.md#non-net-workloads-get-the-aws-sdk-style).
 - Plain AWS SDK code in a .NET project now reaches the emulator: the LocalStack.Client style also writes `AWS_ENDPOINT_URL` and `AWS_REGION`, with the same emulator and region as its `LocalStack__*` settings. See [the standard endpoint on .NET projects](docs/UPGRADING.md#net-projects-also-receive-the-standard-aws-endpoint).
