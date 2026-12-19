@@ -273,7 +273,8 @@ holds the measurements and tracks the identical-value contract test.
 
 The callback first compares what is already in the environment dictionary and
 throws for a conflicting credential, a foreign endpoint on the LocalStack.Client
-style, or a LocalStack.Client proxy on the AWS SDK style. A throw from an
+style, or a foreign global endpoint or a LocalStack.Client proxy on the AWS SDK
+style. A throw from an
 environment callback fails only that resource's start, before its process or
 container exists. It replaces the 13.6 read-only warning: a warning that changed
 nothing left the misrouting in place. The values are resolved in the consumer's
@@ -291,10 +292,15 @@ SDK receives the emulator's `AWS_REGION` alongside any explicit endpoint.
 A host process inherits the AppHost's environment. Without a session token in the
 identity, the callback writes an empty `AWS_SESSION_TOKEN` to host processes, so
 that an inherited token is not paired with the emulator's keys; the AWS SDK
-treats an empty token as no token. Containers inherit nothing and get no token
-key. Removing `AWS_PROFILE` from the dictionary cannot remove a value a host
-process inherits, but a service client signs with the environment credentials
-that the callback writes ahead of any profile.
+treats an empty token as no token. Likewise, a connection style writes empty
+`AWS_PROFILE` and `AWS__Profile` on host processes to mask inherited selections.
+Deleting a key from the model alone cannot mask an AppHost environment value.
+`AwsProfileEnvironment` inspects names only and applies the same
+[profile overrides](../CONFIGURATION.md#aws-sdk-style-notes) to both kinds of
+poller.
+Containers inherit nothing: without a session token they get no token key, and
+only the two canonical model keys for profile selection are removed. AWS local tools
+keep their separate rules.
 
 ## Auto-wire by reach
 

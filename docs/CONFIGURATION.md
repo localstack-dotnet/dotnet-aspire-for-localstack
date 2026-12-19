@@ -194,7 +194,7 @@ gets the emulator's container-network address and container port.
 | `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
 | `AWS_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
 | `AWS_EC2_METADATA_DISABLED` | `true` | `true` | `true` | `true` |
-| `AWS_PROFILE`, `AWS__Profile` | removed | removed | removed | removed |
+| `AWS_PROFILE`, `AWS__Profile` | empty on host processes; removed on containers | the same | the same | removed from the model |
 
 Every region setting the package writes, `AWS_REGION`, `AWS__Region` and
 `LocalStack__Session__RegionName`, has the same value: the emulator region. The
@@ -273,13 +273,20 @@ that workload's start when one of them conflicts:
   that points anywhere other than the emulator, except
   `AWS_ENDPOINT_URL_BEDROCK_AGENTCORE`, which the AWS integration sets for a
   service the emulator does not serve;
-- on `AwsSdk`, `LocalStack__UseLocalStack=true`.
+- on `AwsSdk`, an `AWS_ENDPOINT_URL` that points anywhere other than the
+  emulator, or `LocalStack__UseLocalStack=true`.
 
 The error names the resource and the setting, never the value, and suggests
 `WithAwsConnectionStyle(AwsConnectionStyle.Contained)`, except for a contained
 workload and an AWS local tool, which ignores styles; their errors only ask to
-remove the setting. On `AwsSdk`, a global `AWS_ENDPOINT_URL` that the workload set
-itself is replaced by the emulator's. On `AwsSdk` and `Contained`, an
+remove the setting. On `AwsSdk`, a global `AWS_ENDPOINT_URL` equivalent to
+the emulator endpoint in the workload's network is accepted. A deferred value
+is resolved before comparison. A raw `null` or a deferred `null` counts as
+absent; an explicitly empty string is invalid. For Windows host processes all
+case variants of the global key are checked, and only `AWS_ENDPOINT_URL` is
+written. On Linux, macOS, and in containers the check is case-sensitive. Select
+`Contained` to keep a custom global endpoint instead of receiving the emulator's.
+On `AwsSdk` and `Contained`, an
 `AWS_ENDPOINT_URL_<service>` that points elsewhere, for example at a MinIO
 container, is kept; on `LocalStackClient`, one that names the emulator is kept.
 A setting added after the package's, for example from
@@ -295,12 +302,21 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
   [Upstream Watch](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1).
 - **S3 addressing.** An emulator endpoint has no per-bucket host names. Set
   `ForcePathStyle = true` on S3 clients.
-- **Profiles.** The package removes the `AWS_PROFILE` and `AWS__Profile` values
-  that the AWS integration writes. A host process still inherits an `AWS_PROFILE`
-  set in the AppHost's own environment. A service client ignores it, because the
-  environment credentials the package writes come first; code that selects a
-  profile by name, or reads the profile through `AWSSDK.Extensions.NETCore.Setup`,
-  is outside the package's reach.
+- **Profiles.** On auto-wired projects and executables, the connection style
+  writes empty `AWS_PROFILE` and `AWS__Profile` values to override selections
+  from the AppHost environment or the model. It also empties any present spelling
+  of `AWS:Profile` or the legacy `AWS:AWSProfileName`, regardless of case or
+  whether it uses `:` or `__`. It leaves `ProfilesLocation` and
+  `AWSProfilesLocation` unchanged.
+  On Windows it also empties any spelling of `AWS_PROFILE` that differs only
+  in case, because native environment lookup there is case-insensitive. The AWS
+  SDK and `AWSSDK.Extensions.NETCore.Setup` treat empty selections as unset and
+  resolve the emulator's environment credentials. Containers do not inherit the
+  AppHost environment, so the package removes the two canonical model keys
+  without adding empty values. The SQS and DynamoDB Streams event-source pollers
+  apply the same profile overrides as host workloads. The Lambda test tool and
+  API Gateway emulator keep their separate rules. A profile selected by name in
+  application code remains outside the package's reach.
 - **Service-specific endpoints.** The package relies on the global
   `AWS_ENDPOINT_URL`. The only service-specific keys it writes are
   `AWS_ENDPOINT_URL_DYNAMODB` and `AWS_ENDPOINT_URL_DYNAMODB_STREAMS`, for the
@@ -933,6 +949,7 @@ If a workload reaches `FailedToStart` with a message such as:
 
 ```text
 Resource 'worker' sets 'AWS_ACCESS_KEY_ID', which holds a credential that differs from the emulator's identity.
+Resource 'worker' sets 'AWS_ENDPOINT_URL', which points at an endpoint other than the emulator.
 ```
 
 remove the setting from the workload, or select `Contained` with

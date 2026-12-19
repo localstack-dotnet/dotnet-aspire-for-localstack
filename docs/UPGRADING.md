@@ -320,6 +320,20 @@ to decide whether it runs against a custom endpoint, now sees the emulator's
 address. Select `Contained` for a project that must not receive an endpoint. See
 [one emulator in both setting families](CONFIGURATION.md#one-emulator-in-both-setting-families).
 
+### Keep a custom global AWS endpoint
+
+Before, a non-.NET workload could set its own `AWS_ENDPOINT_URL` alongside the
+emulator's `LocalStack__*` settings:
+
+```csharp
+builder.AddContainer("consumer", "my-image").WithReference(localStack)
+    .WithEnvironment("AWS_ENDPOINT_URL", "http://minio:9000"); // 13.x: kept
+```
+
+After, the default `AwsSdk` style rejects a global endpoint that differs from the
+emulator. Remove the setting to use the emulator, or keep the custom endpoint
+with `WithAwsConnectionStyle(AwsConnectionStyle.Contained)`.
+
 ### Profile keys are removed from auto-wired workloads
 
 Before, `WithReference(awsConfig)` on a workload passed its profile on:
@@ -329,9 +343,11 @@ var awsConfig = builder.AddAWSSDKConfig().WithProfile("dev");
 builder.AddProject<Projects.Api>("api").WithReference(awsConfig); // 13.x: AWS_PROFILE=dev
 ```
 
-After, an auto-wired workload loses `AWS_PROFILE` and `AWS__Profile` and gets the
-emulator's credentials and region instead. To use the profile, disable the
-emulator for that AppHost.
+After, an auto-wired workload gets the emulator's credentials and region
+instead. Its connection style replaces `AWS_PROFILE` and `AWS__Profile` with
+empty values on host processes, including selections inherited from the AppHost,
+and removes those keys on containers. To use the profile, disable the emulator
+for that AppHost.
 
 ### Conflicting settings now fail the workload
 
