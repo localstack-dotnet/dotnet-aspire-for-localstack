@@ -4,6 +4,8 @@
 
 A .NET Aspire hosting integration for [LocalStack](https://localstack.cloud/) that enables local development and testing of cloud applications using AWS services. This package extends the official [AWS integrations for .NET Aspire](https://github.com/aws/integrations-on-dotnet-aspire-for-aws) to provide LocalStack-specific functionality.
 
+**Scope of this branch:** the examples below use LocalStack for AWS. The [17.0 design](docs/adr/0002-one-package-per-cloud.md) places LocalStack and Floci in each cloud's package, with a separate Azure preview. The [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) tracks which integrations are ready. Changing the container image alone does not provide the planned Floci integration.
+
 ## Installation
 
 ```bash

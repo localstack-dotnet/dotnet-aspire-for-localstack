@@ -331,7 +331,7 @@ var localstack = builder.AddLocalStack(); // No eager loading - uses lazy loadin
 
 ### Eager Loading
 
-Pre-loads specific AWS services during container startup. The container takes longer to start but subsequent requests have no cold-start latency.
+Requests that LocalStack load specific AWS services during container startup. The health check waits for each requested service to report `running`. This is a startup condition, not a guarantee that a particular operation will succeed.
 
 ```csharp
 builder.AddLocalStack().WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
@@ -349,19 +349,19 @@ evaluation rejects the conflicting key regardless of declaration order.
 
 **When to use:**
 
-- CI/CD pipelines (consistent startup, no cold-start flakiness)
-- Integration tests (eliminate service initialization variance)
+- CI/CD pipelines that need a named service before dependent workloads start
+- Integration tests that would otherwise trigger initialization on the first call
 - When you know exactly which services you'll use
 
 **Available Services:**
 
-You can eagerly load any AWS service supported by LocalStack. Common examples:
+Choose service keys reported by the selected LocalStack runtime. Common examples:
 
 ```csharp
 localStack.WithEagerServices(LocalStackServices.Sqs, LocalStackServices.Sns, "secretsmanager");
 ```
 
-For a complete list of supported services, check the [LocalStack health endpoint](https://docs.localstack.cloud/aws/capabilities/networking/internal-endpoints/#localstack-endpoints) at `/_localstack/health`.
+Inspect the [LocalStack health endpoint](https://docs.localstack.cloud/aws/capabilities/networking/internal-endpoints/#localstack-endpoints) at `/_localstack/health` for this instance's service states. Visible keys can vary by version and entitlement. A missing key cannot satisfy the health check. The response is not an operation coverage list.
 
 ## Container Lifetime
 

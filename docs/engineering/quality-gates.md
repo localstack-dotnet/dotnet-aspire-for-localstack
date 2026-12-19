@@ -114,6 +114,21 @@ authenticated runtime pair provide different evidence.
   [testing style](testing-style.md). A passing LocalStack pair establishes the LocalStack
   baseline.
 
+**AWS 17.0 acceptance requirement, pending CI implementation:** run Floci AWS
+alongside legacy LocalStack on the secret-free PR path. Qualify current LocalStack
+through trusted runs. Stable requires all three profiles at the candidate revision
+on both targets. Compare shared scenario identities and assertions; keep distinct
+activation and startup behavior in backend-specific cases. A missing or failing
+Floci run blocks stable. A LocalStack image override or Client test cannot replace it.
+
+**17.0 migration gate:** require a [13.x upgrade guide](../UPGRADING.md) with
+before/after examples for every removed public API, a key map, changed defaults,
+Client dependency guidance and a checklist. Compile the old examples against
+their stated baseline and the replacements against the packed candidate. Include
+CloudFormation, CDK, Lambda and the Floci alternative. Verify the legacy AppHost
+section warns once without applying its values. This breaking release does not
+require removed 13.x signatures to keep working.
+
 The [public API contract tests](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Core/PublicApiCompatibilityTests.cs)
 check selected signatures and metadata. The
 [packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) builds a

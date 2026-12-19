@@ -2,12 +2,44 @@
 
 ## 13.x to 17.0
 
-The "before" examples describe 13.6.0, the last 13.x release; earlier 13.x
-versions did not have every feature shown.
+**Before the first run:** if the AppHost used `LocalStack:UseLocalStack=false`,
+set **`Aspire:Hosting:LocalStack:Enabled=false`** instead. For an environment
+variable, use `Aspire__Hosting__LocalStack__Enabled=false`. `AddLocalStack()`
+now enables the emulator by default. A leftover `LocalStack:*` section produces
+one startup warning; the AppHost ignores its values. With no enabled AWS emulator,
+the ordinary AWS configuration applies.
 
-Migrate and rebuild the AppHost. Already compiled calls to removed signatures
-cannot bind to their replacements. These changes apply to hosting code, not to
-workloads that configure LocalStack.Client themselves.
+17.0 is a breaking release. Update and rebuild the AppHost; removed 13.x calls
+have no compatibility shim. The "before" examples use 13.6.0, the last 13.x
+release. Earlier versions did not have every feature shown.
+
+**Development snapshot:** the checklist describes the 17.0 target. This branch
+still has `UseLocalStack`, `LocalStackServices` and `LocalStackLogLevel` and still
+references LocalStack.Client. The detailed builder examples below use this branch's
+API. Check the [17.0 roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w2--core-shape-breaking)
+for the remaining changes.
+
+### 17.0 migration checklist
+
+1. [Move AppHost settings](#move-to-the-canonical-apphost-section) in each environment.
+   Leave `LocalStack:*` in applications that use LocalStack.Client. If a project
+   uses Client types through Hosting's transitive dependency, reference the Client
+   package directly in that project.
+2. [Move container options](#configure-the-container-on-the-resource-builder) to the
+   builder. Check [activation](#activation-token-precedence) separately from AWS credentials.
+3. Replace `AddLocalStack()` followed by `UseLocalStack(localStack)` with just
+   `AddLocalStack()`. [Check enablement](#check-isenabled-instead-of-null) only for
+   code that needs a running emulator. For Floci AWS, the planned entry is
+   `AddFlociForAws()`; enable only one AWS backend.
+4. Keep the CloudFormation stack, output and CDK construct references that supply
+   application values. Remove manual bootstrap wiring. Check Lambda event-source
+   pollers separately from application clients. See [existing AWS wiring](#existing-aws-wiring)
+   for what 13.x already did.
+5. Replace reads of `ConnectionStrings__localstack` with the workload's
+   [AWS connection style](adr/0005-one-connection-style-per-workload.md). Keep
+   `WithReference(localStack)` when the workload must wait for readiness or a
+   prebuilt container needs an explicit AWS signal. Automatic configuration alone
+   adds no wait. Rebuild and verify the intended local endpoint from each workload.
 
 ### One AddLocalStack entry
 
@@ -120,19 +152,16 @@ if (localStack is not null)
 }
 ```
 
-After:
+After (17.0 target):
 
 ```csharp
 var localStack = builder.AddLocalStack();
-if (localStack.Resource.IsEnabled)
-{
-    builder.UseLocalStack(localStack);
-}
 ```
 
-If the condition only guarded `UseLocalStack`, you can remove it:
-`UseLocalStack` ignores disabled resources. Keep the `IsEnabled` check
-around your own logic that assumes a running container.
+The builder is non-null even when disabled. The final API removes `UseLocalStack`
+and the need for that guard. Check `localStack.Resource.IsEnabled` for your own
+conditional setup. On this intermediate branch, keep `builder.UseLocalStack(localStack)`
+for the AWS sweep until [automatic wiring](adr/0001-emulator-presence-auto-wires-its-cloud.md) lands.
 
 ### Multiple LocalStack resources require separate AppHosts
 
@@ -185,7 +214,8 @@ Before, this call added no resource in an unconfigured AppHost:
 var localStack = builder.AddLocalStack();
 ```
 
-After, disable it explicitly when you need the same behavior:
+After, disable it explicitly to keep the container out of the model. You still
+receive a builder:
 
 ```csharp
 var localStack = builder.AddLocalStack(configure: options => options.WithEnabled(false));
@@ -209,14 +239,19 @@ builder.Configuration["Aspire:Hosting:LocalStack:Region"] = "eu-west-1";
 var localStack = builder.AddLocalStack();
 ```
 
-The AppHost warns before startup if the legacy section is present.
-**`LocalStack:UseLocalStack=false` no longer disables the emulator.** To keep it
-disabled, set `Aspire:Hosting:LocalStack:Enabled=false` instead.
+| Legacy AppHost key | Replacement under `Aspire:Hosting:LocalStack` |
+| --- | --- |
+| `LocalStack:UseLocalStack` | `Enabled` (defaults to `true`) |
+| `LocalStack:Session:RegionName` | `Region` |
+| `LocalStack:Session:AwsAccessKeyId` | `AccessKeyId` |
+| `LocalStack:Session:AwsAccessKey` | `SecretAccessKey` |
+| `LocalStack:Session:AwsSessionToken` | `SessionToken` (optional) |
+| `LocalStack:Config:UseSsl` | Remove. Hosting uses the HTTP edge endpoint. |
+| `LocalStack:Config:UseLegacyPorts` | Remove. Hosting does not use per-service ports. |
 
-Move `LocalStack:Session:AwsAccessKeyId`, `AwsAccessKey`, and `AwsSessionToken` to
-`AccessKeyId`, `SecretAccessKey`, and `SessionToken` under the canonical section.
-Remove `LocalStack:Config:UseSsl` and `UseLegacyPorts`: the hosting integration
-uses the HTTP edge endpoint and does not use legacy service ports.
+Remove the old section from the AppHost after moving the values. If both
+sections are present, only the [canonical section](CONFIGURATION.md#canonical-configuration)
+is bound and the warning still appears.
 
 ### Region precedence
 
