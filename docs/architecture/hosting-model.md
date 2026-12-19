@@ -248,20 +248,28 @@ settings and the standard `AWS_ENDPOINT_URL` and `AWS_REGION`. It is still one
 style, because every value names one emulator and one region, and a .NET project
 that mixes LocalStack.Client with plain AWS SDK code needs both families to
 reach the emulator. What misrouted silently in 13.x was a workload whose two
-families named different places: LocalStack.Client sends through its proxy while
-the AWS SDK reports the address from `AWS_ENDPOINT_URL`, and each one resolves
-its own region for signing and for the S3 bucket location. The package never
-writes the families separately, and it rejects a foreign endpoint instead of
-leaving one in place. LocalStack.Client 3.0.0 reads no AWS setting itself. The
-AWS SDK fills the client's service URL from `AWS_ENDPOINT_URL` after
-LocalStack.Client has set the proxy and the region, so identical values leave the
-proxy, the URL, the signing region and the bucket location in agreement. From
-that point the SDK takes the signing region of services such as SQS, and the
-S3 bucket location, from `AWS_REGION` rather than from the client, which is why
-the region is written with the endpoint and never differs. The
-package depends on that behavior, and
+families named different places: the client's service URL could name one address
+while its proxy sent the request to another, and the region settings could
+disagree. Which family wins when values differ is LocalStack.Client's contract
+([localstack-dotnet-client#27](https://github.com/localstack-dotnet/localstack-dotnet-client/issues/27));
+this package does not depend on that precedence.
+
+LocalStack.Client 3.0.0 does not read the standard AWS endpoint or region
+settings itself. Its
+[`Session`](https://github.com/localstack-dotnet/localstack-dotnet-client/blob/2f19e86b6448095d57a0ee31833d630f56975d33/src/LocalStack.Client/Session.cs#L155-L167)
+sets the emulator as the proxy and sets the client's region. The AWS SDK then
+fills `ServiceURL` from `AWS_ENDPOINT_URL`. With an explicit endpoint, the SDK
+uses `AWS_REGION` for S3 bucket location and to sign requests such as SQS instead
+of taking those values from the client. Identical settings keep the proxy, URL,
+signing region and bucket location in agreement.
+
+On the LocalStack.Client 3.1 release branch, if the SDK resolves
+`AWS_ENDPOINT_URL`, the client goes directly to that endpoint without the
+emulator proxy and signs with `RegionName`. The identical endpoint settings
+still send requests to the same emulator.
+
 [Upstream Watch](../upstream-watch.md#live-localstackclient-identical-value-contract)
-tracks the contract test that pins it in LocalStack.Client.
+holds the measurements and tracks the identical-value contract test.
 
 The callback first compares what is already in the environment dictionary and
 throws for a conflicting credential, a foreign endpoint on the LocalStack.Client
@@ -277,10 +285,8 @@ Endpoint values are `ReferenceExpression`s on the backend's `Edge`, never a
 captured URL, so each consumer resolves its own address. The same host and port
 references feed `AWS_ENDPOINT_URL`, `LocalStack__Config__LocalStackHost` and
 `__EdgePort`, which is what keeps the two families identical for a host process
-and for a container. Every
-region key comes from one `Identity.Region`. `AWS_REGION` is written with every
-style because the AWS SDK for .NET derives the S3 bucket location from it when an
-endpoint is explicit.
+and for a container. Every region key comes from one `Identity.Region`, so the
+SDK receives the emulator's `AWS_REGION` alongside any explicit endpoint.
 
 A host process inherits the AppHost's environment. Without a session token in the
 identity, the callback writes an empty `AWS_SESSION_TOKEN` to host processes, so

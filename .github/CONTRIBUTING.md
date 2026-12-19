@@ -77,8 +77,7 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
    profiles out of the run. Connection-style scenarios that need a profile temporarily
    use synthetic profiles. An in-process guard checks AWS SDK traffic before it is sent.
 
-   See [quality gates](../docs/engineering/quality-gates.md#keep-integration-tests-off-real-aws)
-   for where the in-process guard applies.
+   See [quality gates](../docs/engineering/quality-gates.md#keep-integration-tests-off-real-aws) for the guard's scope.
 
 ### CDK tooling and bootstrap template
 

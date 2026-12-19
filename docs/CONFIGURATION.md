@@ -209,36 +209,14 @@ uses its own default, and the edge port setting carries the allocated port.
 
 ### One emulator in both setting families
 
-The `LocalStackClient` style writes the standard AWS endpoint and region next to
-its own settings, so plain AWS SDK code in a .NET project reaches the emulator
-instead of the real cloud, where the emulator's placeholder credentials are
-denied. Code that uses LocalStack.Client and code that uses the AWS SDK directly
-can share one project. The two families carry identical values:
-
 | Standard setting | Identical to |
 | --- | --- |
 | `AWS_ENDPOINT_URL` | the URL that `LocalStack__Config__LocalStackHost` and `LocalStack__Config__EdgePort` spell, in the consumer's own network |
 | `AWS_REGION` and `AWS__Region` | `LocalStack__Session__RegionName` |
 
-Both families are built from one emulator endpoint reference and one region, so a
-host process and a container each get their own address in both, never one
-family's address in the other.
-
-The package relies on LocalStack.Client 3.0.0 behaving consistently when the two
-families are identical. LocalStack.Client reads no AWS setting itself: it gives
-each client the emulator as its proxy, and the region. The AWS SDK for .NET then
-fills the client's service URL from `AWS_ENDPOINT_URL`. With identical values the
-proxy, the URL, the signing region and the S3 bucket location all agree. Once an
-endpoint is set, the SDK stops taking the region of a request from the client:
-it signs requests of services such as SQS for `AWS_REGION` (for `us-east-1`
-without it) and creates S3 buckets in `AWS_REGION`. That is why `AWS_REGION` is
-always written and identical. The LocalStack.Client repository pins
-the identical-value behavior with its LocalStack.Client identical-value contract
-test, which is not merged yet;
-[Upstream Watch](upstream-watch.md#live-localstackclient-identical-value-contract)
-tracks it. Which family wins when the values differ is LocalStack.Client's
-decision ([localstack-dotnet-client#27](https://github.com/localstack-dotnet/localstack-dotnet-client/issues/27))
-and never arises from the settings the package writes.
+The `LocalStackClient` style lets LocalStack.Client and plain AWS SDK code in
+one workload reach the same emulator; see the
+[hosting model](architecture/hosting-model.md#connection-styles-are-written-by-one-owner).
 
 ### Auto-wire by reach
 

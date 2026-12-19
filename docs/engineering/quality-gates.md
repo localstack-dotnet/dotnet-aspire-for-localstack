@@ -184,6 +184,8 @@ AWS SDK requests before they leave the process.
   before the SDK's HTTP handler, whether a test or the AppHost builds the client. A
   direct request needs loopback or a registered emulator endpoint. An SDK proxy or
   a .NET default proxy used for that request must itself be a registered emulator.
+  The guard pins the default proxy once per SDK client configuration, even when clients
+  share it. The SDK caches its transport, so changing the proxy requires a new SDK client.
   Registrations cover a scheme, host and effective port and last until their fixture or
   session releases them. Host consumer checks compare their settings with the AppHost's
   allocated emulator endpoint before creating an SDK client. The guard refuses unknown
@@ -192,9 +194,10 @@ AWS SDK requests before they leave the process.
   guard. A blocked request throws `EgressBlockedException` before any network I/O
   and identifies the client, operation and host without including credentials. The
   test assembly installs the guard in a module initializer.
-  The probe workload runs in a process of its own, so it links the guard and installs it
-  first in its `Program.cs`. Other processes, such as projects the orchestrator starts
-  and functions in the Lambda Test Tool, are outside the guard's scope.
+  The probe workload links and installs its own copy of the guard first in its `Program.cs`.
+  Guard coverage is limited to AWS SDK clients in the test process and the probe workload:
+  other processes, such as projects the orchestrator starts and functions in the Lambda
+  Test Tool, are not guarded and rely on auto-wiring and empty profile files.
   [`EmulatorEgressGuardTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/EmulatorEgressGuardTests.cs)
   and [`ProbeEgressGuardTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/ProbeEgressGuardTests.cs)
   decide with stub transports and loopback servers only, so a missing guard fails them
