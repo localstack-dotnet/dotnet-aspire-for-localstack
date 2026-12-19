@@ -42,7 +42,7 @@ public class LocalStackContainerTests
         var localStack = builder.AddLocalStack().WithLegacyRuntime().WithEndpoint("http", endpoint => endpoint.Port = pinnedHostPort);
         await using var app = builder.Build();
 
-        // Aspire allocates the endpoint and publishes the connection-string event before it builds the container's environment.
+        // Aspire allocates the endpoint before it builds the container's environment; connection-string handlers run in between.
         await PublishBeforeStart(app);
         AllocateHostEndpoint(localStack, pinnedHostPort);
         await PublishConnectionStringAvailable(app, localStack.Resource);

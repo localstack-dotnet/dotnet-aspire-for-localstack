@@ -584,12 +584,12 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
-        await LocalStackConnectionStringAvailableCallback.CreateCallback(builder)(localStack.Resource, null!, CancellationToken.None);
         var variables = await LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(worker.Resource,
             builder.ExecutionContext, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
 
         await Assert.That(variables).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
-        await Assert.That(variables).ContainsKey("ConnectionStrings__localstack");
+        await Assert.That(variables).DoesNotContainKey("ConnectionStrings__localstack");
+        await Assert.That(variables.Values.Any(value => value.Contains("synthetic-token", StringComparison.Ordinal))).IsFalse();
         await Assert.That(variables.Keys.Count(key => key.StartsWith("LocalStack__", StringComparison.Ordinal))).IsEqualTo(9);
         await Assert.That(variables["LocalStack__Session__RegionName"]).IsEqualTo("eu-central-1");
         await Assert.That(variables["LocalStack__Config__LocalStackHost"]).IsEqualTo("localhost");
@@ -603,7 +603,6 @@ public class LocalStackActivationTests
         await Assert.That(localStack.Resource.Identity.AccessKeyId == "synthetic-id").IsTrue();
         await Assert.That(localStack.Resource.Identity.SecretAccessKey == "synthetic-key").IsTrue();
         await Assert.That(localStack.Resource.Identity.SessionToken == "synthetic-session").IsTrue();
-        await Assert.That(localStack.Resource.ConnectionStringExpression.ValueExpression).DoesNotContain("synthetic-token");
     }
 
     [Test]
@@ -782,7 +781,11 @@ public class LocalStackActivationTests
         }
     }
 
-    /// <summary>Publishes Aspire's normal-start order: BeforeStart, endpoint allocation, ConnectionStringAvailable, start.</summary>
+    /// <summary>
+    /// Publishes a normal start: BeforeStart, endpoint allocation, a ConnectionStringAvailableEvent, then the start event.
+    /// The emulator raises no connection-string event of its own; the published event stands for the point in a normal
+    /// start where Aspire runs connection-string handlers, for example another resource's, before the start event.
+    /// </summary>
     private static async Task StartNormally(DistributedApplication app, LocalStackResource resource)
     {
         await PublishBeforeStart(app);
@@ -791,7 +794,10 @@ public class LocalStackActivationTests
         await StartResource(app, resource);
     }
 
-    /// <summary>Allocates the host endpoint, which the connection string needs, and publishes ConnectionStringAvailable.</summary>
+    /// <summary>
+    /// Allocates the host endpoint and publishes a ConnectionStringAvailableEvent for the emulator, so a handler can add a
+    /// raw value at the point where Aspire runs connection-string handlers on a normal start.
+    /// </summary>
     private static Task PublishConnectionStringAvailable(DistributedApplication app, LocalStackResource resource)
     {
         var endpoint = resource.Annotations.OfType<EndpointAnnotation>().Single();

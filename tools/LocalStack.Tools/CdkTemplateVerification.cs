@@ -29,7 +29,7 @@ internal static class CdkTemplateVerification
         }
 
         var upstream = Path.Combine(package, "lib", "api", "bootstrap", "bootstrap-template.yaml");
-        var embedded = Path.Combine(root, "src", "Aspire.Hosting.LocalStack", "CDK", "cdk-bootstrap.template");
+        var embedded = Path.Combine(root, "src", "Aspire.Hosting.LocalStack", "Aws", "Cdk", "cdk-bootstrap.template");
         var expected = await File.ReadAllBytesAsync(upstream, cancellationToken).ConfigureAwait(false);
         var actual = await File.ReadAllBytesAsync(embedded, cancellationToken).ConfigureAwait(false);
         if (!actual.AsSpan().SequenceEqual(expected))

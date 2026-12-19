@@ -1,4 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.LocalStack.Aws.AutoWire;
+using Aspire.Hosting.LocalStack.Aws.Cdk;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -37,7 +39,16 @@ internal static partial class AwsBridge
         var droppedWaits = DropDisabledWaits(startEvent.Model);
 
         ReportDisabledBackends(startEvent, registration, emulator, droppedWaits);
-        emulator?.ValidateBeforeStart(builder, startEvent);
+        if (emulator is null)
+        {
+            return;
+        }
+
+        emulator.ValidateBeforeStart(builder, startEvent);
+        CdkBootstrapTemplate.AddIfNeeded(builder, startEvent);
+        AwsAutoWireSweep.Run(new AwsAutoWireContext(builder, emulator), startEvent.Model);
+        ReferencedWorkloadSettings.Apply(builder, emulator, startEvent.Model,
+            startEvent.Services.GetRequiredService<ResourceLoggerService>());
     }
 
     private static void ReportDisabledBackends(BeforeStartEvent startEvent, AwsBridgeRegistration registration,

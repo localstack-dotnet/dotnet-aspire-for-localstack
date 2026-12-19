@@ -3,18 +3,6 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.Core;
 public class LocalStackResourceTests
 {
     [Test]
-    public async Task LocalStackResource_Should_Implement_ILocalStackResource()
-    {
-        var state = TestDataBuilders.CreateHostingOptions();
-
-        var resource = new LocalStackResource("test-localstack", state);
-
-        await Assert.That(resource).IsAssignableTo<ILocalStackResource>();
-        await Assert.That(resource).IsAssignableTo<IResourceWithWaitSupport>();
-        await Assert.That(resource).IsAssignableTo<IResourceWithConnectionString>();
-    }
-
-    [Test]
     public async Task LocalStackResource_Should_Store_Name_And_Identity()
     {
         const string resourceName = "my-localstack";
@@ -24,17 +12,6 @@ public class LocalStackResourceTests
 
         await Assert.That(resource.Name).IsEqualTo(resourceName);
         await Assert.That(resource.Identity).IsEqualTo(TestDataBuilders.CreateIdentity());
-    }
-
-    [Test]
-    public async Task LocalStackResource_Should_Generate_HTTP_Connection_String()
-    {
-        var state = TestDataBuilders.CreateHostingOptions();
-
-        var resource = new LocalStackResource("test-localstack", state);
-
-        var connectionString = resource.ConnectionStringExpression.ValueExpression;
-        await Assert.That(connectionString).StartsWith("http://");
     }
 
     [Test]
@@ -90,16 +67,6 @@ public class LocalStackResourceTests
     }
 
     [Test]
-    public async Task UseLocalStack_Rejects_An_Externally_Implemented_Resource()
-    {
-        var builder = TestApplicationBuilder.CreateBuilder([]);
-        var resource = builder.AddResource<ILocalStackResource>(new ExternalLocalStackResource("external"));
-
-        var exception = await Assert.That(() => builder.UseLocalStack(resource)).ThrowsExactly<InvalidOperationException>();
-        await Assert.That(exception!.Message).Contains("created by AddLocalStack");
-    }
-
-    [Test]
     public async Task LocalStackResource_Should_Be_Container_Resource()
     {
         var state = TestDataBuilders.CreateHostingOptions();
@@ -107,17 +74,5 @@ public class LocalStackResourceTests
         var resource = new LocalStackResource("test-localstack", state);
 
         await Assert.That(resource).IsAssignableTo<ContainerResource>();
-    }
-
-    /// <summary>
-    /// An <see cref="ILocalStackResource"/> implemented outside the package, without package-owned hosting state.
-    /// </summary>
-    private sealed class ExternalLocalStackResource(string name) : ILocalStackResource
-    {
-        public string Name { get; } = name;
-
-        public ResourceAnnotationCollection Annotations { get; } = [];
-
-        public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Empty;
     }
 }

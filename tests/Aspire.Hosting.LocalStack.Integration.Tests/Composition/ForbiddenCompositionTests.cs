@@ -32,7 +32,6 @@ public class ForbiddenCompositionTests
         IsolateConfiguration(builder);
         var localStack = runtime.ConfigureContainer(builder.AddLocalStack("localstack", ConfigureEmulator));
         builder.AddAWSDynamoDBLocal("ddb-local");
-        builder.UseLocalStack(localStack);
         await runtime.WriteImageReceiptAsync(localStack.Resource, "fail-fast", runtime.OutputDirectory, cancellationToken);
 
         var message = await AssertRejectedBeforeStartupAsync(builder, cancellationToken);

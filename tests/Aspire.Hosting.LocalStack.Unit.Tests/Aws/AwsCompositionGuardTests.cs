@@ -86,6 +86,59 @@ public class AwsCompositionGuardTests
         await Assert.That(app.GetResources<ExecutableResource>().Select(resource => resource.Name)).Contains("LambdaServiceEmulator");
     }
 
+    [Test]
+    public async Task Toolkit_Floci_Aws_With_An_Enabled_Emulator_Is_Rejected_Naming_Both()
+    {
+        await using var app = CreateRunModel(builder =>
+        {
+            builder.AddLocalStack("emulator");
+            builder.AddFlociAws("toolkit-floci");
+        });
+
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => AwsBridgeTests.PublishBeforeStartAsync(app));
+        await Assert.That(error!.Message).Contains("'emulator'").And.Contains("'toolkit-floci'").And.Contains("one AWS emulator");
+    }
+
+    [Test]
+    public async Task A_Subclass_Of_The_Toolkit_Floci_Aws_Resource_Is_Rejected()
+    {
+        await using var app = CreateRunModel(builder =>
+        {
+            builder.AddLocalStack("emulator");
+            builder.AddResource(new DerivedFlociAwsResource("derived-floci"));
+        });
+
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => AwsBridgeTests.PublishBeforeStartAsync(app));
+        await Assert.That(error!.Message).Contains("'emulator'").And.Contains("'derived-floci'");
+    }
+
+    [Test]
+    public async Task Toolkit_Floci_Aws_With_A_Disabled_Emulator_Is_Allowed()
+    {
+        await using var app = CreateRunModel(builder =>
+        {
+            builder.AddLocalStack("emulator", options => options.WithEnabled(false));
+            builder.AddFlociAws("toolkit-floci");
+        });
+
+        await Assert.That(() => AwsBridgeTests.PublishBeforeStartAsync(app)).ThrowsNothing();
+    }
+
+    [Test]
+    public async Task Toolkit_Floci_Azure_And_Gcp_With_An_Enabled_Emulator_Are_Allowed()
+    {
+        await using var app = CreateRunModel(builder =>
+        {
+            builder.AddLocalStack("emulator").WithLegacyRuntime();
+            builder.AddFlociAzure("toolkit-azure");
+            builder.AddFlociGcp("toolkit-gcp");
+        });
+
+        await Assert.That(() => AwsBridgeTests.PublishBeforeStartAsync(app)).ThrowsNothing();
+    }
+
+    private sealed class DerivedFlociAwsResource(string name) : FlociAwsContainerResource(name);
+
     private static DistributedApplication CreateRunModel(Action<IDistributedApplicationBuilder> configure)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();

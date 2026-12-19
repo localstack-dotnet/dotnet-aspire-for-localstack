@@ -118,7 +118,7 @@ public class LocalStackEndpointContractTests
             await File.WriteAllTextAsync(template, """
                 {"Resources":{"Ready":{"Type":"AWS::SQS::Queue"}},"Outputs":{"Signal":{"Value":"ready"}}}
                 """, cancellationToken);
-            var seed = builder.AddAWSCloudFormationTemplate("signal", template).WithReference(localStack);
+            var seed = builder.AddAWSCloudFormationTemplate("signal", template);
             var probe = AddQueueProbe(builder, localStack, seed, directory.FullName, hostPort);
 
             await using var app = await builder.BuildAsync(cancellationToken);
@@ -189,13 +189,14 @@ public class LocalStackEndpointContractTests
         await File.WriteAllTextAsync(template, """
             {"Resources":{"Marker":{"Type":"AWS::S3::Bucket"}},"Outputs":{"BucketName":{"Value":{"Ref":"Marker"}}}}
             """, timeout.Token);
-        var seed = builder.AddAWSCloudFormationTemplate("seed-" + Guid.NewGuid().ToString("N"), template).WithReference(localStack);
+        var seed = builder.AddAWSCloudFormationTemplate("seed-" + Guid.NewGuid().ToString("N"), template);
         var host = builder.AddExecutable("host-consumer", "dotnet", directory, "--info").WithReference(localStack);
         var container = AddContainerConsumer(builder, "container-consumer", localStack, seed);
         var wrongHost = AddContainerConsumer(builder, "wrong-host", localStack, seed);
         var wrongPort = AddContainerConsumer(builder, "wrong-port", localStack, seed);
-        // Late ordinary Core bindings deliberately override only the controlled negative consumers.
-        localStack.OnConnectionStringAvailable((_, _, _) =>
+        // Late ordinary Core bindings deliberately override only the controlled negative consumers. A BeforeStart
+        // handler subscribed after AddLocalStack runs after the package writes the consumers' settings.
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
         {
             wrongHost.WithEnvironment("LocalStack__Config__LocalStackHost", "localhost");
             wrongPort.WithEnvironment("LocalStack__Config__EdgePort", "1");
@@ -255,7 +256,7 @@ public class LocalStackEndpointContractTests
 
     private static IResourceBuilder<ContainerResource> AddContainerConsumer(
         IDistributedApplicationBuilder builder, string name,
-        IResourceBuilder<ILocalStackResource> localStack, IResourceBuilder<ICloudFormationTemplateResource> seed)
+        IResourceBuilder<LocalStackResource> localStack, IResourceBuilder<ICloudFormationTemplateResource> seed)
         => builder.AddContainer(name, ConsumerImage, ConsumerTag).WithImageSHA256(ConsumerDigest)
             .WithEntrypoint("/bin/sh").WithArgs("-c", ConsumerScript).WithReference(localStack).WaitFor(seed)
             .WithEnvironment("EXPECTED_BUCKET", seed.GetOutput("BucketName"));

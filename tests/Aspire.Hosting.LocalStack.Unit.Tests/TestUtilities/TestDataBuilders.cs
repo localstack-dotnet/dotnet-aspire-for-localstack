@@ -1,4 +1,3 @@
-using Aspire.Hosting.LocalStack.Aws;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
 

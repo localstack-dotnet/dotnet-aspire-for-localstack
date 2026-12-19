@@ -1,4 +1,4 @@
-using Aspire.Hosting.LocalStack.Aws;
+using Aspire.Hosting.LocalStack.Aws.Annotations;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
@@ -71,7 +71,7 @@ public class AwsUpstreamTypesTests
             culture: null)!;
 
         await Assert.That(AwsUpstreamTypes.HasAnnotation(resource, AwsUpstreamTypes.CloudFormationReferenceAnnotation)).IsFalse();
-        resource.Annotations.Add(new LocalStackReferenceAnnotation(unrelated));
+        resource.Annotations.Add(new AwsAutoWiredAnnotation(unrelated));
         await Assert.That(AwsUpstreamTypes.HasAnnotation(resource, AwsUpstreamTypes.CloudFormationReferenceAnnotation)).IsFalse();
         resource.Annotations.Add(annotation);
         await Assert.That(AwsUpstreamTypes.HasAnnotation(resource, AwsUpstreamTypes.CloudFormationReferenceAnnotation)).IsTrue();

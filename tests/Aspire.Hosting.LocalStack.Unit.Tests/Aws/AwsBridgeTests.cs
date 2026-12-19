@@ -1,5 +1,4 @@
 using Aspire.Hosting.Eventing;
-using Aspire.Hosting.LocalStack.Aws;
 using Microsoft.Extensions.Logging;
 using TUnit.Assertions.Enums;
 
@@ -43,11 +42,9 @@ public class AwsBridgeTests
     }
 
     [Test]
-    [Arguments(true, true)]
-    [Arguments(true, false)]
-    [Arguments(false, true)]
-    [Arguments(false, false)]
-    public async Task Call_Order_Does_Not_Matter(bool dynamoDbFirst, bool callUseLocalStack)
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Call_Order_Does_Not_Matter(bool dynamoDbFirst)
     {
         var builder = CreateRunBuilder();
         if (dynamoDbFirst)
@@ -55,12 +52,7 @@ public class AwsBridgeTests
             builder.AddAWSDynamoDBLocal("ddb-local");
         }
 
-        var emulator = builder.AddLocalStack("emulator");
-        if (callUseLocalStack)
-        {
-            builder.UseLocalStack(emulator);
-        }
-
+        builder.AddLocalStack("emulator");
         if (!dynamoDbFirst)
         {
             builder.AddAWSDynamoDBLocal("ddb-local");

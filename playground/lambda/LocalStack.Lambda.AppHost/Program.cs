@@ -77,7 +77,4 @@ builder.AddDotnetProject("Frontend", "../LocalStack.Lambda.Frontend/LocalStack.L
     .WithExternalHttpEndpoints()
     .WaitFor(apiGateway);
 
-// Autoconfigures the LocalStack for both AWS Cloudformation and CDK resources adds LocalStack reference to all resources that uses AWS references
-builder.UseLocalStack(localstack);
-
 await builder.Build().RunAsync().ConfigureAwait(false);

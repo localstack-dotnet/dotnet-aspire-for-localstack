@@ -38,12 +38,13 @@ internal sealed class RuntimeTestConfiguration
     internal IResourceBuilder<LocalStackResource> ConfigureContainer(IResourceBuilder<LocalStackResource> builder) =>
         Profile == RuntimeTestProfile.Legacy ? builder.WithLegacyRuntime() : builder;
 
-    internal string[] CreateAppHostArguments() =>
+    internal string[] CreateAppHostArguments(string? regionName = null) =>
     [
         "Aspire:Hosting:LocalStack:Enabled=true",
         Profile == RuntimeTestProfile.Legacy
             ? "Playground:LocalStack:UseLegacy=true"
             : "Playground:LocalStack:UseLegacy=false",
+        .. regionName is null ? [] : new[] { $"Aspire:Hosting:LocalStack:Region={regionName}" },
     ];
 
     internal Task<IDistributedApplicationTestingBuilder> CreateTestAppHostAsync(CancellationToken cancellationToken) =>

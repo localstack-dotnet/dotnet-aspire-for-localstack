@@ -176,7 +176,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         using var httpClient = fixture.CreateApiGatewayClient();
         httpClient.Timeout = TimeSpan.FromSeconds(90);
 
-        using var dynamoDbClient = LocalStackTestHelpers.CreateDynamoDbClient(fixture.LocalStackConnectionString, fixture.RegionName);
+        using var dynamoDbClient = LocalStackTestHelpers.CreateDynamoDbClient(fixture.LocalStackEndpoint, fixture.RegionName);
         var analyticsTableName = fixture.StackOutputs.GetOutput("AnalyticsTableName")
                                  ?? throw new InvalidOperationException("AnalyticsTableName not found");
 
@@ -229,7 +229,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         using var httpClient = fixture.CreateApiGatewayClient();
         httpClient.Timeout = TimeSpan.FromSeconds(90);
 
-        using var dynamoDbClient = LocalStackTestHelpers.CreateDynamoDbClient(fixture.LocalStackConnectionString, fixture.RegionName);
+        using var dynamoDbClient = LocalStackTestHelpers.CreateDynamoDbClient(fixture.LocalStackEndpoint, fixture.RegionName);
         var analyticsTableName = fixture.StackOutputs.GetOutput("AnalyticsTableName")
                                  ?? throw new InvalidOperationException("AnalyticsTableName not found");
 

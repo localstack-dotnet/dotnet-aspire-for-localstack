@@ -21,11 +21,10 @@
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting"/>
     <PackageReference Include="Aspire.Hosting.AWS"/>
-    <PackageReference Include="LocalStack.Client"/>
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="CDK\cdk-bootstrap.template"/>
+    <EmbeddedResource Include="Aws\Cdk\cdk-bootstrap.template"/>
   </ItemGroup>
 
 </Project>

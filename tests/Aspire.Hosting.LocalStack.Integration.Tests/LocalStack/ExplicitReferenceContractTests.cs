@@ -8,7 +8,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 public class ExplicitReferenceContractTests
 {
     [Test]
-    public async Task Explicit_Import_Is_ReadOnly_And_Bare_Workload_Receives_Client9(CancellationToken cancellationToken)
+    public async Task Imported_Stack_Is_Read_Only_And_Auto_Wired_By_Presence(CancellationToken cancellationToken)
     {
         var directory = Directory.CreateTempSubdirectory("explicit-reference-");
         try
@@ -35,16 +35,16 @@ public class ExplicitReferenceContractTests
         await File.WriteAllTextAsync(template, """
             {"Resources":{"Marker":{"Type":"AWS::S3::Bucket"}},"Outputs":{"Witness":{"Value":"local-import-witness"}}}
             """, timeout.Token);
-        var seed = builder.AddAWSCloudFormationTemplate("seed-" + Guid.NewGuid().ToString("N"), template)
-            .WithReference(localStack);
-        var imported = builder.AddAWSCloudFormationStack("imported", seed.Resource.StackName)
-            .WithReference(localStack).WaitFor(seed);
+        // Neither stack references the emulator: declaring it auto-wires both.
+        var seed = builder.AddAWSCloudFormationTemplate("seed-" + Guid.NewGuid().ToString("N"), template);
+        var imported = builder.AddAWSCloudFormationStack("imported", seed.Resource.StackName).WaitFor(seed);
         var worker = builder.AddExecutable("bare-worker", "dotnet", directory, "--info").WithReference(localStack);
         ReadOnlyCloudFormationRecorder? recorder = null;
-        localStack.OnConnectionStringAvailable((_, _, _) =>
+        // The package selects the client when the emulator's endpoints are allocated, before the emulator starts.
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(localStack.Resource, (_, _) =>
         {
             var client = imported.Resource.CloudFormationClient
-                ?? throw new InvalidOperationException("Explicit import has no selected LocalStack client.");
+                ?? throw new InvalidOperationException("The imported stack has no auto-wired emulator client.");
             var wrapped = ReadOnlyCloudFormationRecorder.Wrap(client);
             recorder = wrapped.Recorder;
             recorder.Operations.Clear();
@@ -60,8 +60,7 @@ public class ExplicitReferenceContractTests
             .IsEqualTo("local-import-witness");
         await Assert.That(recorder).IsNotNull();
         await Assert.That(recorder!.Operations.ToArray()).IsEquivalentTo(["DescribeStacksAsync"]);
-        var connection = await app.GetConnectionStringAsync("localstack", cancellationToken: timeout.Token)
-            ?? throw new InvalidOperationException("LocalStack connection string is missing.");
+        var connection = app.GetEndpoint("localstack", "http").ToString();
         await VerifyWorkerAsync(builder, worker.Resource, connection, timeout.Token);
         await VerifyImportFailureControlsAsync(connection, timeout.Token);
     }

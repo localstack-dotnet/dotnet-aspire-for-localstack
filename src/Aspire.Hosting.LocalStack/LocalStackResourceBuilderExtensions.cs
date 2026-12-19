@@ -2,13 +2,9 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS;
-using Aspire.Hosting.AWS.CDK;
-using Aspire.Hosting.AWS.CloudFormation;
 using Aspire.Hosting.LocalStack;
-using Aspire.Hosting.LocalStack.Annotations;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
-using Aspire.Hosting.LocalStack.CDK;
 using Aspire.Hosting.LocalStack.Container;
 using Aspire.Hosting.LocalStack.Internal;
 using Aspire.Hosting.LocalStack.LocalStack;
@@ -28,106 +24,6 @@ namespace Aspire.Hosting;
 public static partial class LocalStackResourceBuilderExtensions
 {
     /// <summary>
-    /// Configures all AWS resources in the application to use the specified LocalStack instance.
-    /// Automatically detects CloudFormation templates and CDK stacks and handles CDK bootstrap if needed.
-    /// This method scans all resources in the application and automatically configures AWS resources and
-    /// projects that reference AWS resources to use LocalStack for local development.
-    /// </summary>
-    /// <param name="builder">The distributed application builder.</param>
-    /// <param name="localStack">The LocalStack resource to connect all AWS resources to. If null or disabled, no configuration is applied.</param>
-    /// <returns>The distributed application builder for fluent chaining.</returns>
-    /// <remarks>
-    /// This method performs the following operations:
-    /// <list type="bullet">
-    /// <item><description>Detects all CloudFormation template and CDK stack resources</description></item>
-    /// <item><description>Creates a CDK bootstrap resource automatically if CDK stacks are present</description></item>
-    /// <item><description>Configures all AWS resources to use LocalStack endpoints</description></item>
-    /// <item><description>Sets up proper dependency ordering for CDK bootstrap</description></item>
-    /// <item><description>Automatically configures projects that reference AWS resources</description></item>
-    /// <item><description>Adds annotation tracking to prevent duplicate configuration</description></item>
-    /// </list>
-    /// </remarks>
-    public static IDistributedApplicationBuilder UseLocalStack(this IDistributedApplicationBuilder builder, IResourceBuilder<ILocalStackResource>? localStack)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-
-        if (localStack is null || !localStack.Resource.GetIdentityProvider().IsEnabled)
-        {
-            return builder;
-        }
-
-        SubscribeToEndpointConflictWarning(builder);
-
-        // Check if we have any CDK stacks (IStackResource) - if so, we need CDK bootstrap
-        var hasStackResources = builder.Resources
-            .OfType<IStackResource>()
-            .Any();
-
-        IResourceBuilder<ICloudFormationTemplateResource>? cdkBootstrap = null;
-
-        if (hasStackResources)
-        {
-            // Create a CDK bootstrap resource once for all CDK stacks
-            cdkBootstrap = builder.AddAWSCDKBootstrapCloudFormationTemplateForLocalStack(localStack)
-                           ?? throw new InvalidOperationException("Failed to create CDK bootstrap CloudFormation template resource.");
-
-            // Move the CDK bootstrap resource to be right after LocalStack for proper startup ordering
-            var localStackIndex = builder.Resources.IndexOf(localStack.Resource);
-            if (localStackIndex >= 0 && localStackIndex < builder.Resources.Count - 1)
-            {
-                var cdkBootstrapResource = cdkBootstrap.Resource;
-                if (builder.Resources.Remove(cdkBootstrapResource))
-                {
-                    var insertIndex = Math.Min(localStackIndex + 1, builder.Resources.Count);
-                    builder.Resources.Insert(insertIndex, cdkBootstrapResource);
-                }
-            }
-        }
-
-        foreach (var resource in builder.Resources)
-        {
-            if (resource is LocalStackResource || resource.Annotations.Any(annotation => annotation is LocalStackEnabledAnnotation))
-            {
-                continue;
-            }
-
-            if (resource is ICloudFormationTemplateResource awsResource)
-            {
-                var awsResourceBuilder = builder.CreateResourceBuilder(awsResource);
-                awsResourceBuilder.WithReference(localStack);
-
-                if (awsResource is IStackResource && cdkBootstrap != null)
-                {
-                    awsResourceBuilder.WaitFor(cdkBootstrap);
-                }
-            }
-            else if (resource is ExecutableResource eventSourceResource &&
-                     (AwsUpstreamTypes.Is(eventSourceResource, AwsUpstreamTypes.SqsEventSourceResource) ||
-                      AwsUpstreamTypes.Is(eventSourceResource, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource)))
-            {
-                builder.CreateResourceBuilder(eventSourceResource).WithReference(localStack);
-            }
-            else if (resource.Annotations.Any(a =>
-                         a is ResourceRelationshipAnnotation { Resource: ICloudFormationTemplateResource } rra
-                         && AwsUpstreamTypes.HasAnnotation(rra.Resource, AwsUpstreamTypes.CloudFormationReferenceAnnotation))
-                     && resource is IResourceWithEnvironment and IResourceWithWaitSupport)
-            {
-                switch (resource)
-                {
-                    case ProjectResource pr:
-                        builder.CreateResourceBuilder(pr).WithReference(localStack);
-                        break;
-                    case ExecutableResource er:
-                        builder.CreateResourceBuilder(er).WithReference(localStack);
-                        break;
-                }
-            }
-        }
-
-        return builder;
-    }
-
-    /// <summary>
     /// Declares a LocalStack emulator and adds its container to the application model when enabled.
     /// </summary>
     /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
@@ -137,9 +33,11 @@ public static partial class LocalStackResourceBuilderExtensions
     /// <remarks>
     /// Configure the container on the returned builder with Aspire's container methods, such as <c>WithLifetime</c>,
     /// <c>WithImage</c>, <c>WithEndpoint</c> and <c>WithEnvironment</c>, and with the LocalStack methods such as
-    /// <c>WithLegacyRuntime</c> and <c>WithAuthToken</c>. In run mode, startup rejects two enabled LocalStack resources
-    /// or an enabled LocalStack resource alongside DynamoDB Local, and rejects the qualified current image when no
-    /// activation token is configured.
+    /// <c>WithLegacyRuntime</c> and <c>WithAuthToken</c>. In run mode, an enabled emulator auto-wires every
+    /// CloudFormation template, imported CloudFormation stack, CDK stack and Lambda event source poller in the
+    /// application model, whichever order they are declared in. Startup rejects a second AWS cloud emulator or
+    /// DynamoDB Local alongside an enabled LocalStack resource, and the qualified current image when no activation
+    /// token is configured.
     /// </remarks>
     public static IResourceBuilder<LocalStackResource> AddLocalStack(
         this IDistributedApplicationBuilder builder,
@@ -181,12 +79,31 @@ public static partial class LocalStackResourceBuilderExtensions
             .ExcludeFromManifest(); // LocalStack is for local development only
 
         resourceBuilder.ConfigureHealthCheck(builder);
-
-        // Configure callback for dynamic resource configuration
-        var callback = LocalStackConnectionStringAvailableCallback.CreateCallback(builder);
-        resourceBuilder.OnConnectionStringAvailable(callback);
-
         return resourceBuilder;
+    }
+
+    /// <summary>Makes a workload wait for the LocalStack emulator and draws the dashboard relationship to it.</summary>
+    /// <typeparam name="TDestination">The workload resource type.</typeparam>
+    /// <param name="builder">The workload resource builder.</param>
+    /// <param name="emulator">The LocalStack resource builder returned by <c>AddLocalStack</c>.</param>
+    /// <returns>The workload resource builder.</returns>
+    /// <remarks>
+    /// The workload receives the LocalStack.Client settings for the emulator. The call adds no connection string and
+    /// does nothing when the emulator is disabled. Calling it again with the same emulator adds nothing.
+    /// </remarks>
+    public static IResourceBuilder<TDestination> WithReference<TDestination>(
+        this IResourceBuilder<TDestination> builder, IResourceBuilder<LocalStackResource> emulator)
+        where TDestination : IResourceWithEnvironment, IResourceWithWaitSupport
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(emulator);
+
+        if (emulator.Resource.IsEnabled)
+        {
+            CloudEmulatorReference.Add(builder, emulator.Resource);
+        }
+
+        return builder;
     }
 
     /// <summary>Uses the AWS SDK configuration as a fallback source for the LocalStack region.</summary>
@@ -245,53 +162,6 @@ public static partial class LocalStackResourceBuilderExtensions
         }
 
         return image.Tag is { } tag ? builder.WithImageTag(tag) : builder;
-    }
-
-    /// <summary>
-    /// Creates a CDK bootstrap CloudFormation template resource for LocalStack CDK environments.
-    /// This template contains the necessary infrastructure for AWS CDK bootstrapping in LocalStack.
-    /// </summary>
-    /// <param name="builder">The distributed application builder.</param>
-    /// <param name="localStackBuilder">The LocalStack resource to target.</param>
-    /// <param name="templatePath">Optional custom path to the CDK bootstrap template. If null, uses the embedded template.</param>
-    /// <returns>A CloudFormation template resource builder for the CDK bootstrap stack.</returns>
-    public static IResourceBuilder<ICloudFormationTemplateResource>? AddAWSCDKBootstrapCloudFormationTemplateForLocalStack(
-        this IDistributedApplicationBuilder builder,
-        IResourceBuilder<ILocalStackResource>? localStackBuilder,
-        string? templatePath = null)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-
-        if (localStackBuilder is null || !localStackBuilder.Resource.GetIdentityProvider().IsEnabled)
-        {
-            return null;
-        }
-
-        var cdkBootstrapTemplate = templatePath ?? CdkBootstrapManager.GetBootstrapTemplatePath();
-        var addAwsCloudFormationTemplate = builder
-            .AddAWSCloudFormationTemplate("CDKBootstrap", cdkBootstrapTemplate)
-            .WithReference(localStackBuilder);
-
-        addAwsCloudFormationTemplate.ExcludeFromManifest();
-
-        return addAwsCloudFormationTemplate;
-    }
-
-    private static void SubscribeToEndpointConflictWarning(IDistributedApplicationBuilder builder)
-    {
-        builder.OnBeforeStart((beforeStartEvent, _) =>
-        {
-            var loggerService = beforeStartEvent.Services.GetRequiredService<ResourceLoggerService>();
-
-            foreach (var resource in beforeStartEvent.Model.Resources
-                         .OfType<IResourceWithEnvironment>()
-                         .Where(static resource => resource.Annotations.Any(static annotation => annotation is LocalStackEnabledAnnotation)))
-            {
-                LocalStackEndpointConflictWarning.Register(resource, loggerService);
-            }
-
-            return Task.CompletedTask;
-        });
     }
 
     private static void ConfigureHealthCheck(

@@ -55,18 +55,6 @@ public class PublicApiCompatibilityTests
     }
 
     [Test]
-    public async Task UseLocalStack_Should_Remain_NonObsolete()
-    {
-        var method = typeof(LocalStackResourceBuilderExtensions).GetMethod(
-            nameof(LocalStackResourceBuilderExtensions.UseLocalStack),
-            BindingFlags.Public | BindingFlags.Static,
-            [typeof(IDistributedApplicationBuilder), typeof(IResourceBuilder<ILocalStackResource>)]);
-
-        await Assert.That(method).IsNotNull();
-        await Assert.That(method!.GetCustomAttribute<ObsoleteAttribute>()).IsNull();
-    }
-
-    [Test]
     public async Task ClientShaped_Resource_And_Configuration_Apis_Should_Be_Removed()
     {
         var constructor = typeof(LocalStackResource).GetConstructor(
@@ -77,7 +65,6 @@ public class PublicApiCompatibilityTests
 
         await Assert.That(constructor).IsNull();
         await Assert.That(typeof(LocalStackResource).GetProperty("Options")).IsNull();
-        await Assert.That(typeof(ILocalStackResource).GetProperty("Options")).IsNull();
         await Assert.That(factory).IsNull();
         await Assert.That(typeof(LocalStackResource).Assembly.GetType(
             "Aspire.Hosting.LocalStack.Configuration.LocalStackConfigurationExtensions")).IsNull();
@@ -95,6 +82,37 @@ public class PublicApiCompatibilityTests
         var assembly = typeof(LocalStackResource).Assembly;
         await Assert.That(assembly.GetType("Aspire.Hosting.LocalStack.LocalStackContainerOptions")).IsNull();
         await Assert.That(assembly.GetType("Aspire.Hosting.LocalStackContainerOptionsExtensions")).IsNull();
+    }
+
+    [Test]
+    public async Task Emulator_Is_An_Endpoint_Resource_Not_A_Connection_String()
+    {
+        var assembly = typeof(LocalStackResource).Assembly;
+        var removedMembers = assembly.GetExportedTypes()
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+            .Where(method => method.Name is "UseLocalStack" or "AddAWSCDKBootstrapCloudFormationTemplateForLocalStack")
+            .ToArray();
+
+        await Assert.That(typeof(LocalStackResource).IsAssignableTo(typeof(IResourceWithConnectionString))).IsFalse();
+        await Assert.That(typeof(LocalStackResource).IsAssignableTo(typeof(IResourceWithEndpoints))).IsTrue();
+        await Assert.That(typeof(LocalStackResource).GetProperty("ConnectionStringExpression")).IsNull();
+        await Assert.That(assembly.GetType("Aspire.Hosting.ApplicationModel.ILocalStackResource")).IsNull();
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStackCloudFormationResourceExtensions")).IsNull();
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStackProjectExtensions")).IsNull();
+        await Assert.That(removedMembers).IsEmpty();
+    }
+
+    [Test]
+    public async Task Emulator_Reference_Is_The_Only_Public_Workload_Reference()
+    {
+        var references = typeof(LocalStackResourceBuilderExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => method.Name == "WithReference" && method.IsGenericMethodDefinition).ToArray();
+
+        await Assert.That(references).HasSingleItem();
+        var parameters = references[0].GetParameters();
+        await Assert.That(parameters.Length).IsEqualTo(2);
+        await Assert.That(parameters[1].ParameterType).IsEqualTo(typeof(IResourceBuilder<LocalStackResource>));
+        await Assert.That(parameters[1].IsOptional).IsFalse();
     }
 
     private static async Task AssertVendorExtension(string name, Type builder, params Type[] parameters)

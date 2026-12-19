@@ -3,6 +3,38 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 public class ManifestActivationTests
 {
     [Test]
+    public async Task Cdk_Stack_Is_Published_Without_The_Local_Bootstrap()
+    {
+        var directory = Directory.CreateTempSubdirectory("localstack-bootstrap-manifest-");
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var path = Path.Combine(directory.FullName, "manifest.json");
+            var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+            {
+                Args = ["--publisher", "manifest", "--output-path", path],
+                ProjectDirectory = directory.FullName,
+                DisableDashboard = true,
+            });
+            await Assert.That(builder.ExecutionContext.IsPublishMode).IsTrue();
+            builder.AddLocalStack("localstack", options => options.WithEnabled(true)).WithLegacyRuntime();
+            builder.AddAWSCDKStack("stack");
+            await using var app = builder.Build();
+
+            await app.RunAsync(deadline.Token);
+
+            using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(path, deadline.Token));
+            var resources = manifest.RootElement.GetProperty("resources");
+            await Assert.That(resources.TryGetProperty("stack", out _)).IsTrue();
+            await Assert.That(resources.TryGetProperty("CDKBootstrap", out _)).IsFalse();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Test]
     public async Task Activation_Parameter_Is_Not_In_The_Published_Manifest()
     {
         var directory = Directory.CreateTempSubdirectory("localstack-manifest-");

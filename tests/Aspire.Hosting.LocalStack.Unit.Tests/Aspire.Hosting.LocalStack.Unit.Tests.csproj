@@ -5,10 +5,14 @@
     <OutputType>Exe</OutputType>
     <ContinuousIntegrationBuild>false</ContinuousIntegrationBuild>
     <IsTestProject>true</IsTestProject>
+    <GenerateTestingPlatformEntryPoint>false</GenerateTestingPlatformEntryPoint>
+    <GenerateTestingPlatformApplicationHelper>true</GenerateTestingPlatformApplicationHelper>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.Dotnet"/>
+    <PackageReference Include="CommunityToolkit.Aspire.Hosting.Floci"/>
+    <PackageReference Include="LocalStack.Client"/>
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt"/>
   </ItemGroup>
 

@@ -12,12 +12,12 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
 
     public DistributedApplication App => _app ?? throw new InvalidOperationException("App not initialized");
 
-    public string LocalStackConnectionString { get; private set; } = string.Empty;
+    public string LocalStackEndpoint { get; private set; } = string.Empty;
 
     /// <summary>
-    /// AWS region extracted from the LocalStack resource configuration.
+    /// AWS region used by the AppHost and by the assertion clients.
     /// </summary>
-    public string RegionName { get; private set; } = string.Empty;
+    public string RegionName { get; } = RegionEndpoint.USWest2.SystemName;
 
     public CloudFormationStackOutputs StackOutputs => _stackOutputs ?? throw new InvalidOperationException("Stack outputs not initialized");
 
@@ -27,7 +27,7 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cts.Token);
 
         var appHost = await DistributedApplicationTestingBuilder
-            .CreateAsync<Projects.LocalStack_Provisioning_CDK_AppHost>(runtime.CreateAppHostArguments(), cts.Token);
+            .CreateAsync<Projects.LocalStack_Provisioning_CDK_AppHost>(runtime.CreateAppHostArguments(RegionName), cts.Token);
         _builder = appHost;
         await runtime.WriteImageReceiptAsync(appHost.Resources.Single(resource => resource.Name == "localstack"),
             "cdk", runtime.OutputDirectory, cts.Token);
@@ -49,10 +49,8 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
         await resourceNotificationService.WaitForResourceAsync("custom", KnownResourceStates.Running, cts.Token);
         await resourceNotificationService.WaitForResourceAsync("CDKBootstrap", KnownResourceStates.Running, cts.Token);
 
-        // Get LocalStack connection string and region
-        LocalStackConnectionString = await _app.GetConnectionStringAsync("localstack", cancellationToken: cts.Token)
-                                     ?? throw new InvalidOperationException("LocalStack connection string is null");
-        RegionName = RegionEndpoint.USWest2.SystemName;
+        // The emulator is an endpoint resource; tests reach it through its host endpoint.
+        LocalStackEndpoint = _app.GetEndpoint("localstack", "http").ToString();
 
         // Extract CloudFormation outputs
         _stackOutputs = await LocalStackTestHelpers.WaitForStackOutputsAsync(

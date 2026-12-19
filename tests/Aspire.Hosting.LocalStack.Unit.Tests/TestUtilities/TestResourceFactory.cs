@@ -22,4 +22,17 @@ internal static class TestResourceFactory
                                         culture: null)
                                     ?? throw new InvalidOperationException($"Type '{typeName}' could not be created."));
     }
+
+    /// <summary>
+    /// Creates a CDK stack resource without constructing a CDK <c>Stack</c>, which would start the jsii runtime.
+    /// Its properties behave as automatic properties.
+    /// </summary>
+    public static IStackResource CreateStackResource(string name)
+    {
+        var stack = Substitute.For<IStackResource>();
+        var annotations = new ResourceAnnotationCollection();
+        stack.Name.Returns(name);
+        stack.Annotations.Returns(annotations);
+        return stack;
+    }
 }

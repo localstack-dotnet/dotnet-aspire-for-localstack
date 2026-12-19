@@ -19,6 +19,17 @@ internal static class AwsCompositionGuard
             return null;
         }
 
+        var toolkitEmulators = model.Resources
+            .Where(resource => CommunityToolkitTypes.IsOrDerivesFrom(resource, CommunityToolkitTypes.FlociAwsContainerResource))
+            .ToArray();
+        if (toolkitEmulators.Length > 0)
+        {
+            var names = string.Join(", ", toolkitEmulators.Select(resource => $"'{resource.Name}'"));
+            throw new DistributedApplicationException(
+                $"AWS cloud emulator '{emulator.Name}' ({emulator.BackendDisplayName}) cannot run with the CommunityToolkit Floci AWS emulator {names}. " +
+                $"Use one AWS emulator per AppHost: remove one of them, or disable '{emulator.Name}'.");
+        }
+
         var dynamoDbLocals = model.Resources.OfType<IDynamoDBLocalResource>();
         if (dynamoDbLocals.Any())
         {

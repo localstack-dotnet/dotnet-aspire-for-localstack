@@ -7,8 +7,6 @@ internal static class Constants
     /// </summary>
     internal const int DefaultContainerPort = 4566;
 
-    internal const string CdkAssetUploadPipelineCustomizeName = "Aspire.Hosting.LocalStack.CdkAssetUpload";
-
     internal const string LocalStackHealthClientName = "localstack_health_client";
     internal const string LocalStackHealthCheckName = "localstack_health";
 }

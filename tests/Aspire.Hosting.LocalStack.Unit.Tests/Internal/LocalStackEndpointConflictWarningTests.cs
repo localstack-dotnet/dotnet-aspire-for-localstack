@@ -1,4 +1,5 @@
 using Aspire.Hosting.Eventing;
+using Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Internal;
@@ -15,21 +16,18 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
-            var worker = AddAnnotatedWorker(builder, localStack);
+            var worker = AddWatchedWorker(builder);
 
             worker.WithEnvironment("LocalStack__UseLocalStack", "true");
             worker.WithEnvironment(endpointKey, EndpointValue);
             worker.WithEnvironment("AWS_SECRET_ACCESS_KEY", "native-secret");
-
-            builder.UseLocalStack(localStack);
         });
 
         var worker = app.GetResource<ExecutableResource>("worker");
 
         await PublishBeforeStart(app);
         var result = await BuildEnvironment(worker);
-        var logLines = GetLogs(app, worker);
+        var logLines = await GetLogs(app, worker);
 
         await Assert.That(logLines.Count(IsWarningLog)).IsEqualTo(1);
         await Assert.That(logLines.Single(IsWarningLog)).Contains("worker");
@@ -42,20 +40,18 @@ public class LocalStackEndpointConflictWarningTests
     [Test]
     public async Task Warns_When_The_Package_Emits_The_Client_Settings_For_A_Workload_With_A_Native_Endpoint()
     {
-        var builder = TestApplicationBuilder.CreateBuilder(["--AppHost:Operation=publish"]);
-        var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true)).WithLegacyRuntime();
         AllocateLocalhostEndpoint(localStack.Resource);
         builder.AddResource(new ExecutableResource("worker", "run-worker", "."))
             .WithReference(localStack)
             .WithEnvironment("AWS_ENDPOINT_URL", EndpointValue);
-        builder.UseLocalStack(localStack);
         await using var app = builder.Build();
         var worker = app.GetResource<ExecutableResource>("worker");
 
         await PublishBeforeStart(app);
-        await LocalStackConnectionStringAvailableCallback.CreateCallback(builder)(localStack.Resource, null!, CancellationToken.None);
         var result = await BuildEnvironment(worker);
-        var logLines = GetLogs(app, worker);
+        var logLines = await GetLogs(app, worker);
 
         await Assert.That(result.EnvironmentVariables.ToDictionary(StringComparer.Ordinal)["LocalStack__UseLocalStack"]).IsEqualTo("True");
         await Assert.That(logLines.Count(IsWarningLog)).IsEqualTo(1);
@@ -68,8 +64,7 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
-            var worker = AddAnnotatedWorker(builder, localStack);
+            var worker = AddWatchedWorker(builder);
 
             if (useLocalStackValue.Length > 0)
             {
@@ -77,37 +72,32 @@ public class LocalStackEndpointConflictWarningTests
             }
 
             worker.WithEnvironment("AWS_ENDPOINT_URL", EndpointValue);
-
-            builder.UseLocalStack(localStack);
         });
 
         var worker = app.GetResource<ExecutableResource>("worker");
 
         await PublishBeforeStart(app);
         await BuildEnvironment(worker);
-        var logLines = GetLogs(app, worker);
+        var logLines = await GetLogs(app, worker);
 
         await Assert.That(logLines.Count(IsWarningLog)).IsEqualTo(0);
     }
 
     [Test]
-    public async Task Does_Not_Warn_When_Native_Endpoint_Is_Configured_Without_LocalStack_Enabled_Annotation()
+    public async Task Does_Not_Warn_For_A_Workload_That_Does_Not_Reference_The_Emulator()
     {
-        await using var app = CreateAppWithWorker(builder =>
-        {
-            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
-            builder.AddResource(new ExecutableResource("worker", "run-worker", "."))
-                .WithEnvironment("LocalStack__UseLocalStack", "true")
-                .WithEnvironment("AWS_ENDPOINT_URL", EndpointValue);
-
-            builder.UseLocalStack(localStack);
-        });
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.AddLocalStack("localstack", options => options.WithEnabled(true)).WithLegacyRuntime();
+        builder.AddResource(new ExecutableResource("worker", "run-worker", "."))
+            .WithEnvironment("LocalStack__UseLocalStack", "true")
+            .WithEnvironment("AWS_ENDPOINT_URL", EndpointValue);
+        await using var app = builder.Build();
 
         var worker = app.GetResource<ExecutableResource>("worker");
 
         await PublishBeforeStart(app);
         await BuildEnvironment(worker);
-        var logLines = GetLogs(app, worker);
+        var logLines = await GetLogs(app, worker);
 
         await Assert.That(logLines.Count(IsWarningLog)).IsEqualTo(0);
     }
@@ -117,13 +107,10 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
-            var worker = AddAnnotatedWorker(builder, localStack);
+            var worker = AddWatchedWorker(builder);
 
             worker.WithEnvironment("LocalStack__UseLocalStack", "true");
             worker.WithEnvironment("AWS_ENDPOINT_URL_SQS", EndpointValue);
-
-            builder.UseLocalStack(localStack);
         });
 
         var worker = app.GetResource<ExecutableResource>("worker");
@@ -143,21 +130,18 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
-            var worker = AddAnnotatedWorker(builder, localStack);
+            var worker = AddWatchedWorker(builder);
 
             worker.WithEnvironment("LocalStack__UseLocalStack", "true");
             worker.WithEnvironment("AWS_ENDPOINT_URL", EndpointValue);
-
-            builder.UseLocalStack(localStack);
-            builder.UseLocalStack(localStack);
+            RegisterWarningAtBeforeStart(builder, worker);
         });
 
         var worker = app.GetResource<ExecutableResource>("worker");
 
         await PublishBeforeStart(app);
         await BuildEnvironment(worker);
-        var logLines = GetLogs(app, worker);
+        var logLines = await GetLogs(app, worker);
 
         await Assert.That(worker.Annotations.OfType<LocalStackEndpointConflictWarningAnnotation>()).HasSingleItem();
         await Assert.That(logLines.Count(IsWarningLog)).IsEqualTo(1);
@@ -168,12 +152,9 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
-            var worker = AddAnnotatedWorker(builder, localStack);
+            var worker = AddWatchedWorker(builder);
 
             worker.WithEnvironment("LocalStack__UseLocalStack", "true");
-
-            builder.UseLocalStack(localStack);
 
             builder.OnBeforeStart((_, _) =>
             {
@@ -186,7 +167,7 @@ public class LocalStackEndpointConflictWarningTests
 
         await PublishBeforeStart(app);
         var result = await BuildEnvironment(worker);
-        var logLines = GetLogs(app, worker);
+        var logLines = await GetLogs(app, worker);
 
         await Assert.That(result.EnvironmentVariables.ToDictionary(StringComparer.Ordinal)).ContainsKey("AWS_ENDPOINT_URL");
         await Assert.That(logLines.Count(IsWarningLog)).IsEqualTo(0);
@@ -197,20 +178,17 @@ public class LocalStackEndpointConflictWarningTests
     {
         await using var app = CreateAppWithWorker(builder =>
         {
-            var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(true));
-            var worker = AddAnnotatedWorker(builder, localStack);
+            var worker = AddWatchedWorker(builder);
 
             worker.WithEnvironment("LocalStack__UseLocalStack", "true");
             worker.WithEnvironment("AWS_ENDPOINT_URLISH", EndpointValue);
-
-            builder.UseLocalStack(localStack);
         });
 
         var worker = app.GetResource<ExecutableResource>("worker");
 
         await PublishBeforeStart(app);
         await BuildEnvironment(worker);
-        var logLines = GetLogs(app, worker);
+        var logLines = await GetLogs(app, worker);
 
         await Assert.That(logLines.Count(IsWarningLog)).IsEqualTo(0);
     }
@@ -222,15 +200,20 @@ public class LocalStackEndpointConflictWarningTests
         return builder.Build();
     }
 
-    private static IResourceBuilder<ExecutableResource> AddAnnotatedWorker(
-        IDistributedApplicationBuilder builder,
-        IResourceBuilder<ILocalStackResource>? localStack)
+    /// <summary>Adds a worker whose warning is registered at BeforeStart, without the package's own settings.</summary>
+    private static IResourceBuilder<ExecutableResource> AddWatchedWorker(IDistributedApplicationBuilder builder)
     {
         var worker = builder.AddResource(new ExecutableResource("worker", "run-worker", "."));
-        worker.Resource.Annotations.Add(new LocalStackEnabledAnnotation(localStack?.Resource ?? throw new InvalidOperationException("LocalStack resource was not created.")));
-
+        RegisterWarningAtBeforeStart(builder, worker);
         return worker;
     }
+
+    private static void RegisterWarningAtBeforeStart(IDistributedApplicationBuilder builder, IResourceBuilder<ExecutableResource> worker)
+        => builder.OnBeforeStart((startEvent, _) =>
+        {
+            LocalStackEndpointConflictWarning.Register(worker.Resource, startEvent.Services.GetRequiredService<ResourceLoggerService>());
+            return Task.CompletedTask;
+        });
 
     private static void AllocateLocalhostEndpoint(LocalStackResource resource)
     {
@@ -253,34 +236,30 @@ public class LocalStackEndpointConflictWarningTests
             .WithEnvironmentVariablesConfig()
             .BuildAsync(new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run), NullLogger.Instance, CancellationToken.None);
 
-    private static List<string> GetLogs(DistributedApplication app, ExecutableResource resource)
+    /// <summary>
+    /// Reads the lines logged so far for the resource. In run mode Aspire keys the log by the resource's instance name,
+    /// so the public watch, which resolves it, is the reliable reader in both modes.
+    /// </summary>
+    private static async Task<List<string>> GetLogs(DistributedApplication app, ExecutableResource resource)
     {
         var loggerService = app.Services.GetRequiredService<ResourceLoggerService>();
-        var loggersProperty = typeof(ResourceLoggerService).GetProperty("Loggers", BindingFlags.Instance | BindingFlags.NonPublic)
-                              ?? throw new InvalidOperationException("ResourceLoggerService.Loggers was not found.");
-        var loggerStates = (System.Collections.IDictionary?)loggersProperty.GetValue(loggerService)
-                           ?? throw new InvalidOperationException("ResourceLoggerService.Loggers was null.");
-        var loggerState = loggerStates[resource.Name];
-
-        if (loggerState is null)
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        try
         {
+            // The first batch is the backlog of everything logged before the watch started.
+            await using var lines = loggerService.WatchAsync(resource).WithCancellation(timeout.Token).GetAsyncEnumerator();
+            if (await lines.MoveNextAsync())
+            {
+                return [.. lines.Current.Select(static line => line.Content)];
+            }
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            // WatchAsync yields no first batch while the backlog is empty.
             return [];
         }
 
-        var entriesField = loggerState.GetType().GetField("_inMemoryEntries", BindingFlags.Instance | BindingFlags.NonPublic)
-                           ?? throw new InvalidOperationException("ResourceLoggerState._inMemoryEntries was not found.");
-        var entries = (System.Collections.IEnumerable?)entriesField.GetValue(loggerState)
-                      ?? throw new InvalidOperationException("ResourceLoggerState._inMemoryEntries was null.");
-        var logs = new List<string>();
-
-        foreach (var entry in entries)
-        {
-            var contentProperty = entry.GetType().GetProperty("Content")
-                                  ?? throw new InvalidOperationException("LogEntry.Content was not found.");
-            logs.Add((string?)contentProperty.GetValue(entry) ?? string.Empty);
-        }
-
-        return logs;
+        return [];
     }
 
     private static bool IsWarningLog(string logLine)

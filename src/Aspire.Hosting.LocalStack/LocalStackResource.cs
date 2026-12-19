@@ -11,14 +11,11 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace Aspire.Hosting.ApplicationModel;
 #pragma warning restore IDE0130
 
-public interface ILocalStackResource : IResourceWithWaitSupport, IResourceWithConnectionString, IResourceWithEnvironment
-{
-}
-
 /// <summary>
-/// A resource that represents a LocalStack container.
+/// A resource that represents a LocalStack container. It is an endpoint resource: workloads reach it through its
+/// endpoints, not through a connection string.
 /// </summary>
-public sealed class LocalStackResource : ContainerResource, ILocalStackResource, ILocalStackIdentityProvider, IAwsEmulatorBackend
+public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend
 {
     /// <summary>
     /// The well-known endpoint name for the LocalStack
@@ -49,8 +46,6 @@ public sealed class LocalStackResource : ContainerResource, ILocalStackResource,
         _configuredRegion ?? Annotations.OfType<AwsSdkConfigReferenceAnnotation>().LastOrDefault()?.Config.Region?.SystemName
             ?? AwsEmulatorIdentity.DefaultRegion,
         _accessKeyId, _secretAccessKey, _sessionToken);
-
-    AwsEmulatorIdentity ILocalStackIdentityProvider.Identity => Identity;
 
     bool IAwsEmulatorBackend.IsEnabled => IsEnabled;
 
@@ -95,11 +90,4 @@ public sealed class LocalStackResource : ContainerResource, ILocalStackResource,
     /// Gets the primary endpoint for the LocalStack edge port.
     /// </summary>
     public EndpointReference PrimaryEndpoint => _primaryEndpoint ??= new EndpointReference(this, PrimaryEndpointName);
-
-    /// <summary>
-    /// Gets the connection string expression for the LocalStack resource.
-    /// </summary>
-    public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create(
-        $"{Uri.UriSchemeHttp}://{PrimaryEndpoint.Property(EndpointProperty.Host)}:{PrimaryEndpoint.Property(EndpointProperty.Port)}");
-
 }
