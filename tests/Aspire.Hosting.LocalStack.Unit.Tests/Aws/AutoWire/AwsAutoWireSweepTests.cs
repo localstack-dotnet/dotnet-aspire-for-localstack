@@ -23,7 +23,7 @@ public class AwsAutoWireSweepTests
         var first = new RecordingRule();
         var second = new RecordingRule();
 
-        AwsAutoWireSweep.Run(new AwsAutoWireContext(builder, localStack.Resource),
+        AwsAutoWireSweep.Run(new AwsAutoWireContext(builder, localStack.Resource, app.Services.GetRequiredService<AwsProfileEnvironment>()),
             app.Services.GetRequiredService<DistributedApplicationModel>(), [first, second]);
 
         await Assert.That(first.AutoWired).IsEquivalentTo(new IResource[] { worker.Resource });

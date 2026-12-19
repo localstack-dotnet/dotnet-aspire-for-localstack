@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "scenario_groups": ["lambda", "cdk", "eager-lazy", "eager-single", "eager-multiple", "eager-empty", "fail-fast", "explicit-reference", "endpoint-contract", "queue-url-host", "queue-url-container", "persistent-restart", "cdk-bootstrap-restart", "connection-style-project", "connection-style-executable", "connection-style-profile", "connection-style-contained", "connection-style-unhealthy-emulator", "connection-style-aws-cli", "client-style-standard-settings"],
+  "scenario_groups": ["lambda", "cdk", "eager-lazy", "eager-single", "eager-multiple", "eager-empty", "fail-fast", "explicit-reference", "endpoint-contract", "queue-url-host", "queue-url-container", "persistent-restart", "cdk-bootstrap-restart", "connection-style-project", "connection-style-executable", "connection-style-profile", "connection-style-contained", "connection-style-unhealthy-emulator", "connection-style-aws-cli", "client-style-standard-settings", "aws-sdk-global-endpoint-conflict"],
   "scenarios": [
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.LocalStackEndpointContractTests","method":"Host_And_Managed_Container_Client_Requests_Use_Their_Own_Network","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.LocalStackEndpointContractTests","method":"Host_Executable_Sends_To_The_Returned_QueueUrl_With_A_Pinned_Host_Port","case":null},
@@ -39,6 +39,8 @@
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ConnectionStyleScenarioTests","method":"Unreferenced_Project_Starts_When_The_Emulator_Is_Unhealthy","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ConnectionStyleScenarioTests","method":"AwsCli_Container_With_A_Stack_Reference_Lists_Buckets","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ConnectionStyleScenarioTests","method":"Lambda_Playground_Emulators_Carry_No_Endpoint","case":"Lambda_Playground_Emulators_Carry_No_Endpoint(LocalStackLambdaFixture)"},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.AwsSdkEndpointConflictTests","method":"Conflicting_Global_Endpoint_Fails_Only_The_Workloads_That_Set_It","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.HostProfileOverrideTests","method":"Host_Process_Overrides_Both_Ambient_Profile_Selections","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Client_And_Plain_Sdk_Code_In_One_Project_Reach_The_Emulator","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Client_Round_Trip_Refuses_The_Standard_Endpoint_When_Its_Proxy_Differs","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Client_Round_Trip_Refuses_To_Send_When_The_Two_Setting_Families_Name_Different_Endpoints","case":null},

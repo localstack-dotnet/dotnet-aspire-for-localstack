@@ -16,6 +16,7 @@ internal static partial class AwsBridge
         {
             registration = new AwsBridgeRegistration();
             builder.Services.TryAddSingleton(registration);
+            builder.Services.TryAddSingleton(AwsProfileEnvironment.Process);
             builder.Eventing.Subscribe<BeforeStartEvent>((startEvent, _) =>
             {
                 if (builder.ExecutionContext.IsRunMode)
@@ -47,6 +48,7 @@ internal static partial class AwsBridge
         emulator.ValidateBeforeStart(builder, startEvent);
         CdkBootstrapTemplate.AddIfNeeded(builder, startEvent);
         AwsAutoWireSweep.Run(new AwsAutoWireContext(builder, emulator,
+            startEvent.Services.GetRequiredService<AwsProfileEnvironment>(),
             startEvent.Services.GetRequiredService<ResourceLoggerService>()), startEvent.Model);
     }
 

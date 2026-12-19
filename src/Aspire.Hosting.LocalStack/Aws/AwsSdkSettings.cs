@@ -27,5 +27,8 @@ internal static class AwsSdkSettings
     /// <summary>The profile key that AWSSDK.Extensions.NETCore.Setup reads through configuration.</summary>
     internal const string ProfileConfig = "AWS__Profile";
 
+    /// <summary>The legacy profile key that AWSSDK.Extensions.NETCore.Setup also reads through configuration.</summary>
+    internal const string LegacyProfileConfig = "AWS__AWSProfileName";
+
     internal const string Ec2MetadataDisabled = "AWS_EC2_METADATA_DISABLED";
 }

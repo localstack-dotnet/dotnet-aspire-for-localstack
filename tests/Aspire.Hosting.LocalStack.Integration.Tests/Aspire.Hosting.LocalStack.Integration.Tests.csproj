@@ -40,6 +40,8 @@
     </ItemGroup>
 
     <ItemGroup>
+        <AssemblyMetadata Include="ProfileAppHostAssemblyPath"
+                          Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Aspire.Hosting.LocalStack.Integration.AppHost/bin/$(Configuration)/$(TargetFramework)/Aspire.Hosting.LocalStack.Integration.AppHost.dll'))"/>
         <AssemblyMetadata Include="ProbeProjectPath"
                           Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Aspire.Hosting.LocalStack.Integration.Probe/Aspire.Hosting.LocalStack.Integration.Probe.csproj'))"/>
         <AssemblyMetadata Include="ProbeAssemblyPath"

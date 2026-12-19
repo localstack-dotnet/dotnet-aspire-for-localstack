@@ -29,6 +29,8 @@ public class EventSourcePollerAutoWireRuleTests
             ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
             ["AWS_SESSION_TOKEN"] = expectedToken,
             ["AWS_DEFAULT_REGION"] = "eu-central-1",
+            ["AWS_PROFILE"] = string.Empty,
+            ["AWS__Profile"] = string.Empty,
         });
         await Assert.That(poller.Annotations.OfType<AwsAutoWiredAnnotation>()).HasSingleItem();
         await poller.ShouldWaitFor(localStack.Resource);
@@ -67,6 +69,63 @@ public class EventSourcePollerAutoWireRuleTests
         var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
 
         await Assert.That(variables["AWS_SESSION_TOKEN"]).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(AwsUpstreamTypes.SqsEventSourceResource)]
+    [Arguments(AwsUpstreamTypes.DynamoDbStreamsEventSourceResource)]
+    public async Task Poller_Overrides_Both_Profile_Selections(string pollerType)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        var poller = AddPoller(builder, pollerType, "poller");
+        await using var app = builder.Build();
+
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        foreach (var profileKey in new[] { "AWS_PROFILE", "AWS__Profile" })
+        {
+            await Assert.That(variables).ContainsKey(profileKey);
+            await Assert.That(variables[profileKey]).IsEmpty().Because(profileKey);
+        }
+    }
+
+    [Test]
+    [Arguments(AwsUpstreamTypes.SqsEventSourceResource)]
+    [Arguments(AwsUpstreamTypes.DynamoDbStreamsEventSourceResource)]
+    public async Task Poller_Overrides_Model_And_Inherited_Profile_Aliases(string pollerType)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.Services.AddSingleton(new AwsProfileEnvironment(static () =>
+            ["AWS__PROFILE", "aws_profile", "aws__AWSPROFILENAME", "AWS:AWSProfilesLocation", "AWS__ProfilesLocation"]));
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        var poller = AddPoller(builder, pollerType, "poller");
+        builder.CreateResourceBuilder(poller)
+            .WithEnvironment("aws:Profile", "marker")
+            .WithEnvironment("aws:AWSProfileName", "marker");
+        await using var app = builder.Build();
+
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["AWS__PROFILE"]).IsEmpty();
+        await Assert.That(variables["aws:Profile"]).IsEmpty();
+        await Assert.That(variables).ContainsKey("aws__AWSPROFILENAME");
+        await Assert.That(variables["aws__AWSPROFILENAME"]).IsEmpty();
+        await Assert.That(variables["aws:AWSProfileName"]).IsEmpty();
+        await Assert.That(variables).DoesNotContainKey("AWS:AWSProfilesLocation");
+        await Assert.That(variables).DoesNotContainKey("AWS__ProfilesLocation");
+        if (OperatingSystem.IsWindows())
+        {
+            await Assert.That(variables["aws_profile"]).IsEmpty();
+        }
+        else
+        {
+            await Assert.That(variables).DoesNotContainKey("aws_profile");
+        }
     }
 
     [Test]

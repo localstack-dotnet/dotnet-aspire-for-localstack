@@ -13,10 +13,11 @@ internal static partial class AwsWorkloadAutoWire
     {
         var workload = (IResourceWithEnvironment)resource;
         var emulator = context.Emulator;
+        var profiles = context.Profiles;
         var style = AwsConnectionSettings.SelectStyle(workload, emulator);
         var styleReason = workload.HasAnnotationOfType<AwsConnectionStyleAnnotation>() ? OverrideReason : reason;
         context.Builder.CreateResourceBuilder(workload).WithEnvironment(environment =>
-            AwsConnectionSettings.ApplyAsync(environment, style, emulator));
+            AwsConnectionSettings.ApplyAsync(environment, style, emulator, profiles));
         if (context.Logs?.GetLogger(workload) is { } logger)
         {
             LogConnectionStyle(logger, emulator.Name, style, styleReason);

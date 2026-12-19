@@ -37,8 +37,8 @@ public class ConnectionStyleScenarioTests
         await Assert.That(identity.HasSessionToken).IsFalse();
         await Assert.That(identity.Region).IsEqualTo(Region);
         await Assert.That(environment["LocalStack__UseLocalStack"]).IsEqualTo("True");
-        await Assert.That(environment).DoesNotContainKey("AWS_PROFILE");
-        await Assert.That(environment).DoesNotContainKey("AWS__Profile");
+        await Assert.That(environment["AWS_PROFILE"]).IsEmpty();
+        await Assert.That(environment["AWS__Profile"]).IsEmpty();
     }
 
     [Test]
@@ -79,8 +79,8 @@ public class ConnectionStyleScenarioTests
 
         await Assert.That(identity.AccessKeyId).IsEqualTo(EmulatorAccessKeyId);
         await Assert.That(identity.ServiceUrl?.TrimEnd('/')).IsEqualTo(app.GetEndpoint("localstack", "http").ToString().TrimEnd('/'));
-        await Assert.That(environment).DoesNotContainKey("AWS_PROFILE");
-        await Assert.That(environment).DoesNotContainKey("AWS__Profile");
+        await Assert.That(environment["AWS_PROFILE"]).IsEmpty();
+        await Assert.That(environment["AWS__Profile"]).IsEmpty();
         var roundTrip = await GetRoundTripAsync(app, probe.Resource, ProbeWorkload.RoundTripPath, cancellationToken);
         await AssertBucketIsInTheEmulatorAsync(app, roundTrip.Bucket, cancellationToken);
     }

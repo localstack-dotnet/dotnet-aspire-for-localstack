@@ -21,6 +21,12 @@ if (args is [EgressGuardCheck.Argument])
     return;
 }
 
+if (args is ["--profile-check", var reportPath, .. var aliases])
+{
+    await ProfileIdentityCheck.WriteReportAsync(reportPath, aliases.SingleOrDefault()).ConfigureAwait(false);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddLocalStack(builder.Configuration);
 builder.Services.AddAwsService<IAmazonS3>();

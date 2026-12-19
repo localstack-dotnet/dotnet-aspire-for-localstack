@@ -16,6 +16,7 @@ internal sealed class EventSourcePollerAutoWireRule : IAwsAutoWireRule
     {
         var poller = context.Builder.CreateResourceBuilder((ExecutableResource)resource);
         var emulator = context.Emulator;
+        var profiles = context.Profiles;
         var dynamoDbStreams = AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource);
         poller.WaitFor(context.Builder.CreateResourceBuilder(emulator)).WithEnvironment(environment =>
         {
@@ -34,6 +35,7 @@ internal sealed class EventSourcePollerAutoWireRule : IAwsAutoWireRule
             // An explicit empty value stops the poller from reusing a session token inherited from the AppHost.
             variables[AwsSdkSettings.SessionToken] = identity.SessionToken ?? string.Empty;
             variables[AwsSdkSettings.DefaultRegion] = identity.Region;
+            profiles.Mask(variables);
         });
     }
 }

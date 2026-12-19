@@ -26,7 +26,8 @@ internal static class AwsConnectionSettings
         $"{edge.Property(EndpointProperty.Scheme)}://{edge.Property(EndpointProperty.Host)}:{edge.Property(EndpointProperty.Port)}");
 
     /// <summary>Rejects conflicting settings already on the workload, then writes the settings of one style.</summary>
-    internal static async Task ApplyAsync(EnvironmentCallbackContext context, AwsConnectionStyle style, IAwsEmulatorBackend emulator)
+    internal static async Task ApplyAsync(EnvironmentCallbackContext context, AwsConnectionStyle style, IAwsEmulatorBackend emulator,
+        AwsProfileEnvironment profiles)
     {
         var variables = context.EnvironmentVariables;
         await RejectForeignCredentialsAsync(context, emulator, style).ConfigureAwait(false);
@@ -39,6 +40,8 @@ internal static class AwsConnectionSettings
                 break;
             case AwsConnectionStyle.AwsSdk:
                 await RejectLocalStackProxyAsync(context, emulator).ConfigureAwait(false);
+                await ValidateAndCanonicalizeGlobalEndpointAsync(context, emulator,
+                    profiles.IgnoresNativeKeyCase && InheritsAppHostEnvironment(context.Resource)).ConfigureAwait(false);
                 variables[LocalStackClientSettings.UseLocalStack] = bool.FalseString;
                 WriteStandardEndpoint(variables, emulator);
                 break;
@@ -49,7 +52,7 @@ internal static class AwsConnectionSettings
                 throw new ArgumentOutOfRangeException(nameof(style), style, "The connection style is not a defined value.");
         }
 
-        WriteIdentity(context, emulator.Identity);
+        WriteIdentity(context, emulator.Identity, profiles);
     }
 
     /// <summary>
@@ -59,7 +62,7 @@ internal static class AwsConnectionSettings
     internal static async Task ApplyLocalToolAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator)
     {
         await RejectForeignCredentialsAsync(context, emulator, style: null).ConfigureAwait(false);
-        WriteIdentity(context, emulator.Identity);
+        WriteIdentity(context, emulator.Identity, profiles: null);
     }
 
     private static void WriteLocalStackClient(Dictionary<string, object> variables, IAwsEmulatorBackend emulator)
@@ -90,16 +93,17 @@ internal static class AwsConnectionSettings
     private static void WriteStandardEndpoint(Dictionary<string, object> variables, IAwsEmulatorBackend emulator) =>
         variables[AwsSdkSettings.EndpointUrl] = EndpointUrl(emulator.Edge);
 
-    private static void WriteIdentity(EnvironmentCallbackContext context, AwsEmulatorIdentity identity)
+    private static void WriteIdentity(EnvironmentCallbackContext context, AwsEmulatorIdentity identity, AwsProfileEnvironment? profiles)
     {
         var variables = context.EnvironmentVariables;
+        var inheritsAppHostEnvironment = InheritsAppHostEnvironment(context.Resource);
         variables[AwsSdkSettings.AccessKeyId] = identity.AccessKeyId;
         variables[AwsSdkSettings.SecretAccessKey] = identity.SecretAccessKey;
         if (identity.SessionToken is { } token)
         {
             variables[AwsSdkSettings.SessionToken] = token;
         }
-        else if (InheritsAppHostEnvironment(context.Resource))
+        else if (inheritsAppHostEnvironment)
         {
             // A host process inherits the AppHost's environment. Without an explicit empty value it would pair an
             // inherited session token with the emulator's keys; the AWS SDK treats an empty token as no token.
@@ -114,8 +118,15 @@ internal static class AwsConnectionSettings
         variables[AwsSdkSettings.Region] = identity.Region;
         variables[AwsSdkSettings.RegionConfig] = identity.Region;
         variables[AwsSdkSettings.Ec2MetadataDisabled] = bool.TrueString.ToLowerInvariant();
-        variables.Remove(AwsSdkSettings.Profile);
-        variables.Remove(AwsSdkSettings.ProfileConfig);
+        if (profiles is not null && inheritsAppHostEnvironment)
+        {
+            profiles.Mask(variables);
+        }
+        else
+        {
+            variables.Remove(AwsSdkSettings.Profile);
+            variables.Remove(AwsSdkSettings.ProfileConfig);
+        }
     }
 
     private static async Task RejectForeignCredentialsAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator, AwsConnectionStyle? style)
@@ -167,17 +178,69 @@ internal static class AwsConnectionSettings
         }
     }
 
+    private static async Task ValidateAndCanonicalizeGlobalEndpointAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator,
+        bool ignoresKeyCase)
+    {
+        var variables = context.EnvironmentVariables;
+        string[] keys = ignoresKeyCase
+            ? [.. variables.Keys.Where(key => string.Equals(key, AwsSdkSettings.EndpointUrl, StringComparison.OrdinalIgnoreCase))]
+            : [AwsSdkSettings.EndpointUrl];
+
+        string? emulatorUrl = null;
+        foreach (var key in keys)
+        {
+            if (!variables.TryGetValue(key, out var value) || value is null)
+            {
+                continue;
+            }
+
+            if (value is IResourceBuilder<IResource> { Resource: IValueProvider provider })
+            {
+                value = provider;
+            }
+
+            if (await ResolveAsync(context, value).ConfigureAwait(false) is { } candidate)
+            {
+                emulatorUrl ??= await ResolveAsync(context, EndpointUrl(emulator.Edge)).ConfigureAwait(false);
+                if (!MatchesAwsSdkEndpoint(candidate, emulatorUrl))
+                {
+                    throw Conflict(context.Resource, key, emulator, AwsConnectionStyle.AwsSdk,
+                        "points at an endpoint other than the emulator");
+                }
+            }
+        }
+
+        foreach (var key in keys.Where(key => !string.Equals(key, AwsSdkSettings.EndpointUrl, StringComparison.Ordinal)))
+        {
+            variables.Remove(key);
+        }
+    }
+
+    private static bool MatchesAwsSdkEndpoint(string candidate, string? emulator)
+    {
+        try
+        {
+            return SameEndpoint(candidate, emulator, requireRootPath: true);
+        }
+        catch (UriFormatException)
+        {
+            // A URI can parse successfully but fail IDN host conversion. It cannot match the emulator.
+            return false;
+        }
+    }
+
     /// <summary>True for <c>AWS_ENDPOINT_URL</c> and every <c>AWS_ENDPOINT_URL_&lt;service&gt;</c> key.</summary>
     internal static bool IsEndpointKey(string key) =>
         string.Equals(key, AwsSdkSettings.EndpointUrl, StringComparison.Ordinal)
         || (key.StartsWith(AwsSdkSettings.EndpointUrlPrefix, StringComparison.Ordinal) && key.Length > AwsSdkSettings.EndpointUrlPrefix.Length);
 
-    private static bool SameEndpoint(string? candidate, string? emulator) =>
+    private static bool SameEndpoint(string? candidate, string? emulator, bool requireRootPath = false) =>
         Uri.TryCreate(candidate, UriKind.Absolute, out var left) && Uri.TryCreate(emulator, UriKind.Absolute, out var right)
         && string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
         && string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase)
         && left.Port == right.Port
-        && left.AbsolutePath.Trim('/').Length == 0 && string.IsNullOrEmpty(left.Query);
+        && (requireRootPath ? left.AbsolutePath == "/" : left.AbsolutePath.Trim('/').Length == 0)
+        && string.IsNullOrEmpty(left.Query);
 
     private static bool InheritsAppHostEnvironment(IResource resource) => !resource.IsContainer();
 

@@ -54,6 +54,30 @@ public class WorkloadAutoWireTests
     }
 
     [Test]
+    public async Task Executable_Overrides_Profile_Aliases_From_The_Model()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        var executable = builder.AddExecutable("worker", "not-run", ".")
+            .WithEnvironment("aws__PROFILE", "marker")
+            .WithEnvironment("AWS:Profile", "marker")
+            .WithEnvironment("AWS:awsprofilename", "marker")
+            .WithEnvironment("AWS__ProfilesLocation", "unrelated")
+            .WithEnvironment("aws:AWSProfilesLocation", "unrelated")
+            .WithEnvironment("AWS__AWSProfileNameSuffix", "unrelated");
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["aws__PROFILE"]).IsEmpty();
+        await Assert.That(variables["AWS:Profile"]).IsEmpty();
+        await Assert.That(variables["AWS:awsprofilename"]).IsEmpty();
+        await Assert.That(variables["AWS__ProfilesLocation"]).IsEqualTo("unrelated");
+        await Assert.That(variables["aws:AWSProfilesLocation"]).IsEqualTo("unrelated");
+        await Assert.That(variables["AWS__AWSProfileNameSuffix"]).IsEqualTo("unrelated");
+    }
+
+    [Test]
     public async Task Lambda_And_ApiGateway_Emulators_Get_Credentials_And_No_Endpoint()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
