@@ -1,6 +1,6 @@
 # LocalStack Configuration Guide
 
-This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting integration no longer receives updates. See the [upgrade guide](UPGRADING.md) to migrate an existing AppHost. Declaring an enabled emulator [auto-wires the AWS resources](#what-auto-wiring-covers). Workloads that reference the emulator receive the `LocalStack__*` settings used by LocalStack.Client.
+This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting integration no longer receives updates. See the [upgrade guide](UPGRADING.md) to migrate an existing AppHost. Declaring an enabled emulator [auto-wires the AWS resources](#what-auto-wiring-covers) and every workload that could reach AWS, each with one [connection style](#connection-styles).
 
 ## Quick Reference
 
@@ -13,6 +13,7 @@ This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting
 | `WithDockerSocket` | — | Not mounted | Mount Docker socket for Lambda support |
 | `WithLogLevel` | `LocalStackLogLevel` | `Error` | LocalStack `LS_LOG` level |
 | `WithEnvironment` | Name and value | No `DEBUG` setting | Set `DEBUG` or other container environment variables |
+| `WithAwsConnectionStyle` (on a workload) | `AwsConnectionStyle` | By workload type | Select the workload's [connection style](#connection-styles) |
 
 ## Host Configuration
 
@@ -34,7 +35,8 @@ the model. No container or health check is registered, nothing is auto-wired, an
         "Enabled": true,
         "Region": "us-east-1",
         "AccessKeyId": "accessKey",
-        "SecretAccessKey": "secretKey"
+        "SecretAccessKey": "secretKey",
+        "ConnectionStyle": "AwsSdk"
       }
     }
   }
@@ -48,7 +50,10 @@ Aspire__Hosting__LocalStack__Enabled=true
 Aspire__Hosting__LocalStack__Region=us-east-1
 Aspire__Hosting__LocalStack__AccessKeyId=accessKey
 Aspire__Hosting__LocalStack__SecretAccessKey=secretKey
+Aspire__Hosting__LocalStack__ConnectionStyle=AwsSdk
 ```
+
+`ConnectionStyle` is optional. Leave it unset to [select the style by workload type](#selecting-a-style).
 
 The legacy AppHost `LocalStack:*` section is ignored. Its presence produces one
 AppHost warning before startup. It remains a separate, valid section for
@@ -73,10 +78,11 @@ supplies only a region, not an AWS profile or credentials.
 `SessionToken` is optional and separate from container activation. When omitted:
 
 - AppHost AWS SDK clients use basic credentials with the configured access and secret keys.
-- AWS SDK event-source pollers receive an empty `AWS_SESSION_TOKEN` so they do not inherit an ambient session token.
+- Event-source pollers and every auto-wired host process (project, executable, AWS local tool) receive an empty `AWS_SESSION_TOKEN`. A host process inherits the AppHost's environment; the empty value stops it from pairing an inherited session token with the emulator's keys. The AWS SDK treats an empty token as no token.
+- Auto-wired containers, which inherit nothing, receive no `AWS_SESSION_TOKEN`.
 - The package omits `LocalStack__Session__AwsSessionToken` from the Client settings so LocalStack.Client can apply its own default.
 
-An explicit session token is used by the SDK clients and passed to the pollers and referenced workloads.
+An explicit session token is used by the SDK clients and passed to the pollers and every auto-wired workload.
 
 ## Supported Combinations
 
@@ -116,8 +122,8 @@ they are declared in. No call on the resource is needed:
 | Imported CloudFormation stack (`AddAWSCloudFormationStack`) | The same client; the stack is read, not changed. |
 | CDK stack (`AddAWSCDKStack`) | The same client, a profileless AWS SDK configuration pinned to the emulator region, and the CDK bootstrap stack described below. |
 | Lambda SQS and DynamoDB Streams event-source pollers | Wait for the emulator and receive `AWS_ENDPOINT_URL` (plus the DynamoDB and DynamoDB Streams service endpoints for the Streams poller), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and `AWS_DEFAULT_REGION` for the emulator. |
-| A workload with `WithReference(localStack)` | Waits for the emulator, shows the reference on the dashboard, and receives the `LocalStack__*` settings for its own network view. No connection string is added. |
-| A project or executable that reads outputs of a CloudFormation template or CDK stack | The same as `WithReference(localStack)`. |
+| Every project and executable, the Lambda test tool and the API Gateway emulator, and containers with a signal | One [connection style](#connection-styles) each, chosen by [reach](#auto-wire-by-reach). |
+| A workload with `WithReference(localStack)` | Waits for the emulator and shows the reference on the dashboard. A container is auto-wired by the reference. No connection string is added. |
 
 Because the CloudFormation client targets the emulator's own address, the
 dashboard shows no AWS console link for these resources.
@@ -158,8 +164,181 @@ If provisioning fails, the bootstrap reaches `FailedToStart` so the CDK
 stacks stop waiting and fail, with the dashboard on or off. Provisioning runs
 once per AppHost start; another emulator-ready event does not retry it.
 
-Other workloads receive nothing from the package yet. Workload connection
-styles, which reach every workload, are planned for a later 17.0 preview.
+## Connection Styles
+
+Each auto-wired workload gets exactly one connection style. LocalStack.Client
+settings and standard AWS SDK settings that name different endpoints or regions
+would misroute a workload silently, because the two resolve endpoints
+differently. Every setting the package writes to a workload names one emulator
+and one region.
+
+| Style | For | What the workload reaches |
+| --- | --- | --- |
+| `LocalStackClient` | .NET projects, by default | The emulator through LocalStack.Client. |
+| `AwsSdk` | Every other auto-wired workload, by default | The emulator through the standard AWS SDK endpoint setting. |
+| `Contained` | Workloads you select | Neither the emulator nor the real cloud with an identity the AppHost provides. |
+
+### What each style writes
+
+Every value comes from the emulator: endpoints are resolved in each consumer's
+own network, so a host process gets the host address and port and a container
+gets the emulator's container-network address and container port.
+
+| Setting | `LocalStackClient` | `AwsSdk` | `Contained` | AWS local tool |
+| --- | --- | --- | --- | --- |
+| `LocalStack__UseLocalStack` | `True` | `False` | `False` | not written |
+| `LocalStack__Session__AwsAccessKeyId`, `__AwsAccessKey`, `__RegionName`, `LocalStack__Config__LocalStackHost`, `__UseSsl`, `__EdgePort` | written | not written | not written | not written |
+| `LocalStack__Session__AwsSessionToken` | only with a session token | not written | not written | not written |
+| `AWS_ENDPOINT_URL` | the emulator URL | the emulator URL | not written | not written |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | written | written | written | written |
+| `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
+| `AWS_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
+| `AWS_EC2_METADATA_DISABLED` | `true` | `true` | `true` | `true` |
+| `AWS_PROFILE`, `AWS__Profile` | removed | removed | removed | removed |
+
+Every region setting the package writes, `AWS_REGION`, `AWS__Region` and
+`LocalStack__Session__RegionName`, has the same value: the emulator region. The
+two styles that write `AWS_ENDPOINT_URL`, `LocalStackClient` and `AwsSdk`, always
+write `AWS_REGION` next to it. With an explicit endpoint the AWS SDK for .NET
+takes the S3 bucket location from `AWS_REGION` or the profile, not from the
+client, so a missing `AWS_REGION` would let an ambient region decide where
+buckets are created. The endpoint value is never empty.
+
+The package never writes `LocalStack__Config__UseLegacyPorts`; LocalStack.Client
+uses its own default, and the edge port setting carries the allocated port.
+
+### One emulator in both setting families
+
+The `LocalStackClient` style writes the standard AWS endpoint and region next to
+its own settings, so plain AWS SDK code in a .NET project reaches the emulator
+instead of the real cloud, where the emulator's placeholder credentials are
+denied. Code that uses LocalStack.Client and code that uses the AWS SDK directly
+can share one project. The two families carry identical values:
+
+| Standard setting | Identical to |
+| --- | --- |
+| `AWS_ENDPOINT_URL` | the URL that `LocalStack__Config__LocalStackHost` and `LocalStack__Config__EdgePort` spell, in the consumer's own network |
+| `AWS_REGION` and `AWS__Region` | `LocalStack__Session__RegionName` |
+
+Both families are built from one emulator endpoint reference and one region, so a
+host process and a container each get their own address in both, never one
+family's address in the other.
+
+The package relies on LocalStack.Client 3.0.0 behaving consistently when the two
+families are identical. LocalStack.Client reads no AWS setting itself: it gives
+each client the emulator as its proxy, and the region. The AWS SDK for .NET then
+fills the client's service URL from `AWS_ENDPOINT_URL`. With identical values the
+proxy, the URL, the signing region and the S3 bucket location all agree. Once an
+endpoint is set, the SDK stops taking the region of a request from the client:
+it signs requests of services such as SQS for `AWS_REGION` (for `us-east-1`
+without it) and creates S3 buckets in `AWS_REGION`. That is why `AWS_REGION` is
+always written and identical. The LocalStack.Client repository pins
+the identical-value behavior with its LocalStack.Client identical-value contract
+test, which is not merged yet;
+[Upstream Watch](upstream-watch.md#live-localstackclient-identical-value-contract)
+tracks it. Which family wins when the values differ is LocalStack.Client's
+decision ([localstack-dotnet-client#27](https://github.com/localstack-dotnet/localstack-dotnet-client/issues/27))
+and never arises from the settings the package writes.
+
+### Auto-wire by reach
+
+A workload can reach a real cloud only with an identity. Host processes inherit
+the AppHost's environment and the developer's identity; containers inherit none.
+
+- **Every project and executable** is auto-wired, with or without a reference:
+  `AddProject`, `AddCSharpApp`, `AddDotnetProject`, `AddExecutable`, and the
+  JavaScript, Python, Go, Java and Rust app resources. The package adds no wait
+  and no dashboard relationship, so such a workload starts even while the
+  emulator is unhealthy.
+- **A container** is auto-wired only on a signal: `WithReference(localStack)`,
+  `WithAwsConnectionStyle(...)`, `WithReference(awsConfig)`, a reference or a
+  wait to an AWS resource (the AWS integration's `WithReference(stack)` adds a
+  wait), or a Dockerfile build, which makes it application code. Other
+  containers, such as Redis or Postgres, receive nothing.
+- **The Lambda test tool and the API Gateway emulator** get the emulator's
+  credentials and region and never an endpoint setting: the tool's bundled AWS SDK
+  [signs custom-endpoint requests for the wrong region](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1).
+  They ignore `WithAwsConnectionStyle`.
+- **The event-source pollers** keep the settings in [the table above](#what-auto-wiring-covers).
+
+Each auto-wired workload logs one line naming its style and the reason, for
+example `host process`, `referenced AWS resource`, `Dockerfile build`,
+`AWS local tool` or `override`. Publish mode writes no emulator settings.
+
+### Selecting a style
+
+The first of these that applies wins:
+
+1. `WithAwsConnectionStyle(style)` on the workload.
+2. `options.WithConnectionStyle(style)` in the `AddLocalStack` callback, or
+   `Aspire:Hosting:LocalStack:ConnectionStyle` in configuration.
+3. The workload type: `LocalStackClient` for a .NET project, `AwsSdk` for every
+   other workload.
+
+```csharp
+var localStack = builder.AddLocalStack(configure: options => options.WithConnectionStyle(AwsConnectionStyle.AwsSdk));
+builder.AddProject<Projects.Api>("api").WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
+builder.AddProject<Projects.Reports>("reports").WithAwsConnectionStyle(AwsConnectionStyle.Contained);
+```
+
+`AwsConnectionStyle` lives in the `Aspire.Hosting.LocalStack` namespace.
+
+### Conflicting settings stop the workload
+
+The package owns the identity and endpoint settings of an auto-wired workload. It
+compares the settings already on the workload before it writes its own, and fails
+that workload's start when one of them conflicts:
+
+- an `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` or `AWS_SESSION_TOKEN` that
+  differs from the emulator's identity;
+- on `LocalStackClient`, an `AWS_ENDPOINT_URL` or `AWS_ENDPOINT_URL_<service>`
+  that points anywhere other than the emulator, except
+  `AWS_ENDPOINT_URL_BEDROCK_AGENTCORE`, which the AWS integration sets for a
+  service the emulator does not serve;
+- on `AwsSdk`, `LocalStack__UseLocalStack=true`.
+
+The error names the resource and the setting, never the value, and suggests
+`WithAwsConnectionStyle(AwsConnectionStyle.Contained)`, except for a contained
+workload and an AWS local tool, which ignores styles; their errors only ask to
+remove the setting. On `AwsSdk`, a global `AWS_ENDPOINT_URL` that the workload set
+itself is replaced by the emulator's. On `AwsSdk` and `Contained`, an
+`AWS_ENDPOINT_URL_<service>` that points elsewhere, for example at a MinIO
+container, is kept; on `LocalStackClient`, one that names the emulator is kept.
+A setting added after the package's, for example from
+a `BeforeStart` handler registered after `AddLocalStack`, is not compared and wins.
+
+### AWS SDK style notes
+
+These apply to plain AWS SDK code in a workload that receives `AWS_ENDPOINT_URL`:
+every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
+
+- **Signing.** A custom endpoint needs `AWSSDK.Core` 4.0.102.6 or later to sign
+  for the configured region; see
+  [Upstream Watch](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1).
+- **S3 addressing.** An emulator endpoint has no per-bucket host names. Set
+  `ForcePathStyle = true` on S3 clients.
+- **Profiles.** The package removes the `AWS_PROFILE` and `AWS__Profile` values
+  that the AWS integration writes. A host process still inherits an `AWS_PROFILE`
+  set in the AppHost's own environment. A service client ignores it, because the
+  environment credentials the package writes come first; code that selects a
+  profile by name, or reads the profile through `AWSSDK.Extensions.NETCore.Setup`,
+  is outside the package's reach.
+- **Service-specific endpoints.** The package relies on the global
+  `AWS_ENDPOINT_URL`. The only service-specific keys it writes are
+  `AWS_ENDPOINT_URL_DYNAMODB` and `AWS_ENDPOINT_URL_DYNAMODB_STREAMS`, for the
+  DynamoDB Streams poller, next to the global key. The AWS SDK for .NET builds
+  `AWS_ENDPOINT_URL_<service>` names with culture-sensitive case conversion:
+  under the `tr-TR` or `az` culture a service id with a lowercase `i`, such as
+  `Kinesis`, yields a dotted capital `İ`, and the SDK silently does not read your
+  `AWS_ENDPOINT_URL_KINESIS`. The global key is not affected.
+
+### What the connection styles do not cover
+
+- Credentials written into code or baked into an image, and a profile selected
+  by name in code.
+- A container without a signal. The identity sentinel that will stop such a
+  container from starting with cloud credentials is not in this preview.
+- Settings added after the package's, as described above.
 
 ## Runtime Selection and Container Activation
 
@@ -769,6 +948,18 @@ The message names `SERVICES` or `EAGER_SERVICE_LOADING`, whichever was set with
 ```csharp
 localStack.WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
 ```
+
+### A Workload Fails With a Connection Style Conflict
+
+If a workload reaches `FailedToStart` with a message such as:
+
+```text
+Resource 'worker' sets 'AWS_ACCESS_KEY_ID', which holds a credential that differs from the emulator's identity.
+```
+
+remove the setting from the workload, or select `Contained` with
+`WithAwsConnectionStyle(AwsConnectionStyle.Contained)`. See
+[conflicting settings](#conflicting-settings-stop-the-workload).
 
 ### Container Health Checks Fail
 

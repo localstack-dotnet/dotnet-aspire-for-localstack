@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0, implementation pending)
+status: accepted (17.0, implemented by the per-workload connection styles, the removal of the LocalStack.Client dependency and the standard AWS endpoint and region on the LocalStack.Client style)
 ---
 
 # Each auto-wired AWS workload has one AWS connection style

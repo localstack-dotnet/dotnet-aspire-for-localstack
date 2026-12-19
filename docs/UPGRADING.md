@@ -184,9 +184,11 @@ declared in. See [what auto-wiring covers](CONFIGURATION.md#what-auto-wiring-cov
 
 ### CloudFormation and CDK resources no longer reference the emulator
 
-In 13.6.0, `UseLocalStack(localStack)` already added the CDK bootstrap immediately
-after LocalStack and made the CDK stacks wait for it. The alternative was to wire
-them manually:
+In 13.6.0, `UseLocalStack(localStack)` wired the CloudFormation and CDK
+resources already declared. When the model held a CDK stack, it added the
+bootstrap immediately after LocalStack and made the CDK stacks wait for it.
+An AppHost that did not call `UseLocalStack` wired the resources and the
+bootstrap manually:
 
 ```csharp
 var cdkBootstrap = builder.AddAWSCDKBootstrapCloudFormationTemplateForLocalStack(localStack);
@@ -197,8 +199,9 @@ var stack = builder.AddAWSCDKStack("stack", scope => new AppStack(scope, "stack"
     .WaitFor(cdkBootstrap!);
 ```
 
-After, delete the bootstrap helper, the `WithReference(localStack)` calls on
-CloudFormation and CDK resources, and the `WaitFor(cdkBootstrap)` calls:
+After, with either path, delete the `UseLocalStack` line (see above), the
+bootstrap helper, the `WithReference(localStack)` calls on CloudFormation and
+CDK resources, and the `WaitFor(cdkBootstrap)` calls:
 
 ```csharp
 var template = builder.AddAWSCloudFormationTemplate("resources", "app.template");
@@ -245,9 +248,110 @@ After, the emulator is an endpoint resource. Read its endpoint instead:
 var url = app.GetEndpoint("localstack", "http");
 ```
 
-A workload with `WithReference(localStack)` still receives the `LocalStack__*`
-settings. Application code that read `ConnectionStrings__localstack` should use
-those settings, or the AWS SDK's own endpoint configuration.
+A .NET project still receives the `LocalStack__*` settings, together with
+`AWS_ENDPOINT_URL`, and other workloads receive `AWS_ENDPOINT_URL`. Application
+code that read `ConnectionStrings__localstack` should use those settings.
+
+### Every host process is auto-wired
+
+Before, only a workload with `WithReference(localStack)`, or one that read
+CloudFormation outputs, received settings:
+
+```csharp
+builder.AddProject<Projects.Api>("api").WithReference(localStack);
+builder.AddExecutable("worker", "node", "../worker", "index.js"); // 13.x: no settings, the developer's AWS identity
+```
+
+After, every project and executable is auto-wired with its
+[connection style](CONFIGURATION.md#connection-styles), with or without the
+reference:
+
+```csharp
+builder.AddProject<Projects.Api>("api");                          // LocalStackClient style
+builder.AddExecutable("worker", "node", "../worker", "index.js"); // AwsSdk style
+```
+
+Keep `WithReference(localStack)` where you want the wait and the dashboard
+relationship; auto-wiring adds neither. Select `Contained` for a host process
+that must reach neither the emulator nor the real cloud.
+
+### Non-.NET workloads get the AWS SDK style
+
+Before, a container with `WithReference(localStack)` received the `LocalStack__*`
+settings:
+
+```csharp
+builder.AddContainer("consumer", "my-image").WithReference(localStack); // 13.x: LocalStack__* settings
+```
+
+After, it receives `AWS_ENDPOINT_URL`, the credentials and `AWS_REGION`, plus
+`LocalStack__UseLocalStack=False`. A workload that really uses LocalStack.Client
+selects that style:
+
+```csharp
+builder.AddContainer("consumer", "my-image").WithReference(localStack)
+    .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
+```
+
+The package no longer writes `LocalStack__Config__UseLegacyPorts`. A consumer
+that read it gets LocalStack.Client's own default.
+
+### .NET projects also receive the standard AWS endpoint
+
+Before, a .NET project received only the `LocalStack__*` settings. Code that used
+LocalStack.Client reached the emulator; an AWS SDK client that the project created
+on its own did not:
+
+```csharp
+builder.AddProject<Projects.Api>("api").WithReference(localStack);
+// In the project: new AmazonS3Client() // 13.x: not the emulator
+```
+
+After, the LocalStack.Client style also writes `AWS_ENDPOINT_URL` and `AWS_REGION`,
+with the same emulator address and region as the `LocalStack__*` settings, so both
+kinds of client reach the emulator:
+
+```csharp
+builder.AddProject<Projects.Api>("api"); // LocalStack__*, AWS_ENDPOINT_URL and AWS_REGION
+```
+
+A project that reads `AWS_ENDPOINT_URL` and expected it to be absent, for example
+to decide whether it runs against a custom endpoint, now sees the emulator's
+address. Select `Contained` for a project that must not receive an endpoint. See
+[one emulator in both setting families](CONFIGURATION.md#one-emulator-in-both-setting-families).
+
+### Profile keys are removed from auto-wired workloads
+
+Before, `WithReference(awsConfig)` on a workload passed its profile on:
+
+```csharp
+var awsConfig = builder.AddAWSSDKConfig().WithProfile("dev");
+builder.AddProject<Projects.Api>("api").WithReference(awsConfig); // 13.x: AWS_PROFILE=dev
+```
+
+After, an auto-wired workload loses `AWS_PROFILE` and `AWS__Profile` and gets the
+emulator's credentials and region instead. To use the profile, disable the
+emulator for that AppHost.
+
+### Conflicting settings now fail the workload
+
+Before, credentials or an endpoint next to the `LocalStack__*` settings produced
+at most a warning:
+
+```csharp
+builder.AddProject<Projects.Api>("api")
+    .WithEnvironment("AWS_ACCESS_KEY_ID", "AKIA..."); // 13.x: kept, possibly a real identity
+```
+
+After, the workload fails to start with an error that names the setting. Remove
+the setting, or keep the workload away from both the emulator and the real
+cloud:
+
+```csharp
+builder.AddProject<Projects.Api>("api").WithAwsConnectionStyle(AwsConnectionStyle.Contained);
+```
+
+See [conflicting settings](CONFIGURATION.md#conflicting-settings-stop-the-workload).
 
 ### Use IResourceBuilder<LocalStackResource>
 
@@ -423,9 +527,10 @@ var localStack = builder.AddLocalStack(configure: options =>
     options.WithCredentials("accessKey", "secretKey"));
 ```
 
-Keep the third argument if you need a session token. If omitted, AWS SDK
-event-source pollers receive an empty `AWS_SESSION_TOKEN`, while the Client
-setting is omitted so LocalStack.Client can apply its own default. Neither
+Keep the third argument if you need a session token. If omitted, event-source
+pollers and auto-wired host processes receive an empty `AWS_SESSION_TOKEN`,
+containers receive none, and the Client setting is omitted so LocalStack.Client
+can apply its own default. Neither
 behavior changes container activation. See [Host Configuration](CONFIGURATION.md#host-configuration).
 
 ### Existing AWS wiring

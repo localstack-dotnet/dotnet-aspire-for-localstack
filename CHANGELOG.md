@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `LocalStackResource.IsEnabled` reports whether the emulator was added to the model. `WithReference(awsConfig)` on the LocalStack builder supplies a fallback region.
 - Configure the LocalStack resource builder with `WithAuthToken(secretParameter)`, `WithLegacyRuntime()`, `WithEagerServices(...)`, `WithDockerSocket()`, and `WithLogLevel(...)`. `LocalStackServices` supplies common eager-service names. See the [configuration guide](docs/CONFIGURATION.md).
-- Declaring an enabled emulator [auto-wires](docs/CONFIGURATION.md#what-auto-wiring-covers) every CloudFormation template, imported CloudFormation stack, CDK stack and Lambda event-source poller, in any declaration order. `WithReference(localStack)` on a workload adds the wait, the dashboard reference and the `LocalStack__*` settings.
+- Declaring an enabled emulator [auto-wires](docs/CONFIGURATION.md#what-auto-wiring-covers) every CloudFormation template, imported CloudFormation stack, CDK stack and Lambda event-source poller, in any declaration order. `WithReference(localStack)` on a workload adds the wait and the dashboard reference.
+- [Connection styles](docs/CONFIGURATION.md#connection-styles): each auto-wired workload gets exactly one of `AwsConnectionStyle.LocalStackClient` (the default for .NET projects), `AwsSdk` (the default for every other workload: `AWS_ENDPOINT_URL`, credentials and `AWS_REGION`) or `Contained` (credentials and region, no endpoint). Select one per workload with `WithAwsConnectionStyle(...)`, or for every workload with `options.WithConnectionStyle(...)` or `Aspire:Hosting:LocalStack:ConnectionStyle`.
 
 ### Changed
 
@@ -21,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two enabled LocalStack resources are rejected before startup. The same [composition guard](docs/CONFIGURATION.md#supported-combinations) rejects DynamoDB Local, and the CommunityToolkit Floci AWS emulator (`AddFlociAws`), alongside an enabled LocalStack resource, regardless of declaration order.
 - AppHost CloudFormation and CDK provisioning uses a CloudFormation client whose service URL is the emulator's host endpoint, instead of LocalStack.Client's proxy mode. Aspire.Hosting.AWS deploys `CDKBootstrap` before any CDK stack, regardless of declaration order. It reuses a matching template digest on a persistent emulator, and a failed bootstrap stops dependent CDK stacks. See [CDK bootstrap behavior](docs/CONFIGURATION.md#cdk-bootstrap).
 - Workload `LocalStack__*` settings are added when the AppHost starts, before later `BeforeStart` handlers run, instead of when the emulator's connection string became available. A `WithEnvironment` value from such a later handler now wins.
+- Every project and executable is [auto-wired by reach](docs/UPGRADING.md#every-host-process-is-auto-wired) without `WithReference(localStack)` and without a wait on the emulator. A container is auto-wired on a signal: an emulator, AWS resource or AWS SDK configuration reference, a style, or a Dockerfile build. The Lambda test tool and the API Gateway emulator get the emulator's credentials and region and no endpoint.
+- Non-.NET workloads that reference the emulator now get the AWS SDK style instead of the `LocalStack__*` settings. See [workloads keep one style](docs/UPGRADING.md#non-net-workloads-get-the-aws-sdk-style).
+- Plain AWS SDK code in a .NET project now reaches the emulator: the LocalStack.Client style also writes `AWS_ENDPOINT_URL` and `AWS_REGION`, with the same emulator and region as its `LocalStack__*` settings. See [the standard endpoint on .NET projects](docs/UPGRADING.md#net-projects-also-receive-the-standard-aws-endpoint).
+- Auto-wired workloads lose the `AWS_PROFILE` and `AWS__Profile` values the AWS integration writes, and get `AWS_REGION`, `AWS__Region` and `AWS_EC2_METADATA_DISABLED=true`. See [profile keys are removed](docs/UPGRADING.md#profile-keys-are-removed-from-auto-wired-workloads).
+- Credentials, endpoints or a LocalStack.Client proxy setting that conflict with a workload's style now fail that workload's start, naming the setting and never its value. See [conflicting settings](docs/UPGRADING.md#conflicting-settings-now-fail-the-workload).
+- Auto-wired host processes without a session token receive an empty `AWS_SESSION_TOKEN`, so they do not pair an inherited token with the emulator's keys.
 - An explicit LocalStack region now wins over `WithReference(awsConfig)`. See [region precedence](docs/UPGRADING.md#region-precedence).
 - The AWS session token is optional. With no token, AppHost AWS SDK clients use basic credentials, event-source pollers receive an empty `AWS_SESSION_TOKEN`, and the omitted Client setting lets LocalStack.Client apply its default. See [session token migration](docs/UPGRADING.md#session-token-is-optional).
 - `WithAuthToken` and AppHost configuration now take precedence over a raw `LOCALSTACK_AUTH_TOKEN` set during model construction or `BeforeStart`. Replacing the raw binding logs one warning per resource start, without the value. See [activation token precedence](docs/UPGRADING.md#activation-token-precedence).
@@ -47,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#12](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/12): The emulator no longer implements `IResourceWithConnectionString`, and referencing workloads no longer receive `ConnectionStrings__<emulator>`. See [the emulator has no connection string](docs/UPGRADING.md#the-emulator-has-no-connection-string).
 - `WithReference(localStack)` on CloudFormation and CDK resources and `AddAWSCDKBootstrapCloudFormationTemplateForLocalStack` are removed. See [CloudFormation and CDK resources](docs/UPGRADING.md#cloudformation-and-cdk-resources-no-longer-reference-the-emulator).
 - The package no longer depends on `LocalStack.Client`. [Reference it yourself](docs/UPGRADING.md#reference-localstackclient-yourself) where you use its types.
+- The read-only endpoint-conflict warning is removed; the conflicts it reported now fail the workload's start.
+- The package no longer writes `LocalStack__Config__UseLegacyPorts`. LocalStack.Client applies its own default, and `LocalStack__Config__EdgePort` carries the allocated port.
 
 ### Fixed
 

@@ -21,10 +21,12 @@ first rule that applies wins:
   whose service URL is the emulator's host endpoint and, for a CDK stack, a
   profileless region-pinned AWS SDK configuration and the CDK process hooks below.
 
+- The workload rules come last: AWS local tools, then host processes, then
+  containers with a signal. Each adds one environment callback that writes the
+  workload's connection style, described below.
+
 Every auto-wired resource is marked, so a second `BeforeStartEvent` on an
 unchanged model adds nothing.
-Workloads that reference the emulator, or read outputs of a CloudFormation
-template, then receive the `LocalStack__*` settings from one environment callback.
 
 The emulator's host port is allocated late and, under the default session
 lifetime, dynamically, so nothing is computed from it while the model is built.
@@ -225,9 +227,7 @@ the composition does the bridge remove waits that target disabled emulators
 and report any disabled declarations. It then calls the enabled backend's
 `ValidateBeforeStart` hook if there is one. The full bridge order is guard,
 disabled-wait cleanup, backend validation, auto-wire rules, connection styles,
-and identity sentinel. Connection styles and the identity sentinel do not run
-yet. Until they do, the bridge writes the `LocalStack__*` settings only to
-workloads that reference the emulator or read CloudFormation outputs.
+and identity sentinel. The identity sentinel does not run yet.
 
 Aspire would otherwise wait for a disabled resource that was never added to
 the model, even when another emulator is enabled. Other waits and Aspire's
@@ -235,10 +235,85 @@ separate display relationships remain untouched. The bridge logs the disabled
 declarations and the waits it removed in one entry. Each backend supplies its
 own enablement key for the message; the bridge does not use it to make decisions.
 
-## The endpoint-conflict warning reads an ordered environment snapshot
+## Connection styles are written by one owner
 
-The bridge registers the warning for each workload it gives `LocalStack__*` settings, right after the settings callback, so `LocalStackEndpointConflictWarning` inspects the shared dictionary after the package's own proxy setting is in it. It only logs: it adds, removes, and overwrites no environment values. The upstream signing limitation and its version-dependent evidence live in [Upstream Watch](../upstream-watch.md).
+`AwsConnectionSettings` is the only code that writes identity and endpoint
+settings into an auto-wired workload. Each workload gets one environment callback
+with one style, so one owner decides every value a workload sees. The style is
+chosen once at the sweep, from the workload's own annotation, then the backend's
+option, then the workload type.
 
-The callback captures a logger from `ResourceLoggerService` instead of using `EnvironmentCallbackContext.Logger`, because Aspire's container dependency discovery can evaluate environment callbacks with `NullLogger`. A warning that depends on the context logger can disappear during that evaluation.
+The LocalStack.Client style carries both setting families: the `LocalStack__*`
+settings and the standard `AWS_ENDPOINT_URL` and `AWS_REGION`. It is still one
+style, because every value names one emulator and one region, and a .NET project
+that mixes LocalStack.Client with plain AWS SDK code needs both families to
+reach the emulator. What misrouted silently in 13.x was a workload whose two
+families named different places: LocalStack.Client sends through its proxy while
+the AWS SDK reports the address from `AWS_ENDPOINT_URL`, and each one resolves
+its own region for signing and for the S3 bucket location. The package never
+writes the families separately, and it rejects a foreign endpoint instead of
+leaving one in place. LocalStack.Client 3.0.0 reads no AWS setting itself. The
+AWS SDK fills the client's service URL from `AWS_ENDPOINT_URL` after
+LocalStack.Client has set the proxy and the region, so identical values leave the
+proxy, the URL, the signing region and the bucket location in agreement. From
+that point the SDK takes the signing region of services such as SQS, and the
+S3 bucket location, from `AWS_REGION` rather than from the client, which is why
+the region is written with the endpoint and never differs. The
+package depends on that behavior, and
+[Upstream Watch](../upstream-watch.md#live-localstackclient-identical-value-contract)
+tracks the contract test that pins it in LocalStack.Client.
 
-Ordering bounds detection. Environment callbacks appended after the warning, for example from a later `BeforeStart` handler, can add conflicting values too late for the detector to observe. `LocalStackEndpointConflictWarningTests` pins both read-only behavior and this late-callback blind spot; absence of a warning is not proof that the final environment is conflict-free.
+The callback first compares what is already in the environment dictionary and
+throws for a conflicting credential, a foreign endpoint on the LocalStack.Client
+style, or a LocalStack.Client proxy on the AWS SDK style. A throw from an
+environment callback fails only that resource's start, before its process or
+container exists. It replaces the 13.6 read-only warning: a warning that changed
+nothing left the misrouting in place. The values are resolved in the consumer's
+own network, the same view Aspire uses for the value that the workload receives.
+The callback sees every value set before it, and a callback appended later can
+still overwrite its settings; that blind spot is pinned by a test.
+
+Endpoint values are `ReferenceExpression`s on the backend's `Edge`, never a
+captured URL, so each consumer resolves its own address. The same host and port
+references feed `AWS_ENDPOINT_URL`, `LocalStack__Config__LocalStackHost` and
+`__EdgePort`, which is what keeps the two families identical for a host process
+and for a container. Every
+region key comes from one `Identity.Region`. `AWS_REGION` is written with every
+style because the AWS SDK for .NET derives the S3 bucket location from it when an
+endpoint is explicit.
+
+A host process inherits the AppHost's environment. Without a session token in the
+identity, the callback writes an empty `AWS_SESSION_TOKEN` to host processes, so
+that an inherited token is not paired with the emulator's keys; the AWS SDK
+treats an empty token as no token. Containers inherit nothing and get no token
+key. Removing `AWS_PROFILE` from the dictionary cannot remove a value a host
+process inherits, but a service client signs with the environment credentials
+that the callback writes ahead of any profile.
+
+## Auto-wire by reach
+
+A workload reaches a real cloud only with an identity, so the rules follow what
+can carry one ([ADR 0006](../adr/0006-auto-wire-by-reach-inspect-everything.md)):
+
+- Host processes, every `ProjectResource` and `ExecutableResource`, always get a
+  style. They inherit the developer's ambient identity, so leaving one out would
+  let it reach the real cloud. They get no wait and no dashboard relationship: a
+  wait would couple every process to the emulator's health. A .NET program is
+  recognized by `IDotnetProgramResource`, which covers `AddProject`,
+  `AddCSharpApp` and Aspire 17's `AddDotnetProject`, whose resource is an
+  executable.
+- Containers inherit nothing, so a container gets a style only on a signal: an
+  emulator reference, a style annotation, an AWS SDK configuration reference, or
+  a relationship to an `IAWSResource`. The AWS integration's
+  `WithReference(stack)` adds only a wait relationship, so a wait counts. A
+  container that Aspire builds from a Dockerfile is application code and needs
+  no signal.
+- The Lambda test tool and the API Gateway emulator are recognized by type and
+  get credentials and region without an endpoint: their bundled AWS SDK signs
+  custom-endpoint requests for `us-east-1`
+  ([Upstream Watch](../upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1)).
+
+The sweep runs from the builder-phase `BeforeStartEvent` subscription, before
+Aspire's own DI subscribers add the dashboard, so the dashboard is never
+auto-wired. The hidden rebuilder executable that Aspire adds for a project is a
+host process and is auto-wired like any other.

@@ -90,6 +90,65 @@ both frameworks when upgrading either dependency. Track under
 Aspire can wait on AWS's provisioning completion contract. Retain the bounded
 dependent-failure test.
 
+## Live: the AWS hosting integration validates a visible AWS profile against real STS
+
+**Effect.** In run mode, `Aspire.Hosting.AWS` starts a background `sts:GetCallerIdentity`
+call against the real AWS endpoint whenever AWS provisioning or a Lambda function is
+registered and the AWS SDK can see a profile. A developer machine with `~/.aws` is enough,
+so an AppHost that starts such a resource contacts AWS with the developer's own profile.
+
+**Mechanism**, read at `aws-integrations`
+[`0b95c3dc`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/tree/0b95c3dc429509c012112bd4b9e931cea999c1ab),
+tag `release_2026-11-17`, whose project file sets `Aspire.Hosting.AWS` 13.7.4:
+
+- Two `BeforeStartEvent` subscribers call `SdkUtilities.BackgroundSDKDefaultConfigValidation`.
+  [`AWSBeforeStartEventHandler`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/AWSBeforeStartEventHandler.cs#L33)
+  makes the call before its check for AWS resources. It is registered by
+  [`AddAWSProvisioning()`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Provisioning/AWSProvisionerExtensions.cs#L23),
+  which `AddAWSCloudFormationTemplate`, `AddAWSCloudFormationStack` and both `AddAWSCDKStack`
+  overloads call.
+  [`LambdaBeforeStartEventHandler`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Lambda/LambdaBeforeStartEventHandler.cs#L40)
+  makes it in run mode. `AddAWSLambdaServiceEmulator` registers it, and `AddAWSLambdaFunction`
+  calls that method in run mode. `AddAWSSDKConfig()` alone registers neither.
+- [`BackgroundSDKDefaultConfigValidation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/SdkUtilities.cs#L79-L94)
+  lists the profiles that `CredentialProfileStoreChain` finds. It returns when there are
+  none, or when none carries the name in `AWS_PROFILE` (otherwise `default`). Otherwise it
+  starts an unawaited task that builds an `AmazonSecurityTokenServiceClient` from the
+  default credential chain and
+  [calls `GetCallerIdentity`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/SdkUtilities.cs#L130).
+  A failure is logged as a warning and never thrown.
+- The validation of an explicit `IAWSSDKConfig` has an opt-out, `WithSdkValidation(false)`.
+  The default-profile validation has none.
+
+**Not specific to tests.** Neither handler asks which emulator the AppHost uses, so a
+consumer AppHost with `AddLocalStack()` and one of those registrations makes the same call
+on a machine where the SDK sees a profile. This package's STS redirect does not cover it.
+`CloudFormationAutoWireRule` registers the redirect when Aspire allocates the emulator's
+endpoints, which happens after `BeforeStartEvent`
+([`DistributedApplication.cs`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/DistributedApplication.cs#L654)
+raises it; [`DcpExecutor.cs`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/Dcp/DcpExecutor.cs#L251)
+raises the allocation event at Aspire 17.0.0), and the validation builds its client on the
+task that `BeforeStartEvent` starts. This is source reading. A consumer AppHost was not run
+against a real profile, because that run would call AWS.
+
+**The AWS SDK reads the profile locations once.** Measured offline with `AWSSDK.Core`
+4.1.1.2 on `net10.0` and synthetic files only: the SDK reads `AWS_SHARED_CREDENTIALS_FILE`
+and `AWS_CONFIG_FILE` at the first profile access in the process and keeps both. Setting
+`AWSConfigs.AWSProfilesLocation` afterwards redirects the credentials file but not the
+config file, and the profiles that `ListProfiles` returns include credential, SSO and role
+profiles from either file. A mitigation must therefore select its files before anything
+touches a profile.
+
+**Current handling:** the integration test session and the `run-runtime` child process read
+empty profile files that they own, and a guard test pins both; see
+[quality gates](engineering/quality-gates.md#keep-integration-tests-off-real-aws). No
+package change: a consumer's AppHost is outside this repository's reach, and the consumer
+guidance is pending an owner decision.
+
+**Removal condition:** `Aspire.Hosting.AWS` makes the default-profile validation opt-in or
+gives it an opt-out, as `WithSdkValidation(false)` does for a configuration. Then drop this
+entry and decide whether the empty files stay as plain test hygiene.
+
 ## Live: CommunityToolkit Floci AWS emulator recognized by name
 
 [`CommunityToolkit.Aspire.Hosting.Floci`](https://github.com/CommunityToolkit/Aspire/tree/2f40b6ddfb664ca38623b830964efa6a4abaaa45/src/CommunityToolkit.Aspire.Hosting.Floci)
@@ -115,6 +174,25 @@ which only the unit test project references. Run it when updating that pin in
 **Removal condition:** the toolkit implements this package's backend contract, or
 this package contributes the bridge. Replace the name check with the contract and
 retire the contract test.
+
+## Live: LocalStack.Client identical-value contract
+
+On the LocalStack.Client style the package writes the `LocalStack__*` settings and the standard `AWS_ENDPOINT_URL`, `AWS_REGION` and `AWS__Region` with identical values (see [one emulator in both setting families](CONFIGURATION.md#one-emulator-in-both-setting-families)). That depends on LocalStack.Client behaving consistently when both families name one emulator and one region. LocalStack.Client 3.0.0 reads no AWS setting. [`Session`](https://github.com/localstack-dotnet/localstack-dotnet-client/blob/2f19e86b6448095d57a0ee31833d630f56975d33/src/LocalStack.Client/Session.cs#L155-L167) gives each client the emulator as its proxy and sets its region; the AWS SDK for .NET then fills the client's `ServiceURL` from `AWS_ENDPOINT_URL` and keeps the region.
+
+Measured offline on 2026-11-30 against `AWSSDK.Core` 4.1.1.2, `AWSSDK.S3` 4.1.2.1, `AWSSDK.SQS` 4.1.0.2 and LocalStack.Client 3.0.0, with synthetic credentials and a loopback listener standing in for the emulator. `LocalStack__Session__RegionName` is `eu-central-1`. The clients are LocalStack.Client's S3 and SQS clients; the requests are `PutBucket` and `CreateQueue`:
+
+| Settings on the client | `ServiceURL` | Requests are | S3 signed for | S3 bucket created in | SQS signed for |
+| --- | --- | --- | --- | --- | --- |
+| `LocalStack__*` and `AWS_REGION`, no `AWS_ENDPOINT_URL` | none | `PUT http://s3.eu-central-1.amazonaws.com/…` and `POST http://sqs.eu-central-1.amazonaws.com/`, sent to the proxy | `eu-central-1` | `eu-central-1` | `eu-central-1` |
+| both families identical | the emulator | addressed to the emulator, sent to the proxy, which is the emulator | `eu-central-1` | `eu-central-1` | `eu-central-1` |
+| both identical, except `AWS_REGION=us-west-2` | the emulator | the same | `eu-central-1` | `us-west-2` | `us-west-2` |
+| both identical, except no `AWS_REGION` | the emulator | the same | `eu-central-1` | no location constraint | `us-east-1` |
+
+A plain AWS SDK client with `AWS_ENDPOINT_URL` and `AWS_REGION` signs for `eu-central-1` and sends to the emulator directly. When the two endpoints differ, the client's `ServiceURL` names one address and its proxy another. Once an endpoint is set, the SDK stops taking the region of a request from the client, so the identical `AWS_REGION` is what keeps requests of services such as SQS in the emulator's region.
+
+**Current handling:** the package never writes differing values. The LocalStack.Client style builds both families from one endpoint reference and one region, and rejects a pre-existing `AWS_ENDPOINT_URL*` that names another endpoint. [`ClientStyleStandardSettingsTests`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/ConnectionStyles/ClientStyleStandardSettingsTests.cs) runs LocalStack.Client's S3 client and a plain `AmazonS3Client` in one project against the emulator. Each probe round trip sends nothing unless its client's first hop (the proxy, for LocalStack.Client's client) and its service URL, when it has one, both name the emulator endpoint that the scenario passes, which is the one the AppHost allocated, never one taken from the settings under test. [`EmulatorEndpointGuardTests`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/EmulatorEndpointGuardTests.cs) pins that decision, and an offline scenario in `ClientStyleStandardSettingsTests` pins that the probe refuses to send to an endpoint the scenario did not name. Which family wins when the values differ is LocalStack.Client's decision ([localstack-dotnet-client#27](https://github.com/localstack-dotnet/localstack-dotnet-client/issues/27)), which this package does not depend on.
+
+**Closing trigger:** the LocalStack.Client repository merges and releases a contract test that pins this behavior on every AWS backend. Until then the test has no link: its working name is the LocalStack.Client identical-value contract test. When it is released, link it from here and from [the configuration guide](CONFIGURATION.md#one-emulator-in-both-setting-families), repeat the integration scenario against that release, and remove this entry.
 
 ## Live: Slopwatch config does not set the failure threshold or scan exclusions
 
@@ -174,7 +252,7 @@ The reason for the `us-east-1` pin has therefore narrowed from "the AWS SDK sign
 - Setting `cfg.RegionEndpoint` in code does not help on affected versions; the signing bug sits downstream of config.
 - `AWS_REGION` versus `AWS_DEFAULT_REGION` is irrelevant — the .NET SDK reads both.
 - **LocalStack.Client's default proxy mode is not affected.** It routes through `ProxyHost`/`ProxyPort` while the request URI keeps the region-bearing `*.amazonaws.com` hostname, which `RegionFinder` parses correctly. The proxy design is accidentally immune.
-- This package's environment emission is itself correct. The defect is entirely in the SDK's signing path, which is why the package warns about proxy/native coexistence instead of emitting native endpoint variables.
+- This package's environment emission is itself correct. The defect is entirely in the SDK's signing path, which is why the package gives the Lambda test tool and the API Gateway emulator the emulator's credentials and region but no endpoint setting.
 
 **Who else is exposed.** Any bare AWS SDK for .NET consumer given `AWS_ENDPOINT_URL*` and a non-`us-east-1` region on an affected Core: it reads and writes LocalStack's `us-east-1` namespace while provisioned resources live in the configured region.
 

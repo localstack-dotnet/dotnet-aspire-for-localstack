@@ -145,6 +145,63 @@ Keep failing diagnostics available through the route's report handling. Review t
 and the case inventory before signing off. Use [workflow](workflow.md#review-delivery-and-release)
 for the delivery decision and [slop review](slop-review.md#apply-the-rubric-to-the-diff) for the diff review.
 
+## Keep integration tests off real AWS
+
+A test run never needs real AWS, and the AWS hosting integration can reach for it on its
+own: it validates a visible AWS profile against the real STS endpoint when AWS
+provisioning or a Lambda function is registered
+([Upstream Watch](../upstream-watch.md#live-the-aws-hosting-integration-validates-a-visible-aws-profile-against-real-sts)).
+A developer's own `~/.aws` files must stay invisible to every integration run.
+
+- **Session.** [`AwsProfileIsolation`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/AwsProfileIsolation.cs)
+  points `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` at empty files in a directory
+  that the test session owns. It also selects the credentials file through
+  `AWSConfigs.AWSProfilesLocation` and turns off the SDK's legacy persistence store, an
+  encrypted store that only Windows fills; only Linux has exercised that setting. It runs
+  before the first test, because the SDK keeps the locations it reads first. The after-hook
+  restores the previous values and deletes the directory.
+- **Runtime command.** `run-runtime` starts the test process with both variables pointing
+  at an empty file in the run's own scratch directory, after it removes every inherited
+  `AWS_*` variable. Nothing before the session hook sees a developer profile either.
+- **Guard.** [`AwsProfileIsolationTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/AwsProfileIsolationTests.cs)
+  fail when either variable is unset, names a non-empty file or names a file outside the
+  session's own directory, when the SDK's profiles location is another file, or when the
+  SDK lists any profile. The messages name the variable and the defect and never print a
+  path. `RuntimeToolingTests` pins the runtime command's side.
+- **Scenarios that need a profile**, such as the connection-style scenarios under the
+  ambient identity, replace both variables for their own duration and restore the
+  session's files afterwards. They never register AWS provisioning or a Lambda function
+  while they do.
+
+### Stop traffic that leaves for another host
+
+The empty profile files close one known path to AWS. The in-process guard checks
+AWS SDK requests before they leave the process.
+
+- **In-process guard.**
+  [`EmulatorEgressGuard`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/EmulatorEgressGuard.cs)
+  sits in the pipeline of every AWS SDK client that the test process creates, directly
+  before the SDK's HTTP handler, whether a test or the AppHost builds the client. A
+  direct request needs loopback or a registered emulator endpoint. An SDK proxy or
+  a .NET default proxy used for that request must itself be a registered emulator.
+  Registrations cover a scheme, host and effective port and last until their fixture or
+  session releases them. Host consumer checks compare their settings with the AppHost's
+  allocated emulator endpoint before creating an SDK client. The guard refuses unknown
+  custom transports. Its own tests explicitly admit offline stubs. The SDK transport
+  runs with automatic redirects disabled, so it cannot follow a redirect below the
+  guard. A blocked request throws `EgressBlockedException` before any network I/O
+  and identifies the client, operation and host without including credentials. The
+  test assembly installs the guard in a module initializer.
+  The probe workload runs in a process of its own, so it links the guard and installs it
+  first in its `Program.cs`. Other processes, such as projects the orchestrator starts
+  and functions in the Lambda Test Tool, are outside the guard's scope.
+  [`EmulatorEgressGuardTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/EmulatorEgressGuardTests.cs)
+  and [`ProbeEgressGuardTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/ProbeEgressGuardTests.cs)
+  decide with stub transports and loopback servers only, so a missing guard fails them
+  without a packet leaving the machine. Code that catches the exception hides it: the AWS
+  integration's profile validation does. The empty profile files therefore stop that
+  call from being attempted, and the guard stops it from leaving if they fail.
+
 ## Measure performance claims
 
 Use comparable before-and-after runs on the affected path, with inputs, runtime, and

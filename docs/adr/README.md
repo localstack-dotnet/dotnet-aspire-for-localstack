@@ -1,6 +1,6 @@
 # Architecture decisions
 
-Hard-to-reverse decisions for LocalStack Aspire Hosting, with the reason for each. An ADR records a decision and its trade-off; current behavior is described by the [hosting model](../architecture/hosting-model.md) and the [configuration guide](../CONFIGURATION.md). An accepted ADR whose implementation has not landed says so in its status.
+Hard-to-reverse decisions for LocalStack Aspire Hosting, with the reason for each. An ADR records a decision and its trade-off; current behavior is described by the [hosting model](../architecture/hosting-model.md) and the [configuration guide](../CONFIGURATION.md). An accepted ADR says in its status whether its implementation has landed and, once it has, what implemented it.
 
 Terms follow the [glossary](../../GLOSSARY.md).
 

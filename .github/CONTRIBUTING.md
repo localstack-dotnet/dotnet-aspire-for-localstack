@@ -24,7 +24,7 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 ### Prerequisites
 
-- Install the [.NET SDK](https://dotnet.microsoft.com/download) selected by the repository's `global.json` and the SDK selected by `tests/compatibility/LocalStack.LegacyConsumer/global.json` for the consumer check and older test target.
+- Install the [.NET SDK](https://dotnet.microsoft.com/download) selected by the repository's `global.json` and the SDK selected by `tests/compatibility/LocalStack.Consumer/global.json` for the consumer check and older test target.
 - For the integration tests only: [Docker](https://docs.docker.com/get-docker/) (LocalStack container), plus [Node.js](https://nodejs.org/) and the pinned [AWS CDK CLI](https://docs.aws.amazon.com/cdk/v2/guide/cli.html) for the CDK playground AppHost. See [CDK tooling](#cdk-tooling-and-bootstrap-template).
 - [Git](https://git-scm.com/downloads)
 - IDE: [Visual Studio](https://visualstudio.microsoft.com/), [Rider](https://www.jetbrains.com/rider/), or [VS Code](https://code.visualstudio.com/)
@@ -72,6 +72,14 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
    dotnet test
    ```
 
+   The integration tests run without real AWS credentials. The session starts with empty
+   `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` files to keep your `~/.aws`
+   profiles out of the run. Connection-style scenarios that need a profile temporarily
+   use synthetic profiles. An in-process guard checks AWS SDK traffic before it is sent.
+
+   See [quality gates](../docs/engineering/quality-gates.md#keep-integration-tests-off-real-aws)
+   for where the in-process guard applies.
+
 ### CDK tooling and bootstrap template
 
 `tools/cdk/package.json` owns the exact AWS CDK CLI version; its npm lockfile
@@ -92,7 +100,7 @@ package's upstream template, without accessing AWS. CI performs the same check.
 When deliberately updating the CDK CLI, run
 `npm install --prefix tools/cdk --save-exact aws-cdk@<version>`, copy
 `tools/cdk/node_modules/aws-cdk/lib/api/bootstrap/bootstrap-template.yaml` to
-`src/Aspire.Hosting.LocalStack/CDK/cdk-bootstrap.template`, review both changes,
+`src/Aspire.Hosting.LocalStack/Aws/Cdk/cdk-bootstrap.template`, review both changes,
 and rerun the check above.
 
 ## 🐛 Reporting Issues
