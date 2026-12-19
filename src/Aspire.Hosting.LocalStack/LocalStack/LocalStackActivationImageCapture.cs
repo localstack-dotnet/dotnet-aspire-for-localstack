@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.LocalStack.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -14,9 +15,7 @@ internal sealed class LocalStackActivationImageCapture(DistributedApplicationMod
         }
 
         services.AddSingleton<LocalStackActivationImageCapture>();
-        // Aspire registers its orchestrator before integrations can register hosted services.
-        // Prepend the synchronous capture so DCP preparation cannot start first, even with concurrent startup.
-        services.Insert(0, ServiceDescriptor.Singleton<IHostedService>(provider => provider.GetRequiredService<LocalStackActivationImageCapture>()));
+        PreOrchestratorHostedService.Add<LocalStackActivationImageCapture>(services);
     }
 
     public Task StartAsync(CancellationToken cancellationToken)

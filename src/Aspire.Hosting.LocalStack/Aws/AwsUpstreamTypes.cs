@@ -8,6 +8,8 @@ internal static class AwsUpstreamTypes
     internal const string SdkResourceAnnotation = "Aspire.Hosting.AWS.SDKResourceAnnotation";
     internal const string SqsEventSourceResource = "Aspire.Hosting.AWS.Lambda.SQSEventSourceResource";
     internal const string DynamoDbStreamsEventSourceResource = "Aspire.Hosting.AWS.Lambda.DynamoDBStreamsEventSourceResource";
+    internal const string AspireDashboardName = "aspire-dashboard";
+    internal const string AspireOrchestratorHostService = "Aspire.Hosting.Orchestrator.OrchestratorHostService";
 
     internal static bool Is(IResource resource, string fullName)
         => string.Equals(resource.GetType().FullName, fullName, StringComparison.Ordinal);

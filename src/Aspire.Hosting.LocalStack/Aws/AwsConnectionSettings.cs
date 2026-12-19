@@ -230,9 +230,9 @@ internal static class AwsConnectionSettings
     }
 
     /// <summary>True for <c>AWS_ENDPOINT_URL</c> and every <c>AWS_ENDPOINT_URL_&lt;service&gt;</c> key.</summary>
-    internal static bool IsEndpointKey(string key) =>
-        string.Equals(key, AwsSdkSettings.EndpointUrl, StringComparison.Ordinal)
-        || (key.StartsWith(AwsSdkSettings.EndpointUrlPrefix, StringComparison.Ordinal) && key.Length > AwsSdkSettings.EndpointUrlPrefix.Length);
+    internal static bool IsEndpointKey(string key, StringComparison comparison = StringComparison.Ordinal) =>
+        string.Equals(key, AwsSdkSettings.EndpointUrl, comparison)
+        || (key.StartsWith(AwsSdkSettings.EndpointUrlPrefix, comparison) && key.Length > AwsSdkSettings.EndpointUrlPrefix.Length);
 
     private static bool SameEndpoint(string? candidate, string? emulator, bool requireRootPath = false) =>
         Uri.TryCreate(candidate, UriKind.Absolute, out var left) && Uri.TryCreate(emulator, UriKind.Absolute, out var right)

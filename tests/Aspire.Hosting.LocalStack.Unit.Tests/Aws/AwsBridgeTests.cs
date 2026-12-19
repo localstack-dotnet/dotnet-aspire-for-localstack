@@ -1,4 +1,8 @@
 using Aspire.Hosting.Eventing;
+using Aspire.Hosting.Lifecycle;
+using Aspire.Hosting.LocalStack.Aws.Annotations;
+using Aspire.Hosting.LocalStack.Aws.AutoWire;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TUnit.Assertions.Enums;
 
@@ -6,6 +10,37 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 public class AwsBridgeTests
 {
+    private static readonly ConditionalWeakTable<DistributedApplication, Task> BeforeStartSubscriptions = [];
+
+    [Test]
+    public async Task Disabled_Only_Run_Registers_No_Workload_Services()
+    {
+        var builder = CreateRunBuilder();
+        builder.AddLocalStack("disabled", options => options.WithEnabled(false));
+        await using var app = builder.Build();
+
+        await Assert.That(app.Services.GetServices<IDistributedApplicationEventingSubscriber>().OfType<AwsWorkloadAutoWireSubscriber>()).IsEmpty();
+        await Assert.That(app.Services.GetServices<IHostedService>().OfType<AwsIdentitySentinel>()).IsEmpty();
+    }
+
+    [Test]
+    public async Task An_Enabled_Declaration_After_A_Disabled_One_Registers_And_Wires_Workloads_Once()
+    {
+        var builder = CreateRunBuilder();
+        builder.AddLocalStack("disabled", options => options.WithEnabled(false));
+        builder.AddLocalStack("enabled").WithLegacyRuntime();
+        var workload = builder.AddExecutable("worker", "unused-command", ".");
+        await using var app = builder.Build();
+
+        await PublishBeforeStartAsync(app);
+
+        await Assert.That(app.Services.GetServices<IDistributedApplicationEventingSubscriber>().OfType<AwsWorkloadAutoWireSubscriber>()).HasSingleItem();
+        await Assert.That(app.Services.GetServices<IHostedService>().OfType<AwsIdentitySentinel>()).HasSingleItem();
+        await Assert.That(workload.Resource.Annotations.OfType<AwsAutoWiredAnnotation>().Select(annotation => annotation.Emulator.Name))
+            .IsEquivalentTo(["enabled"]);
+        await Assert.That(workload.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Count()).IsEqualTo(2);
+    }
+
     [Test]
     public async Task EnsureRegistered_Subscribes_Once_For_Many_Calls()
     {
@@ -187,11 +222,39 @@ public class AwsBridgeTests
     internal static IDistributedApplicationBuilder CreateRunBuilder() =>
         TestApplicationBuilder.CreateBuilder(["--DcpPublisher:CliPath=model-only-dcp", "--DcpPublisher:DashboardPath=model-only-dashboard"]);
 
-    internal static Task PublishBeforeStartAsync(DistributedApplication app)
+    internal static void AddBeforeStartSubscriber(IDistributedApplicationBuilder builder, Func<BeforeStartEvent, CancellationToken, Task> callback) =>
+        builder.Services.AddSingleton<IDistributedApplicationEventingSubscriber>(new ModelTestBeforeStartSubscriber(callback));
+
+    internal static async Task PublishBeforeStartAsync(DistributedApplication app)
     {
+        await BeforeStartSubscriptions.GetValue(app, SubscribeForModelTestsAsync);
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
-        return app.Services.GetRequiredService<IDistributedApplicationEventing>()
-            .PublishAsync(new BeforeStartEvent(app.Services, model));
+        await app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(new BeforeStartEvent(app.Services, model));
+    }
+
+    private static async Task SubscribeForModelTestsAsync(DistributedApplication app)
+    {
+        var eventing = app.Services.GetRequiredService<IDistributedApplicationEventing>();
+        var executionContext = app.Services.GetRequiredService<DistributedApplicationExecutionContext>();
+        foreach (var subscriber in app.Services.GetServices<IDistributedApplicationEventingSubscriber>())
+        {
+            // Keep model-only tests offline; the AWS provisioner would start background work on publication.
+            if (subscriber is AwsWorkloadAutoWireSubscriber or ModelTestBeforeStartSubscriber)
+            {
+                await subscriber.SubscribeAsync(eventing, executionContext, CancellationToken.None);
+            }
+        }
+    }
+
+    private sealed class ModelTestBeforeStartSubscriber(Func<BeforeStartEvent, CancellationToken, Task> callback)
+        : IDistributedApplicationEventingSubscriber
+    {
+        public Task SubscribeAsync(IDistributedApplicationEventing eventing, DistributedApplicationExecutionContext executionContext,
+            CancellationToken cancellationToken)
+        {
+            eventing.Subscribe(callback);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class DisabledBackend(string name, string enabledConfigurationKey) : ContainerResource(name), IAwsEmulatorBackend

@@ -1,0 +1,21 @@
+using Aspire.Hosting.LocalStack.Aws;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Aspire.Hosting.LocalStack.Hosting;
+
+internal static class PreOrchestratorHostedService
+{
+    internal static void Add<TService>(IServiceCollection services) where TService : class, IHostedService
+    {
+        var orchestrator = services.SingleOrDefault(service =>
+            service.ServiceType == typeof(IHostedService) && !service.IsKeyedService &&
+            service.ImplementationType is { } type && type.Assembly == typeof(DistributedApplication).Assembly &&
+            type.FullName == AwsUpstreamTypes.AspireOrchestratorHostService)
+            ?? throw new InvalidOperationException("The Aspire orchestrator hosted service registration was not found.");
+
+        // Generic Host finishes the StartingAsync phase, then invokes synchronous starts in registration order.
+        services.Insert(services.IndexOf(orchestrator),
+            ServiceDescriptor.Singleton<IHostedService>(provider => provider.GetRequiredService<TService>()));
+    }
+}

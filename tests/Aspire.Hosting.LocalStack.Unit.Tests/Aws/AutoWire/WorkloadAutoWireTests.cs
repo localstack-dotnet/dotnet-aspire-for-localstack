@@ -127,7 +127,11 @@ public class WorkloadAutoWireTests
         await using var app = await StartAsync(builder, localStack);
 
         await Assert.That(waiter.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
-        await Assert.That(waiter.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>()).IsEmpty();
+
+        // The one callback is the identity sentinel, which only reads the environment.
+        await Assert.That(waiter.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Count()).IsEqualTo(1);
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, waiter.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        await Assert.That(variables.Keys).IsEmpty();
     }
 
     [Test]

@@ -1,6 +1,8 @@
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Aspire.Hosting.LocalStack.Aws.Cdk;
+using Aspire.Hosting.LocalStack.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -17,20 +19,27 @@ internal static partial class AwsBridge
             registration = new AwsBridgeRegistration();
             builder.Services.TryAddSingleton(registration);
             builder.Services.TryAddSingleton(AwsProfileEnvironment.Process);
-            builder.Eventing.Subscribe<BeforeStartEvent>((startEvent, _) =>
+            if (builder.ExecutionContext.IsRunMode)
             {
-                if (builder.ExecutionContext.IsRunMode)
+                builder.Eventing.Subscribe<BeforeStartEvent>((startEvent, _) =>
                 {
                     BeforeStart(builder, startEvent, registration);
-                }
-
-                return Task.CompletedTask;
-            });
+                    return Task.CompletedTask;
+                });
+            }
         }
 
         if (!registration.Backends.Contains(backend, ReferenceEqualityComparer.Instance))
         {
             registration.Backends.Add(backend);
+        }
+
+        if (builder.ExecutionContext.IsRunMode && backend.IsEnabled && !registration.WorkloadServicesRegistered)
+        {
+            builder.Services.AddSingleton<IDistributedApplicationEventingSubscriber, AwsWorkloadAutoWireSubscriber>();
+            builder.Services.TryAddSingleton<AwsIdentitySentinel>();
+            PreOrchestratorHostedService.Add<AwsIdentitySentinel>(builder.Services);
+            registration.WorkloadServicesRegistered = true;
         }
     }
 
@@ -45,11 +54,14 @@ internal static partial class AwsBridge
             return;
         }
 
+        AwsCompositionGuard.RequireSequentialHostedStartup(startEvent.Services, emulator);
         emulator.ValidateBeforeStart(builder, startEvent);
         CdkBootstrapTemplate.AddIfNeeded(builder, startEvent);
-        AwsAutoWireSweep.Run(new AwsAutoWireContext(builder, emulator,
+        var autoWireContext = new AwsAutoWireContext(builder, emulator,
             startEvent.Services.GetRequiredService<AwsProfileEnvironment>(),
-            startEvent.Services.GetRequiredService<ResourceLoggerService>()), startEvent.Model);
+            startEvent.Services.GetRequiredService<ResourceLoggerService>());
+        AwsAutoWireSweep.RunProvisioning(autoWireContext, startEvent.Model);
+        startEvent.Services.GetRequiredService<AwsIdentitySentinel>().WireAndInspectModel(startEvent.Model, autoWireContext);
     }
 
     private static void ReportDisabledBackends(BeforeStartEvent startEvent, AwsBridgeRegistration registration,
@@ -100,5 +112,6 @@ internal static partial class AwsBridge
     private sealed class AwsBridgeRegistration
     {
         internal List<IAwsEmulatorBackend> Backends { get; } = [];
+        internal bool WorkloadServicesRegistered { get; set; }
     }
 }

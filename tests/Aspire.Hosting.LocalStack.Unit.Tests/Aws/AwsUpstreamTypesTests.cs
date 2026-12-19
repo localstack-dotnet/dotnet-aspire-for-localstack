@@ -1,4 +1,5 @@
 using Aspire.Hosting.LocalStack.Aws.Annotations;
+using Microsoft.Extensions.Hosting;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
@@ -17,6 +18,21 @@ public class AwsUpstreamTypesTests
         await Assert.That(type!.FullName).IsEqualTo(fullName);
         await Assert.That(type.Name).IsEqualTo(expectedTypeName);
         await Assert.That(type.IsPublic).IsFalse();
+    }
+
+    [Test]
+    public async Task Orchestrator_Type_Name_Matches_A_Real_Aspire_Run_Mode_Hosted_Service()
+    {
+        // Do not register LocalStack: Aspire itself must supply the service independently of our lookup.
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        await using var app = builder.Build();
+        var matchingTypes = app.Services.GetServices<IHostedService>()
+            .Select(service => service.GetType())
+            .Where(type => type.Assembly == typeof(DistributedApplication).Assembly &&
+                type.FullName == AwsUpstreamTypes.AspireOrchestratorHostService);
+
+        await Assert.That(matchingTypes).HasSingleItem()
+            .Because($"Aspire run mode must register {AwsUpstreamTypes.AspireOrchestratorHostService}");
     }
 
     [Test]

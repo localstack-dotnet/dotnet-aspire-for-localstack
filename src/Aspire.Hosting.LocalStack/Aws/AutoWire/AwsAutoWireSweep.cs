@@ -6,21 +6,29 @@ namespace Aspire.Hosting.LocalStack.Aws.AutoWire;
 /// <summary>Auto-wires every AWS resource and every reachable workload in the model to the enabled AWS cloud emulator.</summary>
 internal static class AwsAutoWireSweep
 {
-    /// <summary>The rules in the order the sweep tries them: the first rule that applies to a resource wins.</summary>
-    internal static IReadOnlyList<IAwsAutoWireRule> Rules { get; } =
+    private static readonly IAwsAutoWireRule[] ProvisioningRules = [new CloudFormationAutoWireRule()];
+
+    /// <summary>The workload-phase rules in order: the first rule that applies to a resource wins.</summary>
+    internal static IReadOnlyList<IAwsAutoWireRule> WorkloadRules { get; } =
     [
         new EventSourcePollerAutoWireRule(),
-        new CloudFormationAutoWireRule(),
         new AwsLocalToolAutoWireRule(),
         new HostProcessAutoWireRule(),
         new SignalledContainerAutoWireRule(),
     ];
 
-    internal static void Run(AwsAutoWireContext context, DistributedApplicationModel model) => Run(context, model, Rules);
-
-    internal static void Run(AwsAutoWireContext context, DistributedApplicationModel model, IReadOnlyList<IAwsAutoWireRule> rules)
+    internal static void RunProvisioning(AwsAutoWireContext context, DistributedApplicationModel model)
     {
-        foreach (var resource in model.Resources.ToArray())
+        ApplyRules(context, [.. model.Resources], ProvisioningRules);
+    }
+
+    internal static void RunWorkloads(AwsAutoWireContext context, IEnumerable<IResource> resources) =>
+        ApplyRules(context, [.. resources.Where(resource =>
+            !string.Equals(resource.Name, AwsUpstreamTypes.AspireDashboardName, StringComparison.OrdinalIgnoreCase))], WorkloadRules);
+
+    internal static void ApplyRules(AwsAutoWireContext context, IReadOnlyList<IResource> resources, IReadOnlyList<IAwsAutoWireRule> rules)
+    {
+        foreach (var resource in resources)
         {
             if (resource is IAwsEmulatorBackend || resource.HasAnnotationOfType<AwsAutoWiredAnnotation>())
             {

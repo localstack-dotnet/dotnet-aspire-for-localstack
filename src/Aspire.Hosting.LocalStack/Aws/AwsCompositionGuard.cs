@@ -1,5 +1,8 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS.DynamoDB;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.LocalStack.Aws;
 
@@ -42,5 +45,21 @@ internal static class AwsCompositionGuard
         }
 
         return emulator;
+    }
+
+    internal static void RequireSequentialHostedStartup(IServiceProvider services, IAwsEmulatorBackend emulator)
+    {
+        // With concurrent startup, the Generic Host still starts Aspire's orchestrator after an earlier
+        // hosted StartAsync fails, so the pre-orchestrator inspection could not stop DCP.
+        if (!services.GetRequiredService<IOptions<HostOptions>>().Value.ServicesStartConcurrently)
+        {
+            return;
+        }
+
+        throw new DistributedApplicationException(
+            $"AWS cloud emulator '{emulator.Name}' ({emulator.BackendDisplayName}) cannot run with concurrent hosted-service startup: " +
+            "the AWS cloud emulator needs sequential hosted-service startup. " +
+            $"Set {nameof(HostOptions)}.{nameof(HostOptions.ServicesStartConcurrently)} to false, " +
+            $"or disable '{emulator.Name}' ({emulator.EnabledConfigurationKey}=false).");
     }
 }

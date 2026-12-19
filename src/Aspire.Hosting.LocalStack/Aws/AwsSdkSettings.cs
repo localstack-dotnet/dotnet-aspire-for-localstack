@@ -31,4 +31,12 @@ internal static class AwsSdkSettings
     internal const string LegacyProfileConfig = "AWS__AWSProfileName";
 
     internal const string Ec2MetadataDisabled = "AWS_EC2_METADATA_DISABLED";
+
+    internal const string CredentialsDirectoryName = ".aws";
+
+    internal static IReadOnlyList<string> CredentialAndProfileKeys { get; } =
+        [AccessKeyId, SecretAccessKey, SessionToken, Profile, ProfileConfig];
+
+    internal static IReadOnlyList<string> RealAwsHostSuffixes { get; } =
+        ["amazonaws.com", "amazonaws.com.cn", "api.aws"];
 }

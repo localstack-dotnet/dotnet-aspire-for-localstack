@@ -1,11 +1,54 @@
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Aws.AutoWire;
+using Microsoft.Extensions.Hosting;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
 public class EventSourcePollerAutoWireRuleTests
 {
     private static readonly string HostUrl = $"http://{AutoWireTestHost.HostName}:{AutoWireTestHost.HostPort}";
+
+    [Test]
+    public async Task Late_Sqs_Poller_Waits_For_The_Emulator()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        AwsBridgeTests.AddBeforeStartSubscriber(builder, (_, _) =>
+        {
+            AddPoller(builder, AwsUpstreamTypes.SqsEventSourceResource, "late-sqs-poller");
+            return Task.CompletedTask;
+        });
+        await using var app = builder.Build();
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+        var poller = app.GetResource<ExecutableResource>("late-sqs-poller");
+
+        await app.Services.GetServices<IHostedService>().OfType<AwsIdentitySentinel>().Single().StartAsync(CancellationToken.None);
+
+        await poller.ShouldWaitFor(localStack.Resource);
+    }
+
+    [Test]
+    public async Task Late_Streams_Poller_Gets_Both_Service_Endpoints()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        AwsBridgeTests.AddBeforeStartSubscriber(builder, (_, _) =>
+        {
+            AddPoller(builder, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "late-streams-poller");
+            return Task.CompletedTask;
+        });
+        await using var app = builder.Build();
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+        var poller = app.GetResource<ExecutableResource>("late-streams-poller");
+
+        await app.Services.GetServices<IHostedService>().OfType<AwsIdentitySentinel>().Single().StartAsync(CancellationToken.None);
+        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables).ContainsKey("AWS_ENDPOINT_URL_DYNAMODB").And.ContainsKey("AWS_ENDPOINT_URL_DYNAMODB_STREAMS");
+        await Assert.That(variables["AWS_ENDPOINT_URL_DYNAMODB"]).IsEqualTo(HostUrl);
+        await Assert.That(variables["AWS_ENDPOINT_URL_DYNAMODB_STREAMS"]).IsEqualTo(HostUrl);
+    }
 
     [Test]
     [Arguments(null, "")]

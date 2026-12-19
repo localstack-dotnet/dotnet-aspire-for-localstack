@@ -5,11 +5,11 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 public class AwsAutoWireSweepTests
 {
     [Test]
-    public async Task Pollers_Are_Tried_Before_CloudFormation()
+    public async Task Pollers_Are_Tried_Before_Other_Workloads()
     {
-        await Assert.That(AwsAutoWireSweep.Rules.Select(rule => rule.GetType()))
-            .IsEquivalentTo([typeof(EventSourcePollerAutoWireRule), typeof(CloudFormationAutoWireRule),
-                    typeof(AwsLocalToolAutoWireRule), typeof(HostProcessAutoWireRule), typeof(SignalledContainerAutoWireRule)],
+        await Assert.That(AwsAutoWireSweep.WorkloadRules.Select(rule => rule.GetType()))
+            .IsEquivalentTo([typeof(EventSourcePollerAutoWireRule), typeof(AwsLocalToolAutoWireRule),
+                    typeof(HostProcessAutoWireRule), typeof(SignalledContainerAutoWireRule)],
                 TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
@@ -23,8 +23,8 @@ public class AwsAutoWireSweepTests
         var first = new RecordingRule();
         var second = new RecordingRule();
 
-        AwsAutoWireSweep.Run(new AwsAutoWireContext(builder, localStack.Resource, app.Services.GetRequiredService<AwsProfileEnvironment>()),
-            app.Services.GetRequiredService<DistributedApplicationModel>(), [first, second]);
+        AwsAutoWireSweep.ApplyRules(new AwsAutoWireContext(builder, localStack.Resource, app.Services.GetRequiredService<AwsProfileEnvironment>()),
+            [.. app.Services.GetRequiredService<DistributedApplicationModel>().Resources], [first, second]);
 
         await Assert.That(first.AutoWired).IsEquivalentTo(new IResource[] { worker.Resource });
         await Assert.That(second.AutoWired).IsEmpty();

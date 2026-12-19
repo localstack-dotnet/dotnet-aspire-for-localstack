@@ -741,6 +741,22 @@ public class AwsConnectionSettingsTests
     }
 
     [Test]
+    public async Task Host_Process_Replaces_Explicit_Model_Profile_Keys_With_Empty_Values()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var executable = builder.AddExecutable("worker", "not-run", ".")
+            .WithEnvironment(AwsSdkSettings.Profile, "synthetic-profile")
+            .WithEnvironment(AwsSdkSettings.ProfileConfig, "synthetic-profile");
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables[AwsSdkSettings.Profile]).IsEqualTo(string.Empty);
+        await Assert.That(variables[AwsSdkSettings.ProfileConfig]).IsEqualTo(string.Empty);
+    }
+
+    [Test]
     public async Task Callback_Added_After_The_Sweep_Overrides_The_Connection_Settings()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();

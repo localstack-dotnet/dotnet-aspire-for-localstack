@@ -1,4 +1,5 @@
 using Aspire.Hosting.Eventing;
+using Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using TUnit.Assertions.Enums;
@@ -22,6 +23,20 @@ public class LocalStackActivationTests
 
         await Assert.That(capture).IsGreaterThanOrEqualTo(0);
         await Assert.That(orchestrator).IsGreaterThan(capture);
+    }
+
+    [Test]
+    public async Task Capture_Registration_Rejects_A_Missing_Aspire_Orchestrator()
+    {
+        var builder = CreateRunBuilder();
+        var descriptor = builder.Services.Single(service => service.ServiceType == typeof(IHostedService)
+            && service.ImplementationType?.FullName == OrchestratorHostService);
+        builder.Services.Remove(descriptor);
+
+        var error = await Assert.That(() => LocalStackActivationImageCapture.Register(builder.Services))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(error!.Message).IsEqualTo("The Aspire orchestrator hosted service registration was not found.");
     }
 
     [Test]
@@ -819,7 +834,7 @@ public class LocalStackActivationTests
                 targetPortExpression: null, networkId: KnownNetworkIdentifiers.LocalhostNetwork));
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
         var variables = await LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(worker.Resource,
             builder.ExecutionContext, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
 
