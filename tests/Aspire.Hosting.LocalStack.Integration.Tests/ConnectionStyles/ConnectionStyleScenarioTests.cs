@@ -25,10 +25,10 @@ public class ConnectionStyleScenarioTests
     public async Task Unreferenced_Project_Resolves_The_Dummy_Key(CancellationToken cancellationToken)
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
-        var (builder, _) = await CreateAppHostAsync("connection-style-project", cancellationToken);
+        var (builder, _) = await CreateAppHostAsync(cancellationToken);
         var probe = builder.AddProbeProject("probe");
         await using var app = await builder.BuildAsync(cancellationToken);
-        await app.StartAsync(cancellationToken);
+        await StartAndRecordImageAsync(app, "connection-style-project", cancellationToken);
 
         var identity = await GetIdentityAsync(app, probe.Resource, cancellationToken);
         var environment = await GetStartedEnvironmentAsync(app, probe.Resource, cancellationToken);
@@ -46,10 +46,10 @@ public class ConnectionStyleScenarioTests
     public async Task Unreferenced_Executable_Reaches_The_Emulator(CancellationToken cancellationToken)
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
-        var (builder, _) = await CreateAppHostAsync("connection-style-executable", cancellationToken);
+        var (builder, _) = await CreateAppHostAsync(cancellationToken);
         var probe = builder.AddProbeExecutable("probe-exe");
         await using var app = await builder.BuildAsync(cancellationToken);
-        await app.StartAsync(cancellationToken);
+        await StartAndRecordImageAsync(app, "connection-style-executable", cancellationToken);
 
         var identity = await GetIdentityAsync(app, probe.Resource, cancellationToken);
 
@@ -67,12 +67,12 @@ public class ConnectionStyleScenarioTests
     public async Task Profile_Referencing_Workload_Lands_In_The_Emulator_Account(CancellationToken cancellationToken)
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
-        var (builder, _) = await CreateAppHostAsync("connection-style-profile", cancellationToken);
+        var (builder, _) = await CreateAppHostAsync(cancellationToken);
         var awsConfig = builder.AddAWSSDKConfig().WithProfile(AmbientIdentity.ProfileName)
             .WithRegion(RegionEndpoint.GetBySystemName(Region)).WithSdkValidation(false);
         var probe = builder.AddProbeExecutable("profile-probe").WithReference(awsConfig);
         await using var app = await builder.BuildAsync(cancellationToken);
-        await app.StartAsync(cancellationToken);
+        await StartAndRecordImageAsync(app, "connection-style-profile", cancellationToken);
 
         var identity = await GetIdentityAsync(app, probe.Resource, cancellationToken);
         var environment = await GetStartedEnvironmentAsync(app, probe.Resource, cancellationToken);
@@ -90,10 +90,10 @@ public class ConnectionStyleScenarioTests
     public async Task Contained_Host_Process_Resolves_The_Dummy_Key_And_No_Endpoint(CancellationToken cancellationToken)
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
-        var (builder, _) = await CreateAppHostAsync("connection-style-contained", cancellationToken);
+        var (builder, _) = await CreateAppHostAsync(cancellationToken);
         var probe = builder.AddProbeProject("contained-probe").WithAwsConnectionStyle(AwsConnectionStyle.Contained);
         await using var app = await builder.BuildAsync(cancellationToken);
-        await app.StartAsync(cancellationToken);
+        await StartAndRecordImageAsync(app, "connection-style-contained", cancellationToken);
 
         // Never call the round trip here: without an endpoint it would go to the real cloud.
         var identity = await GetIdentityAsync(app, probe.Resource, cancellationToken);
@@ -111,12 +111,12 @@ public class ConnectionStyleScenarioTests
     public async Task Unreferenced_Project_Starts_When_The_Emulator_Is_Unhealthy(CancellationToken cancellationToken)
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
-        var (builder, localStack) = await CreateAppHostAsync("connection-style-unhealthy-emulator", cancellationToken);
+        var (builder, localStack) = await CreateAppHostAsync(cancellationToken);
         // The emulator is never healthy: its health check waits for a service that never runs.
         localStack.WithEagerServices("connection-style-service-that-never-runs");
         var probe = builder.AddProbeProject("probe");
         await using var app = await builder.BuildAsync(cancellationToken);
-        await app.StartAsync(cancellationToken);
+        await StartAndRecordImageAsync(app, "connection-style-unhealthy-emulator", cancellationToken);
 
         var identity = await GetIdentityAsync(app, probe.Resource, cancellationToken);
         var emulator = app.ResourceNotifications.TryGetCurrentState(localStack.Resource.Name, out var state) ? state : null;
@@ -132,7 +132,7 @@ public class ConnectionStyleScenarioTests
         var directory = Directory.CreateTempSubdirectory("aws-cli-");
         try
         {
-            var (builder, _) = await CreateAppHostAsync("connection-style-aws-cli", cancellationToken);
+            var (builder, _) = await CreateAppHostAsync(cancellationToken);
             var template = Path.Combine(directory.FullName, "bucket.json");
             await File.WriteAllTextAsync(template, """
                 {"Resources":{"Marker":{"Type":"AWS::S3::Bucket"}},"Outputs":{"BucketName":{"Value":{"Ref":"Marker"}}}}
@@ -145,7 +145,7 @@ public class ConnectionStyleScenarioTests
                 .WithReference(stack)
                 .WithEnvironment("EXPECTED_BUCKET", stack.GetOutput("BucketName"));
             await using var app = await builder.BuildAsync(cancellationToken);
-            await app.StartAsync(cancellationToken);
+            await StartAndRecordImageAsync(app, "connection-style-aws-cli", cancellationToken);
 
             var result = await app.ResourceNotifications.WaitForResourceAsync(cli.Resource.Name,
                 update => KnownResourceStates.TerminalStates.Contains(update.Snapshot.State?.Text ?? string.Empty, StringComparer.Ordinal),

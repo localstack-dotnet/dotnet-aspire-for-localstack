@@ -38,7 +38,7 @@ public class ActivationGuardStartupTests
             .And.Contains("A blank LOCALSTACK_AUTH_TOKEN set with WithEnvironment does not count")
             .And.Contains("a WithEnvironment value set after the package adds this check does not count");
         await Assert.That(snapshots[^1].State?.Text).IsEqualTo(KnownResourceStates.FailedToStart);
-        foreach (var property in snapshots.SelectMany(snapshot => snapshot.Properties).Where(property => property.Name == "container.id"))
+        foreach (var property in snapshots.SelectMany(snapshot => snapshot.Properties).Where(property => property.Name == DcpContainerSnapshotProperties.Id))
         {
             await Assert.That(property.Value?.ToString() ?? string.Empty).IsEqualTo(string.Empty);
         }
@@ -68,7 +68,7 @@ public class ActivationGuardStartupTests
             var snapshot = await WaitForStateAsync(app.ResourceNotifications, name, KnownResourceStates.FailedToStart, created.Token);
 
             await Assert.That(snapshot.State?.Text).IsEqualTo(KnownResourceStates.FailedToStart);
-            await Assert.That(snapshot.Properties.Where(property => property.Name == "container.id")
+            await Assert.That(snapshot.Properties.Where(property => property.Name == DcpContainerSnapshotProperties.Id)
                 .Select(property => property.Value?.ToString() ?? string.Empty)).All(static id => id.Length == 0);
             var guardLog = await capture.Found.Task.WaitAsync(cancellationToken);
             await Assert.That(guardLog).Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(")

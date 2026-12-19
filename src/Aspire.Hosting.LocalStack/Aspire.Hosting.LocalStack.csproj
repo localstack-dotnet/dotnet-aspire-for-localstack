@@ -16,6 +16,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Aspire.Hosting.LocalStack.Unit.Tests"/>
+    <InternalsVisibleTo Include="Aspire.Hosting.LocalStack.Integration.Tests"/>
+    <InternalsVisibleTo Include="LocalStack.Tools"/>
   </ItemGroup>
 
   <ItemGroup>

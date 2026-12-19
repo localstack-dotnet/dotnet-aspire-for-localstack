@@ -208,11 +208,13 @@ public class LocalStackContainerTests
         await AssertImage(image, LocalStackContainerImageTags.Registry, "team/localstack", "custom-tag");
         await AssertImage(tag, LocalStackContainerImageTags.Registry, LocalStackContainerImageTags.Image, "custom-tag");
         await Assert.That(pinned.Resource.Annotations.OfType<ContainerImageAnnotation>().Single().SHA256).IsEqualTo(digest);
+        var capture = new LocalStackActivationImageCapture(new DistributedApplicationModel(builder.Resources));
+        await capture.StartAsync(CancellationToken.None);
+
         foreach (var resource in new[] { registry, image, tag, pinned })
         {
-            var selected = LocalStackRuntimeResolver.FromAnnotation(resource.Resource.Annotations.OfType<ContainerImageAnnotation>().Single());
-            await Assert.That(LocalStackRuntimeResolver.Classify(selected, LocalStackRuntimeCatalog.Production))
-                .IsEqualTo(LocalStackRuntimeKind.Custom);
+            await Assert.That(LocalStackActivation.RequiresActivationToken(resource.Resource.PreparedImageReference,
+                LocalStackRuntimeCatalog.Production.Current)).IsFalse();
         }
     }
 

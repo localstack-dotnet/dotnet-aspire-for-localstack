@@ -2,9 +2,7 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
 public class LocalStackRuntimeResolverTests
 {
-    private static readonly LocalStackRuntimeCatalog Catalog = new(
-        new LocalStackRuntimeImage("docker.io", "localstack/localstack", "test-current", null),
-        new LocalStackRuntimeImage("docker.io", "localstack/localstack", "test-legacy", null));
+    private static readonly LocalStackRuntimeImage TestCurrentImage = new("docker.io", "localstack/localstack", "test-current", null);
 
     [Test]
     public async Task Legacy_Preset_Does_Not_Mutate_Explicit_Image_Fields()
@@ -24,10 +22,6 @@ public class LocalStackRuntimeResolverTests
     [Test]
     public async Task Explicit_Tag_Clears_Preset_Digest()
     {
-        var catalog = Catalog with
-        {
-            Legacy = new LocalStackRuntimeImage("docker.io", "localstack/localstack", null, new string('a', 64)),
-        };
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var localStack = builder.AddLocalStack().WithLegacyRuntime().WithImageSHA256(new string('a', 64));
         localStack.WithImageTag("custom-tag");
@@ -36,7 +30,8 @@ public class LocalStackRuntimeResolverTests
 
         await Assert.That(image.Tag).IsEqualTo("custom-tag");
         await Assert.That(image.Digest).IsNull();
-        await Assert.That(LocalStackRuntimeResolver.Classify(image, catalog)).IsEqualTo(LocalStackRuntimeKind.Custom);
+        var reference = await CaptureImageReference(localStack.Resource);
+        await Assert.That(LocalStackActivation.RequiresActivationToken(reference, LocalStackRuntimeCatalog.Production.Current)).IsFalse();
     }
 
     [Test]
@@ -84,15 +79,15 @@ public class LocalStackRuntimeResolverTests
     }
 
     [Test]
-    [Arguments(null, null, null, "docker.io", "localstack/localstack", null, "KnownLegacy")]
-    [Arguments("mirror.example", null, null, "mirror.example", "localstack/localstack", null, "Custom")]
-    [Arguments(null, "team/localstack", null, "docker.io", "team/localstack", "latest", "Custom")]
-    [Arguments(null, null, "custom-tag", "docker.io", "localstack/localstack", "custom-tag", "Custom")]
-    [Arguments("mirror.example", "team/localstack", "custom-tag", "mirror.example", "team/localstack", "custom-tag", "Custom")]
-    [Arguments(null, null, "", "docker.io", "localstack/localstack", "", "Custom")]
+    [Arguments(null, null, null, "docker.io", "localstack/localstack", null)]
+    [Arguments("mirror.example", null, null, "mirror.example", "localstack/localstack", null)]
+    [Arguments(null, "team/localstack", null, "docker.io", "team/localstack", "latest")]
+    [Arguments(null, null, "custom-tag", "docker.io", "localstack/localstack", "custom-tag")]
+    [Arguments("mirror.example", "team/localstack", "custom-tag", "mirror.example", "team/localstack", "custom-tag")]
+    [Arguments(null, null, "", "docker.io", "localstack/localstack", "")]
     public async Task Explicit_Components_Override_Only_Their_Preset_Component(
         string? registry, string? image, string? tag,
-        string expectedRegistry, string expectedImage, string? expectedTag, string expectedKind)
+        string expectedRegistry, string expectedImage, string? expectedTag)
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var localStack = builder.AddLocalStack().WithLegacyRuntime();
@@ -114,7 +109,8 @@ public class LocalStackRuntimeResolverTests
         await Assert.That(selected.Registry).IsEqualTo(expectedRegistry);
         await Assert.That(selected.Image).IsEqualTo(expectedImage);
         await Assert.That(selected.Tag).IsEqualTo(expectedTag ?? LocalStackContainerImageTags.LegacyTag);
-        await Assert.That(LocalStackRuntimeResolver.Classify(selected, LocalStackRuntimeCatalog.Production).ToString()).IsEqualTo(expectedKind);
+        var reference = await CaptureImageReference(localStack.Resource);
+        await Assert.That(LocalStackActivation.RequiresActivationToken(reference, LocalStackRuntimeCatalog.Production.Current)).IsFalse();
     }
 
     [Test]
@@ -123,34 +119,33 @@ public class LocalStackRuntimeResolverTests
     [Arguments("index.docker.io", "test-legacy", null)]
     [Arguments("docker.io", "latest", null)]
     [Arguments("docker.io", null, "different-digest")]
-    public async Task Different_Mirror_Or_Digest_Is_Custom(string registry, string? tag, string? digest)
+    public async Task Other_Registry_Tag_Or_Digest_Does_Not_Require_A_Token(string registry, string? tag, string? digest)
     {
-        var image = new LocalStackRuntimeImage(registry, "localstack/localstack", tag, digest);
+        var reference = await CaptureImageReference(new ContainerImageAnnotation
+        {
+            Registry = registry,
+            Image = "localstack/localstack",
+            Tag = tag,
+            SHA256 = digest,
+        });
 
-        var kind = LocalStackRuntimeResolver.Classify(image, Catalog);
-
-        await Assert.That(kind).IsEqualTo(LocalStackRuntimeKind.Custom);
+        await Assert.That(LocalStackActivation.RequiresActivationToken(reference, TestCurrentImage)).IsFalse();
     }
 
     [Test]
-    [Arguments("", "KnownCurrent")]
-    [Arguments("sha256:", "Custom")]
-    public async Task Qualified_Digest_Uses_Core_Bare_Hex_Identity(string prefix, string expectedKind)
+    [Arguments("")]
+    [Arguments("sha256:")]
+    public async Task Digest_Reference_Does_Not_Match_The_Tagged_Current_Image(string prefix)
     {
         var digest = new string('a', 64);
-        var catalog = Catalog with
-        {
-            Current = new LocalStackRuntimeImage("docker.io", "localstack/localstack", null, digest),
-        };
-        var annotation = new ContainerImageAnnotation
+        var reference = await CaptureImageReference(new ContainerImageAnnotation
         {
             Image = "localstack/localstack",
             SHA256 = prefix + digest,
-        };
+        });
 
-        var kind = LocalStackRuntimeResolver.Classify(LocalStackRuntimeResolver.FromAnnotation(annotation), catalog);
-
-        await Assert.That(kind.ToString()).IsEqualTo(expectedKind);
+        await Assert.That(reference).IsEqualTo($"localstack/localstack@sha256:{prefix}{digest}");
+        await Assert.That(LocalStackActivation.RequiresActivationToken(reference, LocalStackRuntimeCatalog.Production.Current)).IsFalse();
     }
 
     [Test]
@@ -163,7 +158,7 @@ public class LocalStackRuntimeResolverTests
 
         await Assert.That(image.Registry).IsEqualTo("docker.io");
         await Assert.That(image.Image).IsEqualTo("localstack/localstack");
-        await Assert.That(image.Tag).IsEqualTo("2026.10.6");
+        await Assert.That(image.Tag).IsEqualTo(LocalStackContainerImageTags.Tag);
         await Assert.That(image.SHA256).IsNull();
     }
 
@@ -171,22 +166,25 @@ public class LocalStackRuntimeResolverTests
     public async Task Production_Catalog_Resolves_Qualified_Legacy_Image()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var selected = ReadEffectiveImage(builder.AddLocalStack().WithLegacyRuntime());
+        var localStack = builder.AddLocalStack().WithLegacyRuntime();
+        var selected = ReadEffectiveImage(localStack);
 
         await Assert.That(selected.Registry).IsEqualTo("docker.io");
         await Assert.That(selected.Image).IsEqualTo("localstack/localstack");
         await Assert.That(selected.Tag).IsEqualTo(LocalStackContainerImageTags.LegacyTag);
         await Assert.That(selected.Digest).IsNull();
-        await Assert.That(LocalStackRuntimeResolver.Classify(selected, LocalStackRuntimeCatalog.Production)).IsEqualTo(LocalStackRuntimeKind.KnownLegacy);
+        var reference = await CaptureImageReference(localStack.Resource);
+        await Assert.That(LocalStackActivation.RequiresActivationToken(reference, LocalStackRuntimeCatalog.Production.Current)).IsFalse();
     }
 
     [Test]
-    [Arguments(null, "docker.io", "KnownCurrent")]
-    [Arguments("docker.io", "docker.io", "KnownCurrent")]
-    [Arguments("", "", "Custom")]
-    [Arguments("index.docker.io", "index.docker.io", "Custom")]
-    public async Task Annotation_Registry_Normalizes_Only_Absent_Default(
-        string? registry, string expectedRegistry, string expectedKind)
+    [Arguments(null, "docker.io", true)]
+    [Arguments("docker.io", "docker.io", true)]
+    [Arguments("", "", true)]
+    [Arguments("index.docker.io", "index.docker.io", true)]
+    [Arguments("Docker.io", "Docker.io", false)]
+    public async Task Current_Image_Activation_Uses_The_Rendered_Registry(
+        string? registry, string expectedRegistry, bool requiresToken)
     {
         var annotation = new ContainerImageAnnotation
         {
@@ -198,7 +196,8 @@ public class LocalStackRuntimeResolverTests
         var image = LocalStackRuntimeResolver.FromAnnotation(annotation);
 
         await Assert.That(image.Registry).IsEqualTo(expectedRegistry);
-        await Assert.That(LocalStackRuntimeResolver.Classify(image, Catalog).ToString()).IsEqualTo(expectedKind);
+        var reference = await CaptureImageReference(annotation);
+        await Assert.That(LocalStackActivation.RequiresActivationToken(reference, TestCurrentImage)).IsEqualTo(requiresToken);
     }
 
     [Test]
@@ -210,4 +209,18 @@ public class LocalStackRuntimeResolverTests
 
     private static LocalStackRuntimeImage ReadEffectiveImage(IResourceBuilder<LocalStackResource> builder) =>
         LocalStackRuntimeResolver.FromAnnotation(builder.Resource.Annotations.OfType<ContainerImageAnnotation>().Single());
+
+    private static Task<string?> CaptureImageReference(ContainerImageAnnotation annotation)
+    {
+        var resource = new LocalStackResource("emulator", new LocalStackHostingOptions());
+        resource.Annotations.Add(annotation);
+        return CaptureImageReference(resource);
+    }
+
+    private static async Task<string?> CaptureImageReference(LocalStackResource resource)
+    {
+        var capture = new LocalStackActivationImageCapture(new DistributedApplicationModel([resource]));
+        await capture.StartAsync(CancellationToken.None);
+        return resource.PreparedImageReference;
+    }
 }

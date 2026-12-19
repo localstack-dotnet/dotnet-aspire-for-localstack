@@ -8,14 +8,20 @@ internal static class ProbeScenario
     internal const string Region = "eu-central-1";
 
     internal static async Task<(IDistributedApplicationTestingBuilder Builder, IResourceBuilder<LocalStackResource> LocalStack)> CreateAppHostAsync(
-        string scenarioGroup, CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
         var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
         var localStack = runtime.ConfigureContainer(builder.AddLocalStack("localstack",
             options => options.WithEnabled(true).WithRegion(Region).WithCredentials(EmulatorAccessKeyId, EmulatorSecretAccessKey)));
-        await runtime.WriteImageReceiptAsync(localStack.Resource, scenarioGroup, runtime.OutputDirectory, cancellationToken);
         return (builder, localStack);
+    }
+
+    internal static async Task StartAndRecordImageAsync(DistributedApplication app, string scenarioGroup, CancellationToken cancellationToken)
+    {
+        var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
+        await app.StartAsync(cancellationToken);
+        await runtime.WriteStartedImageReceiptAsync(app, "localstack", scenarioGroup, cancellationToken);
     }
 
     internal static async Task<ProbeIdentity> GetIdentityAsync(DistributedApplication app, IResource probe, CancellationToken cancellationToken)

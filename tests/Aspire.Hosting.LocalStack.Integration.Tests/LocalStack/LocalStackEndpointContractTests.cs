@@ -133,7 +133,6 @@ public class LocalStackEndpointContractTests
             builder.Configuration["DcpPublisher:RandomizePorts"] = "false";
             var localStack = runtime.ConfigureContainer(builder.AddLocalStack("queue-emulator",
                 options => options.WithEnabled(true).WithRegion("us-east-1").WithCredentials("test", "test")));
-            await runtime.WriteImageReceiptAsync(localStack.Resource, scenario, runtime.OutputDirectory, cancellationToken);
             localStack.WithEndpoint("http", endpoint => endpoint.Port = hostPort);
             var template = Path.Combine(directory.FullName, "ready.json");
             await File.WriteAllTextAsync(template, """
@@ -144,6 +143,7 @@ public class LocalStackEndpointContractTests
 
             await using var app = await builder.BuildAsync(cancellationToken);
             await app.StartAsync(cancellationToken);
+            await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, scenario, cancellationToken);
             await AssertQueueProbeAsync(app, probe, cancellationToken);
         }
         finally
@@ -207,7 +207,6 @@ public class LocalStackEndpointContractTests
         var localStack = runtime.ConfigureContainer(builder.AddLocalStack("localstack",
             options => options.WithEnabled(true).WithRegion("eu-central-1").WithCredentials("test", "test", "test")));
         await Assert.That(localStack).IsNotNull();
-        await runtime.WriteImageReceiptAsync(localStack.Resource, "endpoint-contract", runtime.OutputDirectory, timeout.Token);
         var template = Path.Combine(directory, "seed.json");
         await File.WriteAllTextAsync(template, """
             {"Resources":{"Marker":{"Type":"AWS::S3::Bucket"}},"Outputs":{"BucketName":{"Value":{"Ref":"Marker"}}}}
@@ -228,6 +227,7 @@ public class LocalStackEndpointContractTests
         });
         await using var app = await builder.BuildAsync(timeout.Token);
         await app.StartAsync(timeout.Token);
+        await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "endpoint-contract", timeout.Token);
         var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
         Dictionary<string, Dictionary<string, string>> settingsByName = new(StringComparer.Ordinal)
         {

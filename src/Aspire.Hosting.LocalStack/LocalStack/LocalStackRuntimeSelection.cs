@@ -1,12 +1,5 @@
 namespace Aspire.Hosting.LocalStack.LocalStack;
 
-internal enum LocalStackRuntimeKind
-{
-    KnownCurrent,
-    KnownLegacy,
-    Custom,
-}
-
 internal sealed record LocalStackRuntimeImage(string Registry, string Image, string? Tag, string? Digest);
 
 internal sealed record LocalStackRuntimeCatalog(LocalStackRuntimeImage Current, LocalStackRuntimeImage Legacy)

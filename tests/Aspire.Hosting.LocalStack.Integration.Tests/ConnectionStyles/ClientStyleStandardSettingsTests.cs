@@ -21,10 +21,10 @@ public class ClientStyleStandardSettingsTests
     public async Task Client_And_Plain_Sdk_Code_In_One_Project_Reach_The_Emulator(CancellationToken cancellationToken)
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
-        var (builder, _) = await CreateAppHostAsync("client-style-standard-settings", cancellationToken);
+        var (builder, _) = await CreateAppHostAsync(cancellationToken);
         var probe = builder.AddProbeProject("probe");
         await using var app = await builder.BuildAsync(cancellationToken);
-        await app.StartAsync(cancellationToken);
+        await StartAndRecordImageAsync(app, "client-style-standard-settings", cancellationToken);
 
         // Settings and identity come first. Nothing is requested until both setting families name the emulator, its
         // account and its region, so a regression cannot send a request to the real cloud.

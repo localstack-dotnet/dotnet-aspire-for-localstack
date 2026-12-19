@@ -68,6 +68,8 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend
 
     internal bool ActivationSelected { get; set; }
 
+    internal string? PreparedImageReference { get; set; }
+
     internal bool ActivationCallbackAdded { get; set; }
 
     private int _activationOverrideWarned;

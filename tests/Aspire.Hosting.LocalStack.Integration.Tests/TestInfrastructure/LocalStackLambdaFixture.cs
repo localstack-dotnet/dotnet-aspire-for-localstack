@@ -38,8 +38,6 @@ public sealed class LocalStackLambdaFixture : IAsyncInitializer, IAsyncDisposabl
             .CreateAsync<Projects.LocalStack_Lambda_AppHost>(runtime.CreateAppHostArguments(RegionName), cts.Token);
         _builder = appHost;
         _wrappers = new LambdaWrappers(appHost.Resources, Path.GetTempPath());
-        await runtime.WriteImageReceiptAsync(appHost.Resources.Single(resource => resource.Name == "localstack"),
-            "lambda", runtime.OutputDirectory, cts.Token);
 
         // Configure logging to capture Aspire app logs
         appHost.Services.AddLogging(logging =>
@@ -50,6 +48,7 @@ public sealed class LocalStackLambdaFixture : IAsyncInitializer, IAsyncDisposabl
 
         _app = await appHost.BuildAsync(cts.Token);
         await _app.StartAsync(cts.Token);
+        await runtime.WriteStartedImageReceiptAsync(_app, "localstack", "lambda", cts.Token);
 
         var resourceNotificationService = _app.Services.GetRequiredService<ResourceNotificationService>();
 

@@ -10,7 +10,7 @@ public sealed class AwsSdkEndpointConflictTests
     public async Task Conflicting_Global_Endpoint_Fails_Only_The_Workloads_That_Set_It(CancellationToken cancellationToken)
     {
         const string customEndpoint = "http://127.0.0.1:1";
-        var (builder, _) = await CreateAppHostAsync("aws-sdk-global-endpoint-conflict", cancellationToken);
+        var (builder, _) = await CreateAppHostAsync(cancellationToken);
         await using var ownedBuilder = builder;
         var executable = builder.AddProbeExecutable("conflicting-executable").WithEnvironment("AWS_ENDPOINT_URL", customEndpoint);
         var container = builder.AddContainer("conflicting-container", TestImages.AwsCliImage, TestImages.AwsCliTag)
@@ -22,7 +22,7 @@ public sealed class AwsSdkEndpointConflictTests
         await using var app = await builder.BuildAsync(cancellationToken);
 
         // The AppHost starts normally; neither conflicting workload may reach its process or container.
-        await app.StartAsync(cancellationToken);
+        await StartAndRecordImageAsync(app, "aws-sdk-global-endpoint-conflict", cancellationToken);
         await AssertRejectedAsync(app, executable.Resource, "executable.pid", cancellationToken);
         await AssertRejectedAsync(app, container.Resource, "container.id", cancellationToken);
         await app.ResourceNotifications.WaitForResourceHealthyAsync(sibling.Resource.Name, cancellationToken);

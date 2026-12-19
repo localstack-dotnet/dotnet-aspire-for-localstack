@@ -16,12 +16,6 @@ internal static partial class LocalStackActivation
 
         // The configured parameter must be in the model before start, so the source is chosen here.
         var parameter = resource.ActivationParameter?.Resource ?? CreateConfiguredParameter(resource, builder, startEvent);
-        var requiredImage = parameter is null ? RequiredActivationImage(resource) : null;
-        if (parameter is null && requiredImage is null)
-        {
-            return;
-        }
-
         if (parameter is not null)
         {
             builder.CreateResourceBuilder(resource).WithReferenceRelationship(parameter);
@@ -35,7 +29,7 @@ internal static partial class LocalStackActivation
         {
             if (BindsAtEndpointAllocation(resource))
             {
-                AddActivationCallbackOnce(builder, resource, parameter, requiredImage, allocated.Services);
+                AddActivationCallbackOnce(builder, resource, parameter, allocated.Services);
             }
 
             return Task.CompletedTask;
@@ -44,7 +38,7 @@ internal static partial class LocalStackActivation
         {
             // Each start, including a restart, evaluates the environment again and may warn again.
             resource.ResetActivationOverrideWarning();
-            AddActivationCallbackOnce(builder, resource, parameter, requiredImage, started.Services);
+            AddActivationCallbackOnce(builder, resource, parameter, started.Services);
             return Task.CompletedTask;
         });
         resource.ActivationSelected = true;
@@ -58,27 +52,41 @@ internal static partial class LocalStackActivation
         resource.HasAnnotationOfType<ExplicitStartupAnnotation>();
 
     private static void AddActivationCallbackOnce(IDistributedApplicationBuilder builder, LocalStackResource resource,
-        ParameterResource? parameter, LocalStackRuntimeImage? requiredImage, IServiceProvider services)
+        ParameterResource? parameter, IServiceProvider services)
     {
-        if (!resource.ActivationCallbackAdded)
+        if (resource.ActivationCallbackAdded)
         {
-            AddActivationCallback(builder.CreateResourceBuilder(resource), parameter, requiredImage,
-                services.GetRequiredService<ResourceLoggerService>());
-            resource.ActivationCallbackAdded = true;
+            return;
         }
-    }
 
-    private static void AddActivationCallback(IResourceBuilder<LocalStackResource> builder, ParameterResource? parameter,
-        LocalStackRuntimeImage? requiredImage, ResourceLoggerService logs)
-    {
         if (parameter is not null)
         {
-            builder.WithEnvironment(context => Bind(builder.Resource, parameter, logs, context));
+            var logs = services.GetRequiredService<ResourceLoggerService>();
+            builder.CreateResourceBuilder(resource).WithEnvironment(context => Bind(resource, parameter, logs, context));
         }
-        else if (requiredImage is not null)
+        else
         {
-            builder.WithEnvironment(context => RequireRawToken(builder.Resource, requiredImage, context));
+            // Capture runs synchronously before the orchestrator can allocate endpoints or start resources.
+            // A no-op callback added now could discard settings Aspire already gathered during BeforeStart.
+            var current = LocalStackRuntimeCatalog.Production.Current;
+            if (!RequiresActivationToken(resource.PreparedImageReference, current))
+            {
+                return;
+            }
+
+            builder.CreateResourceBuilder(resource).WithEnvironment(context => RequireRawToken(resource, current, context));
         }
+
+        resource.ActivationCallbackAdded = true;
+    }
+
+    internal static bool RequiresActivationToken(string? preparedImageReference, LocalStackRuntimeImage current)
+    {
+        // Docker Hub is the default registry for an unqualified reference.
+        var unqualifiedReference = $"{current.Image}:{current.Tag}";
+        var qualifiedReference = $"{current.Registry}/{unqualifiedReference}";
+        return preparedImageReference == qualifiedReference || preparedImageReference == unqualifiedReference
+            || (current.Registry == "docker.io" && preparedImageReference == $"index.docker.io/{unqualifiedReference}");
     }
 
     private static ParameterResource? CreateConfiguredParameter(
@@ -98,19 +106,6 @@ internal static partial class LocalStackActivation
         }
 
         return builder.AddParameterFromConfiguration(name, LocalStackConfigurationKeys.AuthToken, secret: true).Resource;
-    }
-
-    private static LocalStackRuntimeImage? RequiredActivationImage(LocalStackResource resource)
-    {
-        if (!resource.TryGetLastAnnotation<ContainerImageAnnotation>(out var annotation))
-        {
-            return null;
-        }
-
-        var image = LocalStackRuntimeResolver.FromAnnotation(annotation);
-        return LocalStackRuntimeResolver.Classify(image, LocalStackRuntimeCatalog.Production) == LocalStackRuntimeKind.KnownCurrent
-            ? image
-            : null;
     }
 
     private static void Bind(

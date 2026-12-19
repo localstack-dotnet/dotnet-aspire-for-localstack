@@ -30,8 +30,6 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
         var appHost = await DistributedApplicationTestingBuilder
             .CreateAsync<Projects.LocalStack_Provisioning_CDK_AppHost>(runtime.CreateAppHostArguments(RegionName), cts.Token);
         _builder = appHost;
-        await runtime.WriteImageReceiptAsync(appHost.Resources.Single(resource => resource.Name == "localstack"),
-            "cdk", runtime.OutputDirectory, cts.Token);
 
         // Configure logging to capture Aspire app logs
         appHost.Services.AddLogging(logging =>
@@ -42,6 +40,7 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
 
         _app = await appHost.BuildAsync(cts.Token);
         await _app.StartAsync(cts.Token);
+        await runtime.WriteStartedImageReceiptAsync(_app, "localstack", "cdk", cts.Token);
 
         var resourceNotificationService = _app.Services.GetRequiredService<ResourceNotificationService>();
 

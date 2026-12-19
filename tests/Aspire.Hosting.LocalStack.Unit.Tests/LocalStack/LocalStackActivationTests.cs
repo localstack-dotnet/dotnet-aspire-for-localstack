@@ -1,11 +1,62 @@
 using Aspire.Hosting.Eventing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
 public class LocalStackActivationTests
 {
+    private const string OrchestratorHostService = "Aspire.Hosting.Orchestrator.OrchestratorHostService";
+
+    [Test]
+    public async Task Capture_Is_Registered_Before_The_Aspire_Orchestrator_In_The_Built_Host()
+    {
+        var builder = CreateRunBuilder();
+        builder.AddLocalStack();
+        await using var app = builder.Build();
+
+        var services = app.Services.GetServices<IHostedService>().ToArray();
+        var capture = Array.FindIndex(services, service => service is LocalStackActivationImageCapture);
+        var orchestrator = Array.FindIndex(services, service => service.GetType().FullName == OrchestratorHostService);
+
+        await Assert.That(capture).IsGreaterThanOrEqualTo(0);
+        await Assert.That(orchestrator).IsGreaterThan(capture);
+    }
+
+    [Test]
+    [Arguments("docker.io")]
+    [Arguments("index.docker.io")]
+    public async Task Current_Selected_In_A_Later_StartingAsync_Still_Requires_A_Token(string registry)
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("emulator").WithLegacyRuntime().WithExplicitStart();
+        var selector = Substitute.For<IHostedLifecycleService>();
+        selector.StartingAsync(Arg.Any<CancellationToken>()).Returns(async _ =>
+        {
+            await Task.Yield();
+            localStack.WithImageRegistry(registry);
+            localStack.WithImageTag(LocalStackContainerImageTags.Tag);
+        });
+        builder.Services.AddSingleton<IHostedService>(selector);
+
+        // Let the Generic Host drive startup, but stop before Aspire can start DCP.
+        var orchestrator = builder.Services.Single(descriptor => descriptor.ServiceType == typeof(IHostedService)
+            && descriptor.ImplementationType?.FullName == OrchestratorHostService);
+        var stop = new InvalidOperationException("Stop before DCP starts.");
+        var fence = Substitute.For<IHostedService>();
+        fence.StartAsync(Arg.Any<CancellationToken>()).Returns(Task.FromException(stop));
+        builder.Services.Insert(builder.Services.IndexOf(orchestrator), ServiceDescriptor.Singleton(fence));
+        await using var app = builder.Build();
+
+        var startupError = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(startupError).IsSameReferenceAs(stop);
+        await AllocateEndpoints(app, localStack.Resource);
+        var error = await Assert.That(async () => { await DiscoverDependencies(builder, localStack.Resource); })
+            .ThrowsExactly<DistributedApplicationException>();
+        await Assert.That(error!.Message).Contains("needs an activation token for image").And.Contains("LOCALSTACK_AUTH_TOKEN");
+    }
+
     [Test]
     [Arguments(null)]
     [Arguments("")]
@@ -26,6 +77,23 @@ public class LocalStackActivationTests
             .And.Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(").And.Contains("WithLegacyRuntime()")
             .And.Contains(TooLateGuidance);
         await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(null)]
+    [Arguments("")]
+    public async Task Unqualified_Current_Image_Requires_A_Token_At_Explicit_Start_Creation(string? registry)
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack().WithImageRegistry(registry).WithExplicitStart();
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
+
+        var error = await Assert.That(async () => { await DiscoverDependencies(builder, localStack.Resource); })
+            .ThrowsExactly<DistributedApplicationException>();
+        await Assert.That(error!.Message).Contains("needs an activation token for image").And.Contains("LOCALSTACK_AUTH_TOKEN");
     }
 
     [Test]
@@ -549,6 +617,173 @@ public class LocalStackActivationTests
     }
 
     [Test]
+    public async Task Late_Legacy_Selection_Does_Not_Require_A_Token_At_Explicit_Start_Creation()
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("emulator").WithLifetime(ContainerLifetime.Persistent).WithExplicitStart();
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+        {
+            localStack.WithLegacyRuntime();
+            return Task.CompletedTask;
+        });
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
+        await DiscoverDependencies(builder, localStack.Resource);
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+
+        await Assert.That(environment).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+        await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
+    }
+
+    [Test]
+    public async Task Late_Current_Selection_Requires_A_Token_At_Explicit_Start_Creation()
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("emulator").WithLegacyRuntime()
+            .WithLifetime(ContainerLifetime.Persistent).WithExplicitStart();
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+        {
+            localStack.WithImageTag(LocalStackContainerImageTags.Tag);
+            return Task.CompletedTask;
+        });
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
+        var error = await Assert.That(async () => { await DiscoverDependencies(builder, localStack.Resource); })
+            .ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message).Contains("'emulator' needs an activation token")
+            .And.Contains("LOCALSTACK_AUTH_TOKEN");
+    }
+
+    [Test]
+    public async Task Explicit_Start_Custom_Image_Does_Not_Append_An_Activation_Callback()
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack().WithImageRegistry("mirror.example").WithExplicitStart();
+        await using var app = builder.Build();
+        await PublishBeforeStart(app);
+        var originalCount = localStack.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Count();
+
+        await AllocateEndpoints(app, localStack.Resource);
+        await Assert.That(localStack.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Count()).IsEqualTo(originalCount);
+
+        await StartResource(app, localStack.Resource);
+        await Assert.That(localStack.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Count()).IsEqualTo(originalCount);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Allocation_Cannot_Change_The_Prepared_Images_Token_Requirement(bool preparedCurrent)
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("emulator").WithExplicitStart();
+        var preparedTag = preparedCurrent ? LocalStackContainerImageTags.Tag : LocalStackContainerImageTags.LegacyTag;
+        localStack.WithImageTag(preparedTag);
+        builder.Eventing.Subscribe<ResourceEndpointsAllocatedEvent>(localStack.Resource, (_, _) =>
+        {
+            localStack.WithImageTag(preparedCurrent ? LocalStackContainerImageTags.LegacyTag : LocalStackContainerImageTags.Tag);
+            return Task.CompletedTask;
+        });
+        await using var app = builder.Build();
+
+        await PublishBeforeStart(app);
+        await AllocateEndpoints(app, localStack.Resource);
+
+        if (preparedCurrent)
+        {
+            var error = await Assert.That(async () => { await DiscoverDependencies(builder, localStack.Resource); })
+                .ThrowsExactly<DistributedApplicationException>();
+            await Assert.That(error!.Message).Contains($"needs an activation token for image {LocalStackContainerImageTags.Image}:{preparedTag}");
+        }
+        else
+        {
+            var environment = await EvaluateEnvironment(builder, localStack.Resource);
+            await Assert.That(environment).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+        }
+    }
+
+    [Test]
+    public async Task Restart_Keeps_The_Prepared_Legacy_Decision_After_A_Model_Edit()
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("emulator").WithLegacyRuntime();
+        await using var app = builder.Build();
+
+        await StartNormally(app, localStack.Resource);
+        await Assert.That(await EvaluateEnvironment(builder, localStack.Resource)).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+
+        localStack.WithImageTag(LocalStackContainerImageTags.Tag);
+        await StartResource(app, localStack.Resource);
+
+        await Assert.That(await EvaluateEnvironment(builder, localStack.Resource)).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+    }
+
+    [Test]
+    [Arguments(true, null)]
+    [Arguments(false, null)]
+    [Arguments(true, "synthetic-raw-token")]
+    [Arguments(false, "synthetic-raw-token")]
+    public async Task Late_Custom_Image_Does_Not_Require_A_Token_But_Keeps_A_Raw_One(bool useRegistry, string? token)
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack();
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+        {
+            if (useRegistry)
+            {
+                localStack.WithImageRegistry("mirror.example");
+            }
+            else
+            {
+                localStack.WithImageTag("custom-tag");
+            }
+
+            if (token is not null)
+            {
+                localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", token);
+            }
+
+            return Task.CompletedTask;
+        });
+        await using var app = builder.Build();
+
+        await StartNormally(app, localStack.Resource);
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+
+        await Assert.That(environment.GetValueOrDefault("LOCALSTACK_AUTH_TOKEN") as string).IsEqualTo(token);
+        await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Legacy_Preset_Renders_The_Same_Reference_With_Or_Without_An_Explicit_Legacy_Tag(bool setTag)
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack();
+        if (setTag)
+        {
+            localStack.WithImageTag(LocalStackContainerImageTags.LegacyTag);
+        }
+
+        localStack.WithLegacyRuntime();
+        await using var app = builder.Build();
+
+        await StartNormally(app, localStack.Resource);
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+
+        await Assert.That(localStack.Resource.TryGetContainerImageName(out var reference)).IsTrue();
+        await Assert.That(reference).IsEqualTo(
+            $"{LocalStackContainerImageTags.Registry}/{LocalStackContainerImageTags.Image}:{LocalStackContainerImageTags.LegacyTag}");
+        await Assert.That(environment).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+    }
+
+    [Test]
     [Arguments(true)]
     [Arguments(false)]
     public async Task Activation_Callback_Is_Added_Once_Across_Restarts(bool configured)
@@ -760,9 +995,15 @@ public class LocalStackActivationTests
         return builder;
     }
 
-    private static Task PublishBeforeStart(DistributedApplication app) =>
-        app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
+    private static async Task PublishBeforeStart(DistributedApplication app)
+    {
+        await app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
             new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
+        if (app.Services.GetService<LocalStackActivationImageCapture>() is { } capture)
+        {
+            await capture.StartAsync(CancellationToken.None);
+        }
+    }
 
     private const string TooLateGuidance = "a WithEnvironment value set after the package adds this check does not count";
 

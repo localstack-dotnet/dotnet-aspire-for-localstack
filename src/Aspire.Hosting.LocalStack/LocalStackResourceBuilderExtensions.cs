@@ -71,6 +71,11 @@ public static partial class LocalStackResourceBuilderExtensions
             return builder.CreateResourceBuilder(resource);
         }
 
+        if (builder.ExecutionContext.IsRunMode)
+        {
+            LocalStackActivationImageCapture.Register(builder.Services);
+        }
+
         var resourceBuilder = builder.AddResource(resource)
             .ConfigureRuntimeImage(LocalStackRuntimeCatalog.Production.Current)
             .WithHttpEndpoint(targetPort: Constants.DefaultContainerPort, name: LocalStackResource.PrimaryEndpointName)

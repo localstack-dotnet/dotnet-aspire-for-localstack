@@ -30,7 +30,6 @@ public class ExplicitReferenceContractTests
         var localStack = runtime.ConfigureContainer(builder.AddLocalStack("localstack",
             options => options.WithEnabled(true).WithRegion("eu-central-1").WithCredentials("test", "test", "test")));
         await Assert.That(localStack).IsNotNull();
-        await runtime.WriteImageReceiptAsync(localStack.Resource, "explicit-reference", runtime.OutputDirectory, timeout.Token);
         var template = Path.Combine(directory, "seed.json");
         await File.WriteAllTextAsync(template, """
             {"Resources":{"Marker":{"Type":"AWS::S3::Bucket"}},"Outputs":{"Witness":{"Value":"local-import-witness"}}}
@@ -54,6 +53,7 @@ public class ExplicitReferenceContractTests
         });
         await using var app = await builder.BuildAsync(timeout.Token);
         await app.StartAsync(timeout.Token);
+        await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "explicit-reference", timeout.Token);
         var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
         await notifications.WaitForResourceAsync("imported", KnownResourceStates.Running, timeout.Token);
 

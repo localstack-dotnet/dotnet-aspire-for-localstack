@@ -3,4 +3,7 @@
     <TargetFrameworks>$(AllTargetFrameworks)</TargetFrameworks>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj"/>
+  </ItemGroup>
 </Project>

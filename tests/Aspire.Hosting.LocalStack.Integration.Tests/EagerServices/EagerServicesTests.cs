@@ -16,10 +16,9 @@ public class EagerServicesTests
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
         var localStack = AddRuntime(builder, runtime, awsConfig);
-        await runtime.WriteImageReceiptAsync(localStack.Resource, "eager-lazy", runtime.OutputDirectory, cts.Token);
-
         await using var app = await builder.BuildAsync(cts.Token);
         await app.StartAsync(cts.Token);
+        await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "eager-lazy", cts.Token);
 
         var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
 
@@ -64,10 +63,9 @@ public class EagerServicesTests
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
         var localStack = AddRuntime(builder, runtime, awsConfig).WithEagerServices(LocalStackServices.Sqs);
-        await runtime.WriteImageReceiptAsync(localStack.Resource, "eager-single", runtime.OutputDirectory, cts.Token);
-
         await using var app = await builder.BuildAsync(cts.Token);
         await app.StartAsync(cts.Token);
+        await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "eager-single", cts.Token);
 
         var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
 
@@ -96,10 +94,9 @@ public class EagerServicesTests
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
         var localStack = AddRuntime(builder, runtime, awsConfig)
             .WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
-        await runtime.WriteImageReceiptAsync(localStack.Resource, "eager-multiple", runtime.OutputDirectory, cts.Token);
-
         await using var app = await builder.BuildAsync(cts.Token);
         await app.StartAsync(cts.Token);
+        await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "eager-multiple", cts.Token);
 
         var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
         await resourceNotificationService.WaitForResourceHealthyAsync("localstack", cts.Token);
@@ -132,10 +129,9 @@ public class EagerServicesTests
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
         var localStack = AddRuntime(builder, runtime, awsConfig).WithEagerServices();
-        await runtime.WriteImageReceiptAsync(localStack.Resource, "eager-empty", runtime.OutputDirectory, cts.Token);
-
         await using var app = await builder.BuildAsync(cts.Token);
         await app.StartAsync(cts.Token);
+        await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "eager-empty", cts.Token);
 
         var resourceNotificationService = app.Services.GetRequiredService<ResourceNotificationService>();
         await resourceNotificationService.WaitForResourceHealthyAsync("localstack", cts.Token);

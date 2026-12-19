@@ -8,10 +8,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <None Update="TestInfrastructure/runtime-images.json" TargetPath="runtime-images.json" CopyToOutputDirectory="PreserveNewest"/>
-    </ItemGroup>
-
-    <ItemGroup>
         <PackageReference Include="AWSSDK.Core"/>
         <PackageReference Include="AWSSDK.DynamoDBv2"/>
         <PackageReference Include="AWSSDK.SQS"/>
