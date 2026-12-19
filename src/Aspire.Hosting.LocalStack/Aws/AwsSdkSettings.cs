@@ -35,7 +35,7 @@ internal static class AwsSdkSettings
     internal const string CredentialsDirectoryName = ".aws";
 
     internal static IReadOnlyList<string> CredentialAndProfileKeys { get; } =
-        [AccessKeyId, SecretAccessKey, SessionToken, Profile, ProfileConfig];
+        [AccessKeyId, SecretAccessKey, SessionToken, Profile, ProfileConfig, LegacyProfileConfig];
 
     internal static IReadOnlyList<string> RealAwsHostSuffixes { get; } =
         ["amazonaws.com", "amazonaws.com.cn", "api.aws"];

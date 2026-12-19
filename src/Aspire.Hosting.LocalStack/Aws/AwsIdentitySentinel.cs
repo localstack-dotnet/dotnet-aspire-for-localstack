@@ -183,7 +183,7 @@ internal sealed class AwsIdentitySentinel(Func<ImmutableArray<AwsIdentitySentine
         {
             foreach (var credentialKey in AwsSdkSettings.CredentialAndProfileKeys)
             {
-                var comparison = credentialKey == AwsSdkSettings.ProfileConfig
+                var comparison = credentialKey is AwsSdkSettings.ProfileConfig or AwsSdkSettings.LegacyProfileConfig
                     ? StringComparison.OrdinalIgnoreCase
                     : NativeEnvironmentComparison;
                 if (keys.FirstOrDefault(key => string.Equals(key, credentialKey, comparison)) is { } actualKey)

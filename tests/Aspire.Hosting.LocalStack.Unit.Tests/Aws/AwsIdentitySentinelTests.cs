@@ -22,6 +22,8 @@ public class AwsIdentitySentinelTests
     [Arguments("AWS_PROFILE", false)]
     [Arguments("AWS__Profile", false)]
     [Arguments("AWS__PROFILE", false)]
+    [Arguments("AWS__AWSProfileName", false)]
+    [Arguments("aws__awsprofilename", false)]
     [Arguments("AWS_ACCESS_KEY_ID", true)]
     public async Task Container_That_Is_Not_Auto_Wired_With_Credential_Keys_Fails_Its_Start(string key, bool empty)
     {
