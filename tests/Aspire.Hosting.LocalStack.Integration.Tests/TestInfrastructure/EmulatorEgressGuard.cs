@@ -17,18 +17,23 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 /// workload that the AppHost starts, links this file and installs the guard itself.
 /// </para>
 /// <para>
-/// The SDK uses <see cref="IClientConfig.GetWebProxy"/> when set and the .NET default proxy otherwise. The guard disables
-/// automatic redirects in that transport so a redirect can only return through the pipeline. Only explicitly admitted offline
-/// stubs may replace the transport with a custom <see cref="IClientConfig.HttpClientFactory"/>.
+/// The SDK uses <see cref="IClientConfig.GetWebProxy"/> when set and the .NET default proxy otherwise. Set the proxy before
+/// the first request; the guard refuses to send with a replacement proxy. The guard disables automatic redirects in that
+/// transport so a redirect can only return through the pipeline. Only explicitly admitted offline stubs may replace the
+/// transport with a custom <see cref="IClientConfig.HttpClientFactory"/>.
 /// </para>
 /// </remarks>
-internal static class EmulatorEgressGuard
+internal sealed class EmulatorEgressGuard
 {
     private const string CustomizerName = "Aspire.Hosting.LocalStack.Integration.Tests.EmulatorEgressGuard";
 
     private static readonly Lock RegistrationLock = new();
     private static readonly Dictionary<EndpointKey, int> Emulators = [];
     private static readonly ConditionalWeakTable<HttpClientFactory, object> OfflineStubs = [];
+    private static readonly ConditionalWeakTable<ClientConfig, Lock> ProxyInstallLocks = [];
+
+    private readonly Lock _transportLock = new();
+    private TransportBinding? _transport;
 
     /// <summary>Registers the guard for every SDK client that this process creates from now on.</summary>
     internal static void Install()
@@ -56,49 +61,81 @@ internal static class EmulatorEgressGuard
 
     /// <summary>Decides one request without sending it.</summary>
     /// <exception cref="EgressBlockedException">The guard cannot show that the transport first reaches an allowed endpoint.</exception>
-    internal static void Check(IRequestContext requestContext)
+    internal void Check(IRequestContext requestContext)
     {
         ArgumentNullException.ThrowIfNull(requestContext);
 
-        var config = requestContext.ClientConfig;
         var target = AmazonServiceClient.ComposeUrl(requestContext.Request);
-        if (config.HttpClientFactory is { } factory)
+        var proxy = BindTransport(requestContext, target);
+        if (proxy is not null && !proxy.IsBypassed(target) && proxy.GetProxy(target) is { } firstHop)
         {
-            if (!OfflineStubs.TryGetValue(factory, out _))
+            if (IsEmulator(firstHop))
             {
-                throw Blocked(requestContext, target, "uses an unknown HttpClientFactory");
-            }
-        }
-        else if (config is ClientConfig sdkConfig)
-        {
-            // AWSSDK.Core reads these settings when it lazily creates the transport after this handler.
-            sdkConfig.AllowAutoRedirect = false;
-            var proxy = sdkConfig.GetWebProxy();
-            if (proxy is null)
-            {
-                // Pin the default proxy to this SDK client so the guard and its cached transport use the same proxy.
-                proxy = new PinnedDefaultProxy(HttpClient.DefaultProxy);
-                sdkConfig.SetWebProxy(proxy);
+                return;
             }
 
-            if (!proxy.IsBypassed(target) && proxy.GetProxy(target) is { } firstHop)
-            {
-                if (IsEmulator(firstHop))
-                {
-                    return;
-                }
-
-                throw Blocked(requestContext, target, "uses a proxy that is not a registered emulator");
-            }
-        }
-        else
-        {
-            throw Blocked(requestContext, target, "uses an unknown SDK client configuration");
+            throw Blocked(requestContext, target, "uses a proxy that is not a registered emulator");
         }
 
         if (!IsLoopback(target.Host) && !IsEmulator(target))
         {
             throw Blocked(requestContext, target, "has no loopback or registered emulator endpoint");
+        }
+    }
+
+    private System.Net.IWebProxy? BindTransport(IRequestContext context, Uri target)
+    {
+        var config = context.ClientConfig;
+        lock (_transportLock)
+        {
+            var factory = config.HttpClientFactory;
+            if (_transport is not null && !ReferenceEquals(_transport.Factory, factory))
+            {
+                throw Blocked(context, target, "uses a different HttpClientFactory after the first request");
+            }
+
+            if (factory is not null)
+            {
+                if (!OfflineStubs.TryGetValue(factory, out _))
+                {
+                    throw Blocked(context, target, "uses an unknown HttpClientFactory");
+                }
+
+                _transport ??= new TransportBinding(factory, null);
+                return null;
+            }
+
+            if (config is not ClientConfig sdkConfig)
+            {
+                throw Blocked(context, target, "uses an unknown SDK client configuration");
+            }
+
+            // A bound pipeline only compares the config's proxy with its binding; the shared lock is for first binding.
+            if (_transport is not null)
+            {
+                if (!ReferenceEquals(_transport.Proxy, sdkConfig.GetWebProxy()))
+                {
+                    throw Blocked(context, target, "uses a proxy changed after the first request; create a new client");
+                }
+
+                sdkConfig.AllowAutoRedirect = false;
+                return _transport.Proxy;
+            }
+
+            // Pipelines that share a config must pin the same default proxy before the SDK caches it in the transport.
+            lock (ProxyInstallLocks.GetValue(sdkConfig, static _ => new Lock()))
+            {
+                var proxy = sdkConfig.GetWebProxy();
+                if (proxy is null)
+                {
+                    proxy = new PinnedDefaultProxy(HttpClient.DefaultProxy);
+                    sdkConfig.SetWebProxy(proxy);
+                }
+
+                sdkConfig.AllowAutoRedirect = false;
+                _transport = new TransportBinding(null, proxy);
+                return proxy;
+            }
         }
     }
 
@@ -123,6 +160,8 @@ internal static class EmulatorEgressGuard
     private static EndpointKey Key(Uri endpoint) => new(endpoint.Scheme, endpoint.IdnHost.ToLowerInvariant(), endpoint.Port);
 
     private readonly record struct EndpointKey(string Scheme, string Host, int Port);
+
+    private sealed record TransportBinding(HttpClientFactory? Factory, System.Net.IWebProxy? Proxy);
 
     private sealed class Registration(EndpointKey key) : IDisposable
     {
@@ -175,11 +214,13 @@ internal static class EmulatorEgressGuard
 
     private sealed class GuardHandler : PipelineHandler
     {
+        private readonly EmulatorEgressGuard _guard = new();
+
         public override void InvokeSync(IExecutionContext executionContext)
         {
             ArgumentNullException.ThrowIfNull(executionContext);
 
-            Check(executionContext.RequestContext);
+            _guard.Check(executionContext.RequestContext);
             base.InvokeSync(executionContext);
         }
 
@@ -187,7 +228,7 @@ internal static class EmulatorEgressGuard
         {
             ArgumentNullException.ThrowIfNull(executionContext);
 
-            Check(executionContext.RequestContext);
+            _guard.Check(executionContext.RequestContext);
             return base.InvokeAsync<T>(executionContext);
         }
     }

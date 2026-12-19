@@ -119,6 +119,85 @@ public class EmulatorEgressGuardTests
     }
 
     [Test]
+    public async Task Guard_Should_Keep_Allowing_Both_Clients_That_Share_A_Config_And_Default_Proxy()
+    {
+        var config = new AmazonSimpleNotificationServiceConfig();
+        var target = new Uri(UnusedLoopbackUrl);
+        var first = new EmulatorEgressGuard();
+        var second = new EmulatorEgressGuard();
+        using var starting = new Barrier(2);
+        using var pinning = new Barrier(2);
+        var proxy = Substitute.For<IWebProxy>();
+        proxy.IsBypassed(target).Returns(true);
+        // Let competing wrapper constructors meet here after both read the unset proxy. If installation
+        // is serialized, only the first check constructs a wrapper, and the bounded wait lets it finish.
+        proxy.Credentials.Returns(_ =>
+        {
+            pinning.SignalAndWait(TimeSpan.FromSeconds(2));
+            return null;
+        });
+        HttpClient.DefaultProxy = proxy;
+
+        await Task.WhenAll(CheckFirstRequestAsync(first), CheckFirstRequestAsync(second));
+
+        await Assert.That(() => Decide(config, target, guard: first)).ThrowsNothing();
+        await Assert.That(() => Decide(config, target, guard: second)).ThrowsNothing();
+
+        Task CheckFirstRequestAsync(EmulatorEgressGuard guard) =>
+            Task.Factory.StartNew(() =>
+            {
+                starting.SignalAndWait();
+                Decide(config, target, guard: guard);
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+
+    [Test]
+    public async Task Guard_Should_Refuse_A_Replacement_Proxy_On_A_Reused_Client(CancellationToken cancellationToken)
+    {
+        await LoopbackServer.RunAsync(_ => new Reply(404, null), firstProxy =>
+            LoopbackServer.RunAsync(_ => new Reply(404, null), async replacement =>
+            {
+                using var firstRegistration = EmulatorEgressGuard.Allow(firstProxy.Endpoint);
+                using var replacementRegistration = EmulatorEgressGuard.Allow(replacement.Endpoint);
+                var config = ServiceUrlConfig(UnusedLoopbackUrl);
+                config.ProxyHost = firstProxy.Endpoint.Host;
+                config.ProxyPort = firstProxy.Endpoint.Port;
+                using var client = CreateSnsClient(config);
+
+                await Assert.That(() => client.CreateTopicAsync("egress", cancellationToken)).Throws<Exception>();
+                await Assert.That(firstProxy.RequestLines.Count).IsEqualTo(1);
+
+                firstRegistration.Dispose();
+                config.ProxyPort = replacement.Endpoint.Port;
+
+                var failure = await Assert.That(() => client.CreateTopicAsync("egress", cancellationToken)).Throws<Exception>();
+                await Assert.That(firstProxy.RequestLines.Count).IsEqualTo(1);
+                await Assert.That(replacement.RequestLines).IsEmpty();
+                await Assert.That(failure).IsTypeOf<EgressBlockedException>();
+                await Assert.That(failure?.Message).Contains("proxy changed");
+            }));
+    }
+
+    [Test]
+    public async Task Guard_Should_Require_Registration_Of_The_Sdk_Proxy_Even_For_A_Registered_Target(CancellationToken cancellationToken)
+    {
+        await LoopbackServer.RunAsync(_ => new Reply(404, null), async proxy =>
+        {
+            var target = new Uri("http://sdk-proxy-target.localhost:9876/");
+            using var targetRegistration = EmulatorEgressGuard.Allow(target);
+            var config = ServiceUrlConfig(target.AbsoluteUri);
+            config.ProxyHost = proxy.Endpoint.Host;
+            config.ProxyPort = proxy.Endpoint.Port;
+            using var client = CreateSnsClient(config);
+
+            var failure = await Assert.That(() => client.CreateTopicAsync("egress", cancellationToken)).Throws<Exception>();
+            await Assert.That(proxy.RequestLines).IsEmpty();
+            await Assert.That(failure).IsTypeOf<EgressBlockedException>();
+            await Assert.That(failure?.Message).Contains("proxy that is not a registered emulator");
+        });
+    }
+
+    [Test]
     public async Task Guard_Should_Require_Registration_Of_The_Default_Proxy_Even_For_A_Registered_Target(CancellationToken cancellationToken)
     {
         await LoopbackServer.RunAsync(_ => new Reply(404, null), async proxy =>
@@ -287,11 +366,11 @@ public class EmulatorEgressGuardTests
     }
 
     /// <summary>Runs the guard's decision for one request without sending anything; it throws when the guard would block.</summary>
-    private static void Decide(IClientConfig config, Uri target, string resourcePath = "/")
+    private static void Decide(IClientConfig config, Uri target, string resourcePath = "/", EmulatorEgressGuard? guard = null)
     {
         var request = new DefaultRequest(new CreateTopicRequest(), "SNS") { Endpoint = target, ResourcePath = resourcePath };
         var context = new RequestContext(enableMetric: false) { ClientConfig = config, Request = request, OriginalRequest = request.OriginalRequest };
-        EmulatorEgressGuard.Check(context);
+        (guard ?? new EmulatorEgressGuard()).Check(context);
     }
 
     /// <summary>A client that targets a service URL, with the region that it signs for, so the SDK never probes for one.</summary>
@@ -379,7 +458,7 @@ public class EmulatorEgressGuardTests
             using var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             var server = new LoopbackServer(listener, respond, stop.Token);
-            var accepting = Task.Run(server.AcceptAsync, stop.Token);
+            var accepting = server.AcceptAsync();
             try
             {
                 await scenario(server);

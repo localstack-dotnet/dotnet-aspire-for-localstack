@@ -96,6 +96,48 @@ public sealed class RuntimeToolingTests : IDisposable
     }
 
     [Test]
+    public async Task Runtime_Child_Does_Not_Inherit_Other_AWS_Variables()
+    {
+        const string sentinel = "AWS_SYNTHETIC_INHERITED_CHECK";
+        var startInfo = new ProcessStartInfo();
+        startInfo.Environment[sentinel] = "synthetic";
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            await Assert.That(info.Environment.ContainsKey(sentinel)).IsFalse();
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        }, startInfo: startInfo);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Rejects_A_Successful_Test_Command_Without_A_Report()
+    {
+        var failure = await Assert.That(() => RunFixtureAsync((_, _) => Task.FromResult((0, string.Empty))))
+            .ThrowsExactly<InvalidDataException>();
+
+        await Assert.That(failure?.Message).Contains("runtime.trx");
+        var record = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(Output(), "profile-run.json")))!;
+        await Assert.That(record["status"]!.GetValue<string>()).IsEqualTo("failed");
+    }
+
+    [Test]
+    public async Task Runs_Dotnet_Test_Directly_With_The_Standard_Session_Timeout()
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            await Assert.That(info.FileName).IsEqualTo("dotnet");
+            await Assert.That(info.ArgumentList[0]).IsEqualTo("test");
+            await Assert.That(info.ArgumentList[info.ArgumentList.IndexOf("--timeout") + 1]).IsEqualTo("10m");
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        });
+
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
     [Arguments("Failed")]
     [Arguments("NotExecuted")]
     public async Task Rejects_Nonpassing_Outcomes(string outcome)
@@ -1035,7 +1077,7 @@ public sealed class RuntimeToolingTests : IDisposable
 
     private async Task<int> RunFixtureAsync(Func<ProcessStartInfo, CancellationToken, Task<(int, string)>> execute,
         string? destination = null, Func<string[], Task<string>>? git = null, TimeSpan? stepLimit = null,
-        string framework = FixtureFramework, CancellationToken cancellationToken = default)
+        string framework = FixtureFramework, ProcessStartInfo? startInfo = null, CancellationToken cancellationToken = default)
     {
         var root = _directory.CreateSubdirectory("root").FullName;
         Directory.CreateDirectory(Path.Combine(root, ".github/scripts"));
@@ -1047,7 +1089,7 @@ public sealed class RuntimeToolingTests : IDisposable
             _scratch.Add(Path.GetDirectoryName(info.Environment["GITHUB_STEP_SUMMARY"]!)!);
             return execute(info, token);
         }, git ?? (args => Task.FromResult(args[0] == "rev-parse" ? "revision" : "")),
-            stepLimit ?? RuntimeRunner.StepLimit, cancellationToken);
+            stepLimit ?? RuntimeRunner.StepLimit, startInfo, cancellationToken);
     }
 
     private static async Task EmitReportsAsync(ProcessStartInfo info)

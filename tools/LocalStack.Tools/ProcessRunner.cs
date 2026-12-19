@@ -6,15 +6,15 @@ namespace LocalStack.Tools;
 
 internal static class ProcessRunner
 {
-    internal static ProcessStartInfo Create(string executable, string workingDirectory, IEnumerable<string> arguments)
+    internal static ProcessStartInfo Create(string executable, string workingDirectory, IEnumerable<string> arguments,
+        ProcessStartInfo? startInfo = null)
     {
-        var info = new ProcessStartInfo(executable)
-        {
-            WorkingDirectory = workingDirectory,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
+        var info = startInfo ?? new ProcessStartInfo();
+        info.FileName = executable;
+        info.WorkingDirectory = workingDirectory;
+        info.UseShellExecute = false;
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
         foreach (var argument in arguments)
         {
             info.ArgumentList.Add(argument);
