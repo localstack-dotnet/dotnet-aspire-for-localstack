@@ -228,6 +228,33 @@ public class EmulatorEgressGuardTests
     }
 
     [Test]
+    public async Task Bound_Client_Should_Keep_Its_Pinned_Default_Proxy_After_The_Default_Changes(CancellationToken cancellationToken)
+    {
+        await LoopbackServer.RunAsync(_ => new Reply(404, null), pinned =>
+            LoopbackServer.RunAsync(_ => new Reply(404, null), async replacement =>
+            {
+                var target = new Uri("http://pinned-proxy-target.localhost:9876/");
+                using var targetRegistration = EmulatorEgressGuard.Allow(target);
+                using var pinnedRegistration = EmulatorEgressGuard.Allow(pinned.Endpoint);
+                HttpClient.DefaultProxy = new WebProxy(pinned.Endpoint);
+                using var client = CreateSnsClient(ServiceUrlConfig(target.AbsoluteUri));
+
+                var first = await Assert.That(() => client.CreateTopicAsync("egress", cancellationToken)).Throws<Exception>();
+                await Assert.That(first).IsNotTypeOf<EgressBlockedException>();
+
+                // The replacement is not a registered emulator, so it must never become the bound client's first hop.
+                HttpClient.DefaultProxy = new WebProxy(replacement.Endpoint);
+
+                var second = await Assert.That(() => client.CreateTopicAsync("egress", cancellationToken)).Throws<Exception>();
+                await Assert.That(second).IsNotTypeOf<EgressBlockedException>();
+                await Assert.That(replacement.RequestLines).IsEmpty();
+                await Assert.That(pinned.RequestLines).IsEquivalentTo(
+                    ["POST http://pinned-proxy-target.localhost:9876/ HTTP/1.1", "POST http://pinned-proxy-target.localhost:9876/ HTTP/1.1"],
+                    TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            }));
+    }
+
+    [Test]
     public async Task Guard_Should_Check_The_Composed_Request_Uri_Against_The_Default_Proxy()
     {
         var proxy = Substitute.For<IWebProxy>();
