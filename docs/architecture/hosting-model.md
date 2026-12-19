@@ -86,10 +86,10 @@ read the activation configuration or create automatic activation resources.
 Consumer-facing precedence and runtime choices live in
 [Configuration](../CONFIGURATION.md#runtime-selection-and-container-activation).
 
-The binding and the current-image check are one environment callback. The backend
-adds it once per resource, as late as the resource's start path allows, so that it
-follows every `WithEnvironment` the AppHost adds in time and sees a raw
-`LOCALSTACK_AUTH_TOKEN`. In Aspire 17.0 the paths differ:
+The backend adds at most one environment callback per resource, for parameter
+binding or the current-image token guard. It attaches the callback as late as the
+resource's start path allows, so that it follows every `WithEnvironment` the AppHost
+adds in time and sees a raw `LOCALSTACK_AUTH_TOKEN`. In Aspire 17.0 the paths differ:
 
 - Most resources take it from their first `BeforeResourceStartedEvent`. On a normal
   start, a restart and a later explicit start, that event precedes the environment
@@ -116,13 +116,24 @@ discovery, which runs without a logger and caches the result for the later pass.
 `BeforeResourceStartedEvent` handler resets the once-per-start flag, because a restart
 clears Aspire's cached environment results and evaluates the callback again.
 
-Without a package source, the backend checks the last image annotation, not a preset
-flag. Only the qualified current identity requires a token. The callback throws when
+Without a package source, the backend checks Aspire's rendered image
+reference, captured synchronously in a run-mode hosted service's `StartAsync` after
+the `BeforeStart` event, pipeline, and all hosted-service `StartingAsync` callbacks.
+The capture service is prepended to the hosted-service list so it runs before
+Aspire prepares its DCP container spec. An edit made
+during endpoint allocation or before a resource restart does not change the prepared
+image or its activation requirement. Only the current image, unqualified or with
+the exact `docker.io` or `index.docker.io` prefix, gets a token guard. The backend leaves the environment
+callbacks unchanged for legacy and custom images so Aspire preserves settings it
+already gathered. The guard throws when
 the raw value is missing or blank. Aspire then logs the error to the resource, marks it
 `FailedToStart` and creates no container. `StartAsync` returns.
 `ActivationGuardStartupTests` exercises that boundary, including a persistent
 explicit-start container before any start command, and `ActivationOverrideWarningTests`
 checks the warning on a real start and on a restart.
+
+An AppHost that changes the image in another hosted service's `StartAsync` between
+capture and DCP preparation can make the prepared image and the activation check disagree.
 
 The remaining blind spot is a `WithEnvironment` added after the callback. When
 Aspire evaluates the environment with such a value already on the resource, the
@@ -175,7 +186,7 @@ named HTTP client and its log filters are shared per AppHost builder.
 ## Advertised addresses follow the caller
 
 The package sets `SQS_ENDPOINT_STRATEGY=dynamic` and does not set
-`LOCALSTACK_HOST`. In the qualified legacy image, `localstack/localstack:4.14.0`,
+`LOCALSTACK_HOST`. In the [qualified legacy image](../../src/Aspire.Hosting.LocalStack/LocalStack/LocalStackContainerImageTags.cs),
 `SqsQueue.url` takes the scheme and host from the request for that strategy.
 Local endpoint tests check the host and container views and send a signed message
 to the returned `QueueUrl`. The configuration setting also exists in the

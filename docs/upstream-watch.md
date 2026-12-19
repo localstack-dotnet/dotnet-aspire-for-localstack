@@ -4,6 +4,37 @@ Date: 2026-11-30
 
 Defects that live in upstream code, not in this package. Each entry records the evidence, what this repository does in the meantime, and the trigger that closes it. A workaround here is a holding position with an exit, never a design.
 
+## Live: Aspire has no post-StartingAsync, pre-DCP preparation hook
+
+In Aspire 17.0.0, [`DistributedApplication.StartAsync`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/DistributedApplication.cs#L481-L490)
+runs the `BeforeStart` hooks before starting the Generic Host, so those hooks
+cannot see changes from hosted-service `StartingAsync` callbacks. Normal
+`AddHostedService` registration appends the capture after
+[Aspire's orchestrator registration](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/DistributedApplicationBuilder.cs#L602-L606).
+The orchestrator starts DCP in its
+[`StartAsync`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/Orchestrator/OrchestratorHostService.cs#L32-L41),
+and [DCP copies the image into the spec](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/Dcp/ContainerCreator.cs#L82-L92)
+before endpoint allocation. No public Aspire hook runs between the end of the
+host's `StartingAsync` phase and DCP preparation.
+
+The run-mode LocalStack integration prepends its own hosted-service descriptor
+without identifying or modifying Aspire's descriptor. Its `StartAsync` captures
+the image synchronously. The Generic Host awaits the entire `StartingAsync`
+phase before invoking `StartAsync` in registration order; even concurrent
+startup invokes each synchronous portion in that order
+([.NET 10](https://github.com/dotnet/runtime/blob/v10.0.15/src/libraries/Microsoft.Extensions.Hosting/src/Internal/Host.cs#L110-L126),
+[.NET 11](https://github.com/dotnet/runtime/blob/v11.0.0/src/libraries/Microsoft.Extensions.Hosting/src/Internal/Host.cs#L201-L217)).
+Run `Capture_Is_Registered_Before_The_Aspire_Orchestrator_In_The_Built_Host` in
+[`LocalStackActivationTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackActivationTests.cs)
+on each Aspire upgrade. It checks the actual hosted-service order on a built
+run-mode AppHost. The missing hook is a draft for
+[roadmap W9](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w9--upstream);
+no upstream issue has been filed.
+
+**Removal condition:** Aspire exposes a supported hook that runs after every
+hosted `StartingAsync` and before DCP prepares resources. Move image capture to
+that hook and replace the registration-order test with a test of the new seam.
+
 ## Live: Internal AWS hosting types recognized by name
 
 The AWS hosting integration declares its
@@ -350,16 +381,16 @@ upgrade is claimed here.
 
 ## Closed: token-free legacy candidate was unverified
 
-On 2026-10-17, `4.14.0` started without activation and passed the shared scenarios;
-current `2026.10.0` was exercised with the supplied valid entitlement. The
-integration now (13.6.0) has an explicit legacy preset and deferred secret
+On 2026-10-17, the legacy candidate started without activation and passed the
+shared scenarios; the current candidate was exercised with the supplied valid
+entitlement. The integration added an explicit legacy preset and deferred secret
 activation inputs. [Configuration](CONFIGURATION.md#runtime-selection-and-container-activation)
 owns their precedence and migration guidance. This closes the candidate-selection
 question, not vendor account/license management or the release gate. An October
 full current run had an unexplained intermittent Lambda redirect timeout; a
-passing diagnostic replay is not a fix. On 2026-11-06, clean-source pairs passed
-twice: `2026.10.0`/`4.14.0` at 30/30 each, then `2026.10.6`/`4.14.0` at 32/32 each,
-both accepted by `validate-runtime`. The earlier timeout's cause remains unknown. That package/test acceptance blocker stays
+passing diagnostic replay is not a fix. The [changelog](../CHANGELOG.md#1360---2026-11-15)
+records the two subsequent clean-source pairs accepted by `validate-runtime`.
+The earlier timeout's cause remains unknown. That package/test acceptance blocker stays
 in the [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md), not labelled an upstream defect without evidence.
 
 ## Closed: Aspire annotation-collection race on Linux CI

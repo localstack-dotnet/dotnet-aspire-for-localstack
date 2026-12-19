@@ -336,23 +336,30 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
 
 ## Runtime Selection and Container Activation
 
-The current preset selects `docker.io/localstack/localstack:2026.10.6`.
-`WithLegacyRuntime()` selects the supported token-free legacy image, `4.14.0`,
-independently of the AppHost version. The legacy image does not include every
-new capability or vendor backport.
+The default uses the current `docker.io/localstack/localstack` image.
+`WithLegacyRuntime()` selects the supported token-free legacy image. Both presets
+use fixed version tags from [the image tag declarations](../src/Aspire.Hosting.LocalStack/LocalStack/LocalStackContainerImageTags.cs),
+independent of the AppHost version. The legacy image does not include every new
+capability or vendor backport.
 
 ```csharp
 var localStack = builder.AddLocalStack().WithLegacyRuntime();
 ```
 
-Select the preset before applying native `WithImage`, `WithImageRegistry` or
-`WithImageTag` overrides. Aspire does not record whether a field was explicitly
-set to the same value as the default. `WithImage(image)` without a tag or
-digest selects Aspire's `latest`; pass an explicit tag to keep a pinned image.
-A different mirror, image or floating tag is custom, not a verified legacy/current
-identity. There is no runtime registry lookup, automatic downgrade or real-AWS
-fallback. An explicit override that exactly matches the qualified current image
-still has the current image's activation requirement.
+Use Aspire's `WithImageTag(tag)` to select another tag, `WithImage(image, tag)`
+to select another image, or `WithImageRegistry(registry)` to select a mirror.
+Aspire's `WithImageSHA256` also remains available for explicit overrides. Select
+the preset first if the override sets a value equal to the default: Aspire does
+not record that write, so a later `WithLegacyRuntime()` can still change the
+default tag. [`WithImage(image)`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ContainerResourceBuilderExtensions.cs#L442-L483)
+without a tag or digest selects Aspire's `latest`; pass an explicit version tag to pin it.
+
+A different mirror, image or tag is custom, not a qualified preset. There is
+no runtime registry lookup, automatic downgrade or real-AWS fallback. The
+activation check captures the image after `BeforeStart` and all hosted-service
+`StartingAsync` callbacks, before Aspire prepares the container. Edits after
+preparation do not change the prepared image or how a restart is checked. An override
+that matches the qualified current image still requires activation.
 
 ### Activation Is Not AWS Identity
 
@@ -472,8 +479,10 @@ uploading an unmasked report. The existing secret-free/unit upload path is retai
 Each run writes `profile-run.json` (`schema_version` 2). It records the execution-time
 revision, source cleanliness, target configuration, an `execution_id`, and the SHA-256 of `runtime.trx`
 and of every host image receipt. The integration tests receive the same id through
-`LOCALSTACK_TEST_EXECUTION_ID` and write it into each receipt. Receipts show model
-selection, not successful startup by themselves. The validator requires:
+`LOCALSTACK_TEST_EXECUTION_ID` and write it into each receipt. Runnable scenarios
+record the image DCP reported, not whether the resource became healthy. The
+composition-rejection scenario records the declared image because it never prepares
+a container. The validator requires:
 - both complete passing profiles;
 - a matching clean revision and configuration;
 - the same executed test identities;
@@ -734,7 +743,7 @@ builder.AddLocalStack()
 - Repository: `localstack/localstack`
 - Tag: the fixed, qualified current image, not a floating `latest`. See [Runtime Selection and Container Activation](#runtime-selection-and-container-activation) for the current and legacy presets.
 
-An image whose registry, path or tag differs from the qualified current image is a custom identity. The package does not check activation for custom images, but a current LocalStack image still needs `LOCALSTACK_AUTH_TOKEN`. Pass it with `WithAuthToken`.
+For activation, the exact current path and tag are recognized without a registry and with either `docker.io` or `index.docker.io`. The package does not check activation for custom images, but a current LocalStack image still needs `LOCALSTACK_AUTH_TOKEN`. Pass it with `WithAuthToken`.
 
 ### Common Scenarios
 

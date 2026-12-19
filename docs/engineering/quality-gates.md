@@ -103,6 +103,11 @@ own command syntax, credential handling, report formats, and publication trigger
 those details at their owner. Report which route ran. Secret-free PR checks and the
 authenticated runtime pair provide different evidence.
 
+- Image receipts compare the image registry, name and tag with the
+  [repository-owned pins](../../src/Aspire.Hosting.LocalStack/LocalStack/LocalStackContainerImageTags.cs).
+  Runnable scenarios check the image reference in a DCP-backed resource snapshot
+  with a container ID. The composition-rejection scenario records the declared
+  image because Aspire must reject it before preparing a container.
 - Validate clean current and legacy runs for each evaluated target framework at the same
   revision and configuration. Use fresh output directories. Inspect executed totals,
   shared case identities, image receipts, and the validator result. Skips, missing
@@ -144,6 +149,19 @@ Do not call a package compatible with a runtime or consumer path that was not ex
 Keep failing diagnostics available through the route's report handling. Review the outcome
 and the case inventory before signing off. Use [workflow](workflow.md#review-delivery-and-release)
 for the delivery decision and [slop review](slop-review.md#apply-the-rubric-to-the-diff) for the diff review.
+
+## Watch for newer LocalStack releases
+
+The [weekly image drift workflow](../../.github/workflows/image-drift.yml) reads Docker
+Hub's public tag list and reports a warning if a newer date-based release exists.
+It requires HTTP 200 on every page and ignores aliases, prereleases and architecture
+suffixes. The workflow has read-only repository permissions and does not change the
+pin or qualify the new image.
+Run the same advisory check locally with:
+
+```sh
+dotnet tools/localstack-tool.cs -- check-image-drift
+```
 
 ## Keep integration tests off real AWS
 
