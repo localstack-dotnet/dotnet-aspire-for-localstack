@@ -13,12 +13,6 @@ the ordinary AWS configuration applies.
 have no compatibility shim. The "before" examples use 13.6.0, the last 13.x
 release. Earlier versions did not have every feature shown.
 
-**Development snapshot:** the checklist describes the 17.0 target. This branch
-still has `UseLocalStack`, `LocalStackServices` and `LocalStackLogLevel` and still
-references LocalStack.Client. The detailed builder examples below use this branch's
-API. Check the [17.0 roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w2--core-shape-breaking)
-for the remaining changes.
-
 ### 17.0 migration checklist
 
 1. [Move AppHost settings](#move-to-the-canonical-apphost-section) in each environment.
@@ -152,16 +146,155 @@ if (localStack is not null)
 }
 ```
 
-After (17.0 target):
+After:
 
 ```csharp
 var localStack = builder.AddLocalStack();
+if (localStack.Resource.IsEnabled)
+{
+    // Your own logic that assumes a running container.
+}
 ```
 
-The builder is non-null even when disabled. The final API removes `UseLocalStack`
-and the need for that guard. Check `localStack.Resource.IsEnabled` for your own
-conditional setup. On this intermediate branch, keep `builder.UseLocalStack(localStack)`
-for the AWS sweep until [automatic wiring](adr/0001-emulator-presence-auto-wires-its-cloud.md) lands.
+The builder is non-null even when disabled. `UseLocalStack` is removed; see
+[declaring the emulator auto-wires AWS resources](#declaring-the-emulator-auto-wires-aws-resources). If the condition
+only guarded `UseLocalStack`, delete it. Keep the `IsEnabled` check around your
+own logic that assumes a running container.
+
+### Declaring the emulator auto-wires AWS resources
+
+Before:
+
+```csharp
+var localStack = builder.AddLocalStack();
+var resources = builder.AddAWSCloudFormationTemplate("resources", "app.template");
+builder.UseLocalStack(localStack);
+```
+
+After, delete the `UseLocalStack` line:
+
+```csharp
+var localStack = builder.AddLocalStack();
+var resources = builder.AddAWSCloudFormationTemplate("resources", "app.template");
+```
+
+An enabled emulator auto-wires every CloudFormation template, imported stack,
+CDK stack and Lambda event-source poller in the model, whichever order they are
+declared in. See [what auto-wiring covers](CONFIGURATION.md#what-auto-wiring-covers).
+
+### CloudFormation and CDK resources no longer reference the emulator
+
+In 13.6.0, `UseLocalStack(localStack)` already added the CDK bootstrap immediately
+after LocalStack and made the CDK stacks wait for it. The alternative was to wire
+them manually:
+
+```csharp
+var cdkBootstrap = builder.AddAWSCDKBootstrapCloudFormationTemplateForLocalStack(localStack);
+var template = builder.AddAWSCloudFormationTemplate("resources", "app.template")
+    .WithReference(localStack);
+var stack = builder.AddAWSCDKStack("stack", scope => new AppStack(scope, "stack"))
+    .WithReference(localStack)
+    .WaitFor(cdkBootstrap!);
+```
+
+After, delete the bootstrap helper, the `WithReference(localStack)` calls on
+CloudFormation and CDK resources, and the `WaitFor(cdkBootstrap)` calls:
+
+```csharp
+var template = builder.AddAWSCloudFormationTemplate("resources", "app.template");
+var stack = builder.AddAWSCDKStack("stack", scope => new AppStack(scope, "stack"));
+```
+
+The package adds `CDKBootstrap` and makes every CDK stack wait for it.
+Aspire.Hosting.AWS deploys the bootstrap, as in 13.6.0. On restart, upstream
+checks the template digest, not `BootstrapVersion`; an existing stack with a
+missing or different digest can be updated to the bundled template.
+See [bootstrap behavior](CONFIGURATION.md#cdk-bootstrap).
+
+### Workload settings are written at startup
+
+Before, the package added a referencing workload's `LocalStack__*` settings when
+the emulator's connection string became available, after every other callback, so
+its values won over a `WithEnvironment` from a `BeforeStart` handler:
+
+```csharp
+builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+{
+    worker.WithEnvironment("LocalStack__Config__EdgePort", "4567"); // 13.x: overwritten by the package
+    return Task.CompletedTask;
+});
+```
+
+After, the package adds the settings from its own `BeforeStart` handler. The same
+handler, registered after `AddLocalStack`, now runs after the package and its value
+wins. Remove such overrides, or move them to ordinary model construction, where the
+package's values win.
+
+### The emulator has no connection string
+
+Before, a referencing workload received `ConnectionStrings__localstack`, and
+AppHost code could read it:
+
+```csharp
+var url = await app.GetConnectionStringAsync("localstack");
+```
+
+After, the emulator is an endpoint resource. Read its endpoint instead:
+
+```csharp
+var url = app.GetEndpoint("localstack", "http");
+```
+
+A workload with `WithReference(localStack)` still receives the `LocalStack__*`
+settings. Application code that read `ConnectionStrings__localstack` should use
+those settings, or the AWS SDK's own endpoint configuration.
+
+### Use IResourceBuilder<LocalStackResource>
+
+Before:
+
+```csharp
+IResourceBuilder<ILocalStackResource> localStack = builder.AddLocalStack();
+```
+
+After:
+
+```csharp
+IResourceBuilder<LocalStackResource> localStack = builder.AddLocalStack();
+```
+
+`ILocalStackResource` is removed. `WithReference` on a workload takes the
+builder that `AddLocalStack` returns.
+
+### Reference LocalStack.Client yourself
+
+Before, the hosting package brought `LocalStack.Client` into the AppHost.
+
+After, the package has no `LocalStack.Client` dependency. An AppHost or workload
+that uses `LocalStack.Client` types adds the reference itself:
+
+```xml
+<PackageReference Include="LocalStack.Client" />
+```
+
+### Use one AWS emulator, not LocalStack and toolkit Floci
+
+Before, an AppHost could declare both:
+
+```csharp
+builder.AddLocalStack("localstack");
+builder.AddFlociAws("floci");
+```
+
+After, run mode rejects the pair before startup. Keep one AWS emulator, or
+disable LocalStack:
+
+```csharp
+builder.AddLocalStack("localstack", options => options.WithEnabled(false));
+builder.AddFlociAws("floci");
+```
+
+The toolkit's Floci Azure and GCP emulators can run alongside LocalStack.
 
 ### Multiple LocalStack resources require separate AppHosts
 
@@ -202,8 +335,8 @@ builder.AddAWSDynamoDBLocal("dynamodb-local");
 ```
 
 To keep LocalStack instead, remove `AddAWSDynamoDBLocal` and declare your
-tables in a CloudFormation or CDK stack served by LocalStack. Removing
-`UseLocalStack` alone does not prevent startup rejection. See
+tables in a CloudFormation or CDK stack served by LocalStack. Only removing or
+disabling LocalStack prevents startup rejection. See
 [supported combinations](CONFIGURATION.md#supported-combinations).
 
 ### Enabled by default
@@ -305,9 +438,8 @@ already declared. Those resources did not need a second, explicit
 `WithReference(localStack)`. Imported CloudFormation stacks were outside the
 template sweep and needed an explicit reference.
 
-The CDK sweep created a bootstrap template immediately after LocalStack and
-added waits to the CDK stacks it wired. The bootstrap helper and manual
-`WaitFor` were the alternative for an AppHost that wired the CDK stack itself.
+See [the CloudFormation and CDK migration example](#cloudformation-and-cdk-resources-no-longer-reference-the-emulator)
+for how the automatic and manual bootstrap wiring worked in 13.6.0.
 
 Ordinary referenced workloads received the `LocalStack__*` settings and
 `ConnectionStrings__localstack` (the suffix followed the resource name);

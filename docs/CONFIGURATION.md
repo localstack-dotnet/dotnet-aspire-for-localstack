@@ -1,6 +1,6 @@
 # LocalStack Configuration Guide
 
-This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting integration no longer receives updates. See the [upgrade guide](UPGRADING.md) to migrate an existing AppHost, or [configuration integration](../README.md#configuration-integration) for the settings passed to workloads.
+This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting integration no longer receives updates. See the [upgrade guide](UPGRADING.md) to migrate an existing AppHost. Declaring an enabled emulator [auto-wires the AWS resources](#what-auto-wiring-covers). Workloads that reference the emulator receive the `LocalStack__*` settings used by LocalStack.Client.
 
 ## Quick Reference
 
@@ -21,8 +21,8 @@ Host-level LocalStack settings control whether the LocalStack resource is create
 `AddLocalStack` is **enabled by default** and always returns a builder. Set
 `Aspire:Hosting:LocalStack:Enabled=false` or call `options.WithEnabled(false)` to turn
 it off. The returned resource then has `IsEnabled == false` and is not added to
-the model. No container or health check is registered, and `UseLocalStack(localStack)`
-does nothing.
+the model. No container or health check is registered, nothing is auto-wired, and
+`WithReference(localStack)` does nothing.
 
 ### Canonical Configuration
 
@@ -82,15 +82,17 @@ An explicit session token is used by the SDK clients and passed to the pollers a
 
 The composition guard runs before resource startup and provisioning in run
 mode. It does not run in publish mode. LocalStack is the AWS cloud emulator
-recognized by this package today. The guard does not detect arbitrary
-third-party emulators.
+backend of this package today. The guard also recognizes the AWS emulator of
+`CommunityToolkit.Aspire.Hosting.Floci` (`AddFlociAws`). It does not detect
+other third-party emulators.
 
 | Run-mode composition | Result |
 | --- | --- |
-| One enabled AWS cloud emulator | Allowed. `UseLocalStack` and explicit references still configure resources for LocalStack. |
+| One enabled AWS cloud emulator | Allowed. The emulator [auto-wires](#what-auto-wiring-covers) the AWS resources. |
 | One enabled AWS cloud emulator and AWS local tools, such as Lambda tooling | Allowed. |
 | One enabled AWS cloud emulator and other disabled declarations | Allowed. The enabled emulator remains in use. |
 | Two or more enabled AWS cloud emulators | Rejected before startup. |
+| One enabled AWS cloud emulator and the CommunityToolkit Floci AWS emulator (`AddFlociAws`) | Rejected before startup. The error names both resources; use one AWS emulator per AppHost. The toolkit's Floci Azure and GCP emulators are not AWS emulators and are allowed. |
 | One enabled AWS cloud emulator and DynamoDB Local | Rejected before startup. The LocalStack.Client connection style cannot send just DynamoDB to another endpoint, and tables declared in a CloudFormation or CDK stack exist only in the cloud emulator. |
 | Only disabled emulator declarations, with or without DynamoDB Local | Allowed. There is no emulator container or LocalStack auto-wire. AWS resources use their configured AWS account; DynamoDB Local keeps its own explicit references. |
 
@@ -102,6 +104,62 @@ entry, each with its own enablement key. If none is enabled, the entry reads
 for a single disabled LocalStack declaration. Otherwise it names the emulator
 that remains enabled. The entry lists the dropped waits, or says that none were
 dropped. Publish mode does not emit this entry.
+
+## What Auto-Wiring Covers
+
+In run mode, an enabled emulator auto-wires these resources, whichever order
+they are declared in. No call on the resource is needed:
+
+| Resource | What the package does |
+| --- | --- |
+| CloudFormation template (`AddAWSCloudFormationTemplate`) | Waits for the emulator, and provisions through a CloudFormation client whose service URL is the emulator's host endpoint, signed for the emulator region with its credentials. |
+| Imported CloudFormation stack (`AddAWSCloudFormationStack`) | The same client; the stack is read, not changed. |
+| CDK stack (`AddAWSCDKStack`) | The same client, a profileless AWS SDK configuration pinned to the emulator region, and the CDK bootstrap stack described below. |
+| Lambda SQS and DynamoDB Streams event-source pollers | Wait for the emulator and receive `AWS_ENDPOINT_URL` (plus the DynamoDB and DynamoDB Streams service endpoints for the Streams poller), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and `AWS_DEFAULT_REGION` for the emulator. |
+| A workload with `WithReference(localStack)` | Waits for the emulator, shows the reference on the dashboard, and receives the `LocalStack__*` settings for its own network view. No connection string is added. |
+| A project or executable that reads outputs of a CloudFormation template or CDK stack | The same as `WithReference(localStack)`. |
+
+Because the CloudFormation client targets the emulator's own address, the
+dashboard shows no AWS console link for these resources.
+
+The package adds these settings and callbacks from its own `BeforeStart`
+handler. A `WithEnvironment` call made while the model is built runs before them,
+so the package's values win; one made from a `BeforeStart` handler registered after
+`AddLocalStack` runs after them and wins. See
+[when the package writes workload settings](UPGRADING.md#workload-settings-are-written-at-startup).
+
+The emulator is an endpoint resource, not a connection string. AppHost code
+that needs its address uses `GetEndpoint("http")` on the builder, or
+`app.GetEndpoint("localstack", "http")` in a test.
+
+### CDK bootstrap
+
+In run mode, with an enabled emulator and an official `AddAWSCDKStack`, the
+package adds one `CDKBootstrap` template. Aspire.Hosting.AWS deploys it into the
+emulator before provisioning any CDK stack. The name is reserved in that model
+for both the logical resource and the physical stack. Publish mode does not add
+the bootstrap.
+
+On a persistent emulator, Aspire.Hosting.AWS updates a different
+`CDKBootstrap` stack to the bundled template, as in 13.x. Upstream compares
+the `AspireAppHost_SHA256` digest of the template, parameters and tags, not the
+`BootstrapVersion` output.
+
+| Existing stack | What Aspire.Hosting.AWS does |
+| --- | --- |
+| Absent or `DELETE_COMPLETE` | Submits a `CREATE` change set. |
+| `CREATE_COMPLETE`, `UPDATE_COMPLETE` or `UPDATE_ROLLBACK_COMPLETE` | Reuses a matching digest without a write. Otherwise submits an `UPDATE` change set, even for a newer bootstrap version. A recognized no-changes result reuses the stack. |
+| `ROLLBACK_COMPLETE` | Deletes the stack, waits for deletion, then submits a `CREATE` change set. `ROLLBACK_IN_PROGRESS` is checked again after it settles. |
+| `REVIEW_IN_PROGRESS` | Attempts a new `CREATE` change set without deleting the review stack first. |
+| `DELETE_IN_PROGRESS` | Waits for deletion, then submits a `CREATE` change set. |
+| Other states, including `CREATE_IN_PROGRESS` or `UPDATE_IN_PROGRESS` | Reports an invalid state for updating. |
+
+If provisioning fails, the bootstrap reaches `FailedToStart` so the CDK
+stacks stop waiting and fail, with the dashboard on or off. Provisioning runs
+once per AppHost start; another emulator-ready event does not retry it.
+
+Other workloads receive nothing from the package yet. Workload connection
+styles, which reach every workload, are planned for a later 17.0 preview.
 
 ## Runtime Selection and Container Activation
 
@@ -171,16 +229,19 @@ token; on the current image without another source, the start fails before the
 later value is applied, so it does not count. A value is too late when it is
 written:
 
-- on an explicit-start resource: from a `ConnectionStringAvailable` or
-  `BeforeResourceStarted` handler, or from an endpoint-allocation handler
-  registered after the package's;
+- on an explicit-start resource: from any handler that runs after the
+  resource's endpoints are allocated, for example a `BeforeResourceStarted`
+  handler or another resource's `ConnectionStringAvailable` handler, or from an
+  endpoint-allocation handler registered after the package's;
 - on any other resource: from a `BeforeResourceStarted` handler registered after
   the package's.
 
-On a persistent explicit-start resource, a value from a `ConnectionStringAvailable`
-or `BeforeResourceStarted` handler is not part of the container Aspire creates at
-application start, so the package's token stays until the environment is
-evaluated again, for example on a restart.
+The emulator is an endpoint resource and raises no `ConnectionStringAvailable`
+event of its own. On a persistent explicit-start resource, a value written after
+endpoint allocation, for example from a `BeforeResourceStarted` handler or from
+another resource's `ConnectionStringAvailable` handler, is not part of the
+container Aspire creates at application start, so the package's token stays until
+the environment is evaluated again, for example on a restart.
 
 A value written while the AppHost model is built, or from a `BeforeStart`
 handler, is in time. `WithAuthToken` and configuration have no such limit.
@@ -305,11 +366,16 @@ dotnet tools/localstack-tool.cs -- verify-consumer artifacts/runtime-baseline-pa
 ```
 
 Supply one locally packed `LocalStack.Aspire.Hosting` archive. The check verifies
-the package hash and exercises the retained public contract with the candidate's
-assembly and dependency graph. Callers of the removed 13.x APIs must migrate and
-recompile. Restore caches and staged binaries are temporary; logs and hash
-evidence remain in the output directory. The check does not start services or
-replace runtime acceptance.
+the package hash, builds an independent consumer against the archive with the
+consumer fixture's own SDK and C# version, and runs it on the candidate's assembly
+and dependency graph. The consumer calls the 17.0 shape: a disabled and an enabled
+`AddLocalStack`, the LocalStack builder methods, and `WithReference` on a workload.
+Two negative controls must fail: a changed package checksum, and the same consumer
+run without the candidate assembly. There is no binary baseline: callers of the
+removed 13.x APIs must migrate and recompile, and a 17.0 binary baseline returns
+with the first stable 17.0.0. Restore caches and staged binaries are temporary; logs
+and hash evidence remain in the output directory. The check does not start
+services or replace runtime acceptance.
 
 ## Service Loading Strategy
 

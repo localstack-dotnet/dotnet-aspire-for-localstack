@@ -11,13 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `LocalStackResource.IsEnabled` reports whether the emulator was added to the model. `WithReference(awsConfig)` on the LocalStack builder supplies a fallback region.
 - Configure the LocalStack resource builder with `WithAuthToken(secretParameter)`, `WithLegacyRuntime()`, `WithEagerServices(...)`, `WithDockerSocket()`, and `WithLogLevel(...)`. `LocalStackServices` supplies common eager-service names. See the [configuration guide](docs/CONFIGURATION.md).
+- Declaring an enabled emulator [auto-wires](docs/CONFIGURATION.md#what-auto-wiring-covers) every CloudFormation template, imported CloudFormation stack, CDK stack and Lambda event-source poller, in any declaration order. `WithReference(localStack)` on a workload adds the wait, the dashboard reference and the `LocalStack__*` settings.
 
 ### Changed
 
 - AppHosts now require Aspire 17. The hosting package ships .NET 10 and .NET 11 assets, and the unit and integration suites run on both frameworks. Workloads can target their own frameworks. The 13.x integration no longer receives updates.
 - Repository builds use the .NET 11 SDK and C# 15. The packed-consumer compatibility check still uses the .NET 10 SDK and C# 12.
 - `AddLocalStack` is [enabled by default](docs/UPGRADING.md#enabled-by-default) and returns a builder even when disabled. [Check `Resource.IsEnabled`](docs/UPGRADING.md#check-isenabled-instead-of-null) instead of checking for null.
-- Two enabled LocalStack resources are rejected before startup. The same [composition guard](docs/CONFIGURATION.md#supported-combinations) rejects DynamoDB Local alongside an enabled LocalStack resource, regardless of declaration order or whether `UseLocalStack` was called.
+- Two enabled LocalStack resources are rejected before startup. The same [composition guard](docs/CONFIGURATION.md#supported-combinations) rejects DynamoDB Local, and the CommunityToolkit Floci AWS emulator (`AddFlociAws`), alongside an enabled LocalStack resource, regardless of declaration order.
+- AppHost CloudFormation and CDK provisioning uses a CloudFormation client whose service URL is the emulator's host endpoint, instead of LocalStack.Client's proxy mode. Aspire.Hosting.AWS deploys `CDKBootstrap` before any CDK stack, regardless of declaration order. It reuses a matching template digest on a persistent emulator, and a failed bootstrap stops dependent CDK stacks. See [CDK bootstrap behavior](docs/CONFIGURATION.md#cdk-bootstrap).
+- Workload `LocalStack__*` settings are added when the AppHost starts, before later `BeforeStart` handlers run, instead of when the emulator's connection string became available. A `WithEnvironment` value from such a later handler now wins.
 - An explicit LocalStack region now wins over `WithReference(awsConfig)`. See [region precedence](docs/UPGRADING.md#region-precedence).
 - The AWS session token is optional. With no token, AppHost AWS SDK clients use basic credentials, event-source pollers receive an empty `AWS_SESSION_TOKEN`, and the omitted Client setting lets LocalStack.Client apply its default. See [session token migration](docs/UPGRADING.md#session-token-is-optional).
 - `WithAuthToken` and AppHost configuration now take precedence over a raw `LOCALSTACK_AUTH_TOKEN` set during model construction or `BeforeStart`. Replacing the raw binding logs one warning per resource start, without the value. See [activation token precedence](docs/UPGRADING.md#activation-token-precedence).
@@ -38,13 +41,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `LocalStackConfigurationExtensions.WithSessionOptions`: use `WithRegion` and `WithCredentials` on `LocalStackHostingOptions`.
   - `LocalStackConfigurationExtensions.WithConfigOptions`, `WithEdgePort`, `WithLocalStackHost`, and `WithUseSsl`: endpoints are discovered through Aspire. Use `WithEndpoint` to set a fixed host port when needed.
 
-  Recompile and migrate callers of removed methods, constructors, or property getters; already-compiled callers cannot bind to them. The wiring no longer accepts an external `ILocalStackResource` implementation through its `Options` property; create the resource with `AddLocalStack` instead. The 13.x line is unsupported.
+  Recompile and migrate callers of removed methods, constructors, or property getters; already-compiled callers cannot bind to them. The 13.x line is unsupported.
+- `UseLocalStack` is removed: an enabled emulator [auto-wires its AWS resources](docs/UPGRADING.md#declaring-the-emulator-auto-wires-aws-resources).
+- `ILocalStackResource` is removed. Use [`IResourceBuilder<LocalStackResource>`](docs/UPGRADING.md#use-iresourcebuilderlocalstackresource).
+- [#12](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/12): The emulator no longer implements `IResourceWithConnectionString`, and referencing workloads no longer receive `ConnectionStrings__<emulator>`. See [the emulator has no connection string](docs/UPGRADING.md#the-emulator-has-no-connection-string).
+- `WithReference(localStack)` on CloudFormation and CDK resources and `AddAWSCDKBootstrapCloudFormationTemplateForLocalStack` are removed. See [CloudFormation and CDK resources](docs/UPGRADING.md#cloudformation-and-cdk-resources-no-longer-reference-the-emulator).
+- The package no longer depends on `LocalStack.Client`. [Reference it yourself](docs/UPGRADING.md#reference-localstackclient-yourself) where you use its types.
 
 ### Fixed
 
 - [#24](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/24): SQS `QueueUrl` follows the requesting workload's address instead of a single shared host address.
 - [#34](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/34): Resource-specific health checks share one named HTTP client registration per AppHost.
 - [#35](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/35): The package sets `DOCKER_HOST` only when mounting the Docker socket with `WithDockerSocket()`.
+- CloudFormation resources provisioned in the emulator no longer show a dashboard link to the real AWS CloudFormation console.
 
 ## [13.6.0] - 2026-11-15
 

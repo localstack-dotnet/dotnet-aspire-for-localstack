@@ -1,6 +1,6 @@
 # Upstream Watch
 
-Date: 2026-11-28
+Date: 2026-11-30
 
 Defects that live in upstream code, not in this package. Each entry records the evidence, what this repository does in the meantime, and the trigger that closes it. A workaround here is a holding position with an exit, never a design.
 
@@ -16,7 +16,7 @@ public `ExecutableResource` base also describes unrelated executables.
 
 The package recognizes the CloudFormation annotation and pollers by exact ordinal
 full name. Its table also pins the SDK annotation name; it does not currently use
-that name for routing. [`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs)
+that name for auto-wiring. [`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs)
 checks all four names against the pinned AWS assembly, the annotation and executable
 shapes, and matching behavior. Run it when updating the AWS hosting dependency.
 The missing public seam is tracked as a draft under
@@ -26,6 +26,95 @@ filing it needs owner approval.
 **Removal condition:** a public marker or seam in `Aspire.Hosting.AWS` that passes
 the same recognition and shape contract. Replace name recognition and update the
 contract test to exercise that public seam.
+
+## Live: CDK asset uploads are redirected through process-global AWS SDK hooks
+
+`Aspire.Hosting.AWS` uploads CDK file assets with its own
+[S3](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Provisioning/CDKAssetUploader.cs#L211-L222)
+and [STS](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Provisioning/CDKAssetUploader.cs#L235-L244)
+clients. It builds them from the stack's
+[`IAWSSDKConfig`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/IAWSSDKConfig.cs#L29-L43),
+which carries only a profile and a region, and from the default credential chain.
+There is no public seam for an endpoint or credentials.
+
+The package pins the stack's region with a profileless configuration, replaces
+`AWSConfigs.AWSCredentialsGenerators` with the emulator identity, and registers a
+runtime-pipeline customizer that forces S3 path style and swaps the resolved
+endpoint's authority for the emulator's host endpoint (`Aws/Cdk/`). Both hooks are
+process-global. That is safe only because the composition guard allows one AWS
+cloud emulator per AppHost. [`CdkAssetUploadRedirectTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkAssetUploadRedirectTests.cs)
+pins the handler positions around the SDK's S3 and STS endpoint resolvers, and
+[`CdkCredentialsOverrideTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkCredentialsOverrideTests.cs)
+pins the credentials. Run them when updating the AWS SDK or the AWS hosting
+dependency. The missing seam is tracked under
+[roadmap W9](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w9--upstream).
+
+**Removal condition:** an endpoint and credentials field on `IAWSSDKConfig`, or a
+public client factory for the asset uploader, in `Aspire.Hosting.AWS`. Remove both
+hooks and their tests, and set the seam instead.
+
+## Live: AWS template creation after AppHost build needs isolated services
+
+The public [template factory](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationExtensions.cs#L24-L35)
+uses [unconditional keyed provisioner registration](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Provisioning/AWSProvisionerExtensions.cs#L21-L35)
+even when the official CDK factory has already registered those provisioners.
+After `Build()`, the real service collection is read-only. The template's
+concrete resource type is internal, and AWS selects the provisioner using that
+type, not the public interface. The isolated builder lets the public factory
+configure its own template without changing AppHost services or adding a
+resource out of order.
+[`DetachedResourceBuilderTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/DetachedResourceBuilderTests.cs)
+and [`CdkBootstrapProvisioningTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkBootstrapProvisioningTests.cs)
+pin the factory and dispatch contracts. Run both when upgrading Aspire or
+Aspire.Hosting.AWS. Track the request for a supported seam under
+[roadmap W9](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w9--upstream);
+the upstream report is a draft, not filed.
+
+**Removal condition:** `AddAWSProvisioner` uses `TryAddKeyedSingleton` and the
+factory works with already registered services after build, or AWS exposes a
+public detached template factory. Retain the ordered provisioning contract.
+
+## Live: AWS provisioning failures are not terminal to Aspire waits
+
+The [AWS subscriber](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/AWSBeforeStartEventHandler.cs#L153-L161)
+publishes `Failed to Provision`, which is not in the
+[Aspire stop-wait state set](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs#L463-L472).
+A run-only observer translates that state for the bootstrap so its CDK dependents
+do not wait indefinitely. The failure case in
+[`CdkBootstrapProvisioningTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkBootstrapProvisioningTests.cs)
+exercises the actual AWS subscriber with the dashboard-on default. Run it on
+both frameworks when upgrading either dependency. Track under
+[roadmap W9](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w9--upstream).
+
+**Removal condition:** AWS publishes a terminal state Aspire recognizes, or
+Aspire can wait on AWS's provisioning completion contract. Retain the bounded
+dependent-failure test.
+
+## Live: CommunityToolkit Floci AWS emulator recognized by name
+
+[`CommunityToolkit.Aspire.Hosting.Floci`](https://github.com/CommunityToolkit/Aspire/tree/2f40b6ddfb664ca38623b830964efa6a4abaaa45/src/CommunityToolkit.Aspire.Hosting.Floci)
+17.0.0 declares its AWS emulator as the public
+[`FlociAwsContainerResource`](https://github.com/CommunityToolkit/Aspire/blob/2f40b6ddfb664ca38623b830964efa6a4abaaa45/src/CommunityToolkit.Aspire.Hosting.Floci/FlociAwsContainerResource.cs#L8).
+Its base,
+[`FlociContainerResource`](https://github.com/CommunityToolkit/Aspire/blob/2f40b6ddfb664ca38623b830964efa6a4abaaa45/src/CommunityToolkit.Aspire.Hosting.Floci/FlociContainerResource.cs#L10),
+is shared with the toolkit's Azure and GCP emulators. The toolkit resource does not
+implement this package's backend contract, so the bridge cannot treat it as an AWS
+cloud emulator, and an AppHost with both would send AWS calls to two places.
+
+The composition guard rejects an enabled LocalStack resource alongside
+`FlociAwsContainerResource` or a subclass, recognized by exact full name so the
+package does not reference the toolkit. It does not match the shared base, so
+the toolkit's Azure and GCP emulators stay allowed. The error names both
+resources and asks for one AWS emulator.
+[`CommunityToolkitTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/CommunityToolkitTypesTests.cs)
+pins the full name, the assembly and the hierarchy against the toolkit package,
+which only the unit test project references. Run it when updating that pin in
+`Directory.Packages.props`. The bridge is tracked under
+[roadmap W9](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w9--upstream).
+
+**Removal condition:** the toolkit implements this package's backend contract, or
+this package contributes the bridge. Replace the name check with the contract and
+retire the contract test.
 
 ## Live: Slopwatch config does not set the failure threshold or scan exclusions
 

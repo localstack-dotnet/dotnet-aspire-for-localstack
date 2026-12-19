@@ -50,7 +50,7 @@ var awsConfig = builder.AddAWSSDKConfig()
     .WithProfile("default")
     .WithRegion(RegionEndpoint.USWest2);
 
-// 2. Add LocalStack container with hosting options
+// 2. Add LocalStack container with hosting options. Declaring it auto-wires the AWS resources.
 var localStack = builder.AddLocalStack(configure: options =>
         options.WithCredentials("accessKey", "secretKey"))
     .WithReference(awsConfig);
@@ -60,10 +60,8 @@ var awsResources = builder.AddAWSCloudFormationTemplate("resources", "template.y
     .WithReference(awsConfig);
 
 var project = builder.AddDotnetProject("api", "../MyService/MyService.csproj")
-    .WithReference(awsResources);
-
-// 4. Wire the declared template and its project to LocalStack
-builder.UseLocalStack(localStack);
+    .WithReference(awsResources)
+    .WithReference(localStack);
 
 builder.Build().Run();
 ```
@@ -88,14 +86,13 @@ var localStack = builder.AddLocalStack("localstack").WithReference(awsConfig)
 `AddLocalStack` is enabled by default. When disabled, it still returns a builder,
 but `localStack.Resource.IsEnabled` is false and no container is added.
 
-Call `UseLocalStack(localStack)` after declaring the resources to wire. It:
+An enabled emulator automatically, in any declaration order:
 
-- References CloudFormation templates and CDK stacks, and adds the CDK bootstrap and waits when needed.
-- References projects and executables related to a template or stack with a CloudFormation reference.
-- References SQS and DynamoDB Streams event-source pollers.
+- Auto-wires CloudFormation templates, imported stacks, CDK stacks and Lambda event-source pollers
+- Deploys the CDK bootstrap stack when the AppHost has a CDK stack
+- Transfers LocalStack configuration to workloads that reference it, or that read CloudFormation outputs, via environment variables
 
-Use an explicit `WithReference(localStack)` for imported CloudFormation stacks
-or workloads outside the sweep.
+See [what auto-wiring covers](docs/CONFIGURATION.md#what-auto-wiring-covers).
 
 #### AppHost Configuration
 
@@ -182,21 +179,14 @@ For more details on client configuration options, see the [LocalStack.NET Client
 
 ### Configuration Integration
 
-Workloads wired to LocalStack through `UseLocalStack` or an explicit reference
-get a named connection string (`ConnectionStrings__localstack` for the default
-resource name). Ordinary workloads also get `LocalStack__*` settings for
-LocalStack.Client, not a package-supplied native AWS SDK endpoint. SQS and
-DynamoDB Streams event-source pollers use native `AWS_*` endpoint, credential,
-and region settings instead of the Client settings.
-
-The Client settings follow the standard [.NET configuration hierarchy](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/?view=aspnetcore-9.0#configuration-providers): appsettings.json files -> Environment variables (can override appsettings) -> Command line arguments
+The `LocalStack.Aspire.Hosting` host automatically transfers LocalStack configuration to service projects via environment variables. This works with the standard [.NET configuration hierarchy](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/?view=aspnetcore-9.0#configuration-providers): appsettings.json files -> Environment variables (can override appsettings) -> Command line arguments
 
 **Important**: Ensure your service projects include the [EnvironmentVariablesConfigurationProvider](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/?view=aspnetcore-9.0) in the correct order for automatic configuration to work.
 
 ## Features
 
-- **Auto-Configuration**: A single `UseLocalStack(localStack)` call [wires supported resources](#host-configuration-apphost)
-- **Manual Configuration**: Fine-grained control with explicit `WithReference()` calls for each resource
+- **Auto-Wiring**: Declaring an enabled emulator configures every CloudFormation and CDK resource; no further call is needed
+- **Explicit References**: `WithReference(localStack)` gives a workload the emulator settings and a dashboard reference
 - **AWS Service Integration**: Works with CloudFormation templates, CDK stacks, and AWS service clients
 - **Automatic Fallback**: Falls back to real AWS services when LocalStack is disabled
 - **Container Lifecycle Management**: Configurable container with session/persistent lifetime options
@@ -227,10 +217,10 @@ dotnet add package LocalStack.Aspire.Hosting --prerelease --source github-locals
 
 ## Known Limitations
 
-- **DynamoDB Local cannot run alongside an enabled LocalStack AWS cloud emulator.** To keep DynamoDB Local, disable or remove the emulator; removing `UseLocalStack()` alone does not make that combination valid. See [supported combinations](docs/CONFIGURATION.md#supported-combinations).
+- **DynamoDB Local cannot run alongside an enabled LocalStack AWS cloud emulator.** To keep DynamoDB Local, disable or remove the emulator. See [supported combinations](docs/CONFIGURATION.md#supported-combinations).
 - **DynamoDB Streams event sources currently require `us-east-1`.** The AWS Lambda Test Tool's bundled AWS SDK signs requests for `us-east-1` whenever a custom endpoint (such as LocalStack) is configured, regardless of the configured region. LocalStack namespaces resources per signing region, so the stream poller only finds tables deployed to `us-east-1`. This is an upstream SDK defect; this package's configuration is correct and needs no change once the upstream fix ships. SQS event sources are not affected.
 - **Do not combine LocalStack.Client proxy configuration with `AWS_ENDPOINT_URL*`.** If `LocalStack__UseLocalStack=true`, LocalStack.Client configures an AWS SDK proxy. Native endpoint variables can also populate `ClientConfig.ServiceURL`, creating a mixed configuration where traffic follows the Client proxy while signing behavior follows the custom endpoint. On affected AWSSDK.Core versions, a request configured for a non-default region can silently be signed for `us-east-1`. This package does not automatically emit, remove, or overwrite `AWS_ENDPOINT_URL*` values on your service projects or AWS resources. (The internal SQS and DynamoDB Streams event-source helper resources are the exception: they are external Lambda Test Tool processes with no LocalStack.Client, so they are routed through `AWS_ENDPOINT_URL*` by design.) Use either the LocalStack.Client integration or an explicit native AWS SDK endpoint setup, not both. Bare AWS SDK custom-endpoint users are also subject to the upstream signing-region defect. See [LocalStack.Client #27](https://github.com/localstack-dotnet/localstack-dotnet-client/issues/27#issuecomment-4937111791) for the verified runtime matrix.
-- **The conflict warning is best-effort.** When the package can observe coexistence of LocalStack.Client proxy configuration and native `AWS_ENDPOINT_URL*` variables on the same workload, it emits a read-only warning via the resource logger. The warning does not add, remove, or overwrite environment values, and it sees the `LocalStack__*` settings the package adds to a referenced workload. It cannot observe environment callbacks appended after the package adapts that workload, which happens when the LocalStack connection string becomes available.
+- **The conflict warning is best-effort.** When the package can observe coexistence of LocalStack.Client proxy configuration and native `AWS_ENDPOINT_URL*` variables on the same workload, it emits a read-only warning via the resource logger. The warning does not add, remove, or overwrite environment values, and it sees the `LocalStack__*` settings the package adds to a referenced workload. It cannot observe environment callbacks appended after the package adapts that workload at startup, for example from a later `BeforeStart` handler.
 
 ## Examples
 

@@ -130,12 +130,16 @@ section warns once without applying its values. This breaking release does not
 require removed 13.x signatures to keep working.
 
 The [public API contract tests](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Core/PublicApiCompatibilityTests.cs)
-check selected signatures and metadata. The
-[packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) builds a
-consumer against the candidate and runs an already compiled caller with the candidate
-assembly. Neither sweeps the entire previous-release surface or exercises both assets
-at runtime. Review enforces the extra comparisons needed for broader claims. Do not
-call a package compatible with a runtime or consumer path that was not exercised.
+check selected signatures and metadata, including that the 13.x APIs removed in 17.0
+stay removed. The
+[packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) builds the
+[17.0 consumer fixture](../../tests/compatibility/LocalStack.Consumer/Program.cs) against the
+packed candidate with the fixture's own SDK and C# version and runs it on the candidate
+graph; its package-checksum and missing-assembly negative controls must fail. There is no
+binary baseline until 17.0.0 is stable, so no check runs a caller compiled against an
+earlier release. Neither check sweeps the entire previous-release surface or exercises
+both assets at runtime. Review enforces the extra comparisons needed for broader claims.
+Do not call a package compatible with a runtime or consumer path that was not exercised.
 
 Keep failing diagnostics available through the route's report handling. Review the outcome
 and the case inventory before signing off. Use [workflow](workflow.md#review-delivery-and-release)
