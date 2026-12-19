@@ -2,9 +2,11 @@
 status: accepted (17.0, implementation pending)
 ---
 
-# Each workload has exactly one connection style
+# Each auto-wired AWS workload has one AWS connection style
 
-An auto-wired workload gets exactly one connection style: the LocalStack.Client style (`LocalStack__*` settings, for apps that use the LocalStack.Client package) or the AWS SDK style (the standard AWS endpoint, region and credential settings). Giving one workload both sets of settings misroutes it silently, because the two packages resolve endpoints differently. .NET projects default to the LocalStack.Client style on every AWS backend, and other workloads default to the AWS SDK style. A per-workload override selects another style, including contained.
+An auto-wired AWS workload gets one consistent AWS configuration. The LocalStack.Client style supplies `LocalStack__*` settings and matching AWS settings. The AWS SDK style supplies the standard endpoint, region and credentials with LocalStack.Client mode off. Conflicting destinations could otherwise send the same application's requests to different backends. .NET projects default to the LocalStack.Client style on every AWS backend; other application workloads default to the AWS SDK style. A per-workload override takes precedence over the emulator default. `Contained` supplies a local identity without injecting an emulator endpoint. It does not opt into real AWS.
+
+This choice is scoped to AWS. The same workload may also receive [typed Azure references](0004-adopt-azure-resources.md) with their own configuration. AWS local tools have a separate [identity rule](0006-auto-wire-by-reach-inspect-everything.md).
 
 The hosting package no longer depends on the LocalStack.Client package: it keeps the `LocalStack__*` setting names as its own constants, so apps that use LocalStack.Client keep working without the hosting package pulling it in.
 

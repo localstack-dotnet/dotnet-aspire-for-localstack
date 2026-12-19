@@ -10,6 +10,7 @@ Terms follow the [glossary](../../GLOSSARY.md).
 | [0002](0002-one-package-per-cloud.md) | One package per cloud, carrying every supported vendor |
 | [0003](0003-one-emulator-per-cloud-no-hybrid.md) | One cloud emulator per cloud and no real-cloud hybrid |
 | [0004](0004-adopt-azure-resources.md) | Typed Azure resources are adopted and provisioned on the emulator |
-| [0005](0005-one-connection-style-per-workload.md) | Each workload has exactly one connection style |
+| [0005](0005-one-connection-style-per-workload.md) | Each auto-wired AWS workload has one AWS connection style |
 | [0006](0006-auto-wire-by-reach-inspect-everything.md) | Auto-wire by reach and inspect every workload |
 | [0007](0007-emulators-are-endpoint-resources.md) | Cloud emulators are endpoint resources, not connection strings |
+| [0008](0008-emulator-inventory-and-command-access.md) | Group emulator resources by service and limit commands by caller |
