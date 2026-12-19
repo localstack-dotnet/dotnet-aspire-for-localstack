@@ -336,8 +336,9 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
 With an enabled emulator in run mode, the AppHost assigns the emulator's
 identity to the workloads it auto-wires. The identity sentinel rejects
 the keys `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`,
-`AWS_PROFILE` and `AWS__Profile` in the model environment of other containers,
-even when a value is empty. It matches `AWS__Profile` case-insensitively. Native
+`AWS_PROFILE`, `AWS__Profile` and the legacy `AWS__AWSProfileName` in the model
+environment of other containers, even when a value is empty. It matches
+`AWS__Profile` and `AWS__AWSProfileName` case-insensitively. Native
 keys follow the host's environment name casing.
 
 For those containers, the sentinel also inspects the model's mount annotations.
