@@ -49,10 +49,13 @@ public class IdentitySentinelScenarioTests
         await Assert.That(failure.Snapshot.CreationTimeStamp).IsNull();
         await Assert.That(failure.Snapshot.StartTimeStamp).IsNull();
         var logs = app.Services.GetRequiredService<ResourceLoggerService>();
-        await using var lines = logs.GetAllAsync(rejected).GetAsyncEnumerator(cancellationToken);
-        var reported = await lines.MoveNextAsync()
-            && lines.Current.Any(line => line.Content.Contains($"'{rejected.Name}' sets '{key}'", StringComparison.Ordinal));
-        await Assert.That(reported).IsTrue();
+        List<string> lines = [];
+        await foreach (var batch in logs.GetAllAsync(rejected).WithCancellation(cancellationToken))
+        {
+            lines.AddRange(batch.Select(line => line.Content));
+        }
+
+        await Assert.That(lines).Contains(line => line.Contains($"'{rejected.Name}' sets '{key}'", StringComparison.Ordinal));
 
         await notifications.WaitForResourceHealthyAsync(emulatorName, cancellationToken);
         await notifications.WaitForResourceHealthyAsync(siblingName, cancellationToken);

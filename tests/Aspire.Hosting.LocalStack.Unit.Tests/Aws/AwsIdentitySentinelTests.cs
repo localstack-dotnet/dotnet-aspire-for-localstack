@@ -531,10 +531,11 @@ public class AwsIdentitySentinelTests
             foreach (var executable in new[] { terminal, shell.Resource })
             {
                 var variables = await AutoWireTestHost.EvaluateAsync(builder, executable, KnownNetworkIdentifiers.LocalhostNetwork);
-                await Assert.That(variables.TryGetValue(AwsSdkSettings.EndpointUrl, out var endpoint) &&
-                    endpoint == $"http://{AutoWireTestHost.HostName}:{AutoWireTestHost.HostPort}").IsTrue().Because(executable.Name);
-                await Assert.That(variables.TryGetValue("LocalStack__UseLocalStack", out var setting) &&
-                    setting == "False").IsTrue().Because(executable.Name);
+                await Assert.That(variables).ContainsKey(AwsSdkSettings.EndpointUrl).And.ContainsKey("LocalStack__UseLocalStack")
+                    .Because(executable.Name);
+                await Assert.That(variables[AwsSdkSettings.EndpointUrl])
+                    .IsEqualTo($"http://{AutoWireTestHost.HostName}:{AutoWireTestHost.HostPort}").Because(executable.Name);
+                await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("False").Because(executable.Name);
             }
         }
         finally

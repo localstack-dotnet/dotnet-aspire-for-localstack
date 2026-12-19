@@ -16,8 +16,8 @@ public class AwsWorkloadAutoWirePhaseTests
         {
             var result = await GatherAsync(start, workload.Resource, cancellationToken);
             var variables = result.EnvironmentVariables.ToDictionary(StringComparer.Ordinal);
-            await Assert.That(variables.TryGetValue(appSetting, out var value) && value == appValue).IsTrue()
-                .Because("the original setting must survive every gather");
+            await Assert.That(variables).ContainsKey(appSetting).Because("the original setting must survive every gather");
+            await Assert.That(variables[appSetting]).IsEqualTo(appValue).Because("the original setting must survive every gather");
         }
 
         builder.Eventing.Subscribe<BeforeStartEvent>(async (start, cancellationToken) =>
@@ -52,7 +52,8 @@ public class AwsWorkloadAutoWirePhaseTests
         {
             var early = await GatherAsync(start, workload.Resource, cancellationToken);
             var variables = early.EnvironmentVariables.ToDictionary(StringComparer.Ordinal);
-            await Assert.That(variables.TryGetValue(appSetting, out var value) && value == appValue).IsTrue();
+            await Assert.That(variables).ContainsKey(appSetting);
+            await Assert.That(variables[appSetting]).IsEqualTo(appValue);
             await Assert.That(variables.Keys).DoesNotContain(AwsSdkSettings.AccessKeyId);
         });
         builder.AddLocalStack("localstack").WithLegacyRuntime();

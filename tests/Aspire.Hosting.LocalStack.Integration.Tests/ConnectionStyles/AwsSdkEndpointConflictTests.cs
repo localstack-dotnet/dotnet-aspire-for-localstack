@@ -38,13 +38,14 @@ public sealed class AwsSdkEndpointConflictTests
         await Assert.That(update.Snapshot.Properties).DoesNotContain(property => property.Name == runtimeId && property.Value != null);
 
         var logs = app.Services.GetRequiredService<ResourceLoggerService>();
-        var explained = false;
+        List<string> lines = [];
         await foreach (var batch in logs.GetAllAsync(resource).WithCancellation(cancellationToken))
         {
-            explained |= batch.Any(line => line.Content.Contains($"Resource '{resource.Name}' sets 'AWS_ENDPOINT_URL'", StringComparison.Ordinal)
-                && line.Content.Contains("WithAwsConnectionStyle(AwsConnectionStyle.Contained)", StringComparison.Ordinal));
+            lines.AddRange(batch.Select(line => line.Content));
         }
 
-        await Assert.That(explained).IsTrue().Because("the connection-style guard, not an unrelated startup error, rejected the workload");
+        await Assert.That(lines).Contains(line => line.Contains($"Resource '{resource.Name}' sets 'AWS_ENDPOINT_URL'", StringComparison.Ordinal)
+                && line.Contains("WithAwsConnectionStyle(AwsConnectionStyle.Contained)", StringComparison.Ordinal))
+            .Because("the connection-style guard, not an unrelated startup error, rejected the workload");
     }
 }
