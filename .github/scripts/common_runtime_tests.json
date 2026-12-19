@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "scenario_groups": ["lambda", "cdk", "eager-lazy", "eager-single", "eager-multiple", "eager-empty", "fail-fast", "explicit-reference", "endpoint-contract", "queue-url-host", "queue-url-container", "persistent-restart", "cdk-bootstrap-restart"],
+  "scenario_groups": ["lambda", "cdk", "eager-lazy", "eager-single", "eager-multiple", "eager-empty", "fail-fast", "explicit-reference", "endpoint-contract", "queue-url-host", "queue-url-container", "persistent-restart", "cdk-bootstrap-restart", "connection-style-project", "connection-style-executable", "connection-style-profile", "connection-style-contained", "connection-style-unhealthy-emulator", "connection-style-aws-cli", "client-style-standard-settings"],
   "scenarios": [
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.LocalStackEndpointContractTests","method":"Host_And_Managed_Container_Client_Requests_Use_Their_Own_Network","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.LocalStackEndpointContractTests","method":"Host_Executable_Sends_To_The_Returned_QueueUrl_With_A_Pinned_Host_Port","case":null},
@@ -31,6 +31,17 @@
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda.LocalStackLambdaFunctionalTests","method":"UrlShortener_Should_Generate_QrCode_Asynchronously","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda.LocalStackLambdaFunctionalTests","method":"Redirector_Should_Redirect_To_Original_Url","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda.LocalStackLambdaFunctionalTests","method":"Analyzer_Lambda_Should_Process_Events_From_Queue","case":null},
-    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda.LocalStackLambdaFunctionalTests","method":"Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed","case":null}
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda.LocalStackLambdaFunctionalTests","method":"Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ConnectionStyleScenarioTests","method":"Unreferenced_Project_Resolves_The_Dummy_Key","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ConnectionStyleScenarioTests","method":"Unreferenced_Executable_Reaches_The_Emulator","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ConnectionStyleScenarioTests","method":"Profile_Referencing_Workload_Lands_In_The_Emulator_Account","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ConnectionStyleScenarioTests","method":"Contained_Host_Process_Resolves_The_Dummy_Key_And_No_Endpoint","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ConnectionStyleScenarioTests","method":"Unreferenced_Project_Starts_When_The_Emulator_Is_Unhealthy","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ConnectionStyleScenarioTests","method":"AwsCli_Container_With_A_Stack_Reference_Lists_Buckets","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ConnectionStyleScenarioTests","method":"Lambda_Playground_Emulators_Carry_No_Endpoint","case":"Lambda_Playground_Emulators_Carry_No_Endpoint(LocalStackLambdaFixture)"},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Client_And_Plain_Sdk_Code_In_One_Project_Reach_The_Emulator","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Client_Round_Trip_Refuses_The_Standard_Endpoint_When_Its_Proxy_Differs","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Client_Round_Trip_Refuses_To_Send_When_The_Two_Setting_Families_Name_Different_Endpoints","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Round_Trips_Refuse_To_Send_To_An_Endpoint_The_Scenario_Did_Not_Name","case":null}
   ]
 }

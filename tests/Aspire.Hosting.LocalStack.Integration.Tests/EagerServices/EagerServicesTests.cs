@@ -37,9 +37,8 @@ public class EagerServicesTests
 
         var endpoint = app.GetEndpoint("localstack", "http");
 
-        var configOptions = new ConfigOptions(endpoint.Host, edgePort: endpoint.Port);
-        var sessionOptions = new SessionOptions(regionName: awsConfig.Region!.SystemName);
-        var session = SessionStandalone.Init().WithSessionOptions(sessionOptions).WithConfigurationOptions(configOptions).Create();
+        using var registration = EmulatorEgressGuard.Allow(endpoint);
+        var session = LocalStackTestHelpers.CreateLocalStackSession(endpoint.ToString(), awsConfig.Region!.SystemName);
 
         var sqsClient = session.CreateClientByImplementation<AmazonSQSClient>();
         await sqsClient.ListQueuesAsync(new ListQueuesRequest(), cts.Token);

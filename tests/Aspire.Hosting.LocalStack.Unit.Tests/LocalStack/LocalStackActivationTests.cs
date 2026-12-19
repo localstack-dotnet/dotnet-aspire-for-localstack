@@ -576,7 +576,8 @@ public class LocalStackActivationTests
         var builder = CreateRunBuilder("synthetic-token");
         var localStack = builder.AddLocalStack("localstack",
             options => options.WithRegion("eu-central-1").WithCredentials("synthetic-id", "synthetic-key", "synthetic-session"));
-        var worker = builder.AddResource(new ExecutableResource("worker", "not-run", ".")).WithReference(localStack);
+        var worker = builder.AddResource(new ExecutableResource("worker", "not-run", ".")).WithReference(localStack)
+            .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
         var endpoint = localStack.Resource.Annotations.OfType<EndpointAnnotation>().Single();
         endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork,
             new AllocatedEndpoint(endpoint, "localhost", 12345, EndpointBindingMode.SingleAddress,
@@ -590,12 +591,12 @@ public class LocalStackActivationTests
         await Assert.That(variables).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
         await Assert.That(variables).DoesNotContainKey("ConnectionStrings__localstack");
         await Assert.That(variables.Values.Any(value => value.Contains("synthetic-token", StringComparison.Ordinal))).IsFalse();
-        await Assert.That(variables.Keys.Count(key => key.StartsWith("LocalStack__", StringComparison.Ordinal))).IsEqualTo(9);
+        await Assert.That(variables.Keys.Count(key => key.StartsWith("LocalStack__", StringComparison.Ordinal))).IsEqualTo(8);
         await Assert.That(variables["LocalStack__Session__RegionName"]).IsEqualTo("eu-central-1");
         await Assert.That(variables["LocalStack__Config__LocalStackHost"]).IsEqualTo("localhost");
         await Assert.That(variables["LocalStack__Config__EdgePort"]).IsEqualTo("12345");
         await Assert.That(variables["LocalStack__Config__UseSsl"]).IsEqualTo("False");
-        await Assert.That(variables["LocalStack__Config__UseLegacyPorts"]).IsEqualTo("False");
+        await Assert.That(variables).DoesNotContainKey("LocalStack__Config__UseLegacyPorts");
         await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("True");
         await Assert.That(Equals(variables["LocalStack__Session__AwsAccessKeyId"], "synthetic-id")).IsTrue();
         await Assert.That(Equals(variables["LocalStack__Session__AwsAccessKey"], "synthetic-key")).IsTrue();

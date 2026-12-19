@@ -35,7 +35,9 @@ public static partial class LocalStackResourceBuilderExtensions
     /// <c>WithImage</c>, <c>WithEndpoint</c> and <c>WithEnvironment</c>, and with the LocalStack methods such as
     /// <c>WithLegacyRuntime</c> and <c>WithAuthToken</c>. In run mode, an enabled emulator auto-wires every
     /// CloudFormation template, imported CloudFormation stack, CDK stack and Lambda event source poller in the
-    /// application model, whichever order they are declared in. Startup rejects a second AWS cloud emulator or
+    /// application model, whichever order they are declared in. It also auto-wires every project and executable,
+    /// every container that references an AWS resource, an AWS SDK configuration or the emulator, and every container
+    /// built from a Dockerfile, each with one connection style. Startup rejects a second AWS cloud emulator or
     /// DynamoDB Local alongside an enabled LocalStack resource, and the qualified current image when no activation
     /// token is configured.
     /// </remarks>
@@ -88,8 +90,9 @@ public static partial class LocalStackResourceBuilderExtensions
     /// <param name="emulator">The LocalStack resource builder returned by <c>AddLocalStack</c>.</param>
     /// <returns>The workload resource builder.</returns>
     /// <remarks>
-    /// The workload receives the LocalStack.Client settings for the emulator. The call adds no connection string and
-    /// does nothing when the emulator is disabled. Calling it again with the same emulator adds nothing.
+    /// A referenced container is auto-wired with its connection style; projects and executables are auto-wired with
+    /// or without the call. The call adds no connection string and does nothing when the emulator is disabled.
+    /// Calling it again with the same emulator adds nothing.
     /// </remarks>
     public static IResourceBuilder<TDestination> WithReference<TDestination>(
         this IResourceBuilder<TDestination> builder, IResourceBuilder<LocalStackResource> emulator)
@@ -144,10 +147,15 @@ public static partial class LocalStackResourceBuilderExtensions
             invalid.Add(nameof(options.SessionToken));
         }
 
+        if (options.ConnectionStyle is { } style && !Enum.IsDefined(style))
+        {
+            invalid.Add(nameof(options.ConnectionStyle));
+        }
+
         if (invalid.Count > 0)
         {
             throw new DistributedApplicationException(
-                $"LocalStack hosting configuration is enabled but the following properties are missing or empty: {string.Join(", ", invalid)}.");
+                $"LocalStack hosting configuration is enabled but the following properties are missing, empty or invalid: {string.Join(", ", invalid)}.");
         }
     }
 

@@ -18,6 +18,7 @@
         <PackageReference Include="AWSSDK.S3"/>
         <PackageReference Include="AWSSDK.SimpleNotificationService"/>
 
+        <PackageReference Include="Aspire.Hosting.Dotnet"/>
         <PackageReference Include="LocalStack.Client"/>
     </ItemGroup>
 
@@ -27,6 +28,22 @@
         <ProjectReference Include="..\..\playground\provisioning\LocalStack.Provisioning.CDK.AppHost\LocalStack.Provisioning.CDK.AppHost.csproj"/>
         <ProjectReference Include="..\..\playground\provisioning\LocalStack.Provisioning.Frontend\LocalStack.Provisioning.Frontend.csproj"/>
         <ProjectReference Include="..\..\src\Aspire.Hosting.LocalStack\Aspire.Hosting.LocalStack.csproj"/>
+        <!-- Built first; scenarios start it as a project and as an executable. -->
+        <ProjectReference Include="..\Aspire.Hosting.LocalStack.Integration.Probe\Aspire.Hosting.LocalStack.Integration.Probe.csproj"
+                          ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=$(DefaultTargetFramework)"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- The probe's guard decides whether a client may send; its decisions are tested offline here from the same source. -->
+        <Compile Include="..\Aspire.Hosting.LocalStack.Integration.Probe\EmulatorEndpointGuard.cs"
+                 Link="TestInfrastructure\EmulatorEndpointGuard.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <AssemblyMetadata Include="ProbeProjectPath"
+                          Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Aspire.Hosting.LocalStack.Integration.Probe/Aspire.Hosting.LocalStack.Integration.Probe.csproj'))"/>
+        <AssemblyMetadata Include="ProbeAssemblyPath"
+                          Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Aspire.Hosting.LocalStack.Integration.Probe/bin/$(Configuration)/$(DefaultTargetFramework)/Aspire.Hosting.LocalStack.Integration.Probe.dll'))"/>
     </ItemGroup>
 
 </Project>

@@ -75,6 +75,27 @@ public sealed class RuntimeToolingTests : IDisposable
     }
 
     [Test]
+    [Arguments("AWS_SHARED_CREDENTIALS_FILE")]
+    [Arguments("AWS_CONFIG_FILE")]
+    public async Task Runtime_Child_Reads_An_Empty_AWS_Profile_File_Owned_By_The_Run(string variable)
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            var scratch = Path.GetDirectoryName(info.Environment["GITHUB_STEP_SUMMARY"]!)!;
+            var path = info.Environment.TryGetValue(variable, out var value) ? value ?? string.Empty : string.Empty;
+
+            await Assert.That(path).IsNotEmpty();
+            await Assert.That(Path.GetDirectoryName(path)).IsEqualTo(scratch);
+            await Assert.That(File.Exists(path)).IsTrue();
+            await Assert.That(new FileInfo(path).Length).IsEqualTo(0L);
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        });
+
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
     [Arguments("Failed")]
     [Arguments("NotExecuted")]
     public async Task Rejects_Nonpassing_Outcomes(string outcome)

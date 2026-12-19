@@ -1,0 +1,542 @@
+using System.Globalization;
+
+namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
+
+/// <summary>What each connection style writes, and the settings it refuses to run beside.</summary>
+public class AwsConnectionSettingsTests
+{
+    private static readonly string HostUrl = $"http://{AutoWireTestHost.HostName}:{AutoWireTestHost.HostPort}";
+    private static readonly string ContainerUrl = $"http://{AutoWireTestHost.ContainerAlias}:{AutoWireTestHost.ContainerPort}";
+    private static readonly string HostPort = AutoWireTestHost.HostPort.ToString(CultureInfo.InvariantCulture);
+    private static readonly string ContainerPort = AutoWireTestHost.ContainerPort.ToString(CultureInfo.InvariantCulture);
+
+    [Test]
+    public async Task Client_Style_Writes_The_Client_Settings_And_The_Identity_For_Each_Consumer_Network()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, "synthetic-session");
+        var project = builder.AddResource(new ProjectResource("api"));
+        var container = builder.AddContainer("consumer", "unused-test-image").WithReference(localStack)
+            .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
+        await using var app = await StartAsync(builder, localStack);
+
+        var host = await AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+        var contained = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+
+        await Assert.That(host).IsEquivalentTo(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["LocalStack__UseLocalStack"] = "True",
+            ["LocalStack__Session__AwsAccessKeyId"] = "synthetic-id",
+            ["LocalStack__Session__AwsAccessKey"] = "synthetic-key",
+            ["LocalStack__Session__AwsSessionToken"] = "synthetic-session",
+            ["LocalStack__Session__RegionName"] = "eu-central-1",
+            ["LocalStack__Config__LocalStackHost"] = AutoWireTestHost.HostName,
+            ["LocalStack__Config__UseSsl"] = "False",
+            ["LocalStack__Config__EdgePort"] = HostPort,
+            ["AWS_ENDPOINT_URL"] = HostUrl,
+            ["AWS_ACCESS_KEY_ID"] = "synthetic-id",
+            ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
+            ["AWS_SESSION_TOKEN"] = "synthetic-session",
+            ["AWS_REGION"] = "eu-central-1",
+            ["AWS__Region"] = "eu-central-1",
+            ["AWS_EC2_METADATA_DISABLED"] = "true",
+        });
+        await Assert.That(contained["LocalStack__Config__LocalStackHost"]).IsEqualTo(AutoWireTestHost.ContainerAlias);
+        await Assert.That(contained["LocalStack__Config__EdgePort"]).IsEqualTo(ContainerPort);
+        await Assert.That(contained["AWS_ENDPOINT_URL"]).IsEqualTo(ContainerUrl);
+        string[] perNetwork = ["LocalStack__Config__LocalStackHost", "LocalStack__Config__EdgePort", "AWS_ENDPOINT_URL"];
+        foreach (var key in host.Keys.Where(key => !perNetwork.Contains(key, StringComparer.Ordinal)))
+        {
+            await Assert.That(contained[key]).IsEqualTo(host[key]);
+        }
+    }
+
+    /// <summary>
+    /// The identical-value contract. The LocalStack.Client style carries the standard AWS endpoint and region next to its
+    /// own settings, and each pair names one emulator and one region: <c>AWS_ENDPOINT_URL</c> is the URL that
+    /// <c>LocalStack__Config__LocalStackHost</c> and <c>__EdgePort</c> spell, and <c>AWS_REGION</c> is
+    /// <c>LocalStack__Session__RegionName</c>, for each consumer in its own network.
+    /// </summary>
+    [Test]
+    public async Task Client_Style_Endpoint_And_Region_Are_Identical_For_Host_And_Container_Consumers()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, "synthetic-session");
+        var project = builder.AddResource(new ProjectResource("api"));
+        var container = builder.AddContainer("consumer", "unused-test-image").WithReference(localStack)
+            .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
+        await using var app = await StartAsync(builder, localStack);
+
+        (IResource Resource, NetworkIdentifier Network, string EmulatorUrl)[] consumers =
+        [
+            (project.Resource, KnownNetworkIdentifiers.LocalhostNetwork, HostUrl),
+            (container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork, ContainerUrl),
+        ];
+        foreach (var (resource, network, emulatorUrl) in consumers)
+        {
+            var variables = await AutoWireTestHost.EvaluateAsync(builder, resource, network);
+
+            var endpoint = variables["AWS_ENDPOINT_URL"];
+            await Assert.That(endpoint).IsNotEmpty().Because($"'{resource.Name}' needs a standard endpoint.");
+            await Assert.That(Uri.TryCreate(endpoint, UriKind.Absolute, out _)).IsTrue().Because($"'{resource.Name}' got AWS_ENDPOINT_URL={endpoint}.");
+            await Assert.That(endpoint).IsEqualTo(emulatorUrl).Because($"'{resource.Name}' reaches the emulator through its own network.");
+            await Assert.That(endpoint)
+                .IsEqualTo($"http://{variables["LocalStack__Config__LocalStackHost"]}:{variables["LocalStack__Config__EdgePort"]}")
+                .Because($"'{resource.Name}' must name the same emulator in both setting families.");
+            await Assert.That(variables["AWS_REGION"]).IsEqualTo(variables["LocalStack__Session__RegionName"])
+                .Because($"'{resource.Name}' must name the same region in both setting families.");
+            await Assert.That(variables["AWS__Region"]).IsEqualTo(variables["LocalStack__Session__RegionName"]);
+            await Assert.That(variables["AWS_REGION"]).IsEqualTo("eu-central-1");
+        }
+    }
+
+    [Test]
+    public async Task Client_Style_Keeps_An_Identical_User_S3_Endpoint()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var project = builder.AddResource(new ProjectResource("api")).WithEnvironment("AWS_ENDPOINT_URL_S3", HostUrl);
+        var container = builder.AddContainer("consumer", "unused-test-image").WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient)
+            .WithEnvironment("AWS_ENDPOINT_URL_S3", ContainerUrl);
+        await using var app = await StartAsync(builder, localStack);
+
+        (IResource Resource, NetworkIdentifier Network, string EmulatorUrl)[] consumers =
+        [
+            (project.Resource, KnownNetworkIdentifiers.LocalhostNetwork, HostUrl),
+            (container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork, ContainerUrl),
+        ];
+        foreach (var (resource, network, emulatorUrl) in consumers)
+        {
+            var variables = await AutoWireTestHost.EvaluateAsync(builder, resource, network);
+
+            await Assert.That(variables["AWS_ENDPOINT_URL_S3"]).IsEqualTo(emulatorUrl).Because($"'{resource.Name}' keeps its own S3 endpoint.");
+            await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(emulatorUrl).Because($"'{resource.Name}' also gets the global endpoint.");
+        }
+    }
+
+    [Test]
+    public async Task Client_Style_Uses_One_Region_Source()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        // The AWS SDK configuration reaches the region twice: as the emulator's fallback region, and as the settings that
+        // the AWS integration writes into each workload that references it.
+        var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.APEast1);
+        var localStack = builder.AddLocalStack("localstack", options => options.WithRegion("eu-west-3")).WithReference(awsConfig).WithLegacyRuntime();
+        var project = builder.AddResource(new ProjectResource("api")).WithReference(awsConfig);
+        var container = builder.AddContainer("consumer", "unused-test-image").WithReference(awsConfig)
+            .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
+        await using var app = await StartAsync(builder, localStack);
+
+        (IResource Resource, NetworkIdentifier Network)[] consumers =
+        [
+            (project.Resource, KnownNetworkIdentifiers.LocalhostNetwork),
+            (container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork),
+        ];
+        foreach (var (resource, network) in consumers)
+        {
+            var variables = await AutoWireTestHost.EvaluateAsync(builder, resource, network);
+
+            // The LocalStack region wins over the referenced AWS SDK configuration's, and every key carries it.
+            await Assert.That(variables["LocalStack__Session__RegionName"]).IsEqualTo("eu-west-3").Because($"'{resource.Name}'");
+            await Assert.That(variables["AWS_REGION"]).IsEqualTo("eu-west-3").Because($"'{resource.Name}'");
+            await Assert.That(variables["AWS__Region"]).IsEqualTo("eu-west-3").Because($"'{resource.Name}'");
+        }
+    }
+
+    [Test]
+    public async Task AwsSdk_Style_Writes_The_Endpoint_For_Each_Consumer_Network_And_Switches_The_Client_Off()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var executable = builder.AddExecutable("worker", "not-run", ".");
+        var container = builder.AddContainer("consumer", "unused-test-image").WithReference(localStack);
+        await using var app = await StartAsync(builder, localStack);
+
+        var host = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+        var contained = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+
+        await Assert.That(host).IsEquivalentTo(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["LocalStack__UseLocalStack"] = "False",
+            ["AWS_ENDPOINT_URL"] = HostUrl,
+            ["AWS_ACCESS_KEY_ID"] = "synthetic-id",
+            ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
+            ["AWS_SESSION_TOKEN"] = string.Empty,
+            ["AWS_REGION"] = "eu-central-1",
+            ["AWS__Region"] = "eu-central-1",
+            ["AWS_EC2_METADATA_DISABLED"] = "true",
+        });
+        await Assert.That(contained["AWS_ENDPOINT_URL"]).IsEqualTo(ContainerUrl);
+        await Assert.That(contained).DoesNotContainKey("AWS_SESSION_TOKEN");
+    }
+
+    [Test]
+    public async Task Contained_Style_Writes_The_Identity_Without_An_Endpoint()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, "synthetic-session");
+        var project = builder.AddResource(new ProjectResource("api")).WithAwsConnectionStyle(AwsConnectionStyle.Contained);
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables).IsEquivalentTo(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["LocalStack__UseLocalStack"] = "False",
+            ["AWS_ACCESS_KEY_ID"] = "synthetic-id",
+            ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
+            ["AWS_SESSION_TOKEN"] = "synthetic-session",
+            ["AWS_REGION"] = "eu-central-1",
+            ["AWS__Region"] = "eu-central-1",
+            ["AWS_EC2_METADATA_DISABLED"] = "true",
+        });
+    }
+
+    [Test]
+    [Arguments(AwsConnectionStyle.LocalStackClient)]
+    [Arguments(AwsConnectionStyle.AwsSdk)]
+    [Arguments(AwsConnectionStyle.Contained)]
+    public async Task Legacy_Ports_Key_Is_Never_Written(AwsConnectionStyle style)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var executable = builder.AddExecutable("worker", "not-run", ".").WithAwsConnectionStyle(style);
+        var container = builder.AddContainer("consumer", "unused-test-image").WithAwsConnectionStyle(style);
+        await using var app = await StartAsync(builder, localStack);
+
+        var host = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+        var contained = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+
+        await Assert.That(host).DoesNotContainKey("LocalStack__Config__UseLegacyPorts");
+        await Assert.That(contained).DoesNotContainKey("LocalStack__Config__UseLegacyPorts");
+    }
+
+    [Test]
+    public async Task Client_Style_Omits_The_Client_Session_Token_Without_A_Session_Token()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var project = builder.AddResource(new ProjectResource("api"));
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables).DoesNotContainKey("LocalStack__Session__AwsSessionToken");
+        await Assert.That(variables.Keys.Count(key => key.StartsWith("LocalStack__", StringComparison.Ordinal))).IsEqualTo(7);
+    }
+
+    [Test]
+    public async Task Host_Process_Without_A_Session_Token_Blocks_An_Inherited_Token_And_A_Container_Gets_None()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var project = builder.AddResource(new ProjectResource("api"));
+        var executable = builder.AddExecutable("worker", "not-run", ".");
+        var tool = builder.AddResource(new Aspire.Hosting.AWS.Lambda.LambdaEmulatorResource("lambda-tool"));
+        var container = builder.AddContainer("consumer", "unused-test-image").WithReference(localStack);
+        await using var app = await StartAsync(builder, localStack);
+
+        foreach (var hostProcess in new IResource[] { project.Resource, executable.Resource, tool.Resource })
+        {
+            var variables = await AutoWireTestHost.EvaluateAsync(builder, hostProcess, KnownNetworkIdentifiers.LocalhostNetwork);
+            await Assert.That(variables["AWS_SESSION_TOKEN"]).IsEmpty().Because($"'{hostProcess.Name}' inherits the AppHost environment.");
+        }
+
+        var contained = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        await Assert.That(contained).DoesNotContainKey("AWS_SESSION_TOKEN");
+    }
+
+    [Test]
+    public async Task AwsSdk_Style_Always_Writes_The_Identity_Region_Next_To_The_Endpoint()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.APEast1);
+        var localStack = builder.AddLocalStack("localstack", options => options.WithRegion("eu-west-3")).WithLegacyRuntime();
+        var executable = builder.AddExecutable("worker", "not-run", ".").WithReference(awsConfig);
+        var container = builder.AddContainer("consumer", "unused-test-image").WithReference(awsConfig);
+        await using var app = await StartAsync(builder, localStack);
+
+        var host = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+        var contained = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+
+        foreach (var variables in new[] { host, contained })
+        {
+            await Assert.That(variables).ContainsKey("AWS_ENDPOINT_URL");
+            await Assert.That(variables["AWS_REGION"]).IsEqualTo("eu-west-3");
+            await Assert.That(variables["AWS__Region"]).IsEqualTo("eu-west-3");
+        }
+    }
+
+    [Test]
+    public async Task Every_Endpoint_The_Package_Writes_Is_A_Non_Empty_Absolute_Url()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var workloads = new (IResource Resource, NetworkIdentifier Network)[]
+        {
+            (builder.AddExecutable("worker", "not-run", ".").Resource, KnownNetworkIdentifiers.LocalhostNetwork),
+            (builder.AddResource(new ProjectResource("api")).WithAwsConnectionStyle(AwsConnectionStyle.AwsSdk).Resource,
+                KnownNetworkIdentifiers.LocalhostNetwork),
+            (builder.AddContainer("consumer", "unused-test-image").WithReference(localStack).Resource,
+                KnownNetworkIdentifiers.DefaultAspireContainerNetwork),
+            (builder.AddResource(TestResourceFactory.CreateExecutableResourceByTypeName(
+                AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "ddb-poller")).Resource, KnownNetworkIdentifiers.LocalhostNetwork),
+            (builder.AddResource(new ProjectResource("client-api")).Resource, KnownNetworkIdentifiers.LocalhostNetwork),
+            (builder.AddContainer("client-consumer", "unused-test-image").WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient).Resource,
+                KnownNetworkIdentifiers.DefaultAspireContainerNetwork),
+        };
+        await using var app = await StartAsync(builder, localStack);
+
+        var endpoints = 0;
+        foreach (var (resource, network) in workloads)
+        {
+            var variables = await AutoWireTestHost.EvaluateAsync(builder, resource, network);
+            foreach (var (key, value) in variables.Where(entry => AwsConnectionSettings.IsEndpointKey(entry.Key)))
+            {
+                endpoints++;
+                await Assert.That(value).IsNotEmpty().Because($"'{resource.Name}' got an empty {key}.");
+                await Assert.That(Uri.TryCreate(value, UriKind.Absolute, out _)).IsTrue().Because($"'{resource.Name}' got {key}={value}.");
+            }
+        }
+
+        await Assert.That(endpoints).IsEqualTo(8);
+    }
+
+    [Test]
+    [Arguments("AWS_ACCESS_KEY_ID", "AKIAUSERSYNTHETIC0001")]
+    [Arguments("AWS_SECRET_ACCESS_KEY", "user-synthetic-secret")]
+    [Arguments("AWS_SESSION_TOKEN", "user-synthetic-session")]
+    public async Task Conflicting_User_Credentials_Fail_Naming_Contained(string key, string value)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var executable = builder.AddExecutable("worker", "not-run", ".").WithEnvironment(key, value);
+        await using var app = await StartAsync(builder, localStack);
+
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+            AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork));
+
+        await Assert.That(error!.Message).Contains("'worker'").And.Contains($"'{key}'")
+            .And.Contains("WithAwsConnectionStyle(AwsConnectionStyle.Contained)").And.DoesNotContain(value);
+    }
+
+    [Test]
+    public async Task Identical_User_Credentials_Are_Accepted()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, "synthetic-session");
+        var executable = builder.AddExecutable("worker", "not-run", ".")
+            .WithEnvironment("AWS_ACCESS_KEY_ID", "synthetic-id").WithEnvironment("AWS_SESSION_TOKEN", "synthetic-session");
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["AWS_ACCESS_KEY_ID"]).IsEqualTo("synthetic-id");
+    }
+
+    [Test]
+    [Arguments("AWS_ENDPOINT_URL", "http://localhost:4566")]
+    [Arguments("AWS_ENDPOINT_URL_SQS", "http://localhost:4566")]
+    [Arguments("AWS_ENDPOINT_URL", "https://s3.eu-central-1.amazonaws.com")]
+    public async Task Client_Style_Rejects_A_Different_User_Endpoint(string key, string value)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var project = builder.AddResource(new ProjectResource("api")).WithEnvironment(key, value);
+        await using var app = await StartAsync(builder, localStack);
+
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+            AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork));
+
+        await Assert.That(error!.Message).Contains("'api'").And.Contains($"'{key}'")
+            .And.Contains("WithAwsConnectionStyle(AwsConnectionStyle.Contained)").And.DoesNotContain(value);
+    }
+
+    [Test]
+    public async Task Client_Style_Keeps_An_Identical_User_Endpoint_And_The_AgentCore_Endpoint()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var project = builder.AddResource(new ProjectResource("api"))
+            .WithEnvironment("AWS_ENDPOINT_URL_S3", HostUrl + "/")
+            .WithEnvironment("AWS_ENDPOINT_URL_BEDROCK_AGENTCORE", "http://agentcore.test:8080");
+        var container = builder.AddContainer("consumer", "unused-test-image")
+            .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient)
+            .WithEnvironment("AWS_ENDPOINT_URL", localStack.Resource.PrimaryEndpoint);
+        await using var app = await StartAsync(builder, localStack);
+
+        var host = await AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+        var contained = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+
+        await Assert.That(host["AWS_ENDPOINT_URL_S3"]).IsEqualTo(HostUrl + "/");
+        await Assert.That(host["AWS_ENDPOINT_URL_BEDROCK_AGENTCORE"]).IsEqualTo("http://agentcore.test:8080");
+        await Assert.That(contained["AWS_ENDPOINT_URL"]).IsEqualTo(ContainerUrl);
+    }
+
+    [Test]
+    [Arguments(AwsConnectionStyle.AwsSdk)]
+    [Arguments(AwsConnectionStyle.Contained)]
+    public async Task User_Non_Aws_Service_Endpoint_And_AgentCore_Survive_On_AwsSdk(AwsConnectionStyle style)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var executable = builder.AddExecutable("worker", "not-run", ".").WithAwsConnectionStyle(style)
+            .WithEnvironment("AWS_ENDPOINT_URL_S3", "http://minio.test:9000")
+            .WithEnvironment("AWS_ENDPOINT_URL_BEDROCK_AGENTCORE", "http://agentcore.test:8080");
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["AWS_ENDPOINT_URL_S3"]).IsEqualTo("http://minio.test:9000");
+        await Assert.That(variables["AWS_ENDPOINT_URL_BEDROCK_AGENTCORE"]).IsEqualTo("http://agentcore.test:8080");
+    }
+
+    /// <summary>
+    /// Pins the current rule: the AWS SDK style owns the global endpoint and replaces a value the workload set itself.
+    /// </summary>
+    [Test]
+    public async Task AwsSdk_Style_Replaces_A_Pre_Existing_Global_Endpoint()
+    {
+        const string userEndpoint = "http://user-endpoint.test:9000";
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var executable = builder.AddExecutable("worker", "not-run", ".").WithAwsConnectionStyle(AwsConnectionStyle.AwsSdk)
+            .WithEnvironment("AWS_ENDPOINT_URL", userEndpoint);
+        var container = builder.AddContainer("consumer", "unused-test-image").WithAwsConnectionStyle(AwsConnectionStyle.AwsSdk)
+            .WithEnvironment("AWS_ENDPOINT_URL", userEndpoint);
+        await using var app = await StartAsync(builder, localStack);
+
+        (IResource Resource, NetworkIdentifier Network, string EmulatorEndpoint)[] consumers =
+        [
+            (executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork, HostUrl),
+            (container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork, ContainerUrl),
+        ];
+        foreach (var (resource, network, emulatorEndpoint) in consumers)
+        {
+            var variables = await AutoWireTestHost.EvaluateAsync(builder, resource, network);
+            await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(emulatorEndpoint).Because($"'{resource.Name}' keeps one endpoint.");
+        }
+    }
+
+    [Test]
+    public async Task Local_Tool_Conflict_Suggests_Only_Removing_The_Setting()
+    {
+        const string userKey = "AKIAUSERSYNTHETIC0001";
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var tool = builder.AddResource(new Aspire.Hosting.AWS.Lambda.LambdaEmulatorResource("lambda-tool"))
+            .WithEnvironment("AWS_ACCESS_KEY_ID", userKey);
+        await using var app = await StartAsync(builder, localStack);
+
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+            AutoWireTestHost.EvaluateAsync(builder, tool.Resource, KnownNetworkIdentifiers.LocalhostNetwork));
+
+        await Assert.That(error!.Message).Contains("'lambda-tool'").And.Contains("'AWS_ACCESS_KEY_ID'").And.DoesNotContain(userKey);
+        await Assert.That(error.Message).Contains("Remove the setting.");
+
+        // An AWS local tool ignores connection styles, so the message must not offer one.
+        await Assert.That(error.Message).DoesNotContain("Contained");
+    }
+
+    [Test]
+    [Arguments("true")]
+    [Arguments("True")]
+    public async Task AwsSdk_Style_Rejects_User_LocalStack_Proxy(string value)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var executable = builder.AddExecutable("worker", "not-run", ".").WithEnvironment("LocalStack__UseLocalStack", value);
+        await using var app = await StartAsync(builder, localStack);
+
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+            AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork));
+
+        await Assert.That(error!.Message).Contains("'worker'").And.Contains("'LocalStack__UseLocalStack'")
+            .And.Contains("WithAwsConnectionStyle(AwsConnectionStyle.Contained)");
+    }
+
+    [Test]
+    public async Task AwsSdk_Style_Accepts_A_Switched_Off_User_LocalStack_Proxy()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var executable = builder.AddExecutable("worker", "not-run", ".").WithEnvironment("LocalStack__UseLocalStack", "false");
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("False");
+    }
+
+    [Test]
+    [Arguments("AWS_ENDPOINT_URL", true)]
+    [Arguments("AWS_ENDPOINT_URL_S3", true)]
+    [Arguments("AWS_ENDPOINT_URL_", false)]
+    [Arguments("AWS_ENDPOINT_URLS", false)]
+    [Arguments("aws_endpoint_url", false)]
+    public async Task Endpoint_Keys_Are_The_Global_Key_And_The_Service_Keys_Only(string key, bool expected)
+    {
+        await Assert.That(AwsConnectionSettings.IsEndpointKey(key)).IsEqualTo(expected);
+    }
+
+    [Test]
+    public async Task Client_Style_Ignores_A_Key_That_Only_Shares_The_Endpoint_Prefix_Text()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var project = builder.AddResource(new ProjectResource("api")).WithEnvironment("AWS_ENDPOINT_URLS", "http://elsewhere.test:1");
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["AWS_ENDPOINT_URLS"]).IsEqualTo("http://elsewhere.test:1");
+    }
+
+    [Test]
+    public async Task Profile_Keys_From_AwsSdkConfig_Are_Removed()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var awsConfig = builder.AddAWSSDKConfig().WithProfile("marker").WithRegion(Amazon.RegionEndpoint.APEast1);
+        var localStack = builder.AddLocalStack("localstack", options => options.WithRegion("eu-central-1")).WithLegacyRuntime();
+        var project = builder.AddResource(new ProjectResource("api")).WithReference(awsConfig);
+        var container = builder.AddContainer("consumer", "unused-test-image").WithReference(awsConfig);
+        await using var app = await StartAsync(builder, localStack);
+
+        var host = await AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+        var contained = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+
+        foreach (var variables in new[] { host, contained })
+        {
+            await Assert.That(variables).DoesNotContainKey("AWS_PROFILE");
+            await Assert.That(variables).DoesNotContainKey("AWS__Profile");
+            await Assert.That(variables["AWS_REGION"]).IsEqualTo("eu-central-1");
+        }
+    }
+
+    [Test]
+    public async Task Callback_Added_After_The_Sweep_Overrides_The_Connection_Settings()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var executable = builder.AddExecutable("worker", "not-run", ".");
+        await using var app = await StartAsync(builder, localStack);
+        executable.WithEnvironment("AWS_ENDPOINT_URL", "http://late.test:1");
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        // Pinned blind spot: the writer sees what was set before the sweep, not what is appended after it.
+        await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo("http://late.test:1");
+    }
+
+    private static IResourceBuilder<LocalStackResource> AddEmulator(IDistributedApplicationBuilder builder, string? sessionToken) =>
+        builder.AddLocalStack("localstack",
+            options => options.WithRegion("eu-central-1").WithCredentials("synthetic-id", "synthetic-key", sessionToken)).WithLegacyRuntime();
+
+    private static async Task<DistributedApplication> StartAsync(IDistributedApplicationBuilder builder, IResourceBuilder<LocalStackResource> localStack)
+    {
+        var app = builder.Build();
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+        return app;
+    }
+}

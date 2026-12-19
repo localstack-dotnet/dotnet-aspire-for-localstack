@@ -38,7 +38,8 @@ public class ExplicitReferenceContractTests
         // Neither stack references the emulator: declaring it auto-wires both.
         var seed = builder.AddAWSCloudFormationTemplate("seed-" + Guid.NewGuid().ToString("N"), template);
         var imported = builder.AddAWSCloudFormationStack("imported", seed.Resource.StackName).WaitFor(seed);
-        var worker = builder.AddExecutable("bare-worker", "dotnet", directory, "--info").WithReference(localStack);
+        var worker = builder.AddExecutable("bare-worker", "dotnet", directory, "--info").WithReference(localStack)
+            .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
         ReadOnlyCloudFormationRecorder? recorder = null;
         // The package selects the client when the emulator's endpoints are allocated, before the emulator starts.
         builder.Eventing.Subscribe<BeforeResourceStartedEvent>(localStack.Resource, (_, _) =>
@@ -67,6 +68,7 @@ public class ExplicitReferenceContractTests
 
     private static async Task VerifyImportFailureControlsAsync(string connection, CancellationToken cancellationToken)
     {
+        using var registration = EmulatorEgressGuard.Allow(new Uri(connection));
         var session = LocalStackTestHelpers.CreateLocalStackSession(connection, "eu-central-1");
         using var inner = session.CreateClientByImplementation<AmazonCloudFormationClient>();
         var wrapped = ReadOnlyCloudFormationRecorder.Wrap(inner);
@@ -99,14 +101,12 @@ public class ExplicitReferenceContractTests
             ["LocalStack__Session__RegionName"] = "eu-central-1",
             ["LocalStack__Config__LocalStackHost"] = endpoint.Host,
             ["LocalStack__Config__UseSsl"] = "False",
-            ["LocalStack__Config__UseLegacyPorts"] = "False",
             ["LocalStack__Config__EdgePort"] = endpoint.Port.ToString(CultureInfo.InvariantCulture),
         };
         await Assert.That(values).IsEquivalentTo(expected);
-        var config = new ConfigOptions(values["LocalStack__Config__LocalStackHost"],
-            edgePort: int.Parse(values["LocalStack__Config__EdgePort"], CultureInfo.InvariantCulture));
-        var session = SessionStandalone.Init().WithConfigurationOptions(config)
-            .WithSessionOptions(new SessionOptions("test", "test", "test", "eu-central-1")).Create();
+        await Assert.That(values).DoesNotContainKey("LocalStack__Config__UseLegacyPorts");
+        using var registration = EmulatorEgressGuard.Allow(endpoint);
+        var session = LocalStackTestHelpers.CreateConsumerSession(values, endpoint);
         using var client = session.CreateClientByImplementation<AmazonS3Client>();
         var response = await client.ListBucketsAsync(cancellationToken);
         await Assert.That(response.HttpStatusCode).IsEqualTo(HttpStatusCode.OK);

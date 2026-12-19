@@ -27,6 +27,7 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend
     private readonly string _accessKeyId;
     private readonly string _secretAccessKey;
     private readonly string? _sessionToken;
+    private readonly AwsConnectionStyle? _connectionStyle;
 
     internal LocalStackResource(string name, LocalStackHostingOptions options)
         : base(name)
@@ -37,6 +38,7 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend
         _accessKeyId = options.AccessKeyId;
         _secretAccessKey = options.SecretAccessKey;
         _sessionToken = options.SessionToken;
+        _connectionStyle = options.ConnectionStyle;
     }
 
     /// <summary>Gets whether this resource is enabled and added to the application model.</summary>
@@ -52,6 +54,8 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend
     EndpointReference IAwsEmulatorBackend.Edge => PrimaryEndpoint;
 
     AwsEmulatorIdentity IAwsEmulatorBackend.Identity => Identity;
+
+    AwsConnectionStyle? IAwsEmulatorBackend.ConnectionStyle => _connectionStyle;
 
     string IAwsEmulatorBackend.BackendDisplayName => "LocalStack";
 

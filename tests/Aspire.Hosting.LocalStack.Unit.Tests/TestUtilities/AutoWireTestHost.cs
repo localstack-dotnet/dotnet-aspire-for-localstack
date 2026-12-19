@@ -29,6 +29,29 @@ internal static class AutoWireTestHost
     }
 
     internal static Task<IReadOnlyDictionary<string, string>> EvaluateAsync(
-        IDistributedApplicationBuilder builder, IResource resource, NetworkIdentifier network) =>
-        LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(resource, builder.ExecutionContext, resource, network);
+        IDistributedApplicationBuilder builder, IResource resource, NetworkIdentifier network, CancellationToken cancellationToken = default) =>
+        LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(resource, builder.ExecutionContext, resource, network, cancellationToken);
+
+    /// <summary>Reads the lines already written to a resource's own log.</summary>
+    internal static async Task<List<string>> ReadLogsAsync(DistributedApplication app, IResource resource)
+    {
+        var loggerService = app.Services.GetRequiredService<ResourceLoggerService>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        try
+        {
+            // The first batch is the backlog of everything logged before the watch started.
+            await using var lines = loggerService.WatchAsync(resource).WithCancellation(timeout.Token).GetAsyncEnumerator();
+            if (await lines.MoveNextAsync())
+            {
+                return [.. lines.Current.Select(static line => line.Content)];
+            }
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            // WatchAsync yields no first batch while the backlog is empty.
+            return [];
+        }
+
+        return [];
+    }
 }

@@ -82,11 +82,12 @@ public class ForbiddenCompositionTests
             throw new InvalidOperationException("The composition guard did not reject the AppHost."));
 
         await using var app = await builder.BuildAsync(cancellationToken);
-        // The testing AppHost disposes its host when StartAsync throws.
+        var error = await Assert.That(() => app.StartAsync(cancellationToken)).ThrowsExactly<DistributedApplicationException>();
+
+        // The AppHost entry point has exited by the time StartAsync reports the rejection. The testing factory
+        // owns the host, so the rejected application stays inspectable until this test disposes it.
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
         var notifications = app.ResourceNotifications;
-
-        var error = await Assert.That(() => app.StartAsync(cancellationToken)).ThrowsExactly<DistributedApplicationException>();
         await Assert.That(recorder.Operations).IsEmpty();
         await Assert.That(starting).IsEmpty();
         var startingStates = model.Resources

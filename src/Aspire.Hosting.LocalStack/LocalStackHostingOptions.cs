@@ -35,4 +35,11 @@ public sealed class LocalStackHostingOptions
     /// Defaults to <see langword="null"/>.
     /// </summary>
     public string? SessionToken { get; set; }
+
+    /// <summary>
+    /// Gets or sets the connection style every auto-wired workload gets unless it selects its own with
+    /// <c>WithAwsConnectionStyle</c>. Defaults to <see langword="null"/>: .NET projects get
+    /// <see cref="AwsConnectionStyle.LocalStackClient"/> and every other workload gets <see cref="AwsConnectionStyle.AwsSdk"/>.
+    /// </summary>
+    public AwsConnectionStyle? ConnectionStyle { get; set; }
 }

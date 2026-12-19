@@ -8,7 +8,8 @@ public class AwsAutoWireSweepTests
     public async Task Pollers_Are_Tried_Before_CloudFormation()
     {
         await Assert.That(AwsAutoWireSweep.Rules.Select(rule => rule.GetType()))
-            .IsEquivalentTo([typeof(EventSourcePollerAutoWireRule), typeof(CloudFormationAutoWireRule)],
+            .IsEquivalentTo([typeof(EventSourcePollerAutoWireRule), typeof(CloudFormationAutoWireRule),
+                    typeof(AwsLocalToolAutoWireRule), typeof(HostProcessAutoWireRule), typeof(SignalledContainerAutoWireRule)],
                 TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 

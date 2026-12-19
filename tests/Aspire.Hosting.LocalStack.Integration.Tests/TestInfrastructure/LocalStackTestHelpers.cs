@@ -18,7 +18,7 @@ internal static class LocalStackTestHelpers
     }
 
     /// <summary>
-    /// Creates a LocalStack session from connection string.
+    /// Creates a LocalStack session from the emulator connection string.
     /// </summary>
     public static ISession CreateLocalStackSession(string connectionString, string regionName)
     {
@@ -58,14 +58,23 @@ internal static class LocalStackTestHelpers
 
     /// <summary>
     /// Creates a LocalStack session from <c>LocalStack__*</c> settings, reading every key a
-    /// LocalStack.Client consumer binds.
+    /// LocalStack.Client consumer binds. Settings the package does not write keep the client's defaults.
+    /// The emulator endpoint comes from the AppHost that allocated it.
     /// </summary>
-    public static ISession CreateConsumerSession(IReadOnlyDictionary<string, string> settings)
+    public static ISession CreateConsumerSession(IReadOnlyDictionary<string, string> settings, Uri emulator)
     {
         if (!bool.Parse(Required("LocalStack__UseLocalStack")))
         {
             throw new InvalidOperationException("The consumer settings do not select the LocalStack backend.");
         }
+
+        const string hostKey = "LocalStack__Config__LocalStackHost";
+        const string portKey = "LocalStack__Config__EdgePort";
+        const string sslKey = "LocalStack__Config__UseSsl";
+        var host = Required(hostKey);
+        Match(hostKey, string.Equals(host, emulator.Host, StringComparison.OrdinalIgnoreCase));
+        Match(portKey, int.TryParse(Required(portKey), CultureInfo.InvariantCulture, out var port) && port == emulator.Port);
+        Match(sslKey, bool.TryParse(Required(sslKey), out var useSsl) && useSsl == (emulator.Scheme == Uri.UriSchemeHttps));
 
         var accessKey = Required("LocalStack__Session__AwsAccessKeyId");
         var secretKey = Required("LocalStack__Session__AwsAccessKey");
@@ -75,16 +84,20 @@ internal static class LocalStackTestHelpers
             : new SessionOptions(accessKey, secretKey, regionName: region);
         return SessionStandalone.Init()
             .WithSessionOptions(session)
-            .WithConfigurationOptions(new ConfigOptions(
-                Required("LocalStack__Config__LocalStackHost"),
-                bool.Parse(Required("LocalStack__Config__UseSsl")),
-                bool.Parse(Required("LocalStack__Config__UseLegacyPorts")),
-                int.Parse(Required("LocalStack__Config__EdgePort"), CultureInfo.InvariantCulture)))
+            .WithConfigurationOptions(new ConfigOptions(host, useSsl, edgePort: port))
             .Create();
 
         string Required(string key) => settings.TryGetValue(key, out var value)
             ? value
             : throw new InvalidOperationException($"The consumer settings have no {key}.");
+
+        void Match(string key, bool matches)
+        {
+            if (!matches)
+            {
+                throw new InvalidOperationException($"The consumer setting {key} does not match the allocated emulator endpoint {emulator}.");
+            }
+        }
     }
 
     /// <summary>

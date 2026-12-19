@@ -11,7 +11,6 @@ global using Aspire.Hosting.ApplicationModel;
 global using Aspire.Hosting.AWS;
 global using Aspire.Hosting.AWS.CDK;
 global using Aspire.Hosting.AWS.CloudFormation;
-global using Aspire.Hosting.LocalStack.Annotations;
 global using Aspire.Hosting.LocalStack.Aws;
 global using Aspire.Hosting.LocalStack.Aws.Cdk;
 global using Aspire.Hosting.LocalStack.Container;

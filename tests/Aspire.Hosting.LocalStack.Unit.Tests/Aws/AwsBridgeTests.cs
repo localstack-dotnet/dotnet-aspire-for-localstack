@@ -202,6 +202,8 @@ public class AwsBridgeTests
 
         public AwsEmulatorIdentity Identity => throw new InvalidOperationException("A disabled backend has no identity.");
 
+        public AwsConnectionStyle? ConnectionStyle => throw new InvalidOperationException("A disabled backend auto-wires nothing.");
+
         public string BackendDisplayName => "Alternate backend";
 
         public string EnabledConfigurationKey => enabledConfigurationKey;

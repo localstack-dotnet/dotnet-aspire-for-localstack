@@ -7,6 +7,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 public sealed class LocalStackLambdaFixture : IAsyncInitializer, IAsyncDisposable
 {
     private DistributedApplication? _app;
+    private IDisposable? _emulatorRegistration;
     private IDistributedApplicationTestingBuilder? _builder;
     private CloudFormationStackOutputs? _stackOutputs;
     private LambdaWrappers? _wrappers;
@@ -58,7 +59,9 @@ public sealed class LocalStackLambdaFixture : IAsyncInitializer, IAsyncDisposabl
         await resourceNotificationService.WaitForResourceAsync("CDKBootstrap", KnownResourceStates.Running, cts.Token);
 
         // The emulator is an endpoint resource; tests reach it through its host endpoint.
-        LocalStackEndpoint = _app.GetEndpoint("localstack", "http").ToString();
+        var endpoint = _app.GetEndpoint("localstack", "http");
+        _emulatorRegistration = EmulatorEgressGuard.Allow(endpoint);
+        LocalStackEndpoint = endpoint.ToString();
 
         // Extract CloudFormation outputs
         _stackOutputs = await LocalStackTestHelpers.WaitForStackOutputsAsync(
@@ -69,6 +72,7 @@ public sealed class LocalStackLambdaFixture : IAsyncInitializer, IAsyncDisposabl
 
     public async ValueTask DisposeAsync()
     {
+        _emulatorRegistration?.Dispose();
         if (_builder is not null)
         {
             await _builder.DisposeAsync();

@@ -1,4 +1,5 @@
 using Aspire.Hosting.LocalStack.Aws.Annotations;
+using Aspire.Hosting.LocalStack.Aws.AutoWire;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
@@ -72,14 +73,20 @@ public class EventSourcePollerAutoWireRuleTests
     public async Task An_Ordinary_Executable_Is_Not_A_Poller()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
-        builder.AddLocalStack("localstack").WithLegacyRuntime();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
         var worker = builder.AddExecutable("worker", "not-run", ".");
         await using var app = builder.Build();
 
         await AwsBridgeTests.PublishBeforeStartAsync(app);
+        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
 
-        await Assert.That(worker.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
-        await Assert.That(worker.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>()).IsEmpty();
+        // The executable is auto-wired as a host process, never with the poller's settings.
+        await Assert.That(new EventSourcePollerAutoWireRule().Applies(worker.Resource)).IsFalse();
+        await Assert.That(variables).DoesNotContainKey("AWS_DEFAULT_REGION");
+        await Assert.That(variables).DoesNotContainKey("AWS_ENDPOINT_URL_DYNAMODB");
+        await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("False");
+        await Assert.That(worker.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();
     }
 
     private static ExecutableResource AddPoller(IDistributedApplicationBuilder builder, string typeName, string name)

@@ -78,4 +78,24 @@ public static class LocalStackHostingOptionsExtensions
         options.SessionToken = sessionToken;
         return options;
     }
+
+    /// <summary>
+    /// Sets the connection style every auto-wired workload gets unless it selects its own with <c>WithAwsConnectionStyle</c>.
+    /// </summary>
+    /// <param name="options">The hosting options instance.</param>
+    /// <param name="style">The connection style for every auto-wired workload.</param>
+    /// <returns>The same <paramref name="options"/> instance for chaining.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="options"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="style"/> is not a defined value.</exception>
+    public static LocalStackHostingOptions WithConnectionStyle(this LocalStackHostingOptions options, AwsConnectionStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!Enum.IsDefined(style))
+        {
+            throw new ArgumentOutOfRangeException(nameof(style), style, "The connection style is not a defined value.");
+        }
+
+        options.ConnectionStyle = style;
+        return options;
+    }
 }

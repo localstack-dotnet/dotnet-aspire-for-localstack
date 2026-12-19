@@ -46,9 +46,8 @@ internal static partial class AwsBridge
 
         emulator.ValidateBeforeStart(builder, startEvent);
         CdkBootstrapTemplate.AddIfNeeded(builder, startEvent);
-        AwsAutoWireSweep.Run(new AwsAutoWireContext(builder, emulator), startEvent.Model);
-        ReferencedWorkloadSettings.Apply(builder, emulator, startEvent.Model,
-            startEvent.Services.GetRequiredService<ResourceLoggerService>());
+        AwsAutoWireSweep.Run(new AwsAutoWireContext(builder, emulator,
+            startEvent.Services.GetRequiredService<ResourceLoggerService>()), startEvent.Model);
     }
 
     private static void ReportDisabledBackends(BeforeStartEvent startEvent, AwsBridgeRegistration registration,

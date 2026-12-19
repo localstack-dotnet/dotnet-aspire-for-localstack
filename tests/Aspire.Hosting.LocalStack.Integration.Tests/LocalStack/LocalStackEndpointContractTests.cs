@@ -12,12 +12,12 @@ public class LocalStackEndpointContractTests
     private const string QueueRoundTrip = "queue-url-roundtrip-ok";
 
     /// <summary>
-    /// Creates a queue through the configured endpoint, then sends to and receives from the returned QueueUrl.
+    /// Creates a queue through the auto-wired endpoint, then sends to and receives from the returned QueueUrl.
     /// Each phase exits with its own code, above curl's own exit codes, so a failure names the phase.
     /// </summary>
     private const string QueueProbe = """
         set -u
-        # Do not send a request unless the configured endpoint is the expected local address.
+        # Do not send a request unless the auto-wired endpoint is the expected local address.
         [ "$AWS_ENDPOINT_URL" = "$1" ] || exit 120
         sqs() {
           curl --disable --silent --fail --noproxy '*' --max-time 30 \
@@ -69,6 +69,27 @@ public class LocalStackEndpointContractTests
           'http://s3.eu-central-1.amazonaws.com/')
         printf '%s\n' "$response" | grep -F -q "<Name>${EXPECTED_BUCKET}</Name>" || exit 24
         """;
+
+    [Test]
+    public async Task Consumer_Session_Should_Reject_Another_Host_With_The_Allocated_Port()
+    {
+        var emulator = new Uri("http://localhost:4566/");
+        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["LocalStack__UseLocalStack"] = "True",
+            ["LocalStack__Config__LocalStackHost"] = "wrong-emulator.localhost",
+            ["LocalStack__Config__EdgePort"] = "4566",
+            ["LocalStack__Config__UseSsl"] = "False",
+            ["LocalStack__Session__AwsAccessKeyId"] = "test",
+            ["LocalStack__Session__AwsAccessKey"] = "test",
+            ["LocalStack__Session__RegionName"] = "eu-central-1",
+        };
+
+        var failure = await Assert.That(() => LocalStackTestHelpers.CreateConsumerSession(settings, emulator))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(failure?.Message).Contains("LocalStack__Config__LocalStackHost");
+    }
 
     [Test]
     public async Task Host_And_Managed_Container_Client_Requests_Use_Their_Own_Network(CancellationToken cancellationToken)
@@ -134,25 +155,27 @@ public class LocalStackEndpointContractTests
     private static IResource AddQueueProbe(IDistributedApplicationBuilder builder, IResourceBuilder<LocalStackResource> localStack,
         IResourceBuilder<ICloudFormationTemplateResource> seed, string directory, int? hostPort)
     {
-        const string endpointKey = "AWS_ENDPOINT_URL";
+        // Neither probe sets an endpoint: the host executable is auto-wired as a host process and the container by its
+        // wait on the CloudFormation template, both with the AWS SDK connection style.
         var marker = Guid.NewGuid().ToString("N");
         if (hostPort is int port)
         {
             var shell = OperatingSystem.IsWindows()
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "bin", "bash.exe")
                 : "/bin/sh";
-            var endpoint = new UriBuilder(Uri.UriSchemeHttp, "127.0.0.1", port).Uri.GetLeftPart(UriPartial.Authority);
+            var endpoint = new UriBuilder(Uri.UriSchemeHttp, "localhost", port).Uri.GetLeftPart(UriPartial.Authority);
             return builder.AddExecutable("host-queue-probe", shell, directory, "-c", QueueProbe, "--", endpoint, marker)
-                .WithEnvironment(endpointKey, endpoint).WaitFor(seed).Resource;
+                .WaitFor(seed).Resource;
         }
 
-        // On the container network the emulator is reached by its resource name and container port.
+        // On the container network Aspire addresses the emulator as <resource name>.dev.internal on its container port.
         var targetPort = localStack.Resource.Annotations.OfType<EndpointAnnotation>().Single().TargetPort
             ?? throw new InvalidOperationException("The emulator endpoint has no container port.");
-        var containerEndpoint = new UriBuilder(Uri.UriSchemeHttp, localStack.Resource.Name, targetPort).Uri.GetLeftPart(UriPartial.Authority);
+        var containerEndpoint = new UriBuilder(Uri.UriSchemeHttp, $"{localStack.Resource.Name}.dev.internal", targetPort).Uri
+            .GetLeftPart(UriPartial.Authority);
         return builder.AddContainer("container-queue-probe", ConsumerImage, ConsumerTag).WithImageSHA256(ConsumerDigest)
             .WithEntrypoint("/bin/sh").WithArgs("-c", QueueProbe, "--", containerEndpoint, marker)
-            .WithEnvironment(endpointKey, containerEndpoint).WaitFor(seed).Resource;
+            .WaitFor(seed).Resource;
     }
 
     private static async Task AssertQueueProbeAsync(DistributedApplication app, IResource probe, CancellationToken cancellationToken)
@@ -190,7 +213,8 @@ public class LocalStackEndpointContractTests
             {"Resources":{"Marker":{"Type":"AWS::S3::Bucket"}},"Outputs":{"BucketName":{"Value":{"Ref":"Marker"}}}}
             """, timeout.Token);
         var seed = builder.AddAWSCloudFormationTemplate("seed-" + Guid.NewGuid().ToString("N"), template);
-        var host = builder.AddExecutable("host-consumer", "dotnet", directory, "--info").WithReference(localStack);
+        var host = builder.AddExecutable("host-consumer", "dotnet", directory, "--info").WithReference(localStack)
+            .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
         var container = AddContainerConsumer(builder, "container-consumer", localStack, seed);
         var wrongHost = AddContainerConsumer(builder, "wrong-host", localStack, seed);
         var wrongPort = AddContainerConsumer(builder, "wrong-port", localStack, seed);
@@ -232,18 +256,14 @@ public class LocalStackEndpointContractTests
             throw new InvalidOperationException("A consumer was started without LocalStack settings.");
         }
 
+        await AssertAllocatedEdgePortsAsync(app, localStack.Resource, hostSettings, containerSettings);
         var bucket = seed.Resource.Outputs!.Single(output => output.OutputKey == "BucketName").OutputValue;
-        using (var client = LocalStackTestHelpers.CreateConsumerSession(hostSettings).CreateClientByImplementation<AmazonS3Client>())
-        {
-            ((AmazonS3Config)client.Config).MaxErrorRetry = 0;
-            var response = await client.ListBucketsAsync(timeout.Token);
-            await Assert.That(response.HttpStatusCode).IsEqualTo(HttpStatusCode.OK);
-            await Assert.That(response.Buckets.Select(entry => entry.BucketName)).Contains(bucket);
-        }
+        await VerifyHostSessionAsync(app.GetEndpoint(localStack.Resource.Name, "http"), hostSettings, bucket, timeout.Token);
 
         await Assert.That(containerSettings["LocalStack__Config__LocalStackHost"])
             .IsNotEqualTo(hostSettings["LocalStack__Config__LocalStackHost"]);
-        using (var client = LocalStackTestHelpers.CreateConsumerSession(containerSettings).CreateClientByImplementation<AmazonS3Client>())
+        var containerEndpoint = app.GetEndpointForNetwork(localStack.Resource.Name, KnownNetworkIdentifiers.DefaultAspireContainerNetwork, "http");
+        using (var client = LocalStackTestHelpers.CreateConsumerSession(containerSettings, containerEndpoint).CreateClientByImplementation<AmazonS3Client>())
         {
             await Assert.That(client.Config.ProxyHost).IsEqualTo(containerSettings["LocalStack__Config__LocalStackHost"]);
             await Assert.That(client.Config.ProxyPort.ToString(CultureInfo.InvariantCulture))
@@ -254,11 +274,34 @@ public class LocalStackEndpointContractTests
         }
     }
 
+    private static async Task VerifyHostSessionAsync(Uri endpoint, Dictionary<string, string> settings, string bucket, CancellationToken cancellationToken)
+    {
+        using var registration = EmulatorEgressGuard.Allow(endpoint);
+        using var client = LocalStackTestHelpers.CreateConsumerSession(settings, endpoint).CreateClientByImplementation<AmazonS3Client>();
+        ((AmazonS3Config)client.Config).MaxErrorRetry = 0;
+        var response = await client.ListBucketsAsync(cancellationToken);
+        await Assert.That(response.HttpStatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(response.Buckets.Select(entry => entry.BucketName)).Contains(bucket);
+    }
+
+    /// <summary>Each consumer gets the allocated edge port of its own network and LocalStack.Client's default port mode.</summary>
+    private static async Task AssertAllocatedEdgePortsAsync(DistributedApplication app, LocalStackResource localStack,
+        Dictionary<string, string> hostSettings, Dictionary<string, string> containerSettings)
+    {
+        var targetPort = localStack.Annotations.OfType<EndpointAnnotation>().Single().TargetPort;
+        await Assert.That(hostSettings["LocalStack__Config__EdgePort"])
+            .IsEqualTo(app.GetEndpoint(localStack.Name, "http").Port.ToString(CultureInfo.InvariantCulture));
+        await Assert.That(containerSettings["LocalStack__Config__EdgePort"]).IsEqualTo(targetPort?.ToString(CultureInfo.InvariantCulture));
+        await Assert.That(hostSettings).DoesNotContainKey("LocalStack__Config__UseLegacyPorts");
+        await Assert.That(containerSettings).DoesNotContainKey("LocalStack__Config__UseLegacyPorts");
+    }
+
     private static IResourceBuilder<ContainerResource> AddContainerConsumer(
         IDistributedApplicationBuilder builder, string name,
         IResourceBuilder<LocalStackResource> localStack, IResourceBuilder<ICloudFormationTemplateResource> seed)
         => builder.AddContainer(name, ConsumerImage, ConsumerTag).WithImageSHA256(ConsumerDigest)
             .WithEntrypoint("/bin/sh").WithArgs("-c", ConsumerScript).WithReference(localStack).WaitFor(seed)
+            .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient)
             .WithEnvironment("EXPECTED_BUCKET", seed.GetOutput("BucketName"));
 
 }
