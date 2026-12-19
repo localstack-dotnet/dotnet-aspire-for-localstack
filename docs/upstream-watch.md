@@ -167,6 +167,43 @@ lifetime and/or a caller-selected build directory. Verify pass, failure and
 cancellation cleanup before removing this mitigation. No upstream fix or package
 upgrade is claimed here.
 
+## Live: stopping the AppHost does not cancel Aspire's in-flight Azure deployment
+
+**Effect.** This affects the planned reuse of Aspire's Azure provisioner for local
+deployments ([ADR 0004](adr/0004-adopt-azure-resources.md)). No shipped code
+depends on it yet. If the AppHost stops while a deployment is running, the host
+stops and publishes no outputs, but the deployment keeps running in the emulator.
+Aspire keeps polling it until the deployment ends or the process exits.
+
+**Owner and root cause.** In Aspire 17.0.0, the orchestrator starts Azure
+provisioning from a non-blocking `InitializeResourceEvent` that carries the start
+call's token ([`ApplicationOrchestrator.cs`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/Orchestrator/ApplicationOrchestrator.cs#L795-L797),
+[`AzureEnvironmentResourceExtensions.cs`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure/AzureEnvironmentResourceExtensions.cs#L89-L94)).
+The provisioning controller stops reading its queue on `ApplicationStopping`
+([`AzureProvisioningController.cs`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure/AzureProvisioningController.cs#L1515-L1535)).
+An operation that is already running uses a token linked only to the caller's token
+([`AzureProvisioningController.cs`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure/AzureProvisioningController.cs#L1570-L1596),
+[`ActiveAzureOperation.Create`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure/AzureProvisioningController.cs#L4382-L4383)).
+The Bicep provisioner sends the ARM cancel request only when that token is cancelled
+([`BicepProvisioner.cs`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure/Provisioning/Provisioners/BicepProvisioner.cs#L701-L762)).
+An offline measurement against a fake ARM endpoint on 2026-12-19 called
+`StopApplication()` during a running deployment. The host stopped in about 1.5
+seconds with no outputs, but status polling went on after the application was
+disposed and no cancel request was sent.
+
+**Current handling.** Accepted by the owner on 2026-12-20. An AppHost started with
+`aspire run` exits after the host stops, and the polling ends with the process. In a
+test host built with `DistributedApplicationTestingBuilder`, polling continues until
+the emulator finishes the deployment or the test process exits. The package does
+not implement its own cancellation. The next run deploys again, because local
+deployment state is kept in memory. An upstream issue is drafted under
+[roadmap W9](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w9--upstream);
+filing it needs owner approval.
+
+**Trigger.** When Aspire links running provisioning to application shutdown, add a
+test that stops the AppHost during a deployment and expects a cancel request and no
+further polling. Then close this entry.
+
 ## Closed: token-free legacy candidate was unverified
 
 On 2026-10-17, `4.14.0` started without activation and passed the shared scenarios;
