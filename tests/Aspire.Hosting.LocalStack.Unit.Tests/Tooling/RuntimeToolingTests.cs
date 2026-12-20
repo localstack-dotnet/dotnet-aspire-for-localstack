@@ -513,6 +513,59 @@ public sealed class RuntimeToolingTests : IDisposable
     }
 
     [Test]
+    public async Task Rejects_An_Observed_Identity_Without_A_Manifest_Entry()
+    {
+        await WriteEvidenceAsync();
+        await WriteReportWithExtraTestAsync(_directory.FullName);
+
+        await AssertEvidenceFailureAsync("Unexpected native test identity: (Example.Tests, Extra, Extra(1)).");
+    }
+
+    [Test]
+    public async Task Accepts_An_Explicitly_Excluded_Identity()
+    {
+        await WriteEvidenceAsync();
+        await WriteReportWithExtraTestAsync(_directory.FullName);
+
+        var observed = await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision",
+            ManifestWithExclusion(), Images(), FixtureFramework);
+
+        await Assert.That(observed.OrderBy(identity => identity.Method, StringComparer.Ordinal))
+            .IsEquivalentTo([("Example.Tests", "Extra", "Extra(1)"), ("Example.Tests", "Works", null)],
+                TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [Arguments("missing reason")]
+    [Arguments("duplicate")]
+    [Arguments("required identity")]
+    public async Task Rejects_An_Invalid_Exclusion(string defect)
+    {
+        await WriteEvidenceAsync();
+        await WriteReportWithExtraTestAsync(_directory.FullName);
+        var manifest = ManifestWithExclusion();
+        var exclusions = manifest["exclusions"]!.AsArray();
+        var entry = exclusions[0]!;
+        switch (defect)
+        {
+            case "missing reason":
+                entry["reason"] = " ";
+                break;
+            case "duplicate":
+                exclusions.Add(entry.DeepClone());
+                break;
+            case "required identity":
+                manifest["scenarios"]!.AsArray().Add(entry.DeepClone());
+                break;
+        }
+
+        var failure = await Assert.That(async () => await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision",
+            manifest, Images(), FixtureFramework)).ThrowsExactly<InvalidDataException>();
+        await Assert.That(failure!.Message)
+            .IsEqualTo("Native test exclusion must have a reason, be unique, and not be required: (Example.Tests, Extra, Extra(1)).");
+    }
+
+    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task Pair_Requires_Identical_Executed_Test_Sets(bool extraCurrentTest)
@@ -538,20 +591,10 @@ public sealed class RuntimeToolingTests : IDisposable
         await RefreshHashesAsync(legacy);
         if (extraCurrentTest)
         {
-            var report = XDocument.Parse(Report());
-            var ns = report.Root!.Name.Namespace;
-            report.Root.Element(ns + "TestDefinitions")!.Add(new XElement(ns + "UnitTest", new XAttribute("id", "two"),
-                new XElement(ns + "TestMethod", new XAttribute("className", "Example.Tests"), new XAttribute("name", "Extra"))));
-            report.Root.Element(ns + "Results")!.Add(new XElement(ns + "UnitTestResult", new XAttribute("testId", "two"),
-                new XAttribute("testName", "Extra"), new XAttribute("outcome", "Passed")));
-            var counters = report.Descendants(ns + "Counters").Single();
-            counters.SetAttributeValue("total", 2);
-            counters.SetAttributeValue("executed", 2);
-            counters.SetAttributeValue("passed", 2);
-            await File.WriteAllTextAsync(Path.Combine(current, "runtime.trx"), report.ToString());
-            await RefreshHashesAsync(current);
-            await Assert.That(async () => { await RuntimeEvidence.ValidatePairAsync(current, legacy, "revision", Manifest(), Images(), FixtureFramework); })
-                .Throws<InvalidDataException>();
+            await WriteReportWithExtraTestAsync(current);
+            var failure = await Assert.That(async () => await RuntimeEvidence.ValidatePairAsync(current, legacy, "revision",
+                ManifestWithExclusion(), Images(), FixtureFramework)).ThrowsExactly<InvalidDataException>();
+            await Assert.That(failure!.Message).IsEqualTo("The current and legacy runs executed different test sets.");
         }
         else
         {
@@ -1310,6 +1353,31 @@ public sealed class RuntimeToolingTests : IDisposable
     private static JsonNode Manifest() => JsonNode.Parse("""
         {"schema_version":1,"scenarios":[{"class":"Example.Tests","method":"Works","case":null}],"scenario_groups":["lambda"]}
         """)!;
+
+    private static JsonNode ManifestWithExclusion()
+    {
+        var manifest = Manifest();
+        manifest["exclusions"] = JsonNode.Parse("""
+            [{"class":"Example.Tests","method":"Extra","case":"Extra(1)","reason":"Not a shared runtime scenario."}]
+            """);
+        return manifest;
+    }
+
+    private static async Task WriteReportWithExtraTestAsync(string directory)
+    {
+        var report = XDocument.Parse(Report());
+        var ns = report.Root!.Name.Namespace;
+        report.Root.Element(ns + "TestDefinitions")!.Add(new XElement(ns + "UnitTest", new XAttribute("id", "two"),
+            new XElement(ns + "TestMethod", new XAttribute("className", "Example.Tests"), new XAttribute("name", "Extra"))));
+        report.Root.Element(ns + "Results")!.Add(new XElement(ns + "UnitTestResult", new XAttribute("testId", "two"),
+            new XAttribute("testName", "Extra(1)"), new XAttribute("outcome", "Passed")));
+        var counters = report.Descendants(ns + "Counters").Single();
+        counters.SetAttributeValue("total", 2);
+        counters.SetAttributeValue("executed", 2);
+        counters.SetAttributeValue("passed", 2);
+        await File.WriteAllTextAsync(Path.Combine(directory, "runtime.trx"), report.ToString());
+        await RefreshHashesAsync(directory);
+    }
 
     private static JsonNode Images() => JsonNode.Parse("""
         {"schema_version":1,"images":{"legacy":{"registry":"docker.io","image":"localstack/localstack","tag":"legacy-tag","digest":null},"current":{"registry":"docker.io","image":"localstack/localstack","tag":"current-tag","digest":null}}}
