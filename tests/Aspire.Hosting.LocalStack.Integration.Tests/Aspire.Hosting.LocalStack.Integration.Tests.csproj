@@ -41,6 +41,8 @@
     <ItemGroup>
         <AssemblyMetadata Include="ProbeProjectPath"
                           Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Aspire.Hosting.LocalStack.Integration.Probe/Aspire.Hosting.LocalStack.Integration.Probe.csproj'))"/>
+        <AssemblyMetadata Include="SqsJsSdkFixturePath"
+                          Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)Floci/Fixtures/sqs-js-sdk'))"/>
     </ItemGroup>
 
 </Project>

@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Net.Sockets;
+using System.Reflection;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Floci;
 
@@ -66,9 +68,12 @@ public class FlociEndpointContractTests
           *) exit 132 ;;
         esac
         # Following the host-view QueueUrl directly from inside the container must fail to reach Floci.
-        if curl --disable --silent --fail --noproxy '*' --max-time 5 "$queue_url" >/dev/null 2>&1; then
-          exit 133
-        fi
+        http_status=$(sqs "$queue_url" --data 'Action=ReceiveMessage' --data-urlencode "QueueUrl=$queue_url" \
+          --data 'WaitTimeSeconds=0' --max-time 5 --output /dev/null --write-out '%{response_code}')
+        case "$?/$http_status" in
+          7/000|28/000) ;;
+          *) exit 133 ;;
+        esac
         sqs "$AWS_ENDPOINT_URL" --data 'Action=SendMessage' --data-urlencode "QueueUrl=$queue_url" \
           --data-urlencode "MessageBody=container-msg-$3" >/dev/null || exit 134
         received=$(sqs "$AWS_ENDPOINT_URL" --data 'Action=ReceiveMessage' --data-urlencode "QueueUrl=$queue_url" \
@@ -124,7 +129,7 @@ public class FlociEndpointContractTests
             await AssertProbeSucceededAsync(app, containerProbe.Resource, ContainerLimitOk, cancellationToken);
 
             using var egress = EmulatorEgressGuard.Allow(hostEndpoint);
-            using var sqs = CreateSqsClient(hostEndpoint);
+            using var sqs = DataVolumePersistenceCheck.CreateSqsClient(hostEndpoint);
             var hostQueueName = $"floci-host-{hostMarker}";
             var hostQueue = await sqs.GetQueueUrlAsync(hostQueueName, cancellationToken);
             await Assert.That(hostQueue.QueueUrl).StartsWith(hostEndpoint.GetLeftPart(UriPartial.Authority) + "/");
@@ -167,6 +172,141 @@ public class FlociEndpointContractTests
             new DataVolumeExpectation("/app/data", "FLOCI_STORAGE_MODE", "persistent"),
             cancellationToken);
 
+    [Test]
+    [Timeout(240_000)]
+    public async Task JavaScript_Sdk_Uses_Configured_Endpoint_Over_Mismatched_QueueUrl(CancellationToken cancellationToken)
+    {
+        var nodePath = FindExecutable("node");
+        var npmPath = FindExecutable(OperatingSystem.IsWindows() ? "npm.cmd" : "npm");
+        if (nodePath is null || npmPath is null)
+        {
+            if (string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Node.js and npm are required on CI to run the JavaScript SQS SDK contract test.");
+            }
+
+            Skip.Test("Node.js or npm is not available on PATH; skipping JavaScript SQS SDK contract test.");
+        }
+
+        var fixturePath = typeof(FlociEndpointContractTests).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Single(static attribute => attribute.Key == "SqsJsSdkFixturePath")
+            .Value ?? throw new InvalidOperationException("SqsJsSdkFixturePath assembly metadata is missing.");
+        var directory = Directory.CreateTempSubdirectory("floci-js-sdk-");
+        try
+        {
+            foreach (var file in new[] { "package.json", "package-lock.json", "probe.mjs" })
+            {
+                File.Copy(Path.Combine(fixturePath, file), Path.Combine(directory.FullName, file));
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                await RunProcessAsync("cmd.exe", ["/d", "/c", "npm.cmd", "ci", "--no-audit", "--no-fund"],
+                    directory.FullName, env: null, cancellationToken);
+            }
+            else
+            {
+                await RunProcessAsync(npmPath, ["ci", "--no-audit", "--no-fund"], directory.FullName, env: null, cancellationToken);
+            }
+
+            await using var builder = await CreateFlociAppHostAsync(cancellationToken);
+            var floci = builder.AddFlociForAws("floci-js", options => options.WithRegion("us-east-1").WithCredentials("test", "test"));
+            await using var app = await builder.BuildAsync(cancellationToken);
+            await app.StartAsync(cancellationToken);
+            await app.ResourceNotifications.WaitForResourceHealthyAsync(floci.Resource.Name, cancellationToken);
+
+            var endpoint = app.GetEndpoint(floci.Resource.Name, "http");
+            var authority = endpoint.GetLeftPart(UriPartial.Authority);
+            var env = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["FLOCI_ENDPOINT"] = authority,
+                ["PROBE_MARKER"] = Guid.NewGuid().ToString("N"),
+            };
+            var output = await RunProcessAsync(nodePath, ["probe.mjs"], directory.FullName, env, cancellationToken);
+            // One CreateQueue, plus SendMessage and ReceiveMessage for each client.
+            await Assert.That(output.Trim()).IsEqualTo($"floci-js-sdk-ok:{endpoint.Authority}:5");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static string? FindExecutable(string name)
+    {
+        var pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrEmpty(pathEnv))
+        {
+            return null;
+        }
+
+        foreach (var entry in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(entry, name);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<string> RunProcessAsync(
+        string fileName,
+        string[] arguments,
+        string workingDirectory,
+        IReadOnlyDictionary<string, string>? env,
+        CancellationToken cancellationToken)
+    {
+        var startInfo = new ProcessStartInfo(fileName)
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        if (env is not null)
+        {
+            foreach (var (key, value) in env)
+            {
+                startInfo.Environment[key] = value;
+            }
+        }
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"Failed to start '{fileName}'.");
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+            if (process.ExitCode != 0)
+            {
+                throw new InvalidOperationException(
+                    $"Command '{fileName} {string.Join(' ', arguments)}' exited with code {process.ExitCode}.\n{await stderrTask}");
+            }
+
+            return await stdoutTask;
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync(CancellationToken.None);
+            }
+
+            await Task.WhenAll(stdoutTask, stderrTask);
+        }
+    }
+
     private static async Task<(Uri Endpoint, string InfoEndpoint, string QueueUrl)> RunSingleQueueCheckAsync(
         int? reservedPort, CancellationToken cancellationToken)
     {
@@ -188,7 +328,7 @@ public class FlociEndpointContractTests
             ?? throw new InvalidOperationException("Floci /_floci/info did not report an endpoint.");
 
         using var egress = EmulatorEgressGuard.Allow(endpoint);
-        using var sqs = CreateSqsClient(endpoint);
+        using var sqs = DataVolumePersistenceCheck.CreateSqsClient(endpoint);
         var created = await sqs.CreateQueueAsync(new CreateQueueRequest { QueueName = "restart-q-" + Guid.NewGuid().ToString("N")[..12] }, cancellationToken);
         return (endpoint, infoEndpoint, created.QueueUrl);
     }
@@ -223,6 +363,4 @@ public class FlociEndpointContractTests
 
         throw new InvalidOperationException($"Probe '{probe.Name}' exited 0 without reporting '{sentinel}'.");
     }
-
-    private static AmazonSQSClient CreateSqsClient(Uri endpoint) => DataVolumePersistenceCheck.CreateSqsClient(endpoint);
 }
