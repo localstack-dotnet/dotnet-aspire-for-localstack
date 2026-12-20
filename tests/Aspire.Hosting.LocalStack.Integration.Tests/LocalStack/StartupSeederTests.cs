@@ -1,5 +1,6 @@
 using Amazon.Runtime;
 using Amazon.SimpleEmail;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Amazon.SimpleEmail.Model;
 using static Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure.ProbeScenario;
 
@@ -35,9 +36,10 @@ public class StartupSeederTests
 
             Dictionary<string, DateTimeOffset> completedAt = [with(StringComparer.Ordinal)];
             Dictionary<string, DateTimeOffset> startedRunningAt = [with(StringComparer.Ordinal)];
+            Dictionary<string, DateTimeOffset> healthyAt = [with(StringComparer.Ordinal)];
             await using var app = await builder.BuildAsync(cancellationToken);
             using var watcherCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var watcher = ObserveLifecycleAsync(app.ResourceNotifications, completedAt, startedRunningAt, watcherCts.Token);
+            var watcher = ObserveLifecycleAsync(app.ResourceNotifications, completedAt, startedRunningAt, healthyAt, watcherCts.Token);
 
             try
             {
@@ -55,7 +57,7 @@ public class StartupSeederTests
                 var observedEvents = await watcher;
                 await Assert.That(observedEvents).IsGreaterThan(0);
 
-                await AssertOrderingAsync(graph, completedAt, startedRunningAt);
+                await AssertOrderingAsync(graph, localStack.Resource.Name, completedAt, startedRunningAt, healthyAt);
                 return result;
             }
             finally
@@ -168,9 +170,15 @@ public class StartupSeederTests
 
     private static async Task AssertOrderingAsync(
         SeederGraph graph,
+        string localStackName,
         Dictionary<string, DateTimeOffset> completedAt,
-        Dictionary<string, DateTimeOffset> startedRunningAt)
+        Dictionary<string, DateTimeOffset> startedRunningAt,
+        Dictionary<string, DateTimeOffset> healthyAt)
     {
+        // The unrelated workload declares no wait, so it must finish before the emulator first reports healthy.
+        // A WaitFor(localStack) or WaitForCompletion(seeder) on it would push its completion past that point.
+        await Assert.That(completedAt[graph.Unrelated.Name]).IsLessThan(healthyAt[localStackName]);
+
         await Assert.That(startedRunningAt[graph.ProjectConsumer.Name])
             .IsGreaterThanOrEqualTo(completedAt[graph.ProjectSeeder.Name]);
         await Assert.That(startedRunningAt[graph.ContainerConsumer.Name])
@@ -182,6 +190,7 @@ public class StartupSeederTests
         ResourceNotificationService notifications,
         Dictionary<string, DateTimeOffset> completedAt,
         Dictionary<string, DateTimeOffset> startedRunningAt,
+        Dictionary<string, DateTimeOffset> healthyAt,
         CancellationToken cancellationToken)
     {
         var count = 0;
@@ -201,6 +210,11 @@ public class StartupSeederTests
                 if (KnownResourceStates.TerminalStates.Contains(state ?? string.Empty, StringComparer.Ordinal))
                 {
                     completedAt.TryAdd(name, now);
+                }
+
+                if (update.Snapshot.HealthStatus == HealthStatus.Healthy)
+                {
+                    healthyAt.TryAdd(name, now);
                 }
             }
         }
