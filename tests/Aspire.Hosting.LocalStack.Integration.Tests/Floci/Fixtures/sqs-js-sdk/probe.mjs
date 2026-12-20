@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { SQSClient, CreateQueueCommand, SendMessageCommand, ReceiveMessageCommand } from "@aws-sdk/client-sqs";
+
+assert.deepEqual(Object.keys(process.env).sort(), ["FLOCI_ENDPOINT", "PATH", "PROBE_MARKER"],
+  "The probe must receive only its explicit environment keys.");
+
+const { SQSClient, CreateQueueCommand, SendMessageCommand, ReceiveMessageCommand } = await import("@aws-sdk/client-sqs");
 
 const endpoint = process.env.FLOCI_ENDPOINT;
 const marker = process.env.PROBE_MARKER;

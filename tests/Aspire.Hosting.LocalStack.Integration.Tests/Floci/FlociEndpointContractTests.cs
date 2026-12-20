@@ -200,14 +200,21 @@ public class FlociEndpointContractTests
                 File.Copy(Path.Combine(fixturePath, file), Path.Combine(directory.FullName, file));
             }
 
+            var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+            var installEnvironment = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["PATH"] = path,
+                ["npm_config_cache"] = Path.Combine(directory.FullName, "npm-cache"),
+            };
+            string[] installArguments = ["ci", "--ignore-scripts", "--no-audit", "--no-fund"];
             if (OperatingSystem.IsWindows())
             {
-                await RunProcessAsync("cmd.exe", ["/d", "/c", "npm.cmd", "ci", "--no-audit", "--no-fund"],
-                    directory.FullName, env: null, cancellationToken);
+                await RunProcessAsync(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "npm.cmd", .. installArguments],
+                    directory.FullName, installEnvironment, cancellationToken);
             }
             else
             {
-                await RunProcessAsync(npmPath, ["ci", "--no-audit", "--no-fund"], directory.FullName, env: null, cancellationToken);
+                await RunProcessAsync(npmPath, installArguments, directory.FullName, installEnvironment, cancellationToken);
             }
 
             await using var builder = await CreateFlociAppHostAsync(cancellationToken);
@@ -220,6 +227,7 @@ public class FlociEndpointContractTests
             var authority = endpoint.GetLeftPart(UriPartial.Authority);
             var env = new Dictionary<string, string>(StringComparer.Ordinal)
             {
+                ["PATH"] = path,
                 ["FLOCI_ENDPOINT"] = authority,
                 ["PROBE_MARKER"] = Guid.NewGuid().ToString("N"),
             };
@@ -257,7 +265,7 @@ public class FlociEndpointContractTests
         string fileName,
         string[] arguments,
         string workingDirectory,
-        IReadOnlyDictionary<string, string>? env,
+        IReadOnlyDictionary<string, string> environment,
         CancellationToken cancellationToken)
     {
         var startInfo = new ProcessStartInfo(fileName)
@@ -272,12 +280,11 @@ public class FlociEndpointContractTests
             startInfo.ArgumentList.Add(argument);
         }
 
-        if (env is not null)
+        // The trusted integration profile can carry a LocalStack activation token.
+        startInfo.Environment.Clear();
+        foreach (var (key, value) in environment)
         {
-            foreach (var (key, value) in env)
-            {
-                startInfo.Environment[key] = value;
-            }
+            startInfo.Environment[key] = value;
         }
 
         using var process = Process.Start(startInfo)
