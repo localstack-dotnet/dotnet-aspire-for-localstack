@@ -108,6 +108,19 @@ shipped type or changing an interface existing consumers implement. Check source
 binary compatibility for the retained contract on both target frameworks. See
 [quality gates](quality-gates.md#package-and-runtime-evidence).
 
+### Access non-public upstream members through guarded accessors
+
+On .NET 10 and later, use `UnsafeAccessor` with `UnsafeAccessorType` for an inaccessible
+declaring type. Do not use reflection or a suppression to read the member. Before each
+accessor call on an instance, check its exact ordinal type name and that its assembly is
+the assembly of a known public type from the dependency. The accessor does not check that
+the instance has the required type.
+
+Fail closed on a matching name from another assembly, an unavailable member, or an invalid
+result. Test the accessor against objects created by the real public upstream API and test
+the failure paths. Record the pinned dependency and the removal condition in
+[Upstream Watch](../upstream-watch.md).
+
 ### Keep C# 15 portable across the package targets
 
 Set `LangVersion` explicitly to `15` in [the shared build properties](../../Directory.Build.props).

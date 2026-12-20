@@ -346,9 +346,9 @@ can carry one ([ADR 0006](../adr/0006-auto-wire-by-reach-inspect-everything.md))
   constructs). A bare `WaitFor(stack)` adds only a wait relationship and does not
   auto-wire a container; literal text equal to a resolved output does not either.
   Because `Aspire.Hosting.AWS` keeps both annotations and their `TargetResource`
-  properties internal, the lookup checks the exact ordinal target name and fails
-  closed before any workload starts if the expected readable `string` property is
-  absent or changed ([Upstream Watch](../upstream-watch.md#live-internal-aws-hosting-types-recognized-by-name)).
+  properties internal, guarded accessors read the target after checking the annotation's
+  full name and assembly. A mismatched assembly or invalid accessor result fails closed
+  before any workload starts ([Upstream Watch](../upstream-watch.md#live-internal-aws-hosting-types-recognized-by-name)).
   A container that Aspire builds from a Dockerfile is application code and needs
   no signal.
 - The Lambda test tool and the API Gateway emulator are recognized by type and

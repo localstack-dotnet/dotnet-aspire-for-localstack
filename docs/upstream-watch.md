@@ -99,18 +99,18 @@ Both annotations keep `TargetResource` internal, with no public interface or `To
 The package recognizes `SDKResourceAnnotation`, the pollers, and both reference annotations
 by exact ordinal full name for auto-wiring. `AwsUpstreamTypes.ReferencesAwsResource` reads
 `TargetResource` on `CloudFormationReferenceAnnotation` and `ConstructReferenceAnnotation`
-under a single paired `#pragma warning disable S3011` / `#pragma warning restore S3011`
-and matches the container name ordinally so bare `WaitFor(stack)` stays un-wired while
-whole-stack, individual-output, and CDK-construct consumers are auto-wired. If an annotation
-of either recognized full name lacks a readable `string TargetResource` property (or returns
-`null`), auto-wiring fails closed before any workload starts with an `InvalidOperationException`
-naming the stack or construct resource, the annotation type, and the `Aspire.Hosting.AWS`
-assembly version.
+through a separate `UnsafeAccessor` marked with `UnsafeAccessorType` for each annotation.
+Before calling the accessor it requires the exact full name and the assembly that defines
+`IAWSResource`. The returned name is matched ordinally so bare `WaitFor(stack)` stays
+un-wired while whole-stack, individual-output, and CDK-construct consumers are auto-wired.
+A matching name from another assembly, a `MissingMemberException` or `TypeLoadException`
+at the accessor, or a null result fails closed before any workload starts with an
+`InvalidOperationException` naming the stack or construct resource, the annotation type,
+and the `Aspire.Hosting.AWS` assembly version.
 [`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs)
-pins all five full names, the non-public `string TargetResource` shape
-(`Reference_Annotations_Expose_A_NonPublic_String_TargetResource`), exact ordinal matching
-(`ReferencesAwsResource_Matches_Only_The_Exact_Ordinal_Target_Name`), and the fail-closed path
-(`ReferencesAwsResource_Fails_Closed_When_TargetResource_Shape_Changes`).
+pins all five full names, reads real annotations created through the public AWS hosting APIs
+(`ReferencesAwsResource_Reads_The_Consumer_From_Real_Aws_Annotations`), and checks exact ordinal
+matching, assembly identity, and fail-closed accessor errors.
 [`WorkloadAutoWireTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AutoWire/WorkloadAutoWireTests.cs)
 exercises wait-only, whole-stack, individual-output, CDK-construct, and literal-text containers
 sharing a stack in both declaration orders and with an imported stack. Run both suites when
@@ -121,11 +121,11 @@ to expose the referencing resource publicly — either public marker annotations
 CloudFormation and CDK resources carrying the target resource name, or standard `Reference`
 relationships emitted by `WithReference(stack)`, `WithEnvironment(name, StackOutputReference)`,
 and construct `WithReference`/`WithEnvironment` — so hosting integrations can distinguish
-consumers from bare `WaitFor(stack)` without non-public reflection (`S3011`).
+consumers from bare `WaitFor(stack)` through a public contract.
 
 **Removal condition:** `Aspire.Hosting.AWS` exposes the referencing resource publicly and
 passes the same recognition, ordinal-matching, and wait-vs-reference contract. Replace name
-recognition and the `S3011` reflection lookup, and update `AwsUpstreamTypesTests` to exercise
+recognition and the internal accessors, and update `AwsUpstreamTypesTests` to exercise
 that public seam.
 
 ## Live: CDK asset uploads are redirected through process-global AWS SDK hooks
