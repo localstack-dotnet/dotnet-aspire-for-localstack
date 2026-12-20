@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Aspire.Hosting.LocalStack.LocalStack;
 
 namespace LocalStack.Tools.Catalog;
 
@@ -458,6 +459,14 @@ internal static partial class CatalogValidator
         LedgerDocument ledger,
         SourcesLockDocument sourcesLock)
     {
+        var pinnedImage = LocalStackRuntimeCatalog.Production.Current;
+        var boundImage = new LocalStackRuntimeImage(binding.ImageRegistry, binding.ImageName, binding.ImageTag, Digest: null);
+        if (boundImage != pinnedImage)
+        {
+            throw new InvalidDataException(
+                $"LocalStack current binding image '{boundImage.Registry}/{boundImage.Image}:{boundImage.Tag}' does not match the pinned image '{pinnedImage.Registry}/{pinnedImage.Image}:{pinnedImage.Tag}'. Capture the pinned image and update the binding.");
+        }
+
         var ledgerRevision = ledger.Vendors[LocalStackCurrentVendorId].Version;
         if (!string.Equals(binding.CoverageRevision, ledgerRevision, StringComparison.Ordinal)
             || !string.Equals(binding.CoverageRevision, sourcesLock.LocalStackCurrentRef, StringComparison.Ordinal))

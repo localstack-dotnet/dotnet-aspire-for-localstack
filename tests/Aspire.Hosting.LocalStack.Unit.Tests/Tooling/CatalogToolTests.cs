@@ -63,7 +63,8 @@ public sealed class CatalogToolTests : IDisposable
         // LocalStack current and legacy maps.
         await Assert.That(LocalStackServiceCatalog.Current.Count).IsEqualTo(125);
         await Assert.That(LocalStackServiceCatalog.Legacy.Count).IsEqualTo(36);
-        await Assert.That(LocalStackServiceCatalog.CurrentImageTag).IsEqualTo("2026.11.1");
+        var binding = await ReadCurrentBindingAsync(_repoRoot);
+        await Assert.That(LocalStackServiceCatalog.CurrentImageTag).IsEqualTo(binding["imageTag"]!.GetValue<string>());
         await Assert.That(LocalStackServiceCatalog.LegacyVersion).IsEqualTo("4.14.0");
         await Assert.That(FlociServiceCatalog.VendorVersion).IsEqualTo("2.5.0");
     }
@@ -347,7 +348,8 @@ public sealed class CatalogToolTests : IDisposable
     public async Task Refuses_LocalStack_Current_Binding_Hash_And_Coverage_Revision_Mismatches()
     {
         var hashRoot = await CopyCurrentPinAsync();
-        await File.AppendAllTextAsync(Path.Combine(hashRoot, "catalog/captures/localstack-current-2026.11.1-health.json"), " ");
+        var hashBinding = await ReadCurrentBindingAsync(hashRoot);
+        await File.AppendAllTextAsync(Path.Combine(hashRoot, CaptureRelativePath(hashBinding)), " ");
         var hashError = await Assert.ThrowsAsync<InvalidDataException>(
             () => CatalogTool.CheckAsync(hashRoot, CancellationToken.None));
         await Assert.That(hashError!.Message).Contains("SHA-256 mismatch");
@@ -372,6 +374,27 @@ public sealed class CatalogToolTests : IDisposable
     }
 
     [Test]
+    [Arguments("imageRegistry", "mirror.example")]
+    [Arguments("imageName", "localstack/localstack-pro")]
+    [Arguments("imageTag", "2026.12.1")]
+    public async Task Offline_Check_Rejects_A_Binding_For_A_Different_Current_Image(string field, string changedValue)
+    {
+        var root = await CopyCurrentPinAsync();
+        var bindingPath = Path.Combine(root, CatalogTool.CurrentBindingRelativePath);
+        var binding = await ReadCurrentBindingAsync(root);
+        binding[field] = changedValue;
+        await File.WriteAllTextAsync(bindingPath, binding.ToJsonString());
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(
+            () => CatalogTool.CheckAsync(root, CancellationToken.None));
+
+        var boundImage = $"{binding["imageRegistry"]}/{binding["imageName"]}:{binding["imageTag"]}";
+        var current = LocalStackRuntimeCatalog.Production.Current;
+        await Assert.That(error!.Message).IsEqualTo(
+            $"LocalStack current binding image '{boundImage}' does not match the pinned image '{current.Registry}/{current.Image}:{current.Tag}'. Capture the pinned image and update the binding.");
+    }
+
+    [Test]
     public async Task Enforces_Ledger_Current_Health_Capture_Rule_Including_Pinpoint_Exception()
     {
         var unexpectedRoot = await CopyCurrentPinAsync();
@@ -393,18 +416,24 @@ public sealed class CatalogToolTests : IDisposable
 
     private static async Task WriteCaptureAndUpdateBindingHashAsync(string root, string captureJson)
     {
-        var capturePath = Path.Combine(root, "catalog/captures/localstack-current-2026.11.1-health.json");
+        var binding = await ReadCurrentBindingAsync(root);
+        var capturePath = Path.Combine(root, CaptureRelativePath(binding));
         var captureBytes = Encoding.UTF8.GetBytes(captureJson);
         await File.WriteAllBytesAsync(capturePath, captureBytes);
         var bindingPath = Path.Combine(root, CatalogTool.CurrentBindingRelativePath);
-        var bindingNode = JsonNode.Parse(await File.ReadAllTextAsync(bindingPath))!.AsObject();
-        bindingNode["captureSha256"] = CatalogValidator.ComputeSha256Hex(captureBytes);
-        await File.WriteAllTextAsync(bindingPath, bindingNode.ToJsonString());
+        binding["captureSha256"] = CatalogValidator.ComputeSha256Hex(captureBytes);
+        await File.WriteAllTextAsync(bindingPath, binding.ToJsonString());
     }
+
+    private static async Task<JsonObject> ReadCurrentBindingAsync(string root) =>
+        JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root, CatalogTool.CurrentBindingRelativePath)))!.AsObject();
+
+    private static string CaptureRelativePath(JsonObject binding) => "catalog/" + binding["captureFile"]!.GetValue<string>();
 
     private async Task<string> CopyCurrentPinAsync()
     {
         var dir = Path.Combine(_workspace.FullName, Guid.NewGuid().ToString("N"));
+        var binding = await ReadCurrentBindingAsync(_repoRoot);
         string[] files =
         [
             CatalogTool.LockRelativePath,
@@ -412,7 +441,7 @@ public sealed class CatalogToolTests : IDisposable
             CatalogTool.SourcesLockRelativePath,
             CatalogTool.FlociSnapshotRelativePath,
             CatalogTool.CurrentBindingRelativePath,
-            "catalog/captures/localstack-current-2026.11.1-health.json",
+            CaptureRelativePath(binding),
             CatalogCodeGenerator.EnumRelativePath,
             CatalogCodeGenerator.LocalStackMapRelativePath,
             CatalogCodeGenerator.FlociMapRelativePath,
