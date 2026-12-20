@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using Amazon;
+using CdkApp = Amazon.CDK.App;
 using Amazon.Runtime.CredentialManagement;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
@@ -9,6 +10,7 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 internal static class CdkBootstrapProvisioningProcess
 {
     internal const string Command = "--verify-cdk-bootstrap";
+    internal const string WarmJsiiPackageCacheCommand = "--warm-jsii-package-cache";
     private const string CredentialsFileName = "credentials";
     private const string HomeDirectoryName = "home";
     private const string JsiiPackageCacheRootKey = "JSII_RUNTIME_PACKAGE_CACHE_ROOT";
@@ -42,8 +44,6 @@ internal static class CdkBootstrapProvisioningProcess
             var config = Path.Combine(directory.FullName, "config");
             await File.WriteAllTextAsync(credentials, string.Empty);
             await File.WriteAllTextAsync(config, string.Empty);
-            var home = directory.CreateSubdirectory(HomeDirectoryName).FullName;
-
             var start = CreateStartInfo(Command);
             start.ArgumentList.Add(directory.FullName);
             start.ArgumentList.Add(existingStatus ?? string.Empty);
@@ -53,23 +53,43 @@ internal static class CdkBootstrapProvisioningProcess
             start.Environment["AWS_CONFIG_FILE"] = config;
             start.Environment["AWS_SHARED_CREDENTIALS_FILE"] = credentials;
             start.Environment["AWS_EC2_METADATA_DISABLED"] = "true";
-            start.Environment["HOME"] = home;
-            start.Environment["USERPROFILE"] = home;
-            start.Environment["APPDATA"] = home;
-            start.Environment["LOCALAPPDATA"] = home;
-            start.Environment["TMPDIR"] = directory.FullName;
-            start.Environment["TMP"] = directory.FullName;
-            start.Environment["TEMP"] = directory.FullName;
-            // jsii keeps its package cache under the home or local app data folder, which is new for every case,
-            // so each child would extract the CDK packages again. One cache for the test run keeps the identity
-            // isolation above; jsii locks each cache entry, so concurrent children can share it.
-            start.Environment[JsiiPackageCacheRootKey] = JsiiPackageCache.Value.FullName;
+            IsolateUserFolders(start, directory);
             await AssertSuccessfulExitAsync(start, failBootstrap);
         }
         finally
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    /// <summary>
+    /// Extracts the CDK packages into the shared jsii package cache once, before any case starts its own deadline.
+    /// </summary>
+    internal static async Task WarmJsiiPackageCacheAsync()
+    {
+        var directory = Directory.CreateTempSubdirectory("jsii-package-cache-warmup-");
+        try
+        {
+            var start = CreateStartInfo(WarmJsiiPackageCacheCommand);
+            IsolateUserFolders(start, directory);
+            // A cold extraction takes more than a minute on a Windows runner. This limit only stops a hung setup.
+            var exitCode = await RunToExitAsync(start, TimeSpan.FromMinutes(5));
+            if (exitCode != 0)
+            {
+                throw new InvalidOperationException($"Loading the CDK packages into the jsii package cache failed with exit code {exitCode}.");
+            }
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    internal static int LoadCdkPackagesInChild()
+    {
+        // Creating an app makes jsii load the CDK packages, which extracts them into the package cache.
+        _ = new CdkApp();
+        return 0;
     }
 
     internal static void DeleteJsiiPackageCache()
@@ -104,8 +124,32 @@ internal static class CdkBootstrapProvisioningProcess
 
     internal static async Task AssertSuccessfulExitAsync(ProcessStartInfo start, bool failBootstrap)
     {
+        var result = (ChildResult)await RunToExitAsync(start, TimeSpan.FromSeconds(90));
+        var label = Enum.IsDefined(result) ? result.ToString() : "UnexpectedChildExit";
+        var scenario = failBootstrap ? "BootstrapFailure" : "BootstrapDeployment";
+        await Assert.That(result == ChildResult.Success).IsTrue().Because($"{scenario}: {label}");
+    }
+
+    private static void IsolateUserFolders(ProcessStartInfo start, DirectoryInfo directory)
+    {
+        var home = directory.CreateSubdirectory(HomeDirectoryName).FullName;
+        start.Environment["HOME"] = home;
+        start.Environment["USERPROFILE"] = home;
+        start.Environment["APPDATA"] = home;
+        start.Environment["LOCALAPPDATA"] = home;
+        start.Environment["TMPDIR"] = directory.FullName;
+        start.Environment["TMP"] = directory.FullName;
+        start.Environment["TEMP"] = directory.FullName;
+        // jsii keeps its package cache under the home or local app data folder, which is new for every child,
+        // so each child would extract the CDK packages again. One cache for the test run keeps the identity
+        // isolation above; jsii locks each cache entry, so concurrent children can share it.
+        start.Environment[JsiiPackageCacheRootKey] = JsiiPackageCache.Value.FullName;
+    }
+
+    private static async Task<int> RunToExitAsync(ProcessStartInfo start, TimeSpan limit)
+    {
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the CDK provisioning test process.");
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        using var deadline = new CancellationTokenSource(limit);
         // The process exit code is the entire protocol; neither output stream is trusted.
         var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null, deadline.Token);
         var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, deadline.Token);
@@ -123,10 +167,7 @@ internal static class CdkBootstrapProvisioningProcess
             }
         }
 
-        var result = (ChildResult)process.ExitCode;
-        var label = Enum.IsDefined(result) ? result.ToString() : "UnexpectedChildExit";
-        var scenario = failBootstrap ? "BootstrapFailure" : "BootstrapDeployment";
-        await Assert.That(result == ChildResult.Success).IsTrue().Because($"{scenario}: {label}");
+        return process.ExitCode;
     }
 
     internal static async Task<int> RunInChildAsync(string directory, string? existingStatus, string expectedChangeSet, bool failBootstrap)
