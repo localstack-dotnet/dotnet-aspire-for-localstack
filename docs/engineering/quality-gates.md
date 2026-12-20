@@ -146,6 +146,14 @@ earlier release. Neither check sweeps the entire previous-release surface or exe
 both assets at runtime. Review enforces the extra comparisons needed for broader claims.
 Do not call a package compatible with a runtime or consumer path that was not exercised.
 
+Run `dotnet tools/localstack-tool.cs -- check-export <new-output-directory>` to verify
+the packed candidate's `polyglot` tag and its TypeScript and Go API exports.
+The check compares the public C# graph and compares each generic extension's exported
+targets with the [approved snapshot](../../tools/LocalStack.Tools/ExportContractTargets.json).
+When an Aspire upgrade or an export change alters those targets, review the actual
+target list in the failure output, update the snapshot for the affected language and
+extension, and review the snapshot diff in the pull request.
+
 Keep failing diagnostics available through the route's report handling. Review the outcome
 and the case inventory before signing off. Use [workflow](workflow.md#review-delivery-and-release)
 for the delivery decision and [slop review](slop-review.md#apply-the-rubric-to-the-diff) for the diff review.
