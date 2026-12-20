@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(AllTargetFrameworks)</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <ContinuousIntegrationBuild>false</ContinuousIntegrationBuild>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Azure"/>
+    <PackageReference Include="Aspire.Hosting.Azure.Storage"/>
+    <PackageReference Include="Aspire.Hosting.Dotnet"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Aspire.Hosting.LocalStack.Azure\Aspire.Hosting.LocalStack.Azure.csproj"/>
+    <ProjectReference Include="..\Aspire.Hosting.LocalStack.Azure.Integration.AppHost\Aspire.Hosting.LocalStack.Azure.Integration.AppHost.csproj"/>
+    <ProjectReference Include="..\Aspire.Hosting.LocalStack.Azure.Integration.Workload\Aspire.Hosting.LocalStack.Azure.Integration.Workload.csproj"
+                      ReferenceOutputAssembly="false"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="WorkloadProjectPath"
+                      Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Aspire.Hosting.LocalStack.Azure.Integration.Workload/Aspire.Hosting.LocalStack.Azure.Integration.Workload.csproj'))"/>
+  </ItemGroup>
+
+</Project>

@@ -1,6 +1,6 @@
 # Upstream Watch
 
-Date: 2026-11-30
+Date: 2026-12-20
 
 Defects that live in upstream code, not in this package. Each entry records the evidence, what this repository does in the meantime, and the trigger that closes it. A workaround here is a holding position with an exit, never a design.
 
@@ -241,6 +241,67 @@ which only the unit test project references. Run it when updating that pin in
 **Removal condition:** the toolkit implements this package's backend contract, or
 this package contributes the bridge. Replace the name check with the contract and
 retire the contract test.
+
+## Live: CommunityToolkit Floci Azure emulator recognized by name
+
+`CommunityToolkit.Aspire.Hosting.Floci` 17.0.0 declares its Azure emulator as the
+public `FlociAzureContainerResource`, deriving from the shared abstract
+`FlociContainerResource` base used by the toolkit's AWS and GCP emulators.
+
+`LocalStack.Aspire.Hosting.Azure` recognizes `FlociAzureContainerResource` and its
+subclasses by exact ordinal full name (`CommunityToolkitAzureTypes`) so the Azure
+package does not reference the toolkit. It does not match the shared base, so
+toolkit AWS and GCP emulators remain allowed alongside an enabled Azure emulator.
+[`CommunityToolkitAzureTypesTests`](../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/CommunityToolkitAzureTypesTests.cs)
+pins the full name, assembly, and hierarchy against the pinned toolkit package.
+
+**Removal condition:** the toolkit implements this package's Azure backend contract,
+or this package contributes the bridge. Replace the name check with the contract and
+retire the contract test.
+
+## Live: Azure.Core EnvironmentCredential performs MSAL instance discovery without an environment opt-out
+
+In `Aspire.Azure.Storage.Blobs` 17.0.0 (`Microsoft.Extensions.Azure` 1.14.1, `Azure.Core`
+1.63.0, and `Microsoft.Identity.Client` 4.90.0), an unchanged `AddAzureBlobServiceClient`
+registration builds `new DefaultAzureCredential(false)` and neither `EnvironmentCredential`
+nor `DefaultAzureCredential` exposes an environment variable or configuration binding for
+`TokenCredentialOptions.DisableInstanceDiscovery`. When `AZURE_TOKEN_CREDENTIALS=EnvironmentCredential`
+is used with a non-Microsoft `AZURE_AUTHORITY_HOST`, `Microsoft.Identity.Client` 4.90.0
+`NetworkMetadataProvider.ComputeHttpEndpoint` queries
+`https://login.microsoftonline.com/common/discovery/instance?api-version=1.1` for cloud
+instance discovery.
+
+**Current handling:** Floci Azure `0.20.0` avoids this path by serving the native
+App Service Managed Identity protocol at `/msi/token` (`AZURE_TOKEN_CREDENTIALS=ManagedIdentityCredential`,
+`IDENTITY_ENDPOINT`, `IDENTITY_HEADER`), which acquires local tokens without MSAL instance
+discovery or developer fallback. On `localstack/localstack-azure:2026.12.0`, a token-authenticated
+diagnostic probe ([`LocalStackAzureDiagnosticProbeTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureDiagnosticProbeTests.cs))
+observed `404` on `/msi/token` (and `/metadata/identity/oauth2/token` in a separate probe);
+`AddLocalStackForAzure` therefore does not wire workload OAuth or fake a Managed Identity endpoint.
+
+**Closing trigger:** `Azure.Core` adds an environment or configuration opt-out for
+MSAL instance discovery honored by `Aspire.Azure.Storage.Blobs`, or LocalStack Azure
+exposes a native Managed Identity token endpoint. Verify zero public DNS lookups from an
+unchanged `AddAzureBlobServiceClient` workload and retire this entry.
+
+## Live: Floci Azure per-run certificates publish no CRL or OCSP endpoints
+
+`floci/floci-az:0.20.0` generates a per-run self-signed CA (`GET /_floci/tls-cert`) and
+leaf server certificate at container startup. Inspection of both certificates with
+`openssl x509 -noout -text` on 2026-12-20 shows neither a CRL Distribution Points (CDP)
+extension nor an Authority Information Access (OCSP) extension on either certificate.
+
+**Current handling:** [`FlociAzureCaTrust`](../src/Aspire.Hosting.LocalStack.Azure/Floci/FlociAzureCaTrust.cs)
+validates the server certificate chain and hostname against only Floci's per-run CA via
+`X509ChainTrustMode.CustomRootTrust` (rejecting wrong CAs, pinned by
+[`FlociAzureIdentityAndAddressTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/FlociAzureIdentityAndAddressTests.cs)),
+and sets `X509RevocationMode.NoCheck` to avoid both `RevocationStatusUnknown` failures on
+the CDP/OCSP-free self-signed certificate and any outbound public revocation lookup.
+
+**Closing trigger:** Floci Azure publishes a local loopback/container-network CRL or OCSP
+endpoint on its generated certificates (with no public CDP/OCSP URL). Switch
+`FlociAzureCaTrust` to local revocation checking, verify zero public network calls under
+`--internal`, and close this entry.
 
 ## Live: LocalStack.Client identical-value contract
 

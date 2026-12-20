@@ -1,0 +1,304 @@
+using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure;
+using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Aspire.Hosting.LocalStack.Azure.Bridge;
+
+/// <summary>
+/// Wires Azure-path workloads (those referencing an adopted Azure resource or the enabled Azure emulator)
+/// with local identity, caller-scoped CA trust on Floci Azure, inherited host key masking, and read-only
+/// sentinel inspection. Leaves Azurite-only, wait-only, and unrelated workloads untouched.
+/// </summary>
+internal static partial class AzureWorkloadAutoWire
+{
+    private const string AspireDashboardName = "aspire-dashboard";
+    private const string ReferenceRelationshipType = "Reference";
+
+    internal static void WireAndInspectModel(
+        IDistributedApplicationBuilder builder,
+        DistributedApplicationModel model,
+        IAzureEmulatorBackend emulator,
+        ILogger? startupLogger = null,
+        Func<bool>? isWindows = null,
+        Func<bool>? isMacOs = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(emulator);
+
+        if (!builder.ExecutionContext.IsRunMode)
+        {
+            return;
+        }
+
+        if (emulator is FlociAzureResource floci)
+        {
+            EnsureFlociCaReadySubscription(builder, floci);
+        }
+
+        var checkWindows = isWindows ?? OperatingSystem.IsWindows;
+        var checkMacOs = isMacOs ?? OperatingSystem.IsMacOS;
+
+        foreach (var resource in model.Resources)
+        {
+            if (ShouldSkipResource(resource, emulator)
+                || resource is not IResourceWithEnvironment
+                || !ReferencesAdoptedAzureResource(resource, emulator)
+                || resource.Annotations.OfType<AzureWorkloadAutoWiredAnnotation>()
+                    .Any(annotation => ReferenceEquals(annotation.Emulator, emulator)))
+            {
+                continue;
+            }
+
+            WireSingleWorkload(builder, resource, emulator, startupLogger, checkWindows(), checkMacOs());
+        }
+    }
+
+    private static void EnsureFlociCaReadySubscription(IDistributedApplicationBuilder builder, FlociAzureResource floci)
+    {
+        if (floci.CaReadySubscribed)
+        {
+            return;
+        }
+
+        floci.CaReadySubscribed = true;
+        builder.Eventing.Subscribe<ResourceReadyEvent>(floci, async (_, ct) =>
+        {
+            if (floci.PrimaryEndpoint.IsAllocated)
+            {
+                await floci.EnsureCaBundleWrittenAsync(ct).ConfigureAwait(false);
+            }
+        });
+    }
+
+    private static void WireSingleWorkload(
+        IDistributedApplicationBuilder builder,
+        IResource resource,
+        IAzureEmulatorBackend emulator,
+        ILogger? startupLogger,
+        bool isWindows,
+        bool isMacOs)
+    {
+        var isContainer = resource.IsContainer();
+        var inheritsAppHostEnvironment = InheritsAppHostEnvironment(resource);
+        if (emulator is FlociAzureResource flociEmulator)
+        {
+            WireFlociWorkload(builder, resource, flociEmulator, isContainer, startupLogger, isWindows, isMacOs);
+        }
+        else if (inheritsAppHostEnvironment)
+        {
+            // Mask inherited host ambient Azure identity keys on Azure-path host executables
+            // while leaving explicit non-empty model values visible to the sentinel below.
+            resource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
+            {
+                if (!context.ExecutionContext.IsPublishMode)
+                {
+                    WorkloadIdentity.MaskInheritedAmbientAzureKeys(context.EnvironmentVariables);
+                }
+
+                return Task.CompletedTask;
+            }));
+        }
+
+        // Attach the read-only sentinel AFTER workload identity/mask callbacks on Azure-path workloads.
+        resource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
+        {
+            if (!context.ExecutionContext.IsPublishMode)
+            {
+                AzureIdentitySentinel.InspectEnvironment(
+                    resource.Name,
+                    context.EnvironmentVariables,
+                    isContainer,
+                    inheritsAppHostEnvironment);
+            }
+
+            return Task.CompletedTask;
+        }));
+
+        resource.Annotations.Add(new AzureWorkloadAutoWiredAnnotation(emulator));
+    }
+
+    internal static bool ReferencesAdoptedAzureResource(IResource workload, IAzureEmulatorBackend emulator)
+    {
+        if (AzureCloudEmulatorReference.References(workload, emulator))
+        {
+            return true;
+        }
+
+        return workload.Annotations
+            .OfType<ResourceRelationshipAnnotation>()
+            .Any(relationship =>
+                string.Equals(relationship.Type, ReferenceRelationshipType, StringComparison.Ordinal)
+                && IsOrHasAdoptedAncestor(relationship.Resource, emulator));
+    }
+
+    private static bool InheritsAppHostEnvironment(IResource resource) =>
+        resource is ExecutableResource or ProjectResource;
+
+    private static bool TryGetUnsupportedHostTrustReason(
+        IResource workload,
+        bool isWindows,
+        bool isMacOs,
+        out string reason)
+    {
+        if (isWindows && IsDotnetHostResource(workload))
+        {
+            reason = workload is ProjectResource
+                ? "Aspire disables custom certificate trust (CertificateTrustScope.None) for .NET projects on Windows (Schannel)"
+                : "this package skips OpenSSL certificate trust injection for .NET host executables on Windows because .NET uses Schannel rather than SSL_CERT_DIR/SSL_CERT_FILE";
+            return true;
+        }
+
+        if (workload.TryGetLastAnnotation<CertificateAuthorityCollectionAnnotation>(out var caAnnotation)
+            && caAnnotation.Scope == CertificateTrustScope.None)
+        {
+            reason = "the resource configured CertificateTrustScope.None, so Floci's per-run CA will not be trusted by this workload";
+            return true;
+        }
+
+        if (isMacOs && IsDotnetHostResource(workload))
+        {
+            reason = ".NET host processes on macOS use Apple Keychain/SecTrust rather than OpenSSL SSL_CERT_DIR/SSL_CERT_FILE";
+            return true;
+        }
+
+        reason = string.Empty;
+        return false;
+    }
+
+    private static bool IsDotnetHostResource(IResource resource) =>
+        resource is ProjectResource
+        || (resource is ExecutableResource executable
+            && string.Equals(Path.GetFileNameWithoutExtension(executable.Command), "dotnet", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsOrHasAdoptedAncestor(IResource target, IAzureEmulatorBackend emulator)
+    {
+        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
+        var current = target;
+        while (current is not null && visited.Add(current))
+        {
+            if (ReferenceEquals(current, emulator))
+            {
+                return true;
+            }
+
+            if (current.Annotations.OfType<AzureAdoptedResourceAnnotation>()
+                .Any(annotation => ReferenceEquals(annotation.Emulator, emulator)))
+            {
+                return true;
+            }
+
+            current = current is IResourceWithParent withParent ? withParent.Parent : null;
+        }
+
+        return false;
+    }
+
+    private static void WireFlociWorkload(
+        IDistributedApplicationBuilder builder,
+        IResource workload,
+        FlociAzureResource floci,
+        bool isContainer,
+        ILogger? startupLogger,
+        bool isWindows,
+        bool isMacOs)
+    {
+        if (workload is IResourceWithWaitSupport
+            && !workload.Annotations.OfType<WaitAnnotation>().Any(wait => ReferenceEquals(wait.Resource, floci)))
+        {
+            workload.Annotations.Add(new WaitAnnotation(floci, WaitType.WaitUntilHealthy));
+        }
+
+        if (isContainer)
+        {
+            if (!workload.Annotations.OfType<ContainerMountAnnotation>()
+                .Any(static mount => string.Equals(mount.Target, FlociAzureResource.ContainerScopedCaMountPath, StringComparison.Ordinal)))
+            {
+                workload.Annotations.Add(new ContainerMountAnnotation(
+                    floci.ScopedCaBundleDirectory,
+                    FlociAzureResource.ContainerScopedCaMountPath,
+                    ContainerMountType.BindMount,
+                    isReadOnly: true));
+            }
+        }
+        else if (TryGetUnsupportedHostTrustReason(workload, isWindows, isMacOs, out var unsupportedReason))
+        {
+            LogHostTrustWarning(startupLogger, workload.Name, floci.Name, unsupportedReason);
+        }
+        else if (!TryAttachCertificateAuthorityCollection(builder, workload, floci.CertificateAuthorityCollection))
+        {
+            LogHostTrustWarning(
+                startupLogger,
+                workload.Name,
+                floci.Name,
+                $"host resource type '{workload.GetType().Name}' does not support Aspire CertificateAuthorityCollection attachment");
+        }
+
+        // BeforeStart subscriptions run before ApplicationOrchestrator subscribes WaitFor, so this handler
+        // explicitly waits for Floci to become healthy with StopOnResourceUnavailable before fetching the CA.
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(workload, async (started, ct) =>
+        {
+            var notifications = started.Services.GetRequiredService<ResourceNotificationService>();
+            await notifications.WaitForResourceHealthyAsync(
+                floci.Name,
+                WaitBehavior.StopOnResourceUnavailable,
+                ct).ConfigureAwait(false);
+            await floci.EnsureCaBundleWrittenAsync(ct).ConfigureAwait(false);
+        });
+
+        workload.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
+        {
+            WorkloadIdentity.ApplyFlociManagedIdentity(context, floci, isContainer, context.Logger);
+            return Task.CompletedTask;
+        }));
+    }
+
+    private static bool TryAttachCertificateAuthorityCollection(
+        IDistributedApplicationBuilder builder,
+        IResource workload,
+        CertificateAuthorityCollection collection)
+    {
+        switch (workload)
+        {
+            case ProjectResource project:
+                AttachCertificateAuthorityCollection(builder, project, collection);
+                return true;
+            case ExecutableResource executable:
+                AttachCertificateAuthorityCollection(builder, executable, collection);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static void AttachCertificateAuthorityCollection<TResource>(
+        IDistributedApplicationBuilder builder,
+        TResource workload,
+        CertificateAuthorityCollection collection)
+        where TResource : IResourceWithEnvironment, IResourceWithArgs
+    {
+        var collectionBuilder = builder.CreateResourceBuilder(collection);
+        builder.CreateResourceBuilder(workload).WithCertificateAuthorityCollection(collectionBuilder);
+    }
+
+    private static void LogHostTrustWarning(ILogger? startupLogger, string resourceName, string emulatorName, string reason)
+    {
+        if (startupLogger is not null && startupLogger.IsEnabled(LogLevel.Warning))
+        {
+            LogHostCertificateTrustUnsupported(startupLogger, resourceName, emulatorName, reason);
+        }
+    }
+
+    private static bool ShouldSkipResource(IResource resource, IAzureEmulatorBackend emulator) =>
+        ReferenceEquals(resource, emulator)
+        || resource is IAzureEmulatorBackend
+        || resource is IAzureResource
+        || resource is AzureEnvironmentResource
+        || string.Equals(resource.Name, AspireDashboardName, StringComparison.Ordinal);
+
+    [LoggerMessage(Level = LogLevel.Warning, SkipEnabledCheck = true,
+        Message = "Host workload '{ResourceName}' targeting Floci Azure '{EmulatorName}' cannot receive caller-scoped TLS trust automatically because {Reason}. Machine and user certificate stores are not modified.")]
+    private static partial void LogHostCertificateTrustUnsupported(ILogger logger, string resourceName, string emulatorName, string reason);
+}
