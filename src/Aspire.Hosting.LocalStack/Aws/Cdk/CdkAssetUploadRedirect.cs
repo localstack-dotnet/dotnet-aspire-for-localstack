@@ -26,6 +26,21 @@ internal sealed class CdkAssetUploadRedirect(Uri emulatorUrl) : IRuntimePipeline
 
     internal static void Deregister() => RuntimePipelineCustomizerRegistry.Instance.Deregister(UniqueNameValue);
 
+    internal static bool HasAssignedServiceUrl(IClientConfig? config)
+    {
+        if (config?.ServiceURL is not { Length: > 0 } serviceUrl)
+        {
+            return false;
+        }
+
+        // ServiceURL caches ambient configuration, including during S3 client validation.
+        // A fresh config lets the SDK resolve that endpoint for the same service and profile.
+        var ambientConfig = (ClientConfig?)Activator.CreateInstance(config.GetType())
+            ?? throw new InvalidOperationException("Could not create a fresh AWS client configuration.");
+        ambientConfig.Profile = config.Profile;
+        return !string.Equals(serviceUrl, ambientConfig.ServiceURL, StringComparison.Ordinal);
+    }
+
     public void Customize(Type type, RuntimePipeline pipeline)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -58,8 +73,8 @@ internal sealed class CdkAssetUploadRedirect(Uri emulatorUrl) : IRuntimePipeline
 }
 
 /// <summary>
-/// Forces S3 path-style addressing when the client has no explicit service URL. Runs before endpoint
-/// resolution so the bucket is placed in the request path (which survives the later authority swap).
+/// Forces S3 path-style addressing when the client has no service URL distinct from its ambient endpoint.
+/// Runs before endpoint resolution so the bucket is placed in the request path.
 /// </summary>
 internal sealed class CdkAssetUploadForcePathStyleHandler : PipelineHandler
 {
@@ -79,7 +94,7 @@ internal sealed class CdkAssetUploadForcePathStyleHandler : PipelineHandler
     {
         ArgumentNullException.ThrowIfNull(executionContext);
 
-        if (executionContext.RequestContext.ClientConfig is AmazonS3Config config && string.IsNullOrEmpty(config.ServiceURL))
+        if (executionContext.RequestContext.ClientConfig is AmazonS3Config config && !CdkAssetUploadRedirect.HasAssignedServiceUrl(config))
         {
             config.ForcePathStyle = true;
         }
@@ -88,7 +103,7 @@ internal sealed class CdkAssetUploadForcePathStyleHandler : PipelineHandler
 
 /// <summary>
 /// Rewrites only the authority (scheme/host/port) of the already-resolved request endpoint to the
-/// emulator endpoint for clients without an explicit service URL, preserving the resolved path.
+/// emulator endpoint for clients without a service URL distinct from their ambient endpoint, preserving the resolved path.
 /// Runs after endpoint resolution and does not touch the client config, so
 /// <see cref="Amazon.Runtime.ClientConfig.RegionEndpoint"/> stays set — the CDK asset uploader reads
 /// that region back from its STS client after GetCallerIdentity.
@@ -112,7 +127,7 @@ internal sealed class CdkAssetUploadEndpointRedirectHandler(Uri emulatorUrl) : P
         ArgumentNullException.ThrowIfNull(executionContext);
 
         var requestContext = executionContext.RequestContext;
-        if (!string.IsNullOrEmpty(requestContext.ClientConfig?.ServiceURL))
+        if (CdkAssetUploadRedirect.HasAssignedServiceUrl(requestContext.ClientConfig))
         {
             return;
         }

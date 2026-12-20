@@ -1,3 +1,4 @@
+using Amazon;
 using Amazon.Runtime;
 using Amazon.Runtime.Internal;
 using Amazon.S3;
@@ -86,6 +87,30 @@ public class CdkAssetUploadRedirectTests
     }
 
     [Test]
+    [NotInParallel]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    public async Task Region_Configured_Client_Redirects_Despite_An_Ambient_Endpoint(bool s3, bool fromProfile)
+    {
+        await VerifyAmbientEndpointAsync(s3, fromProfile, assignedUrl: null, expectRedirect: true);
+    }
+
+    [Test]
+    [NotInParallel]
+    [Arguments(true, true)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(false, false)]
+    public async Task Explicit_Service_Url_Redirects_Only_When_It_Equals_The_Ambient_Endpoint(
+        bool s3, bool matchesAmbient)
+    {
+        var assignedUrl = matchesAmbient ? "http://localhost:4572/" : "http://localhost:4573/";
+        await VerifyAmbientEndpointAsync(s3, fromProfile: false, assignedUrl, expectRedirect: matchesAmbient);
+    }
+
+    [Test]
     public async Task Register_Should_Insert_S3_Handlers_Around_S3_Endpoint_Resolver()
     {
         CdkAssetUploadRedirect.Deregister();
@@ -159,5 +184,68 @@ public class CdkAssetUploadRedirectTests
         var executionContext = Substitute.For<IExecutionContext>();
         executionContext.RequestContext.Returns(requestContext);
         return executionContext;
+    }
+
+    private static async Task VerifyAmbientEndpointAsync(bool s3, bool fromProfile, string? assignedUrl, bool expectRedirect)
+    {
+        const string ambientUrl = "http://localhost:4572/";
+        var emulator = new Uri("http://localhost:4566/");
+        const string globalEndpointKey = "AWS_ENDPOINT_URL";
+        const string s3EndpointKey = "AWS_ENDPOINT_URL_S3";
+        const string stsEndpointKey = "AWS_ENDPOINT_URL_STS";
+        var previousGlobalEndpoint = Environment.GetEnvironmentVariable(globalEndpointKey);
+        var previousS3Endpoint = Environment.GetEnvironmentVariable(s3EndpointKey);
+        var previousStsEndpoint = Environment.GetEnvironmentVariable(stsEndpointKey);
+        var directory = Directory.CreateTempSubdirectory("cdk-ambient-");
+        try
+        {
+            Environment.SetEnvironmentVariable(globalEndpointKey, fromProfile ? null : ambientUrl);
+            Environment.SetEnvironmentVariable(s3EndpointKey, null);
+            Environment.SetEnvironmentVariable(stsEndpointKey, null);
+
+            ClientConfig config = s3 ? new AmazonS3Config() : new Amazon.SecurityToken.AmazonSecurityTokenServiceConfig();
+            if (fromProfile)
+            {
+                var profileFile = Path.Combine(directory.FullName, "config");
+                await File.WriteAllTextAsync(profileFile, $"[asset-upload]\nendpoint_url = {ambientUrl}\n");
+                config.Profile = new Profile("asset-upload", profileFile);
+            }
+
+            if (assignedUrl is null)
+            {
+                config.RegionEndpoint = RegionEndpoint.USEast1;
+            }
+            else
+            {
+                config.ServiceURL = assignedUrl;
+            }
+
+            var credentials = new BasicAWSCredentials("test", "test");
+            using AmazonServiceClient client = config is AmazonS3Config s3Config
+                ? new AmazonS3Client(credentials, s3Config)
+                : new Amazon.SecurityToken.AmazonSecurityTokenServiceClient(
+                    credentials, (Amazon.SecurityToken.AmazonSecurityTokenServiceConfig)config);
+            var serviceUrl = assignedUrl ?? ambientUrl;
+            await Assert.That(client.Config.ServiceURL).IsEqualTo(serviceUrl);
+            var executionContext = CreateRequestContext(client, new Uri(serviceUrl));
+            var next = Substitute.For<IPipelineHandler>();
+            if (config is AmazonS3Config s3Settings)
+            {
+                new CdkAssetUploadForcePathStyleHandler { InnerHandler = next }.InvokeSync(executionContext);
+                await Assert.That(s3Settings.ForcePathStyle).IsEqualTo(expectRedirect);
+            }
+
+            var redirect = new CdkAssetUploadEndpointRedirectHandler(emulator) { InnerHandler = next };
+            redirect.InvokeSync(executionContext);
+            await Assert.That(executionContext.RequestContext.Request.Endpoint)
+                .IsEqualTo(expectRedirect ? emulator : new Uri(serviceUrl));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(globalEndpointKey, previousGlobalEndpoint);
+            Environment.SetEnvironmentVariable(s3EndpointKey, previousS3Endpoint);
+            Environment.SetEnvironmentVariable(stsEndpointKey, previousStsEndpoint);
+            directory.Delete(recursive: true);
+        }
     }
 }
