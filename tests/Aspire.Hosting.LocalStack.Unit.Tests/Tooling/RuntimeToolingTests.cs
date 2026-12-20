@@ -150,7 +150,7 @@ public sealed class RuntimeToolingTests : IDisposable
         {
             await Assert.That(info.FileName).IsEqualTo("dotnet");
             await Assert.That(info.ArgumentList[0]).IsEqualTo("test");
-            await Assert.That(info.ArgumentList[info.ArgumentList.IndexOf("--timeout") + 1]).IsEqualTo("10m");
+            await Assert.That(info.ArgumentList[info.ArgumentList.IndexOf("--timeout") + 1]).IsEqualTo("20m");
             await EmitReportsAsync(info);
             return (0, string.Empty);
         });

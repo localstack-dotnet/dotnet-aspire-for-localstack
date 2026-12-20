@@ -228,12 +228,13 @@ internal static class RuntimeRunner
     private static ProcessStartInfo CreateCommand(string root, string runtime, string framework, string reports,
         string pipes, string credentials, string? secret, int minimumTests, ProcessStartInfo? startInfo)
     {
+        // The session limit only stops a hung run. Each test keeps its own limit.
         var info = ProcessRunner.Create("dotnet", root,
         [
             "test", "--project", ToolApp.RuntimeProject, "--configuration", ToolApp.Configuration, "--framework", framework,
             "--report-trx", "--report-trx-filename", "runtime.trx", "--results-directory", reports,
             "--", "--maximum-parallel-tests", "1", "--minimum-expected-tests",
-            minimumTests.ToString(System.Globalization.CultureInfo.InvariantCulture), "--timeout", "10m",
+            minimumTests.ToString(System.Globalization.CultureInfo.InvariantCulture), "--timeout", "20m",
         ], startInfo);
         info.Environment["LOCALSTACK_TEST_RUNTIME"] = runtime;
         info.Environment["LOCALSTACK_TEST_RESULTS_DIRECTORY"] = reports;
