@@ -19,4 +19,4 @@ With the default current image, configure `LOCALSTACK_AUTH_TOKEN` through secure
 dotnet run --project playground/startup-init/LocalStack.StartupInit.AppHost/LocalStack.StartupInit.AppHost.csproj
 ```
 
-See [Startup Initialization](../../docs/CONFIGURATION.md#startup-initialization) for the `/_localstack/health` versus `/_localstack/init/ready` caveat and [Startup initialization callbacks](../../docs/UPGRADING.md#startup-initialization-callbacks) for migrating from 13.x `OnResourceReady` callbacks.
+`WaitFor(localstack)` waits for the ready stage to complete successfully. A failed script keeps the resource unhealthy, and the dashboard names it. See [Startup Initialization](../../docs/CONFIGURATION.md#startup-initialization) for the `/_localstack/init/ready` evidence and [Startup initialization callbacks](../../docs/UPGRADING.md#startup-initialization-callbacks) for migrating from 13.x `OnResourceReady` callbacks.
