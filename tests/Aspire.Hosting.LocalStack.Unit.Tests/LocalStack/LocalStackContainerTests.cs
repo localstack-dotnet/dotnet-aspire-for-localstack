@@ -220,6 +220,33 @@ public class LocalStackContainerTests
     }
 
     [Test]
+    [Arguments(null)]
+    [Arguments("custom-localstack-data")]
+    public async Task WithDataVolume_Configures_Mount_And_Persistence_Without_Changing_Lifetime(string? customName)
+    {
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var localStack = builder.AddLocalStack("localstack").WithDataVolume(customName);
+
+        var variables = await EvaluateEnvironment(localStack);
+        var mount = localStack.Resource.Annotations.OfType<ContainerMountAnnotation>().Single();
+
+        await Assert.That(mount.Type).IsEqualTo(ContainerMountType.Volume);
+        await Assert.That(mount.Target).IsEqualTo("/var/lib/localstack");
+        if (customName is not null)
+        {
+            await Assert.That(mount.Source).IsEqualTo(customName);
+        }
+        else
+        {
+            await Assert.That(mount.Source).IsNotNull().And.IsNotEmpty();
+        }
+
+        await Assert.That(variables["PERSISTENCE"]).IsEqualTo("1");
+        await Assert.That(localStack.Resource.Annotations.OfType<ContainerLifetimeAnnotation>().Last().Lifetime)
+            .IsEqualTo(ContainerLifetime.Session);
+    }
+
+    [Test]
     public async Task Fluent_Methods_Are_No_Ops_On_A_Disabled_Emulator()
     {
         var builder = CreateRunBuilder();
@@ -234,6 +261,7 @@ public class LocalStackContainerTests
             static b => b.WithDockerSocket(),
             static b => b.WithLogLevel(LogLevel.Debug),
             static b => b.WithLogLevel(LogLevel.Critical),
+            static b => b.WithDataVolume("unused-volume"),
         };
 
         foreach (var call in calls)
