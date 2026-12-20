@@ -35,11 +35,10 @@ public class StartupSeederTests
             var graph = AddSeederGraph(builder, localStack, directory.FullName);
 
             Dictionary<string, DateTimeOffset> completedAt = [with(StringComparer.Ordinal)];
-            Dictionary<string, DateTimeOffset> startedRunningAt = [with(StringComparer.Ordinal)];
             Dictionary<string, DateTimeOffset> healthyAt = [with(StringComparer.Ordinal)];
             await using var app = await builder.BuildAsync(cancellationToken);
             using var watcherCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var watcher = ObserveLifecycleAsync(app.ResourceNotifications, completedAt, startedRunningAt, healthyAt, watcherCts.Token);
+            var watcher = ObserveLifecycleAsync(app.ResourceNotifications, completedAt, healthyAt, watcherCts.Token);
 
             try
             {
@@ -57,7 +56,7 @@ public class StartupSeederTests
                 var observedEvents = await watcher;
                 await Assert.That(observedEvents).IsGreaterThan(0);
 
-                await AssertOrderingAsync(graph, localStack.Resource.Name, completedAt, startedRunningAt, healthyAt);
+                await AssertUnrelatedFinishesBeforeHealthyAsync(graph, localStack.Resource.Name, completedAt, healthyAt);
                 return result;
             }
             finally
@@ -140,6 +139,12 @@ public class StartupSeederTests
         var blockedConsumerEvent = await WaitForTerminalAsync(notifications, graph.BlockedConsumer.Name, cancellationToken);
         var unrelatedEvent = await WaitForTerminalAsync(notifications, graph.Unrelated.Name, cancellationToken);
 
+        // DCP records when each process or container actually started and stopped. A consumer that exits quickly
+        // can reach its terminal state without a Running snapshot ever being published, so observed states cannot order it.
+        await AssertStartedAfterStopAsync(projectConsumerEvent.Snapshot, graph.ProjectConsumer, projectSeederEvent.Snapshot, graph.ProjectSeeder);
+        await AssertStartedAfterStopAsync(containerConsumerEvent.Snapshot, graph.ContainerConsumer, containerSeederEvent.Snapshot, graph.ContainerSeeder);
+        await Assert.That(blockedConsumerEvent.Snapshot.StartTimeStamp).IsNull();
+
         await Assert.That(projectSeederEvent.Snapshot.ExitCode).IsEqualTo(0);
         await Assert.That(containerSeederEvent.Snapshot.ExitCode).IsEqualTo(0);
         await Assert.That(projectConsumerEvent.Snapshot.ExitCode).IsEqualTo(0);
@@ -168,28 +173,30 @@ public class StartupSeederTests
             containerConsumerEvent.Snapshot.ExitCode ?? -1);
     }
 
-    private static async Task AssertOrderingAsync(
+    private static async Task AssertUnrelatedFinishesBeforeHealthyAsync(
         SeederGraph graph,
         string localStackName,
         Dictionary<string, DateTimeOffset> completedAt,
-        Dictionary<string, DateTimeOffset> startedRunningAt,
         Dictionary<string, DateTimeOffset> healthyAt)
     {
         // The unrelated workload declares no wait, so it must finish before the emulator first reports healthy.
         // A WaitFor(localStack) or WaitForCompletion(seeder) on it would push its completion past that point.
         await Assert.That(completedAt[graph.Unrelated.Name]).IsLessThan(healthyAt[localStackName]);
+    }
 
-        await Assert.That(startedRunningAt[graph.ProjectConsumer.Name])
-            .IsGreaterThanOrEqualTo(completedAt[graph.ProjectSeeder.Name]);
-        await Assert.That(startedRunningAt[graph.ContainerConsumer.Name])
-            .IsGreaterThanOrEqualTo(completedAt[graph.ContainerSeeder.Name]);
-        await Assert.That(startedRunningAt).DoesNotContainKey(graph.BlockedConsumer.Name);
+    private static async Task AssertStartedAfterStopAsync(
+        CustomResourceSnapshot consumer, IResource consumerResource, CustomResourceSnapshot seeder, IResource seederResource)
+    {
+        var consumerStart = consumer.StartTimeStamp
+            ?? throw new InvalidOperationException($"DCP reported no start time for '{consumerResource.Name}'.");
+        var seederStop = seeder.StopTimeStamp
+            ?? throw new InvalidOperationException($"DCP reported no stop time for '{seederResource.Name}'.");
+        await Assert.That(consumerStart).IsGreaterThanOrEqualTo(seederStop);
     }
 
     private static async Task<int> ObserveLifecycleAsync(
         ResourceNotificationService notifications,
         Dictionary<string, DateTimeOffset> completedAt,
-        Dictionary<string, DateTimeOffset> startedRunningAt,
         Dictionary<string, DateTimeOffset> healthyAt,
         CancellationToken cancellationToken)
     {
@@ -202,11 +209,6 @@ public class StartupSeederTests
                 var name = update.Resource.Name;
                 var state = update.Snapshot.State?.Text;
                 var now = DateTimeOffset.UtcNow;
-                if (string.Equals(state, KnownResourceStates.Running, StringComparison.Ordinal))
-                {
-                    startedRunningAt.TryAdd(name, now);
-                }
-
                 if (KnownResourceStates.TerminalStates.Contains(state ?? string.Empty, StringComparer.Ordinal))
                 {
                     completedAt.TryAdd(name, now);
