@@ -105,6 +105,27 @@ an enabled `AddLocalStack` sibling. Explicit `Region` beats
 `WithReference(awsConfig)`, which beats the default `us-east-1`. Floci uses no
 `LOCALSTACK_AUTH_TOKEN` and never reads or binds that configuration key.
 
+The enabled container uses the pinned tag from
+[the Floci image tag declarations](../src/Aspire.Hosting.LocalStack/Floci/FlociAwsContainerImageTags.cs),
+listens on container port `4566` with a dynamic host port, defaults to
+`ContainerLifetime.Session`, and sets:
+
+- `FLOCI_BASE_URL` to the allocated host view of the `http` endpoint (override with `WithEnvironment("FLOCI_BASE_URL", ...)` after `AddFlociForAws`);
+- `FLOCI_DEFAULT_REGION` to the resolved identity region;
+- `FLOCI_STORAGE_MODE` to `memory` (or `persistent` with `WithDataVolume()`).
+
+Fluent container helpers on `IResourceBuilder<FlociAwsResource>` are no-ops when disabled:
+
+- `WithDockerSocket()` bind mounts `/var/run/docker.sock` without injecting `DOCKER_HOST` or forcing `-u root`; set `FLOCI_RUN_AS_ROOT=true` via `WithEnvironment` if the host socket requires root access.
+- `WithLogLevel(LogLevel)` maps all seven defined `Microsoft.Extensions.Logging.LogLevel` values to `QUARKUS_LOG_LEVEL` (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`, `OFF`) and throws `ArgumentOutOfRangeException` on undefined values. Leaving it unset keeps Quarkus `INFO`, which emits the `Ready.` line.
+- `WithDataVolume(string? name = null)` mounts a named or generated volume at `/app/data` and sets `FLOCI_STORAGE_MODE=persistent` without changing container lifetime. On Floci `2.5.0`, S3 object bytes, SQS queues and DynamoDB tables survived container replacement in [`FlociEndpointContractTests`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociEndpointContractTests.cs); legacy LocalStack `4.14.0` did not persist S3 state across replacement, and current LocalStack `2026.11.1` requires an activation token to test.
+
+The Floci backend intentionally does not write `LOCALSTACK_AUTH_TOKEN`, `SERVICES`,
+`EAGER_SERVICE_LOADING`, `SQS_ENDPOINT_STRATEGY`, `LOCALSTACK_HOST`, `FLOCI_HOSTNAME`,
+`LS_LOG` or `DOCKER_HOST` onto the Floci container. Native overrides such as
+`WithImage`, `WithImageRegistry`, `WithImageTag`, `WithLifetime` and `WithEnvironment`
+remain effective.
+
 ## Supported Combinations
 
 The composition guard runs before resource startup and provisioning in run
@@ -784,6 +805,23 @@ qualified legacy image. Those URLs are not guaranteed to work from workloads
 outside the emulator container. This SQS behavior does not configure the SDK
 endpoint for a workload.
 
+On **Floci**, every returned URL is derived from a single `FLOCI_BASE_URL`
+setting ([Upstream Watch](upstream-watch.md#live-floci-advertises-one-base-url)).
+`AddFlociForAws` binds `FLOCI_BASE_URL` to the allocated host view of its `http`
+endpoint so host workloads and raw URL callers following a returned SQS
+`QueueUrl` reach the emulator. Workloads on the container network still receive
+the container endpoint in `AWS_ENDPOINT_URL`, and SDK calls routed through that
+configured endpoint succeed; however, a container caller that follows the
+returned host-view `QueueUrl` directly cannot reach the host loopback port.
+When every URL-following caller runs on the container network, override the
+setting with the container-view self-reference:
+
+```csharp
+floci.WithEnvironment("FLOCI_BASE_URL", floci.GetEndpoint("http"));
+```
+
+SNS certificate URLs and Lambda function URLs are not separately qualified.
+
 ## Custom Container Registry
 
 Configure LocalStack to pull from private registries or container mirrors.
@@ -910,6 +948,14 @@ localStack.WithLogLevel(LocalStackLogLevel.Debug);
 **Note:** `LS_LOG` currently overrides the `DEBUG` configuration in LocalStack.
 
 For more details on LocalStack logging, see the [official logging documentation](https://docs.localstack.cloud/aws/capabilities/config/logging/).
+
+On **Floci**, `WithLogLevel` takes `Microsoft.Extensions.Logging.LogLevel` and writes
+`QUARKUS_LOG_LEVEL` (`Trace`→`TRACE`, `Debug`→`DEBUG`, `Information`→`INFO`,
+`Warning`→`WARN`, `Error`→`ERROR`, `Critical`→`FATAL`, `None`→`OFF`). Leaving it
+unset keeps Quarkus `INFO`. LocalStack's `trace-internal` is never forwarded to
+Floci (it fails Floci startup); LocalStack's `LS_LOG` stays on `LocalStackLogLevel`
+(legacy `4.14.0` recognizes `trace-internal`, `trace`, `debug`, `info`, `warn`,
+`error` and `warning`, not `fatal`, `critical`, `off` or `none`).
 
 ## Docker Socket Access
 

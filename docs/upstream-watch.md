@@ -516,6 +516,29 @@ filing it needs owner approval.
 test that stops the AppHost during a deployment and expects a cancel request and no
 further polling. Then close this entry.
 
+## Live: Floci advertises one base URL
+
+**Effect.** Floci `2.5.0` (`53ebf2a`) and `2.7.0` (`EmulatorConfig.effectiveBaseUrl()`
+and `SqsServiceConfig.EndpointStrategy`) compute advertised URLs from a single
+configured `FLOCI_BASE_URL` (with optional `FLOCI_HOSTNAME` host replacement that
+keeps the base URL's port). Unlike LocalStack's `SQS_ENDPOINT_STRATEGY=dynamic`,
+there is no request-derived strategy.
+
+**Current handling.** `AddFlociForAws` binds `FLOCI_BASE_URL` to the allocated host
+view (`KnownNetworkIdentifiers.LocalhostNetwork`) so host callers and raw URL
+callers reach the emulator. Container callers still succeed through their
+configured container-network `AWS_ENDPOINT_URL`, while following the returned
+host-view `QueueUrl` directly fails;
+[`FlociEndpointContractTests`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociEndpointContractTests.cs)
+pins both sides and dynamic port updates across restart. AppHosts whose
+URL-following callers all run on the container network can override with
+`floci.WithEnvironment("FLOCI_BASE_URL", floci.GetEndpoint("http"))`.
+The repository pin remains `2.5.0` until a newer release is qualified.
+
+**Closing trigger.** A qualified Floci release supports a request-derived base URL
+for both host and container views. Switch `AddFlociForAws` to that setting and
+update the container-caller assertion in `FlociEndpointContractTests`.
+
 ## Closed: token-free legacy candidate was unverified
 
 On 2026-10-17, the legacy candidate started without activation and passed the

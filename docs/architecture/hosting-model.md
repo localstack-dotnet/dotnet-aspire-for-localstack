@@ -237,6 +237,15 @@ the other; shared health-client registration (`AwsEmulatorHealthClient`) and
 identity binding/validation (`AwsEmulatorIdentityBinding`) live in `Aws/`. The
 bridge does nothing in publish mode.
 
+Each backend keeps its own readiness predicate and advertised-address settings.
+LocalStack probes `/_localstack/health` and sets `SQS_ENDPOINT_STRATEGY=dynamic`.
+Floci probes `/_floci/init` and requires `completed.ready == true` so ready hooks
+finish before dependents start; it binds `FLOCI_BASE_URL` to its own `http`
+endpoint with `KnownNetworkIdentifiers.LocalhostNetwork`, which Aspire 17.0.0
+resolves to the allocated host port even inside the container's own environment
+callback (`EndpointReferenceExpression.GetValueAsync` prefers `ContextNetworkID`
+over the caller's container network).
+
 In run mode, the guard first selects the single enabled backend in the model
 or rejects an unsupported combination. Only after successful validation of
 the composition does the bridge remove waits that target disabled emulators
