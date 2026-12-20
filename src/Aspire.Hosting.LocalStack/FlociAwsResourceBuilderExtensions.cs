@@ -3,6 +3,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS;
 using Aspire.Hosting.LocalStack;
+using Aspire.Hosting.LocalStack.Ats;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Floci;
@@ -33,6 +34,7 @@ public static partial class FlociAwsResourceBuilderExtensions
     /// as well as every project, executable, Dockerfile build and signalled container. Startup rejects a second
     /// enabled AWS cloud emulator or DynamoDB Local alongside an enabled Floci AWS resource.
     /// </remarks>
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addFlociForAws export with FlociAwsOptions.")]
     public static IResourceBuilder<FlociAwsResource> AddFlociForAws(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name = "floci",
@@ -75,6 +77,26 @@ public static partial class FlociAwsResourceBuilderExtensions
         return resourceBuilder;
     }
 
+    /// <summary>Declares a Floci AWS emulator and adds its container to the application model when enabled.</summary>
+    /// <param name="builder">The application builder.</param>
+    /// <param name="name">The name of the resource.</param>
+    /// <param name="options">Optional overrides applied after binding AppHost configuration.</param>
+    /// <returns>A resource builder, even when the emulator is disabled.</returns>
+    [AspireExport("addFlociForAws")]
+    internal static IResourceBuilder<FlociAwsResource> AddFlociForAwsForPolyglot(
+        this IDistributedApplicationBuilder builder,
+        [ResourceName] string name,
+        FlociAwsOptions? options = null) =>
+        builder.AddFlociForAws(name, options is null ? null : boundOptions =>
+        {
+            boundOptions.Enabled = options.Enabled ?? boundOptions.Enabled;
+            boundOptions.Region = options.Region ?? boundOptions.Region;
+            boundOptions.AccessKeyId = options.AccessKeyId ?? boundOptions.AccessKeyId;
+            boundOptions.SecretAccessKey = options.SecretAccessKey ?? boundOptions.SecretAccessKey;
+            boundOptions.SessionToken = options.SessionToken ?? boundOptions.SessionToken;
+            boundOptions.ConnectionStyle = options.ConnectionStyle ?? boundOptions.ConnectionStyle;
+        });
+
     /// <summary>Makes a workload wait for the Floci AWS emulator and draws the dashboard relationship to it.</summary>
     /// <typeparam name="TDestination">The workload resource type.</typeparam>
     /// <param name="builder">The workload resource builder.</param>
@@ -85,6 +107,7 @@ public static partial class FlociAwsResourceBuilderExtensions
     /// or without the call. The call adds no connection string and does nothing when the emulator is disabled.
     /// Calling it again with the same emulator adds nothing.
     /// </remarks>
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the core withReference dispatcher via IResourceWithCustomWithReference<FlociAwsResource>.")]
     public static IResourceBuilder<TDestination> WithReference<TDestination>(
         this IResourceBuilder<TDestination> builder, IResourceBuilder<FlociAwsResource> emulator)
         where TDestination : IResourceWithEnvironment, IResourceWithWaitSupport
@@ -104,6 +127,7 @@ public static partial class FlociAwsResourceBuilderExtensions
     /// <param name="builder">The Floci resource builder.</param>
     /// <param name="awsConfig">The configuration whose region to use when no explicit region is set.</param>
     /// <returns>The Floci resource builder.</returns>
+    [AspireExport("withFlociAwsSdkConfigReference", MethodName = "withAWSSDKConfigReference")]
     public static IResourceBuilder<FlociAwsResource> WithReference(
         this IResourceBuilder<FlociAwsResource> builder, IAWSSDKConfig awsConfig)
     {

@@ -196,48 +196,6 @@ public class PersistentLifetimeTests
         }
     }
 
-    [Test]
-    [Timeout(300_000)]
-    public async Task Data_Volume_Survives_Container_Replacement(CancellationToken cancellationToken)
-    {
-        var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
-        if (runtime.Profile == RuntimeTestProfile.Current)
-        {
-            await DataVolumePersistenceCheck.RunAsync(
-                runtime.CreateTestAppHostAsync,
-                (builder, name, volume) => runtime.ConfigureContainer(
-                        builder.AddLocalStack(name, options => options.WithEnabled(true).WithRegion("us-east-1").WithCredentials("test", "test")))
-                    .WithDataVolume(volume),
-                "ls",
-                new DataVolumeExpectation("/var/lib/localstack", "PERSISTENCE", "1"),
-                cancellationToken);
-            return;
-        }
-
-        // Legacy (community 4.14.0) stays runnable without skips: verify the mount, PERSISTENCE=1 spec, and healthy start.
-        var volume = "ls-legacy-vol-" + Guid.NewGuid().ToString("N");
-        try
-        {
-            await using var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
-            var localStack = runtime.ConfigureContainer(
-                    builder.AddLocalStack("ls-legacy-vol", options => options.WithEnabled(true).WithRegion("us-east-1").WithCredentials("test", "test")))
-                .WithDataVolume(volume);
-            var mount = localStack.Resource.Annotations.OfType<ContainerMountAnnotation>().Single();
-            await Assert.That(mount.Source).IsEqualTo(volume);
-            await Assert.That(mount.Target).IsEqualTo("/var/lib/localstack");
-            await Assert.That(localStack.Resource.Annotations.OfType<ContainerLifetimeAnnotation>().Last().Lifetime)
-                .IsEqualTo(ContainerLifetime.Session);
-            await using var app = await builder.BuildAsync(cancellationToken);
-            await app.StartAsync(cancellationToken);
-            var healthy = await app.ResourceNotifications.WaitForResourceHealthyAsync(localStack.Resource.Name, cancellationToken);
-            await Assert.That(healthy.Snapshot.EnvironmentVariables.Single(e => e.Name == "PERSISTENCE").Value).IsEqualTo("1");
-        }
-        finally
-        {
-            await DataVolumePersistenceCheck.RemoveVolumeAsync(volume);
-        }
-    }
-
     /// <summary>Runs an AppHost with a persistent emulator and one CDK stack, and reads the bootstrap stack it ends with.</summary>
     private static async Task<(string ContainerId, Stack Bootstrap, string BootstrapLog)> RunCdkAppHostAsync(RuntimeTestConfiguration runtime,
         string name, string secrets, bool writeReceipt, CancellationToken cancellationToken)

@@ -123,12 +123,13 @@ public sealed class LocalStackAtsExportTests
     }
 
     [Test]
-    public async Task LocalStackOptions_Dto_Properties_Are_All_Nullable_Init_Only_And_Match_Hosting_Options()
+    [Arguments(typeof(LocalStackOptions), typeof(LocalStackHostingOptions))]
+    [Arguments(typeof(FlociAwsOptions), typeof(FlociAwsHostingOptions))]
+    public async Task Options_Dto_Properties_Are_All_Nullable_Init_Only_And_Match_Hosting_Options(Type dtoType, Type optionsType)
     {
-        var dtoType = typeof(LocalStackOptions);
         await Assert.That(dtoType.GetCustomAttribute<AspireDtoAttribute>()).IsNotNull();
 
-        var expectedNames = typeof(LocalStackHostingOptions)
+        var expectedNames = optionsType
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Select(static property => property.Name)
             .OrderBy(static name => name, StringComparer.Ordinal)
@@ -152,6 +153,62 @@ public sealed class LocalStackAtsExportTests
                 || nullability.Create(property).ReadState == NullabilityState.Nullable;
             await Assert.That(isNullable).IsTrue();
         }
+    }
+
+    [Test]
+    public async Task Floci_Options_Override_Only_Supplied_Values_And_Match_The_CSharp_Callback()
+    {
+        var polyglotBuilder = TestApplicationBuilder.CreateBuilder([]);
+        var callbackBuilder = TestApplicationBuilder.CreateBuilder([]);
+        foreach (var builder in new[] { polyglotBuilder, callbackBuilder })
+        {
+            builder.Configuration["Aspire:Hosting:Floci:Aws:Enabled"] = "false";
+            builder.Configuration["Aspire:Hosting:Floci:Aws:Region"] = "eu-west-1";
+            builder.Configuration["Aspire:Hosting:Floci:Aws:AccessKeyId"] = "bound-access";
+            builder.Configuration["Aspire:Hosting:Floci:Aws:SessionToken"] = "bound-session";
+        }
+
+        var polyglot = polyglotBuilder.AddFlociForAwsForPolyglot("floci", new FlociAwsOptions
+        {
+            Enabled = true,
+            SecretAccessKey = "override-secret",
+            ConnectionStyle = AwsConnectionStyle.Contained,
+        }).Resource;
+        var callback = callbackBuilder.AddFlociForAws("floci", options =>
+        {
+            options.Enabled = true;
+            options.SecretAccessKey = "override-secret";
+            options.ConnectionStyle = AwsConnectionStyle.Contained;
+        }).Resource;
+
+        await Assert.That(polyglotBuilder.Resources).Contains(polyglot);
+        await Assert.That(polyglot.IsEnabled).IsTrue();
+        await Assert.That(polyglot.Identity.Region).IsEqualTo("eu-west-1");
+        await Assert.That(polyglot.Identity.AccessKeyId).IsEqualTo("bound-access");
+        await Assert.That(polyglot.Identity.SecretAccessKey).IsEqualTo("override-secret");
+        await Assert.That(polyglot.Identity.SessionToken).IsEqualTo("bound-session");
+        await Assert.That(((IAwsEmulatorBackend)polyglot).ConnectionStyle).IsEqualTo(AwsConnectionStyle.Contained);
+        await Assert.That(polyglot.Identity).IsEqualTo(callback.Identity);
+        await Assert.That(((IAwsEmulatorBackend)polyglot).ConnectionStyle).IsEqualTo(((IAwsEmulatorBackend)callback).ConnectionStyle);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Floci_Uses_Core_WithReference_Dispatch_Only_When_Enabled(bool enabled)
+    {
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var floci = builder.AddFlociForAwsForPolyglot("floci", new FlociAwsOptions { Enabled = enabled });
+        var project = builder.AddDotnetProject(ProjectName, TestDataBuilders.GetTestProjectPath());
+
+        var result = InvokeCorePolyglotWithReference(project, floci);
+        InvokeCorePolyglotWithReference(project, floci);
+
+        await Assert.That(result).IsSameReferenceAs(project);
+        var references = project.Resource.Annotations.OfType<CloudEmulatorReferenceAnnotation>()
+            .Select(static annotation => annotation.Emulator.Name);
+        string[] expectedNames = enabled ? ["floci"] : [];
+        await Assert.That(references).IsEquivalentTo(expectedNames, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -257,7 +314,7 @@ public sealed class LocalStackAtsExportTests
             .Where(static type => type.GetCustomAttribute<AspireExportAttribute>() is not null)
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
             .ToArray();
-        await Assert.That(exportedTypes).IsEquivalentTo([typeof(LocalStackResource)], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(exportedTypes).IsEquivalentTo([typeof(FlociAwsResource), typeof(LocalStackResource)], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         var resourceExport = typeof(LocalStackResource).GetCustomAttribute<AspireExportAttribute>();
         await Assert.That(resourceExport).IsNotNull();
@@ -275,7 +332,7 @@ public sealed class LocalStackAtsExportTests
             .Where(static type => type.GetCustomAttribute<AspireDtoAttribute>() is not null)
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
             .ToArray();
-        await Assert.That(dtoTypes).IsEquivalentTo([typeof(LocalStackOptions)], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(dtoTypes).IsEquivalentTo([typeof(FlociAwsOptions), typeof(LocalStackOptions)], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         var exportedMethods = allTypes
             .SelectMany(static type => type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
@@ -286,6 +343,11 @@ public sealed class LocalStackAtsExportTests
         await Assert.That(exportedMethods).IsEquivalentTo(
         [
             "AwsConnectionStyleExtensions.WithAwsConnectionStyle:<convention>",
+            "FlociAwsResourceBuilderExtensions.AddFlociForAwsForPolyglot:addFlociForAws",
+            "FlociAwsResourceBuilderExtensions.WithDataVolume:withFlociDataVolume",
+            "FlociAwsResourceBuilderExtensions.WithDockerSocket:withFlociDockerSocket",
+            "FlociAwsResourceBuilderExtensions.WithLogLevel:withFlociLogLevel",
+            "FlociAwsResourceBuilderExtensions.WithReference:withFlociAwsSdkConfigReference",
             "LocalStackResourceBuilderExtensions.AddLocalStackForPolyglot:addLocalStack",
             "LocalStackResourceBuilderExtensions.WithAuthToken:<convention>",
             "LocalStackResourceBuilderExtensions.WithDockerSocket:<convention>",
@@ -303,6 +365,8 @@ public sealed class LocalStackAtsExportTests
             .ToArray();
         await Assert.That(ignoredMethods).IsEquivalentTo(
         [
+            "FlociAwsResourceBuilderExtensions.AddFlociForAws(builder,name,configure)",
+            "FlociAwsResourceBuilderExtensions.WithReference(builder,emulator)",
             "LocalStackResourceBuilderExtensions.AddLocalStack(builder,name,configure)",
             "LocalStackResourceBuilderExtensions.WithReference(builder,emulator)",
         ], TUnit.Assertions.Enums.CollectionOrdering.Matching);

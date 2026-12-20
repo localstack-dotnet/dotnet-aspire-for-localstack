@@ -18,6 +18,7 @@ public static partial class FlociAwsResourceBuilderExtensions
     /// root. Set <c>FLOCI_RUN_AS_ROOT=true</c> with <c>WithEnvironment</c> when the host socket requires root access.
     /// On a disabled resource the call does nothing.
     /// </remarks>
+    [AspireExport("withFlociDockerSocket", MethodName = "withDockerSocket")]
     public static IResourceBuilder<FlociAwsResource> WithDockerSocket(this IResourceBuilder<FlociAwsResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -36,6 +37,7 @@ public static partial class FlociAwsResourceBuilderExtensions
     /// Floci defaults to Quarkus <c>INFO</c> when this method is not called. The last call wins.
     /// On a disabled resource the call does nothing.
     /// </remarks>
+    [AspireExport("withFlociLogLevel", MethodName = "withLogLevel")]
     public static IResourceBuilder<FlociAwsResource> WithLogLevel(
         this IResourceBuilder<FlociAwsResource> builder, LogLevel level)
     {
@@ -56,6 +58,7 @@ public static partial class FlociAwsResourceBuilderExtensions
     /// Mounts the volume at <c>/app/data</c> and sets <c>FLOCI_STORAGE_MODE=persistent</c> without changing the
     /// container lifetime. On a disabled resource the call does nothing.
     /// </remarks>
+    [AspireExport("withFlociDataVolume", MethodName = "withDataVolume")]
     public static IResourceBuilder<FlociAwsResource> WithDataVolume(
         this IResourceBuilder<FlociAwsResource> builder, string? name = null)
     {

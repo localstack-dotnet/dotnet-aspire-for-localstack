@@ -10,7 +10,7 @@ namespace LocalStack.Tools;
 
 internal sealed record ExpectedBuilderEntry(string CapabilityName, IReadOnlyList<string> OptionsPropertyNames, string SourceMember);
 
-internal sealed record ExpectedResourceMember(string CapabilityName, string SourceMember);
+internal sealed record ExpectedResourceMember(string CapabilityName, string SourceMember, string? EnumParameterType = null);
 
 internal sealed record ExpectedResourceSurface(
     string ResourceName,
@@ -20,7 +20,7 @@ internal sealed record ExpectedResourceSurface(
 
 internal sealed record ExpectedGenericExtension(string CapabilityName, string SourceMember);
 
-internal sealed record ExpectedEnumSurface(string EnumName, IReadOnlyList<string> Members);
+internal sealed record ExpectedEnumSurface(string EnumName, IReadOnlyList<string> Members, string? ExternalAssembly = null);
 
 internal sealed record ExpectedExportContract(
     IReadOnlyList<ExpectedBuilderEntry> BuilderEntries,
@@ -143,7 +143,7 @@ internal static class ExportContractVerification
             var sourceMember = $"{method.DeclaringType!.Name}.{method.Name}";
             if (targetType == typeof(IDistributedApplicationBuilder))
             {
-                builderEntries.Add(BuildBuilderEntry(method, sourceMember, hostingAssembly, discoveredEnums));
+                builderEntries.Add(BuildBuilderEntry(method, sourceMember, discoveredEnums));
                 continue;
             }
 
@@ -159,13 +159,14 @@ internal static class ExportContractVerification
                     continue;
                 }
 
-                CollectEnumTypes(parameters.Skip(1).Select(static p => p.ParameterType), hostingAssembly, discoveredEnums);
+                CollectEnumTypes(parameters.Skip(1).Select(static p => p.ParameterType), discoveredEnums);
                 genericExtensions.Add(new ExpectedGenericExtension(ResolveExportName(method), sourceMember));
             }
             else if (resourceMethods.TryGetValue(resourceArg, out var list))
             {
-                CollectEnumTypes(parameters.Skip(1).Select(static p => p.ParameterType), hostingAssembly, discoveredEnums);
-                list.Add(new ExpectedResourceMember(ResolveExportName(method), sourceMember));
+                CollectEnumTypes(parameters.Skip(1).Select(static p => p.ParameterType), discoveredEnums);
+                var parameterType = parameters is [_, { ParameterType: { IsEnum: true } enumType }] ? enumType.Name : null;
+                list.Add(new ExpectedResourceMember(ResolveExportName(method), sourceMember, parameterType));
             }
         }
 
@@ -174,7 +175,8 @@ internal static class ExportContractVerification
         [
             .. discoveredEnums
                 .OrderBy(static enumType => enumType.Name, StringComparer.Ordinal)
-                .Select(static enumType => new ExpectedEnumSurface(enumType.Name, Enum.GetNames(enumType))),
+                .Select(enumType => new ExpectedEnumSurface(enumType.Name, Enum.GetNames(enumType),
+                    enumType.Assembly == hostingAssembly ? null : enumType.Assembly.GetName().Name)),
         ];
 
         return new ExpectedExportContract(
@@ -235,14 +237,14 @@ internal static class ExportContractVerification
         ValidateBuilderEntries(language, isGo, items, expected.BuilderEntries, errors);
         ValidateResources(language, isGo, items, expected.Resources, errors);
         ValidateGenericExtensions(language, isGo, items, expected.GenericExtensions, snapshot[language]?.AsObject(), errors);
-        ValidateEnums(language, isGo, items, expected.Enums, errors);
+        ValidateEnums(language, isGo, items, root["declarations"]?.AsArray(), expected.Enums, errors);
+        ValidateCapabilitySnapshot(language, items, snapshot["capabilityIds"]?.AsArray(), errors);
         return errors;
     }
 
     private static ExpectedBuilderEntry BuildBuilderEntry(
         MethodInfo method,
         string sourceMember,
-        Assembly hostingAssembly,
         HashSet<Type> discoveredEnums)
     {
         var optionsProperties = new List<string>();
@@ -254,12 +256,12 @@ internal static class ExportContractVerification
                 foreach (var property in optionsType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
                 {
                     optionsProperties.Add(property.Name);
-                    CollectEnumTypes([property.PropertyType], hostingAssembly, discoveredEnums);
+                    CollectEnumTypes([property.PropertyType], discoveredEnums);
                 }
             }
             else
             {
-                CollectEnumTypes([parameterType], hostingAssembly, discoveredEnums);
+                CollectEnumTypes([parameterType], discoveredEnums);
             }
         }
 
@@ -304,7 +306,7 @@ internal static class ExportContractVerification
         return string.IsNullOrWhiteSpace(id) ? ToCamelCase(method.Name) : id;
     }
 
-    private static void CollectEnumTypes(IEnumerable<Type> types, Assembly hostingAssembly, HashSet<Type> discoveredEnums)
+    private static void CollectEnumTypes(IEnumerable<Type> types, HashSet<Type> discoveredEnums)
     {
         foreach (var candidate in types)
         {
@@ -314,7 +316,7 @@ internal static class ExportContractVerification
                 unwrapped = Nullable.GetUnderlyingType(elementType) ?? elementType;
             }
 
-            if (unwrapped.IsEnum && unwrapped.Assembly == hostingAssembly)
+            if (unwrapped.IsEnum)
             {
                 discoveredEnums.Add(unwrapped);
             }
@@ -482,9 +484,16 @@ internal static class ExportContractVerification
             foreach (var method in resource.Methods)
             {
                 var projectedMethod = FormatName(method.CapabilityName, isGo);
-                if (FindMember(item, projectedMethod) is null)
+                var member = FindMember(item, projectedMethod);
+                if (member is null)
                 {
                     errors.Add($"{language}: resource '{resource.ResourceName}' is missing expected member '{projectedMethod}' (from {method.SourceMember}).");
+                }
+                else if (method.EnumParameterType is { } enumType
+                    && (member["parameters"]?.AsArray() is not [{ } parameter]
+                        || !string.Equals(parameter["type"]?.GetValue<string>(), enumType, StringComparison.Ordinal)))
+                {
+                    errors.Add($"{language}: '{resource.ResourceName}.{projectedMethod}' must take one '{enumType}' parameter.");
                 }
             }
         }
@@ -550,11 +559,39 @@ internal static class ExportContractVerification
         string language,
         bool isGo,
         JsonObject[] items,
+        JsonArray? declarations,
         IReadOnlyList<ExpectedEnumSurface> enums,
         List<string> errors)
     {
         foreach (var expectedEnum in enums)
         {
+            if (expectedEnum.ExternalAssembly is { } assembly)
+            {
+                var id = $"{assembly}:enum:{expectedEnum.EnumName}";
+                var declaration = declarations?.OfType<JsonObject>()
+                    .FirstOrDefault(item => string.Equals(item["id"]?.GetValue<string>(), id, StringComparison.Ordinal));
+                var content = declaration?["content"]?.GetValue<string>();
+                if (content is null)
+                {
+                    errors.Add($"{language}: missing exported enum declaration '{id}'.");
+                    continue;
+                }
+
+                var lines = content.Split('\n', StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+                foreach (var member in expectedEnum.Members)
+                {
+                    var line = isGo
+                        ? $"{expectedEnum.EnumName}{member} {expectedEnum.EnumName} = \"{member}\""
+                        : $"{member} = \"{member}\",";
+                    if (!lines.Contains(line))
+                    {
+                        errors.Add($"{language}: enum '{expectedEnum.EnumName}' is missing declaration for '{member}'.");
+                    }
+                }
+
+                continue;
+            }
+
             var item = FindItem(items, "enum", expectedEnum.EnumName);
             if (item is null)
             {
@@ -570,6 +607,19 @@ internal static class ExportContractVerification
                     errors.Add($"{language}: enum '{expectedEnum.EnumName}' is missing member '{projectedMember}'.");
                 }
             }
+        }
+    }
+
+    private static void ValidateCapabilitySnapshot(string language, JsonObject[] items, JsonArray? snapshot, List<string> errors)
+    {
+        var capabilities = items.SelectMany(static item => item["members"]?.AsArray().OfType<JsonObject>() ?? [])
+            .Select(static member => member["capabilityId"]?.GetValue<string>())
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+        var requiredIds = snapshot?.OfType<JsonValue>().Select(static value => value.GetValue<string>()) ?? [];
+        foreach (var id in requiredIds.Where(id => !capabilities.Contains(id)))
+        {
+            errors.Add($"{language}: missing snapshot capability '{id}'.");
         }
     }
 

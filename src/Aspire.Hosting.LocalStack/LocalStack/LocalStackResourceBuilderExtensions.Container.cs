@@ -173,27 +173,4 @@ public static partial class LocalStackResourceBuilderExtensions
             ? builder.WithEnvironment(LocalStackConfigurationKeys.LogLevel, level.ToEnvironmentValue())
             : builder;
     }
-
-    /// <summary>Adds a persistent data volume at <c>/var/lib/localstack</c> and enables LocalStack persistence.</summary>
-    /// <param name="builder">The LocalStack resource builder.</param>
-    /// <param name="name">The optional name of the volume. When omitted, Aspire generates a stable name from the application and resource names.</param>
-    /// <returns>The LocalStack resource builder.</returns>
-    /// <remarks>
-    /// Mounts the volume at <c>/var/lib/localstack</c> and sets <c>PERSISTENCE=1</c> without changing the
-    /// container lifetime. Persistence depends on the selected LocalStack image and license entitlement.
-    /// On a disabled resource the call does nothing.
-    /// </remarks>
-    public static IResourceBuilder<LocalStackResource> WithDataVolume(
-        this IResourceBuilder<LocalStackResource> builder, string? name = null)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        if (!builder.Resource.IsEnabled)
-        {
-            return builder;
-        }
-
-        return builder
-            .WithVolume(name ?? VolumeNameGenerator.Generate(builder, "data"), LocalStackConfigurationKeys.DataDirectory)
-            .WithEnvironment(LocalStackConfigurationKeys.Persistence, LocalStackConfigurationKeys.PersistenceEnabled);
-    }
 }

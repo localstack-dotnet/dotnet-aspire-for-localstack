@@ -209,7 +209,13 @@ public class FlociEndpointContractTests
             string[] installArguments = ["ci", "--ignore-scripts", "--no-audit", "--no-fund"];
             if (OperatingSystem.IsWindows())
             {
-                await RunProcessAsync(Path.Combine(Environment.SystemDirectory, "cmd.exe"), ["/d", "/c", "npm.cmd", .. installArguments],
+                var systemDirectory = Environment.SystemDirectory;
+                installEnvironment["SystemRoot"] = Path.GetDirectoryName(systemDirectory)
+                    ?? throw new InvalidOperationException("Could not locate the Windows system root.");
+                var installTemp = directory.CreateSubdirectory("npm-temp").FullName;
+                installEnvironment["TEMP"] = installTemp;
+                installEnvironment["TMP"] = installTemp;
+                await RunProcessAsync(Path.Combine(systemDirectory, "cmd.exe"), ["/d", "/c", "npm.cmd", .. installArguments],
                     directory.FullName, installEnvironment, cancellationToken);
             }
             else

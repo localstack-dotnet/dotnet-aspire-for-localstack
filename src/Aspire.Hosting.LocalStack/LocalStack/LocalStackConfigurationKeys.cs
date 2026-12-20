@@ -8,9 +8,6 @@ internal static class LocalStackConfigurationKeys
     internal const string AuthToken = "LOCALSTACK_AUTH_TOKEN";
     internal const string LogLevel = "LS_LOG";
     internal const string DockerHost = "DOCKER_HOST";
-    internal const string Persistence = "PERSISTENCE";
-    internal const string PersistenceEnabled = "1";
-    internal const string DataDirectory = "/var/lib/localstack";
     internal const string Services = "SERVICES";
     internal const string EagerServiceLoading = "EAGER_SERVICE_LOADING";
     internal const string SqsEndpointStrategy = "SQS_ENDPOINT_STRATEGY";
