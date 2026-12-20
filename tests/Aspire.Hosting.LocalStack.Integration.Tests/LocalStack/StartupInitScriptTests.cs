@@ -59,7 +59,8 @@ public class StartupInitScriptTests
         var allSucceeded = completed && scripts.Count > 0 && scripts.All(script => string.Equals(script.State, "SUCCESSFUL", StringComparison.OrdinalIgnoreCase));
 
         await TestContext.Current!.OutputWriter.WriteLineAsync(
-            $"[{runtime.Profile}] failed-ready-stage init={initReady.ToJsonString()} healthStatus={(int)healthResponse.StatusCode} health={healthBody}");
+            $"[{runtime.Profile}] failed-ready-stage init={initReady.ToJsonString()} healthStatus={(int)healthResponse.StatusCode} health={healthBody}".AsMemory(),
+            cancellationToken);
 
         await Assert.That(completed).IsTrue();
         await Assert.That(scripts.Single(script => script.Name == PassScriptName).State).IsEqualTo("SUCCESSFUL");
@@ -128,9 +129,10 @@ public class StartupInitScriptTests
 
             var mode = useContainerFiles ? "WithContainerFiles" : "WithBindMount";
             await TestContext.Current!.OutputWriter.WriteLineAsync(
-                $"[{runtime.Profile}] {mode}: firstHealthyAt={firstHealthyAt:O}, dependentExitedAt={dependentExitedAt:O}, initCompletedAt={completedAt:O}, "
+                ($"[{runtime.Profile}] {mode}: firstHealthyAt={firstHealthyAt:O}, dependentExitedAt={dependentExitedAt:O}, initCompletedAt={completedAt:O}, "
                 + $"initAtFirstHealthy={initAtFirstHealthy ?? "<unavailable>"}, initAtDependentStart={initAtDependentStart}, "
-                + $"completedInit={completedInit.ToJsonString()}");
+                + $"completedInit={completedInit.ToJsonString()}").AsMemory(),
+                cancellationToken);
 
             await Assert.That(completedInit["completed"]?.GetValue<bool>()).IsTrue();
             await Assert.That(scripts.Single(script => script.Name == PassScriptName).State).IsEqualTo("SUCCESSFUL");
