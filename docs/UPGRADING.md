@@ -252,6 +252,52 @@ A .NET project still receives the `LocalStack__*` settings, together with
 `AWS_ENDPOINT_URL`, and other workloads receive `AWS_ENDPOINT_URL`. Application
 code that read `ConnectionStrings__localstack` should use those settings.
 
+### Startup initialization callbacks
+
+In 13.x, an AppHost could run initialization in an `OnResourceReady` callback by reading `resource.Options.Session` and `GetConnectionStringAsync`:
+
+Before:
+
+```csharp
+var localStack = builder.AddLocalStack()
+    ?.OnResourceReady(async (resource, _, ct) =>
+    {
+        var sesConfig = new AmazonSimpleEmailServiceConfig
+        {
+            ServiceURL = await resource.GetConnectionStringAsync(ct),
+            AuthenticationRegion = "us-east-1"
+        };
+
+        using var sesClient = new AmazonSimpleEmailServiceClient(
+            new BasicAWSCredentials(resource.Options.Session.AwsAccessKeyId, resource.Options.Session.AwsAccessKey),
+            sesConfig);
+
+        await sesClient.VerifyEmailIdentityAsync(new VerifyEmailIdentityRequest
+        {
+            EmailAddress = "no-reply@example.com"
+        }, ct);
+    });
+```
+
+In 17.0, both `resource.Options` and `GetConnectionStringAsync` are removed. On [`LocalStackResource`](../src/Aspire.Hosting.LocalStack/LocalStackResource.cs), only `IsEnabled` and `PrimaryEndpoint` are public; the resolved region and local credentials live on the internal `Identity` property. An AppHost callback can read `await resource.PrimaryEndpoint.GetValueAsync(ct)`, but it cannot obtain the resolved region (including any `.WithReference(awsConfig)` fallback) or credentials from public API alone without duplicating them.
+
+After, move initialization to a user-owned one-shot workload with `WaitForCompletion` (or an init script under `/etc/localstack/init/ready.d`):
+
+```csharp
+if (localStack.Resource.IsEnabled && builder.ExecutionContext.IsRunMode)
+{
+    var seeder = builder.AddDotnetProject("ses-seeder", "../LocalStack.StartupInit.Seeder/LocalStack.StartupInit.Seeder.csproj")
+        .WithArgs("no-reply@example.com")
+        .WaitFor(localStack);
+
+    builder.AddDotnetProject("ses-consumer", "../LocalStack.StartupInit.Seeder/LocalStack.StartupInit.Seeder.csproj")
+        .WithArgs("--check", "no-reply@example.com")
+        .WaitForCompletion(seeder);
+}
+```
+
+The one-shot workload uses ordinary auto-wired `AWS_ENDPOINT_URL`, `AWS_REGION`, and credential variables with no manual callback wiring. In 17.0, LocalStack health includes successful ready-stage completion reported by `/_localstack/init/ready`; `WaitFor(localstack)` waits for it, and a failed script keeps the resource unhealthy and is named in the dashboard. See [Startup Initialization](CONFIGURATION.md#startup-initialization) for both routes and the [startup-init playground](../playground/startup-init/). Tests: [`StartupInitScriptTests.cs`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitScriptTests.cs), [`StartupSeederTests.cs`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupSeederTests.cs), and [`StartupInitDisabledTests.cs`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitDisabledTests.cs).
+
 ### Every host process is auto-wired
 
 Before, only a workload with `WithReference(localStack)`, or one that read

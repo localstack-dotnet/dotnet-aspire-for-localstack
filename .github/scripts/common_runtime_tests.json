@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "scenario_groups": ["lambda", "cdk", "eager-lazy", "eager-single", "eager-multiple", "eager-empty", "fail-fast", "explicit-reference", "endpoint-contract", "queue-url-host", "queue-url-container", "persistent-restart", "cdk-bootstrap-restart", "connection-style-project", "connection-style-executable", "connection-style-profile", "connection-style-contained", "connection-style-unhealthy-emulator", "connection-style-aws-cli", "client-style-standard-settings", "aws-sdk-global-endpoint-conflict", "identity-sentinel-credentials", "identity-sentinel-endpoint"],
+  "scenario_groups": ["lambda", "cdk", "eager-lazy", "eager-single", "eager-multiple", "eager-empty", "fail-fast", "explicit-reference", "endpoint-contract", "queue-url-host", "queue-url-container", "persistent-restart", "cdk-bootstrap-restart", "connection-style-project", "connection-style-executable", "connection-style-profile", "connection-style-contained", "connection-style-unhealthy-emulator", "connection-style-aws-cli", "client-style-standard-settings", "aws-sdk-global-endpoint-conflict", "identity-sentinel-credentials", "identity-sentinel-endpoint", "startup-init-bind-mount", "startup-init-container-files", "startup-init-failed", "startup-seeder"],
   "scenarios": [
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.LocalStackEndpointContractTests","method":"Host_And_Managed_Container_Client_Requests_Use_Their_Own_Network","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.LocalStackEndpointContractTests","method":"Host_Executable_Sends_To_The_Returned_QueueUrl_With_A_Pinned_Host_Port","case":null},
@@ -46,6 +46,12 @@
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Client_And_Plain_Sdk_Code_In_One_Project_Reach_The_Emulator","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Client_Round_Trip_Refuses_The_Standard_Endpoint_When_Its_Proxy_Differs","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Client_Round_Trip_Refuses_To_Send_When_The_Two_Setting_Families_Name_Different_Endpoints","case":null},
-    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Round_Trips_Refuse_To_Send_To_An_Endpoint_The_Scenario_Did_Not_Name","case":null}
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Round_Trips_Refuse_To_Send_To_An_Endpoint_The_Scenario_Did_Not_Name","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupInitScriptTests","method":"Ready_Stage_Script_Runs_Before_Dependents_Start","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupInitScriptTests","method":"Failed_Ready_Script_Is_Observable","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupSeederTests","method":"Seeder_Completes_Before_Its_Consumers","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupInitDisabledTests","method":"Unguarded_Seeder_With_Emulator_Disabled_Receives_Ordinary_Configuration_And_Hits_Recording_Boundary","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupInitDisabledTests","method":"Guarded_Seeder_Is_Absent_From_Model_When_Disabled","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupInitDisabledTests","method":"Guarded_Seeder_Is_Absent_From_Published_Manifest","case":null}
   ]
 }

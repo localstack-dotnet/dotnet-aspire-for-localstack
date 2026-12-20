@@ -254,7 +254,7 @@ public static partial class LocalStackResourceBuilderExtensions
 
                 var httpClientFactory = sp.GetRequiredService<IHttpClientFactory>();
                 var baseUrl = endpoint.Url.TrimEnd('/');
-                var healthCheckUrl = new Uri($"{baseUrl}/_localstack/health");
+                var healthCheckUrl = new Uri($"{baseUrl}{Constants.LocalStackHealthPath}");
 
                 return new LocalStackHealthCheck(httpClientFactory, healthCheckUrl, resource.EagerServices);
             },

@@ -153,6 +153,15 @@ var project = builder.AddDotnetProject("api", "../MyService/MyService.csproj")
     .WithReference(awsResources);
 ```
 
+### Startup Initialization
+
+`LocalStack.Aspire.Hosting` does not ship a dedicated seed API or seed resource in 17.0. To create emulator-only resources at startup (such as an SES v1 email identity when CloudFormation cannot provision `AWS::SES::EmailIdentity`), use Aspire's own mechanisms:
+
+- **Init scripts on the emulator container:** mount scripts into `/etc/localstack/init/ready.d` with `WithBindMount` or `WithContainerFiles` on `IResourceBuilder<LocalStackResource>`. `WaitFor(localstack)` waits for the ready stage to complete successfully. A failed script keeps the resource unhealthy, and the dashboard names it. See [Startup Initialization](docs/CONFIGURATION.md#startup-initialization) for the `/_localstack/init/ready` evidence.
+- **User-owned one-shot workload:** declare a .NET project or container seeder, guard it so it stays absent when emulation is off and from publish output, and order consumers with `WaitForCompletion(seeder)`.
+
+See [Startup Initialization](docs/CONFIGURATION.md#startup-initialization) for behavior, caveats, and test links, the [startup-init playground](playground/startup-init/) for both routes, and the [upgrade guide](docs/UPGRADING.md#startup-initialization-callbacks) if migrating a 13.x `OnResourceReady` callback.
+
 ### Client Configuration (Service Projects)
 
 Configure AWS services in your service projects using [LocalStack.NET Client](https://github.com/localstack-dotnet/localstack-dotnet-client) (2M+ downloads, production-tested):

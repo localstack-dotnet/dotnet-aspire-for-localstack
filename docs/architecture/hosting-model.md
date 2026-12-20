@@ -174,9 +174,9 @@ The fix sets `AWSConfigs.AWSCredentialsGenerators` so those clients receive the 
 
 Origin: `8fd8c99`, closing issues #29 and #30.
 
-## Healthy means the edge responds, unless eager loading narrows it
+## Healthy means the edge responds and the ready stage succeeded
 
-By default the health check asks LocalStack's edge endpoint whether it is up. With `WithEagerServices`, the package emits `EAGER_SERVICE_LOADING=1` and `SERVICES=<list>` and requires each requested service to report running. Enabled, preloaded and health-required services need not be identical: backend provider filtering, dependency expansion and strict-loading policy affect the enabled set.
+The health check asks LocalStack's edge endpoint whether it is up, then reads `/_localstack/init/ready`. The resource is healthy only when that endpoint reports `completed: true` and every ready-stage script reports `SUCCESSFUL`; an empty script list counts as complete. A `200` from `/_localstack/health` is not enough on its own: on the qualified legacy image, that endpoint can return `200` while scripts are still running or after one fails. A failed script keeps the resource unhealthy and names the script, so `WaitFor(localstack)` dependents keep waiting. With `WithEagerServices`, the package also emits `EAGER_SERVICE_LOADING=1` and `SERVICES=<list>` and requires each requested service to report running. [`LocalStackHealthCheckTests`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackHealthCheckTests.cs) pins each outcome, and [`StartupInitScriptTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitScriptTests.cs) shows it against the running image. Enabled, preloaded and health-required services need not be identical: backend provider filtering, dependency expansion and strict-loading policy affect the enabled set.
 
 This shape arrived through an outside contribution and was reworked rather than merged as proposed. The alternatives on record in the review of [PR #8](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pull/8) were a second, separate health check for eager services, Aspire's `WithHttpHealthCheck`, and a hand-rolled `HttpClient` probe; the single-check-with-a-service-list design replaced them so that one resource has one health contract. Original work by Stuart Lang, credited in `42fe397`.
 

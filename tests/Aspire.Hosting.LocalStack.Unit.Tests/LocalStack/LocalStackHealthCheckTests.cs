@@ -215,47 +215,204 @@ public sealed class LocalStackHealthCheckTests : IDisposable
         await Assert.That(async () => await healthCheck.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None))
             .ThrowsExactly<OperationCanceledException>();
     }
+
+    [Test]
+    public async Task CheckHealthAsync_Returns_Unhealthy_When_Ready_Stage_Not_Completed()
+    {
+        var healthCheckUri = new Uri("http://localhost:4566/_localstack/health");
+        var healthCheck = new LocalStackHealthCheck(_httpClientFactory, healthCheckUri, []);
+        _messageHandler.SetupResponse(HttpStatusCode.OK, new { services = new { } });
+        _messageHandler.SetupInitResponse(HttpStatusCode.OK, new
+        {
+            completed = false,
+            scripts = new[] { new { stage = "READY", name = "01-verify-email.sh", state = "RUNNING" } },
+        });
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Unhealthy);
+        await Assert.That(result.Description).IsEqualTo("LocalStack ready-stage init scripts are still running.");
+    }
+
+    [Test]
+    public async Task CheckHealthAsync_Returns_Unhealthy_Naming_Failed_Script_When_Ready_Stage_Has_Error()
+    {
+        var healthCheckUri = new Uri("http://localhost:4566/_localstack/health");
+        var healthCheck = new LocalStackHealthCheck(_httpClientFactory, healthCheckUri, []);
+        _messageHandler.SetupResponse(HttpStatusCode.OK, new { services = new { } });
+        _messageHandler.SetupInitResponse(HttpStatusCode.OK, new
+        {
+            completed = true,
+            scripts = new[]
+            {
+                new { stage = "READY", name = "01-verify-email.sh", state = "SUCCESSFUL" },
+                new { stage = "READY", name = "02-fail.sh", state = "ERROR" },
+            },
+        });
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Unhealthy);
+        await Assert.That(result.Description).IsEqualTo("LocalStack ready-stage init script failed: 02-fail.sh.");
+    }
+
+    [Test]
+    public async Task CheckHealthAsync_Returns_Unhealthy_Naming_Every_Unsuccessful_Script()
+    {
+        var healthCheckUri = new Uri("http://localhost:4566/_localstack/health");
+        var healthCheck = new LocalStackHealthCheck(_httpClientFactory, healthCheckUri, []);
+        _messageHandler.SetupResponse(HttpStatusCode.OK, new { services = new { } });
+        _messageHandler.SetupInitResponse(HttpStatusCode.OK, new
+        {
+            completed = true,
+            scripts = new[]
+            {
+                new { name = "02-fail.sh", state = "ERROR" },
+                new { name = "03-skipped.sh", state = "UNKNOWN" },
+            },
+        });
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Unhealthy);
+        await Assert.That(result.Description).IsEqualTo("LocalStack ready-stage init script failed: 02-fail.sh, 03-skipped.sh.");
+    }
+
+    [Test]
+    public async Task CheckHealthAsync_Returns_Healthy_When_All_Ready_Stage_Scripts_Succeeded()
+    {
+        var healthCheckUri = new Uri("http://localhost:4566/_localstack/health");
+        var healthCheck = new LocalStackHealthCheck(_httpClientFactory, healthCheckUri, []);
+        _messageHandler.SetupResponse(HttpStatusCode.OK, new { services = new { } });
+        _messageHandler.SetupInitResponse(HttpStatusCode.OK, new
+        {
+            completed = true,
+            scripts = new[]
+            {
+                new { stage = "READY", name = "01-verify-email.sh", state = "SUCCESSFUL" },
+                new { stage = "READY", name = "02-seed.sh", state = "SUCCESSFUL" },
+            },
+        });
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
+        await Assert.That(_messageHandler.RequestedPaths)
+            .IsEquivalentTo(["/_localstack/health", "/_localstack/init/ready"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task CheckHealthAsync_Returns_Healthy_When_Ready_Stage_Scripts_List_Is_Empty()
+    {
+        var healthCheckUri = new Uri("http://localhost:4566/_localstack/health");
+        var healthCheck = new LocalStackHealthCheck(_httpClientFactory, healthCheckUri, []);
+        _messageHandler.SetupResponse(HttpStatusCode.OK, new { services = new { } });
+        _messageHandler.SetupInitResponse(HttpStatusCode.OK, new
+        {
+            completed = true,
+            scripts = Array.Empty<object>(),
+        });
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
+        await Assert.That(_messageHandler.RequestedPaths)
+            .IsEquivalentTo(["/_localstack/health", "/_localstack/init/ready"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task CheckHealthAsync_Returns_Unhealthy_When_Ready_Init_Endpoint_Returns_NotFound()
+    {
+        var healthCheckUri = new Uri("http://localhost:4566/_localstack/health");
+        var healthCheck = new LocalStackHealthCheck(_httpClientFactory, healthCheckUri, []);
+        _messageHandler.SetupResponse(HttpStatusCode.OK, new { services = new { } });
+        _messageHandler.SetupInitResponse(HttpStatusCode.NotFound, new { });
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Unhealthy);
+        await Assert.That(result.Description).Contains(Constants.LocalStackReadyInitPath);
+    }
+
+    [Test]
+    [Arguments("""{"scripts":[]}""")]
+    [Arguments("""{"completed":true}""")]
+    [Arguments("""{"completed":true,"scripts":[""")]
+    public async Task CheckHealthAsync_Returns_Unhealthy_When_Ready_Init_Response_Is_Invalid(string json)
+    {
+        var healthCheckUri = new Uri("http://localhost:4566/_localstack/health");
+        var healthCheck = new LocalStackHealthCheck(_httpClientFactory, healthCheckUri, []);
+        _messageHandler.SetupResponse(HttpStatusCode.OK, new { services = new { } });
+        _messageHandler.SetupInitJson(HttpStatusCode.OK, json);
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Unhealthy);
+        await Assert.That(result.Description).Contains(Constants.LocalStackReadyInitPath);
+    }
+
+    [Test]
+    public async Task CheckHealthAsync_Prefers_Eager_Service_Failure_Over_Ready_Init_Failure()
+    {
+        var healthCheckUri = new Uri("http://localhost:4566/_localstack/health");
+        var healthCheck = new LocalStackHealthCheck(_httpClientFactory, healthCheckUri, ["dynamodb"]);
+        _messageHandler.SetupResponse(HttpStatusCode.OK, new { services = new { dynamodb = "starting" } });
+        _messageHandler.SetupInitJson(HttpStatusCode.OK, """{"completed":false,"scripts":[]}""");
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Unhealthy);
+        await Assert.That(result.Description).IsEqualTo("LocalStack is unhealthy. The following required services are not running: dynamodb");
+        await Assert.That(_messageHandler.RequestedPaths).IsEquivalentTo(["/_localstack/health"]);
+    }
+
     /// <summary>
     /// Custom <see cref="HttpMessageHandler"/> for testing.
     /// </summary>
     private sealed class TestHttpMessageHandler : HttpMessageHandler
     {
-        private HttpResponseMessage? _response;
+        private (HttpStatusCode StatusCode, string Json) _healthResponse = (HttpStatusCode.InternalServerError, "{}");
+        private (HttpStatusCode StatusCode, string Json) _initResponse = (HttpStatusCode.OK, """{"completed":true,"scripts":[]}""");
         private Exception? _exception;
+
+        public List<string> RequestedPaths { get; } = [];
 
         public void SetupResponse(HttpStatusCode statusCode, object content)
         {
-            _response?.Dispose();
-            var jsonContent = JsonSerializer.Serialize(content);
-            _response = new HttpResponseMessage(statusCode)
-            {
-                Content = new StringContent(jsonContent, Encoding.UTF8, "application/json"),
-            };
+            _healthResponse = (statusCode, JsonSerializer.Serialize(content));
+            _exception = null;
+        }
+
+        public void SetupInitResponse(HttpStatusCode statusCode, object content) =>
+            SetupInitJson(statusCode, JsonSerializer.Serialize(content));
+
+        public void SetupInitJson(HttpStatusCode statusCode, string json)
+        {
+            _initResponse = (statusCode, json);
             _exception = null;
         }
 
         public void SetupException(Exception exception)
         {
-            _response?.Dispose();
             _exception = exception;
-            _response = null;
         }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            return _exception != null
-                ? throw _exception
-                : Task.FromResult(_response ?? new HttpResponseMessage(HttpStatusCode.InternalServerError));
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
+            if (_exception is not null)
             {
-                _response?.Dispose();
+                throw _exception;
             }
 
-            base.Dispose(disposing);
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            RequestedPaths.Add(path);
+            var (statusCode, json) = string.Equals(path, Constants.LocalStackReadyInitPath, StringComparison.Ordinal)
+                ? _initResponse
+                : _healthResponse;
+            return Task.FromResult(new HttpResponseMessage(statusCode)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json"),
+            });
         }
     }
 }

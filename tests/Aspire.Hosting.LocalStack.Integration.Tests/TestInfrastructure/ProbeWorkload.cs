@@ -29,6 +29,16 @@ internal static class ProbeWorkload
     internal static IResourceBuilder<DotnetProjectResource> AddProbeProject(this IDistributedApplicationBuilder builder, string name) =>
         builder.AddDotnetProject(name, Metadata("ProbeProjectPath")).WithHttpEndpoint().WithHttpHealthCheck(IdentityPath);
 
+    /// <summary>Adds the probe as a one-shot .NET project that verifies an SES v1 email identity.</summary>
+    internal static IResourceBuilder<DotnetProjectResource> AddProbeSeederProject(
+        this IDistributedApplicationBuilder builder, string name, string emailAddress) =>
+        builder.AddDotnetProject(name, Metadata("ProbeProjectPath")).WithArgs("--verify-ses-identity", emailAddress);
+
+    /// <summary>Adds the probe as a one-shot .NET project that checks whether an SES v1 email identity exists.</summary>
+    internal static IResourceBuilder<DotnetProjectResource> AddProbeIdentityCheckProject(
+        this IDistributedApplicationBuilder builder, string name, string emailAddress) =>
+        builder.AddDotnetProject(name, Metadata("ProbeProjectPath")).WithArgs("--check-ses-identity", emailAddress);
+
     /// <summary>Runs the built probe through <c>dotnet</c>, so Aspire sees an executable, as it sees a JavaScript or Python app.</summary>
     internal static IResourceBuilder<ExecutableResource> AddProbeExecutable(this IDistributedApplicationBuilder builder, string name)
     {

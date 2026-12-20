@@ -1027,6 +1027,75 @@ Both entries are enabled by default and always return a non-null builder whose `
 
 See [Hosting Model — Azure model classification, caller isolation, and deferred provisioning hooks](architecture/hosting-model.md#azure-model-classification-caller-isolation-and-deferred-provisioning-hooks) for the wired mechanics and deferred Task 3 hooks.
 
+## Startup Initialization
+
+17.0 ships no package seed API or seed resource. Use Aspire's own mechanisms to create emulator-only resources at startup (for example, verifying an SES v1 email identity at startup). See the [startup-init playground](../playground/startup-init/) for a working example of both routes.
+
+### Route 1: Emulator Ready-Stage Init Scripts
+
+Mount executable shell scripts (with LF line endings) into `/etc/localstack/init/ready.d` using Aspire's native `WithBindMount` or `WithContainerFiles` on `IResourceBuilder<LocalStackResource>`:
+
+```csharp
+var localStack = builder.AddLocalStack("localstack")
+    .WithContainerFiles("/etc/localstack/init/ready.d",
+    [
+        new ContainerFile
+        {
+            Name = "01-verify-email.sh",
+            Contents = "#!/bin/sh\nset -eu\nawslocal --region us-west-2 ses verify-email-identity --email-address no-reply@example.com\n",
+            Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                   UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                   UnixFileMode.OtherRead | UnixFileMode.OtherExecute,
+        },
+    ]);
+```
+
+With `WithBindMount`, ensure the host script file already carries executable permissions (`chmod +x` on Linux and macOS).
+
+`WaitFor(localstack)` waits for the ready stage to complete successfully. The health check also requires `/_localstack/init/ready` to report `completed: true` and every script to report `SUCCESSFUL`. An empty script list is valid ([`CheckHealthAsync_Returns_Healthy_When_Ready_Stage_Scripts_List_Is_Empty`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackHealthCheckTests.cs)). A failed ready-stage script keeps the resource unhealthy and appears by name in the dashboard's health check details.
+
+On `localstack/localstack:4.14.0`, `/_localstack/health` can return HTTP `200` while scripts are still running or after a script fails. The [startup script tests](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitScriptTests.cs) capture the evidence from `/_localstack/init/ready`: a successful dependent sees `completed: true` and `01-verify-email.sh` as `SUCCESSFUL` at startup and reads back the verified email identity. With `02-fail.sh` in `ERROR`, the endpoint still reports `completed: true`, but the dashboard names the failing script and the dependent stays waiting.
+
+### Route 2: User-Owned One-Shot Workload
+
+Declare a one-shot .NET project or container seeder and order consumers with `WaitForCompletion(seeder)`:
+
+```csharp
+if (localStack.Resource.IsEnabled && builder.ExecutionContext.IsRunMode)
+{
+    var seeder = builder.AddDotnetProject("ses-seeder", "../LocalStack.StartupInit.Seeder/LocalStack.StartupInit.Seeder.csproj")
+        .WithArgs("no-reply@example.com")
+        .WaitFor(localStack);
+
+    builder.AddDotnetProject("ses-consumer", "../LocalStack.StartupInit.Seeder/LocalStack.StartupInit.Seeder.csproj")
+        .WithArgs("--check", "no-reply@example.com")
+        .WaitForCompletion(seeder);
+}
+```
+
+- A .NET project seeder is auto-wired as a host process with no `WithReference(localStack)` or manual environment settings; `.WaitFor(localStack)` only waits for the emulator to become healthy.
+- A prebuilt container seeder needs an auto-wiring signal such as `.WithReference(localStack)`.
+- Consumers using `WaitForCompletion(seeder)` start only after exit code `0`. A non-zero exit leaves them in `FailedToStart` with logs naming the seeder and its exit code. Unrelated workloads do not wait.
+- On AppHost restart with a fresh session emulator, the seeder runs again against the new container.
+
+Verified by [`Seeder_Completes_Before_Its_Consumers`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupSeederTests.cs).
+
+### Guarding Seeders When Emulation Is Off or Publishing
+
+Without a guard, a seeder declared when `Aspire:Hosting:LocalStack:Enabled=false` receives ordinary AWS configuration and would target the real AWS account. Wrap seeder declarations with `if (localStack.Resource.IsEnabled)` to keep them out of the model when disabled.
+
+Because `localStack.Resource.IsEnabled` stays `true` in publish mode when `Enabled` is `true` (the default), also check `builder.ExecutionContext.IsRunMode` or call `.ExcludeFromManifest()` on the seeder so it never enters the published manifest.
+
+Verified by [`Unguarded_Seeder_With_Emulator_Disabled_Receives_Ordinary_Configuration_And_Hits_Recording_Boundary`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitDisabledTests.cs), [`Guarded_Seeder_Is_Absent_From_Model_When_Disabled`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitDisabledTests.cs), and [`Guarded_Seeder_Is_Absent_From_Published_Manifest`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitDisabledTests.cs).
+
+### AppHost `OnResourceReady` Callback Gap
+
+On [`LocalStackResource`](../src/Aspire.Hosting.LocalStack/LocalStackResource.cs), `IsEnabled` and `PrimaryEndpoint` are public, while resolved region and credentials (`AccessKeyId`, `SecretAccessKey`, `SessionToken`) stay behind the internal `Identity` property. An AppHost `OnResourceReady` callback cannot sign an AWS request using the resolved emulator identity through public API alone without duplicating configured values (and cannot read the `.WithReference(awsConfig)` region fallback). No new API is added for this route in 17.0; use Route 1 or Route 2 above. See the [upgrade guide](UPGRADING.md#startup-initialization-callbacks) for a before/after example.
+
+### Floci AWS
+
+Floci AWS startup-initialization verification is deferred until Floci AWS support lands in this repository.
+
 ## Troubleshooting
 
 ### Environment Variable Conflicts
@@ -1089,9 +1158,11 @@ If health checks fail after container starts:
    localStack.WithEnvironment("DEBUG", "1").WithLogLevel(LocalStackLogLevel.Debug);
    ```
 
-2. **Check Aspire Dashboard:** Look at health check details for specific failing services
+2. **Check Aspire Dashboard:** Health check details name failing services and ready-stage scripts.
 
-3. **Review `WithEagerServices`:** The check requires every requested service to report `running`. Backend-enabled services can also include dependencies; this is not an exact cross-image allow-list. Correct the required list to match the workload rather than hiding a service failure merely to obtain a green check. Without an eager service list, the check requires only the container to report healthy.
+3. **Review `WithEagerServices`:** The check requires every requested service to report `running`. Backend-enabled services can also include dependencies; this is not an exact cross-image allow-list. Correct the required list to match the workload rather than hiding a service failure merely to obtain a green check.
+
+4. **Inspect `/_localstack/init/ready`:** Even without eager services, `WaitFor(localstack)` waits for init completion and successful scripts. Check `completed` and each script's state; see [Startup Initialization](#startup-initialization).
 
 ### Data Not Persisting
 

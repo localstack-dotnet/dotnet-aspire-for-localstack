@@ -12,6 +12,7 @@
         <PackageReference Include="AWSSDK.DynamoDBv2"/>
         <PackageReference Include="AWSSDK.SQS"/>
         <PackageReference Include="AWSSDK.S3"/>
+        <PackageReference Include="AWSSDK.SimpleEmail"/>
         <PackageReference Include="AWSSDK.SimpleNotificationService"/>
 
         <PackageReference Include="Aspire.Hosting.Dotnet"/>
