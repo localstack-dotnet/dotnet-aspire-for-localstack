@@ -1,6 +1,8 @@
 using Amazon.Runtime;
 using Amazon.SimpleEmail;
 using Amazon.SimpleEmail.Model;
+using Aspire.Hosting.LocalStack.Internal;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
@@ -9,8 +11,6 @@ public class StartupInitScriptTests
 {
     private const string Region = "eu-central-1";
     private const string ReadyInitDir = "/etc/localstack/init/ready.d";
-    private const string ReadyInitPath = "/_localstack/init/ready";
-    private const string HealthPath = "/_localstack/health";
     private const string PassScriptName = "01-verify-email.sh";
     private const string FailScriptName = "02-fail.sh";
     private const string EmailIdentity = "no-reply@example.com";
@@ -45,30 +45,63 @@ public class StartupInitScriptTests
                 new ContainerFile { Name = FailScriptName, Contents = failScript, Mode = ExecutableMode },
             ]);
 
+        var dependent = builder.AddExecutable("dependent", ResolveShell(), AppContext.BaseDirectory, "-c", "echo dependent-ran")
+            .WaitFor(localStack);
+
         await using var app = await builder.BuildAsync(cancellationToken);
-        await app.StartAsync(cancellationToken);
-        await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "startup-init-failed", cancellationToken);
+        using var startupCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // Aspire starts executables inside StartAsync. Observe the blocked dependency before awaiting startup.
+        var startup = app.StartAsync(startupCancellation.Token);
+        try
+        {
+            await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "startup-init-failed", cancellationToken);
 
-        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
-        await notifications.WaitForResourceHealthyAsync(localStack.Resource.Name, cancellationToken);
-        using var httpClient = app.CreateHttpClient(localStack.Resource.Name, "http");
-        var initReady = await WaitForReadyStageCompletedAsync(httpClient, cancellationToken);
-        var healthResponse = await httpClient.GetAsync(new Uri(HealthPath, UriKind.Relative), cancellationToken);
-        var healthBody = await healthResponse.Content.ReadAsStringAsync(cancellationToken);
+            var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+            var healthEvent = await notifications.WaitForResourceAsync(localStack.Resource.Name,
+                update => update.Snapshot.HealthReports.Any(report => IsFailedScriptReport(report) || report.Status == HealthStatus.Healthy),
+                cancellationToken);
+            await Assert.That(healthEvent.Snapshot.HealthReports).Contains(IsFailedScriptReport);
+            var failingReport = healthEvent.Snapshot.HealthReports.Single(IsFailedScriptReport);
+            var dependentSnapshot = notifications.TryGetCurrentState(dependent.Resource.Name, out var currentDependent)
+                ? currentDependent.Snapshot
+                : null;
 
-        var scripts = ReadReadyScripts(initReady);
-        var completed = initReady["completed"]?.GetValue<bool>() ?? false;
-        var allSucceeded = completed && scripts.Count > 0 && scripts.All(script => string.Equals(script.State, "SUCCESSFUL", StringComparison.OrdinalIgnoreCase));
+            // The health event proves the endpoint is allocated even though AppHost startup is still pending.
+            var endpoint = new Uri(localStack.GetEndpoint("http").Url);
+            using var httpClient = new HttpClient { BaseAddress = endpoint };
+            var initReady = await ReadJsonAsync(httpClient, cancellationToken);
+            using var healthResponse = await httpClient.GetAsync(new Uri(Constants.LocalStackHealthPath, UriKind.Relative), cancellationToken);
+            var healthBody = await healthResponse.Content.ReadAsStringAsync(cancellationToken);
 
-        await TestContext.Current!.OutputWriter.WriteLineAsync(
-            $"[{runtime.Profile}] failed-ready-stage init={initReady.ToJsonString()} healthStatus={(int)healthResponse.StatusCode} health={healthBody}".AsMemory(),
-            cancellationToken);
+            await TestContext.Current!.OutputWriter.WriteLineAsync(
+                ($"[{runtime.Profile}] failed-ready-stage healthReport='{failingReport.Description}' dependentState={dependentSnapshot?.State?.Text} "
+                + $"init={initReady.ToJsonString()} healthStatus={(int)healthResponse.StatusCode} health={healthBody}").AsMemory(),
+                cancellationToken);
 
-        await Assert.That(completed).IsTrue();
-        await Assert.That(scripts.Single(script => script.Name == PassScriptName).State).IsEqualTo("SUCCESSFUL");
-        await Assert.That(scripts.Single(script => script.Name == FailScriptName).State).IsEqualTo("ERROR");
-        await Assert.That(allSucceeded).IsFalse();
-        await AssertVerifiedEmailIdentityAsync(app.GetEndpoint(localStack.Resource.Name, "http"), EmailIdentity, cancellationToken);
+            await Assert.That(dependentSnapshot?.State?.Text).IsEqualTo(KnownResourceStates.Waiting);
+            await Assert.That(dependentSnapshot?.ExitCode).IsNull();
+            var scripts = ReadReadyScripts(initReady);
+            await Assert.That(initReady["completed"]?.GetValue<bool>()).IsTrue();
+            await Assert.That(scripts.Single(script => script.Name == PassScriptName).State).IsEqualTo("SUCCESSFUL");
+            await Assert.That(scripts.Single(script => script.Name == FailScriptName).State).IsEqualTo("ERROR");
+            await AssertVerifiedEmailIdentityAsync(endpoint, EmailIdentity, cancellationToken);
+        }
+        finally
+        {
+            await startupCancellation.CancelAsync();
+            try
+            {
+                await startup;
+            }
+            catch (OperationCanceledException) when (startupCancellation.IsCancellationRequested)
+            {
+                await Assert.That(startup.Status).IsEqualTo(TaskStatus.Canceled);
+            }
+        }
+
+        static bool IsFailedScriptReport(HealthReportSnapshot report) =>
+            report.Status == HealthStatus.Unhealthy
+            && report.Description?.Contains(FailScriptName, StringComparison.Ordinal) == true;
     }
 
     private static async Task VerifyReadyScriptAsync(bool useContainerFiles, string scenarioGroup, CancellationToken cancellationToken)
@@ -102,42 +135,37 @@ public class StartupInitScriptTests
                 localStack.WithBindMount(scriptPath, $"{ReadyInitDir}/{PassScriptName}", isReadOnly: true);
             }
 
-            var shell = OperatingSystem.IsWindows()
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "bin", "bash.exe")
-                : "/bin/sh";
-            // Record /_localstack/init/ready from the dependent itself the moment Aspire allows it to start.
-            const string dependentCommand = "curl --disable --silent --max-time 5 \"$AWS_ENDPOINT_URL/_localstack/init/ready\" || echo 'curl-failed'";
-            var dependent = builder.AddExecutable("dependent", shell, directory.FullName, "-c", dependentCommand)
+            // Observe init before launching the SDK read, so the slower SDK startup cannot hide early release.
+            var dependentCommand = $$"""
+                set -eu
+                init=$(curl --disable --silent --max-time 5 "$AWS_ENDPOINT_URL{{Constants.LocalStackReadyInitPath}}")
+                printf '%s\n' "$init"
+                exec dotnet "$1" --check-ses-identity "$2"
+                """;
+            var dependent = builder.AddExecutable("dependent", ResolveShell(), directory.FullName,
+                    "-c", dependentCommand, "--", ProbeWorkload.AssemblyPath, EmailIdentity)
                 .WaitFor(localStack);
 
             await using var app = await builder.BuildAsync(cancellationToken);
             await app.StartAsync(cancellationToken);
             await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, scenarioGroup, cancellationToken);
 
-            using var observerClient = app.CreateHttpClient(localStack.Resource.Name, "http");
             var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
-            var (firstHealthyAt, initAtFirstHealthy) = await WaitForFirstHealthyAndObserveInitAsync(notifications, observerClient, localStack.Resource.Name, cancellationToken);
-
             var dependentResult = await notifications.WaitForResourceAsync(dependent.Resource.Name,
                 update => KnownResourceStates.TerminalStates.Contains(update.Snapshot.State?.Text ?? string.Empty, StringComparer.Ordinal),
                 cancellationToken);
-            var dependentExitedAt = DateTimeOffset.UtcNow;
-            await Assert.That(dependentResult.Snapshot.ExitCode).IsEqualTo(0);
 
-            var initAtDependentStart = await ReadAllLogsAsync(app, dependent.Resource, cancellationToken);
-            var completedInit = await WaitForReadyStageCompletedAsync(observerClient, cancellationToken);
-            var completedAt = DateTimeOffset.UtcNow;
-            var scripts = ReadReadyScripts(completedInit);
-
+            var dependentLines = await ReadLogLinesAsync(app, dependent.Resource, cancellationToken);
             var mode = useContainerFiles ? "WithContainerFiles" : "WithBindMount";
             await TestContext.Current!.OutputWriter.WriteLineAsync(
-                ($"[{runtime.Profile}] {mode}: firstHealthyAt={firstHealthyAt:O}, dependentExitedAt={dependentExitedAt:O}, initCompletedAt={completedAt:O}, "
-                + $"initAtFirstHealthy={initAtFirstHealthy ?? "<unavailable>"}, initAtDependentStart={initAtDependentStart}, "
-                + $"completedInit={completedInit.ToJsonString()}").AsMemory(),
+                $"[{runtime.Profile}] {mode}: dependent exit={dependentResult.Snapshot.ExitCode}; output={string.Join(" | ", dependentLines)}".AsMemory(),
                 cancellationToken);
 
-            await Assert.That(completedInit["completed"]?.GetValue<bool>()).IsTrue();
-            await Assert.That(scripts.Single(script => script.Name == PassScriptName).State).IsEqualTo("SUCCESSFUL");
+            var dependentInit = ParseInitJson(dependentLines.Single(line => line.Contains("\"completed\"", StringComparison.Ordinal)));
+            await Assert.That(dependentInit["completed"]?.GetValue<bool>()).IsTrue();
+            await Assert.That(ReadReadyScripts(dependentInit).Single(script => script.Name == PassScriptName).State).IsEqualTo("SUCCESSFUL");
+            await Assert.That(dependentLines).Contains(line => line.EndsWith($" found:{EmailIdentity}", StringComparison.Ordinal));
+            await Assert.That(dependentResult.Snapshot.ExitCode).IsEqualTo(0);
             await AssertVerifiedEmailIdentityAsync(app.GetEndpoint(localStack.Resource.Name, "http"), EmailIdentity, cancellationToken);
         }
         finally
@@ -146,58 +174,41 @@ public class StartupInitScriptTests
         }
     }
 
+    private static string ResolveShell() =>
+        OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "bin", "bash.exe")
+            : "/bin/sh";
+
     private static string BuildVerifyEmailScript(string emailAddress, int delaySeconds)
     {
         var delay = delaySeconds > 0 ? $"sleep {delaySeconds.ToString(CultureInfo.InvariantCulture)}\n" : string.Empty;
         return $"#!/bin/sh\nset -eu\n{delay}awslocal --region {Region} ses verify-email-identity --email-address {emailAddress}\n";
     }
 
-    private static async Task<(DateTimeOffset HealthyAt, string? InitJson)> WaitForFirstHealthyAndObserveInitAsync(
-        ResourceNotificationService notifications, HttpClient httpClient, string resourceName, CancellationToken cancellationToken)
+    private static async Task<JsonNode> ReadJsonAsync(HttpClient httpClient, CancellationToken cancellationToken)
     {
-        await notifications.WaitForResourceHealthyAsync(resourceName, cancellationToken);
-        var healthyAt = DateTimeOffset.UtcNow;
-        var initJson = await TryReadJsonStringAsync(httpClient, ReadyInitPath, cancellationToken);
-        return (healthyAt, initJson);
+        using var response = await httpClient.GetAsync(new Uri(Constants.LocalStackReadyInitPath, UriKind.Relative), cancellationToken);
+        await Assert.That(response.IsSuccessStatusCode).IsTrue();
+        return await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken)
+            ?? throw new InvalidOperationException($"The {Constants.LocalStackReadyInitPath} endpoint returned an empty body.");
     }
 
-    private static async Task<string?> TryReadJsonStringAsync(HttpClient httpClient, string relativePath, CancellationToken cancellationToken)
+    private static JsonNode ParseInitJson(string logLine)
     {
-        try
+        var jsonStart = logLine.IndexOf('{', StringComparison.Ordinal);
+        if (jsonStart < 0)
         {
-            using var response = await httpClient.GetAsync(new Uri(relativePath, UriKind.Relative), cancellationToken);
-            return $"{(int)response.StatusCode}:{await response.Content.ReadAsStringAsync(cancellationToken)}";
+            throw new InvalidOperationException($"Dependent log line did not contain JSON: {logLine}");
         }
-        catch (HttpRequestException ex)
-        {
-            return $"http-error:{ex.Message}";
-        }
-    }
 
-    private static async Task<JsonNode> WaitForReadyStageCompletedAsync(HttpClient httpClient, CancellationToken cancellationToken)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
-        do
-        {
-            using var response = await httpClient.GetAsync(new Uri(ReadyInitPath, UriKind.Relative), cancellationToken);
-            if (response.IsSuccessStatusCode)
-            {
-                var node = await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken);
-                if (node?["completed"]?.GetValue<bool>() == true)
-                {
-                    return node;
-                }
-            }
-        }
-        while (await timer.WaitForNextTickAsync(cancellationToken));
-
-        throw new InvalidOperationException($"The {ReadyInitPath} endpoint did not report completion before cancellation.");
+        return JsonNode.Parse(logLine[jsonStart..])
+            ?? throw new InvalidOperationException($"Dependent log line contained null JSON: {logLine}");
     }
 
     private static List<ReadyScriptStatus> ReadReadyScripts(JsonNode initReady)
     {
         var scripts = initReady["scripts"]?.AsArray()
-            ?? throw new InvalidOperationException($"The {ReadyInitPath} response did not contain a 'scripts' array: {initReady.ToJsonString()}");
+            ?? throw new InvalidOperationException($"The {Constants.LocalStackReadyInitPath} response did not contain a 'scripts' array: {initReady.ToJsonString()}");
         return
         [
             .. scripts.Select(node => new ReadyScriptStatus(
@@ -223,7 +234,7 @@ public class StartupInitScriptTests
         await Assert.That(response.Identities).Contains(expectedEmail);
     }
 
-    private static async Task<string> ReadAllLogsAsync(DistributedApplication app, IResource resource, CancellationToken cancellationToken)
+    private static async Task<List<string>> ReadLogLinesAsync(DistributedApplication app, IResource resource, CancellationToken cancellationToken)
     {
         var logs = app.Services.GetRequiredService<ResourceLoggerService>();
         List<string> lines = [];
@@ -232,7 +243,7 @@ public class StartupInitScriptTests
             lines.AddRange(batch.Select(static line => line.Content));
         }
 
-        return string.Join(" | ", lines);
+        return lines;
     }
 
     private sealed record ReadyScriptStatus(string Name, string State);

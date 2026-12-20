@@ -18,7 +18,7 @@ if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
 
 // Route 1: LocalStack ready-stage init script copied with executable permissions.
 // WithBindMount can be used instead on Linux/macOS when the host script is already executable.
-// Note: LocalStack's default /_localstack/health endpoint returns HTTP 200 before ready.d finishes.
+// WaitFor(localstack) also waits for the ready-stage scripts to finish successfully.
 // Route 2: User-owned one-shot seeder workload with WaitForCompletion ordering.
 // Guard on IsEnabled and IsRunMode so the seeder is absent when emulation is off and from publish output.
 // A prebuilt container seeder uses WithReference(localstack) instead of WaitFor(localstack) so auto-wiring applies.

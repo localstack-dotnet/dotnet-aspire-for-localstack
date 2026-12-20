@@ -74,7 +74,9 @@ public class LocalStackHealthRegistrationTests
         await Assert.That(report.Entries["localstack_health_first"].Status).IsEqualTo(HealthStatus.Unhealthy);
         await Assert.That(report.Entries["localstack_health_second"].Status).IsEqualTo(HealthStatus.Healthy);
         await Assert.That(handler.Requests.ToArray()).IsEquivalentTo([
-            "http://localhost:12345/_localstack/health", "http://localhost:12346/_localstack/health"]);
+            "http://localhost:12345/_localstack/health",
+            "http://localhost:12346/_localstack/health",
+            "http://localhost:12346/_localstack/init/ready"]);
         var registrations = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
         foreach (var resource in new[] { first.Resource, second.Resource })
         {
@@ -123,13 +125,17 @@ public class LocalStackHealthRegistrationTests
             cancellationToken.ThrowIfCancellationRequested();
             var uri = request.RequestUri ?? throw new InvalidOperationException("Health request has no URI.");
             Requests.Enqueue(uri.AbsoluteUri);
-            var status = uri.AbsoluteUri switch
+            var (status, content) = uri.AbsoluteUri switch
             {
-                "http://localhost:12345/_localstack/health" => HttpStatusCode.ServiceUnavailable,
-                "http://localhost:12346/_localstack/health" => HttpStatusCode.OK,
+                "http://localhost:12345/_localstack/health" => (HttpStatusCode.ServiceUnavailable, "{}"),
+                "http://localhost:12346/_localstack/health" => (HttpStatusCode.OK, "{}"),
+                "http://localhost:12346/_localstack/init/ready" => (HttpStatusCode.OK, """{"completed":true,"scripts":[]}"""),
                 _ => throw new InvalidOperationException("Health request used an unexpected endpoint."),
             };
-            return Task.FromResult(new HttpResponseMessage(status));
+            return Task.FromResult(new HttpResponseMessage(status)
+            {
+                Content = new StringContent(content, Encoding.UTF8, "application/json"),
+            });
         }
     }
 }

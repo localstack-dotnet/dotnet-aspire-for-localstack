@@ -9,4 +9,6 @@ internal static class Constants
 
     internal const string LocalStackHealthClientName = "localstack_health_client";
     internal const string LocalStackHealthCheckName = "localstack_health";
+    internal const string LocalStackHealthPath = "/_localstack/health";
+    internal const string LocalStackReadyInitPath = "/_localstack/init/ready";
 }
