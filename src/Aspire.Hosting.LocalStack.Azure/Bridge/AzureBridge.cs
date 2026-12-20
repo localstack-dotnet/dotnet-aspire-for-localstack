@@ -33,7 +33,10 @@ internal static partial class AzureBridge
         if (builder.ExecutionContext.IsRunMode && backend.IsEnabled && !registration.PreOrchestratorRegistered)
         {
             builder.Services.TryAddSingleton(sp =>
-                new AzurePreOrchestratorGuard(builder, sp.GetRequiredService<DistributedApplicationModel>()));
+                new AzurePreOrchestratorGuard(
+                    builder,
+                    sp.GetRequiredService<DistributedApplicationModel>(),
+                    sp.GetRequiredService<ILogger<DistributedApplication>>()));
             AzurePreOrchestratorHostedService.Add<AzurePreOrchestratorGuard>(builder.Services);
             registration.PreOrchestratorRegistered = true;
         }
@@ -68,7 +71,8 @@ internal static partial class AzureBridge
         emulator.ValidateBeforeStart(builder, startEvent);
         AdoptEligibleResources(startEvent.Model, emulator);
         AzureCompositionGuard.EnsureAllEligibleResourcesAdoptedOrThrow(startEvent.Model, emulator);
-        AzureWorkloadAutoWire.WireAndInspectModel(builder, startEvent.Model, emulator);
+        var logger = startEvent.Services.GetRequiredService<ILogger<DistributedApplication>>();
+        AzureWorkloadAutoWire.WireAndInspectModel(builder, startEvent.Model, emulator, logger);
     }
 
     private static void ReportDisabledBackends(

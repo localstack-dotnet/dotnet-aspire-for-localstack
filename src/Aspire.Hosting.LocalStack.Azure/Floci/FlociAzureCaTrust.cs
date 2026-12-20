@@ -84,6 +84,14 @@ internal static class FlociAzureCaTrust
             : $"{existingContent.TrimEnd()}{Environment.NewLine}{caCertificatePem.TrimStart()}";
 
         await File.WriteAllTextAsync(bundlePath, combined, cancellationToken).ConfigureAwait(false);
+        if (!OperatingSystem.IsWindows())
+        {
+            // Mode 0644 so non-root workload containers can read the public CA bundle.
+            File.SetUnixFileMode(
+                bundlePath,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        }
+
         return bundlePath;
     }
 

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Aspire.Hosting.LocalStack.Azure;
 using Aspire.Hosting.LocalStack.Azure.Bridge;
 using Aspire.Hosting.LocalStack.Azure.Floci;
@@ -27,7 +29,8 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     {
         ArgumentNullException.ThrowIfNull(options);
         IsEnabled = options.Enabled;
-        ManagedIdentityHeaderSecret = $"floci-az-msi-{name}";
+        ManagedIdentityHeaderSecret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        CertificateAuthorityCollection = new CertificateAuthorityCollection($"{name}-ca");
     }
 
     /// <summary>
@@ -41,6 +44,8 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     public EndpointReference PrimaryEndpoint => _primaryEndpoint ??= new EndpointReference(this, PrimaryEndpointName);
 
     internal string ManagedIdentityHeaderSecret { get; }
+
+    internal CertificateAuthorityCollection CertificateAuthorityCollection { get; }
 
     internal bool CaReadySubscribed { get; set; }
 
@@ -85,7 +90,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         Task<string> writeTask;
         lock (_caSync)
         {
-            if (_writtenForHostPort == port && File.Exists(expectedPath))
+            if (_writtenForHostPort == port && File.Exists(expectedPath) && CertificateAuthorityCollection.Certificates.Count > 0)
             {
                 return Task.FromResult(expectedPath);
             }
@@ -104,12 +109,20 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     internal void CleanupScopedCaBundleDirectory()
     {
         string? directory;
+        X509Certificate2[] certificatesToDispose;
         lock (_caSync)
         {
             directory = _scopedCaBundleDirectory;
             _scopedCaBundleDirectory = null;
             _writtenForHostPort = 0;
             _inFlightCaWrite = null;
+            certificatesToDispose = [.. CertificateAuthorityCollection.Certificates];
+            CertificateAuthorityCollection.Certificates.Clear();
+        }
+
+        foreach (var cert in certificatesToDispose)
+        {
+            cert.Dispose();
         }
 
         if (directory is not null && Directory.Exists(directory))
@@ -122,9 +135,19 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     {
         var pem = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port, cancellationToken).ConfigureAwait(false);
         var bundlePath = await FlociAzureCaTrust.WriteScopedCaBundleAsync(directory, pem, cancellationToken).ConfigureAwait(false);
+        var parsedCert = X509Certificate2.CreateFromPem(pem);
+        X509Certificate2[] previousCerts;
         lock (_caSync)
         {
+            previousCerts = [.. CertificateAuthorityCollection.Certificates];
+            CertificateAuthorityCollection.Certificates.Clear();
+            CertificateAuthorityCollection.Certificates.Add(parsedCert);
             _writtenForHostPort = port;
+        }
+
+        foreach (var previous in previousCerts)
+        {
+            previous.Dispose();
         }
 
         return bundlePath;
@@ -133,6 +156,17 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     private static string CreateScopedCaBundleDirectory(string resourceName)
     {
         var safePrefix = string.Concat(resourceName.Where(char.IsAsciiLetterOrDigit));
-        return Directory.CreateTempSubdirectory($"floci-az-ca-{safePrefix}-").FullName;
+        var directory = Directory.CreateTempSubdirectory($"floci-az-ca-{safePrefix}-").FullName;
+        if (!OperatingSystem.IsWindows())
+        {
+            // Mode 0755 so non-root workload containers can traverse the read-only bind mount to read the public CA PEM.
+            File.SetUnixFileMode(
+                directory,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        }
+
+        return directory;
     }
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Azure.Floci;
+using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
@@ -8,7 +9,7 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 /// Configures workload environment variables for local Azure authentication without public discovery
 /// or developer credential fallback.
 /// </summary>
-internal static class WorkloadIdentity
+internal static partial class WorkloadIdentity
 {
     internal const string TokenCredentialsKey = "AZURE_TOKEN_CREDENTIALS";
     internal const string IdentityEndpointKey = "IDENTITY_ENDPOINT";
@@ -31,7 +32,8 @@ internal static class WorkloadIdentity
     internal static void ApplyFlociManagedIdentity(
         EnvironmentCallbackContext context,
         FlociAzureResource emulator,
-        bool isContainer)
+        bool isContainer,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(emulator);
@@ -53,9 +55,18 @@ internal static class WorkloadIdentity
         context.EnvironmentVariables[TokenCredentialsKey] = "ManagedIdentityCredential";
         context.EnvironmentVariables[IdentityEndpointKey] = endpointExpression;
         context.EnvironmentVariables[IdentityHeaderKey] = emulator.ManagedIdentityHeaderSecret;
-        context.EnvironmentVariables[SslCertFileKey] = isContainer
-            ? FlociAzureResource.ContainerScopedCaBundlePath
-            : emulator.HostScopedCaBundlePath;
+
+        // Host processes trust Floci's per-run CA through Aspire's CertificateAuthorityCollection (Append scope),
+        // keeping public CAs, Aspire's dev cert, and any user SSL_CERT_FILE intact. Containers read the read-only
+        // bind-mounted CA bundle via SSL_CERT_FILE; log if a user-configured SSL_CERT_FILE is replaced.
+        if (isContainer)
+        {
+            SetSslCertFileWithOverrideLog(
+                context.EnvironmentVariables,
+                FlociAzureResource.ContainerScopedCaBundlePath,
+                context.Resource?.Name ?? "workload",
+                logger);
+        }
     }
 
     internal static void ApplyFlociManagedIdentity(
@@ -64,7 +75,9 @@ internal static class WorkloadIdentity
         AzureEndpointView view,
         int allocatedHostPort,
         int containerPort,
-        string? scopedCaBundlePath)
+        string? scopedCaBundlePath,
+        string resourceName = "workload",
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(environmentVariables);
         ArgumentNullException.ThrowIfNull(emulator);
@@ -87,15 +100,26 @@ internal static class WorkloadIdentity
 
         if (!string.IsNullOrWhiteSpace(scopedCaBundlePath))
         {
-            environmentVariables[SslCertFileKey] = scopedCaBundlePath;
+            SetSslCertFileWithOverrideLog(environmentVariables, scopedCaBundlePath, resourceName, logger);
+        }
+    }
+
+    /// <summary>
+    /// Masks inherited host Azure identity variables with empty strings without overwriting any explicit
+    /// non-empty model value so the sentinel can still reject explicit model conflicts.
+    /// </summary>
+    internal static void MaskInheritedAmbientAzureKeys(IDictionary<string, object> environmentVariables)
+    {
+        ArgumentNullException.ThrowIfNull(environmentVariables);
+
+        foreach (var key in AmbientAzureCredentialKeys.Where(key => !environmentVariables.ContainsKey(key)))
+        {
+            environmentVariables[key] = string.Empty;
         }
     }
 
     private static void ClearOrMaskAmbientAzureKeys(IDictionary<string, object> environmentVariables, AzureEndpointView view)
     {
-        // Host processes inherit the AppHost environment; mask ambient Azure identity variables with empty
-        // strings so competing developer or service-principal settings cannot leak into the child process.
-        // Containers inherit nothing, so remove conflicting model keys without injecting empty placeholders.
         foreach (var key in AmbientAzureCredentialKeys)
         {
             if (view == AzureEndpointView.Host)
@@ -108,4 +132,22 @@ internal static class WorkloadIdentity
             }
         }
     }
+
+    private static void SetSslCertFileWithOverrideLog(
+        IDictionary<string, object> environmentVariables,
+        string bundlePath,
+        string resourceName,
+        ILogger? logger)
+    {
+        if (environmentVariables.ContainsKey(SslCertFileKey) && logger is not null && logger.IsEnabled(LogLevel.Warning))
+        {
+            LogSslCertFileReplaced(logger, resourceName, SslCertFileKey);
+        }
+
+        environmentVariables[SslCertFileKey] = bundlePath;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, SkipEnabledCheck = true,
+        Message = "Floci Azure workload '{ResourceName}' replaces the existing {Variable} setting with the caller-scoped Floci CA bundle.")]
+    private static partial void LogSslCertFileReplaced(ILogger logger, string resourceName, string variable);
 }
