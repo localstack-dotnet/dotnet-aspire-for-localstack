@@ -227,6 +227,23 @@ public class AwsCompositionGuardTests
     }
 
     [Test]
+    public async Task Both_Toolkit_Floci_Aws_Resources_Are_Named_In_The_Conflict()
+    {
+        await using var app = CreateRunModel(builder =>
+        {
+            builder.AddFlociForAws("ours");
+            builder.AddResource(new DerivedFlociAwsResource("z-derived"));
+            builder.AddFlociAws("a-toolkit");
+        });
+
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => AwsBridgeTests.PublishBeforeStartAsync(app));
+        await Assert.That(error!.Message).IsEqualTo(
+            "AWS cloud emulator 'ours' (Floci) cannot run with the CommunityToolkit Floci AWS emulator 'z-derived', 'a-toolkit'. " +
+            "Use one AWS emulator per AppHost: remove one of them, disable 'ours', " +
+            "or replace AddFlociAws(...) with AddFlociForAws(...) to use Floci with auto-wiring.");
+    }
+
+    [Test]
     public async Task Disabled_Floci_Backend_With_Toolkit_Floci_Is_Allowed()
     {
         await using var app = CreateRunModel(builder =>
