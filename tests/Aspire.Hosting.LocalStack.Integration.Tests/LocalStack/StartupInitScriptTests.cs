@@ -49,6 +49,8 @@ public class StartupInitScriptTests
         await app.StartAsync(cancellationToken);
         await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "startup-init-failed", cancellationToken);
 
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notifications.WaitForResourceHealthyAsync(localStack.Resource.Name, cancellationToken);
         using var httpClient = app.CreateHttpClient(localStack.Resource.Name, "http");
         var initReady = await WaitForReadyStageCompletedAsync(httpClient, cancellationToken);
         var healthResponse = await httpClient.GetAsync(new Uri(HealthPath, UriKind.Relative), cancellationToken);
@@ -174,28 +176,22 @@ public class StartupInitScriptTests
 
     private static async Task<JsonNode> WaitForReadyStageCompletedAsync(HttpClient httpClient, CancellationToken cancellationToken)
     {
-        while (true)
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
+        do
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
+            using var response = await httpClient.GetAsync(new Uri(ReadyInitPath, UriKind.Relative), cancellationToken);
+            if (response.IsSuccessStatusCode)
             {
-                using var response = await httpClient.GetAsync(new Uri(ReadyInitPath, UriKind.Relative), cancellationToken);
-                if (response.IsSuccessStatusCode)
+                var node = await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken);
+                if (node?["completed"]?.GetValue<bool>() == true)
                 {
-                    var node = await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken);
-                    if (node?["completed"]?.GetValue<bool>() == true)
-                    {
-                        return node;
-                    }
+                    return node;
                 }
             }
-            catch (HttpRequestException)
-            {
-                // LocalStack gateway may not yet be accepting connections during container startup.
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken);
         }
+        while (await timer.WaitForNextTickAsync(cancellationToken));
+
+        throw new InvalidOperationException($"The {ReadyInitPath} endpoint did not report completion before cancellation.");
     }
 
     private static List<ReadyScriptStatus> ReadReadyScripts(JsonNode initReady)

@@ -56,7 +56,8 @@ public class StartupInitDisabledTests
             await Assert.That(startedEnv["AWS_REGION"]).IsEqualTo(OrdinaryRegion);
 
             var request = await recordTask;
-            await Assert.That(request.Authorization).Contains($"Credential={OrdinaryAccessKeyId}/");
+            await Assert.That(request).IsNotNull();
+            await Assert.That(request!.Authorization).Contains($"Credential={OrdinaryAccessKeyId}/");
             await Assert.That(request.Authorization).Contains($"/{OrdinaryRegion}/ses/aws4_request");
             await Assert.That(request.Body).Contains("Action=VerifyEmailIdentity");
             await Assert.That(request.Body).Contains(Uri.EscapeDataString(EmailIdentity));
@@ -67,14 +68,7 @@ public class StartupInitDisabledTests
             {
                 await acceptCts.CancelAsync();
                 recorder.Stop();
-                try
-                {
-                    await recordTask;
-                }
-                catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException)
-                {
-                    // Expected when tearing down before any request arrived.
-                }
+                _ = await recordTask;
             }
         }
     }
@@ -216,10 +210,21 @@ public class StartupInitDisabledTests
             return ValueTask.CompletedTask;
         }
 
-        internal async Task<RecordedSesRequest> AcceptOnceAsync(CancellationToken cancellationToken)
+        internal async Task<RecordedSesRequest?> AcceptOnceAsync(CancellationToken cancellationToken)
         {
-            using var client = await _listener.AcceptTcpClientAsync(cancellationToken);
-            await using var stream = client.GetStream();
+            TcpClient client;
+            try
+            {
+                client = await _listener.AcceptTcpClientAsync(cancellationToken);
+            }
+            catch (Exception ex) when (cancellationToken.IsCancellationRequested
+                && ex is OperationCanceledException or SocketException or ObjectDisposedException)
+            {
+                return null;
+            }
+
+            using var ownedClient = client;
+            await using var stream = ownedClient.GetStream();
             var requestText = await ReadHttpRequestAsync(stream, cancellationToken);
             var headerEnd = requestText.IndexOf("\r\n\r\n", StringComparison.Ordinal);
             var headers = headerEnd >= 0 ? requestText[..headerEnd] : requestText;

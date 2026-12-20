@@ -52,14 +52,8 @@ public class StartupSeederTests
 
                 var result = await AssertSeederOutcomesAsync(app, localStack.Resource.Name, graph, cancellationToken);
                 await watcherCts.CancelAsync();
-                try
-                {
-                    await watcher;
-                }
-                catch (OperationCanceledException)
-                {
-                    // Expected when stopping the notification watcher after all resources settled.
-                }
+                var observedEvents = await watcher;
+                await Assert.That(observedEvents).IsGreaterThan(0);
 
                 await AssertOrderingAsync(graph, completedAt, startedRunningAt);
                 return result;
@@ -69,14 +63,7 @@ public class StartupSeederTests
                 if (!watcherCts.IsCancellationRequested)
                 {
                     await watcherCts.CancelAsync();
-                    try
-                    {
-                        await watcher;
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        // Expected when tearing down the notification watcher.
-                    }
+                    _ = await watcher;
                 }
             }
         }
@@ -191,27 +178,38 @@ public class StartupSeederTests
         await Assert.That(startedRunningAt).DoesNotContainKey(graph.BlockedConsumer.Name);
     }
 
-    private static async Task ObserveLifecycleAsync(
+    private static async Task<int> ObserveLifecycleAsync(
         ResourceNotificationService notifications,
         Dictionary<string, DateTimeOffset> completedAt,
         Dictionary<string, DateTimeOffset> startedRunningAt,
         CancellationToken cancellationToken)
     {
-        await foreach (var update in notifications.WatchAsync(cancellationToken))
+        var count = 0;
+        try
         {
-            var name = update.Resource.Name;
-            var state = update.Snapshot.State?.Text;
-            var now = DateTimeOffset.UtcNow;
-            if (string.Equals(state, KnownResourceStates.Running, StringComparison.Ordinal))
+            await foreach (var update in notifications.WatchAsync(cancellationToken))
             {
-                startedRunningAt.TryAdd(name, now);
-            }
+                count++;
+                var name = update.Resource.Name;
+                var state = update.Snapshot.State?.Text;
+                var now = DateTimeOffset.UtcNow;
+                if (string.Equals(state, KnownResourceStates.Running, StringComparison.Ordinal))
+                {
+                    startedRunningAt.TryAdd(name, now);
+                }
 
-            if (KnownResourceStates.TerminalStates.Contains(state ?? string.Empty, StringComparer.Ordinal))
-            {
-                completedAt.TryAdd(name, now);
+                if (KnownResourceStates.TerminalStates.Contains(state ?? string.Empty, StringComparer.Ordinal))
+                {
+                    completedAt.TryAdd(name, now);
+                }
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return count;
+        }
+
+        return count;
     }
 
     private static Task<ResourceEvent> WaitForTerminalAsync(
