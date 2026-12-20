@@ -110,10 +110,15 @@ There is no public seam for an endpoint or credentials.
 The package pins the stack's region with a profileless configuration, replaces
 `AWSConfigs.AWSCredentialsGenerators` with the emulator identity, and registers a
 runtime-pipeline customizer that forces S3 path style and swaps the resolved
-endpoint's authority for the emulator's host endpoint (`Aws/Cdk/`). Both hooks are
-process-global. That is safe only because the composition guard allows one AWS
-cloud emulator per AppHost. [`CdkAssetUploadRedirectTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkAssetUploadRedirectTests.cs)
-pins the handler positions around the SDK's S3 and STS endpoint resolvers, and
+endpoint's authority for the emulator's host endpoint (`Aws/Cdk/`). The
+pipeline handlers affect only S3 and STS clients without an explicit
+`ClientConfig.ServiceURL`. Both hooks are process-global: the pipeline customizer
+stays registered for the life of the process, so later region-configured S3 and
+STS clients in that process are still redirected. The composition guard allows
+one AWS cloud emulator per AppHost.
+[`CdkAssetUploadRedirectTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkAssetUploadRedirectTests.cs)
+pins the handler positions around the SDK's S3 and STS endpoint resolvers and
+verifies that explicit endpoints and S3 path style are preserved;
 [`CdkCredentialsOverrideTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkCredentialsOverrideTests.cs)
 pins the credentials. Run them when updating the AWS SDK or the AWS hosting
 dependency. The missing seam is tracked under
