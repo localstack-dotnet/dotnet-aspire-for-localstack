@@ -1,6 +1,8 @@
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
+using Aspire.Hosting.Testing;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
@@ -10,7 +12,65 @@ public class FlociAzureIdentityAndAddressTests
     private const string ResourceGroupName = "rg-floci-az-test";
 
     [Test]
-    public async Task Floci_Unchanged_Workload_CrossReads_From_Host_And_Isolated_Container_On_Two_Dynamic_Ports()
+    public async Task Floci_DistributedApplication_Start_Waits_For_Health_Fetches_Ca_And_Runs_Unchanged_Workload_Over_Tls()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var ct = timeout.Token;
+
+        var workloadDir = AzureDockerProcess.LocateWorkloadOutputDirectory();
+        var workloadDll = Path.Combine(workloadDir, "Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll");
+        var flociName = $"floci-b2-{Guid.NewGuid():N}"[..16];
+        var accountName = $"flocib2{Guid.NewGuid():N}"[..16];
+
+        await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Azure_Integration_AppHost>(
+            new DistributedApplicationTestingBuilderOptions { EnableDashboard = false },
+            [],
+            ct);
+
+        var floci = builder.AddFlociForAzure(flociName)
+            .WithEnvironment("QUARKUS_HTTP_ACCESS_LOG_ENABLED", "true")
+            .WithEnvironment("QUARKUS_HTTP_ACCESS_LOG_PATTERN", "ACCESS host=%{i,Host} method=%m uri=%U status=%s");
+
+        // Mark storage with EmulatorResourceAnnotation so Aspire's native Azure provisioner skips real Azure
+        // while AzureModelClassifier still adopts it (AZ-3: bare EmulatorResourceAnnotation does not conceal it).
+        var storage = builder.AddAzureStorage("storage-b2")
+            .WithAnnotation(new EmulatorResourceAnnotation());
+        var blobs = storage.AddBlobs("blobs");
+
+        // Task 3 will replace this provisioning step; here we provision on Floci only after Floci is healthy.
+        builder.Eventing.Subscribe<ResourceReadyEvent>(floci.Resource, async (_, readyCt) =>
+        {
+            var port = floci.Resource.PrimaryEndpoint.Port;
+            var caPem = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port, readyCt).ConfigureAwait(false);
+            await WaitForFlociHttpsReadyAsync(port, caPem, readyCt).ConfigureAwait(false);
+            var advertised = await ProvisionStorageAccountAsync(port, caPem, accountName, readyCt).ConfigureAwait(false);
+            var hostEndpoint = AzureEndpointTranslator.TranslateForFloci(
+                advertised, accountName, flociName, port, FlociAzureContainerImageTags.DefaultContainerPort, AzureEndpointView.Host);
+            storage.Resource.Outputs["blobEndpoint"] = hostEndpoint.LogicalUri.ToString();
+            storage.Resource.ProvisioningTaskCompletionSource?.TrySetResult();
+        });
+
+        builder.AddExecutable(
+                "blob-workload",
+                "dotnet",
+                workloadDir,
+                workloadDll,
+                "--container", "b2-box",
+                "--write-blob", "from-dcp.bin",
+                "--payload-seed", "b2-dcp-seed")
+            .WithEnvironment("AZURE_CLIENT_SECRET", "competing-dcp-host-secret")
+            .WithReference(blobs);
+
+        await using var app = await builder.BuildAsync(ct);
+        await app.StartAsync(ct);
+
+        var terminal = await WaitForTerminalStateAsync(app.ResourceNotifications, "blob-workload", ct);
+        await Assert.That(terminal.State?.Text).IsEqualTo(KnownResourceStates.Finished);
+        await Assert.That(terminal.ExitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Floci_Unchanged_Workload_CrossReads_From_Host_And_NonRoot_Isolated_Container_On_Two_Dynamic_Ports()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var ct = timeout.Token;
@@ -29,34 +89,34 @@ public class FlociAzureIdentityAndAddressTests
             await AzureDockerProcess.DockerAsync(["network", "create", "--internal", networkName], cancellationToken: ct);
 
             const string emulatorName = "floci-azure";
-            firstContainerId = await StartFlociContainerAsync(networkName, emulatorName, $"floci-az-msi-{emulatorName}", ct);
-            var port1 = await AzureDockerProcess.GetMappedHostPortAsync(firstContainerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
-            await Assert.That(port1).IsNotEqualTo(4577).And.IsNotEqualTo(4566);
-
-            await WaitForFlociHealthAsync(port1, ct);
-            var caPem = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port1, ct);
-            await WaitForFlociHttpsReadyAsync(port1, caPem, ct);
-            await VerifyWrongCaRejectedAsync(port1, ct);
-
-            var accountName = $"flociaz1{Guid.NewGuid():N}"[..16];
-            var advertisedBlob = await ProvisionStorageAccountAsync(port1, caPem, accountName, ct);
-
-            // Passive TLS observer on host loopback captures real TCP peer and TLS ClientHello SNI without terminating TLS.
-            using var hostObserver = new WireTlsObserver("127.0.0.1", port1);
-            var hostEndpoint = AzureEndpointTranslator.TranslateForFloci(
-                advertisedBlob, accountName, emulatorName, hostObserver.ListenPort, FlociAzureContainerImageTags.DefaultContainerPort, AzureEndpointView.Host);
-            var containerEndpoint = AzureEndpointTranslator.TranslateForFloci(
-                advertisedBlob, accountName, emulatorName, port1, FlociAzureContainerImageTags.DefaultContainerPort, AzureEndpointView.Container);
-
-            var wired = await WireWorkloadsThroughAppHostAsync(emulatorName, hostObserver.ListenPort, ct);
+            var wired = await WireWorkloadsThroughAppHostAsync(emulatorName, ct);
             try
             {
-                await Assert.That(wired.HostEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
-                await Assert.That(wired.ContainerEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
-                await Assert.That(wired.ContainerCaMountSource).IsNotNull();
+                firstContainerId = await StartFlociContainerAsync(networkName, emulatorName, wired.FlociResource.ManagedIdentityHeaderSecret, ct);
+                var port1 = await AzureDockerProcess.GetMappedHostPortAsync(firstContainerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
+                await Assert.That(port1).IsNotEqualTo(4577).And.IsNotEqualTo(4566);
+
+                await WaitForFlociHealthAsync(port1, ct);
+                var caPem = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port1, ct);
+                await WaitForFlociHttpsReadyAsync(port1, caPem, ct);
+                await VerifyWrongCaRejectedAsync(port1, ct);
+
+                var accountName = $"flociaz1{Guid.NewGuid():N}"[..16];
+                var advertisedBlob = await ProvisionStorageAccountAsync(port1, caPem, accountName, ct);
+
+                using var hostObserver = new WireTlsObserver("127.0.0.1", port1);
+                var hostEndpoint = AzureEndpointTranslator.TranslateForFloci(
+                    advertisedBlob, accountName, emulatorName, hostObserver.ListenPort, FlociAzureContainerImageTags.DefaultContainerPort, AzureEndpointView.Host);
+                var containerEndpoint = AzureEndpointTranslator.TranslateForFloci(
+                    advertisedBlob, accountName, emulatorName, port1, FlociAzureContainerImageTags.DefaultContainerPort, AzureEndpointView.Container);
+
+                var resolved = await ResolveWiredEnvironmentsAsync(wired, hostObserver.ListenPort, ct);
+                await Assert.That(resolved.HostEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
+                await Assert.That(resolved.ContainerEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
+                await Assert.That(resolved.ContainerCaMountSource).IsNotNull();
 
                 var hostHash = await RunHostWorkloadAndAssertAsync(
-                    workloadDll, wired.HostEnv, hostEndpoint.LogicalUri, accountName, "shared-box", "from-host.bin", "host-seed-p1", decoyBin, azMarker, ct);
+                    workloadDll, resolved.HostEnv, wired.FlociResource.HostScopedCaBundlePath, hostEndpoint.LogicalUri, accountName, "shared-box", "from-host.bin", "host-seed-p1", decoyBin, azMarker, ct);
 
                 await Assert.That(hostObserver.Connections).IsNotEmpty();
                 await Assert.That(hostObserver.Connections.Select(static c => c.TargetPeer).Distinct(StringComparer.Ordinal).ToArray())
@@ -64,17 +124,18 @@ public class FlociAzureIdentityAndAddressTests
                 await Assert.That(hostObserver.Connections.Select(static c => c.TlsServerName).Distinct(StringComparer.Ordinal).ToArray())
                     .IsEquivalentTo([(string?)null]);
 
-                await RunContainerWorkloadAndAssertCrossReadAsync(
-                    networkName, workloadDir, wired.ContainerCaMountSource!, wired.ContainerEnv, containerEndpoint.LogicalUri, hostHash, ct);
+                // Non-root UID 65532:65532 proves 0755/0644 permissions on the caller-scoped CA mount (S5).
+                await RunNonRootContainerWorkloadAndAssertCrossReadAsync(
+                    networkName, workloadDir, resolved.ContainerCaMountSource!, resolved.ContainerEnv, containerEndpoint.LogicalUri, hostHash, ct);
 
-                await VerifyFlociAccessLogsAndPeerAsync(firstContainerId, networkName, emulatorName, hostObserver.ListenPort, accountName, ct);
+                await VerifyParsedFlociAccessLogsAsync(firstContainerId, emulatorName, hostObserver.ListenPort, accountName, ct);
             }
             finally
             {
                 wired.FlociResource.CleanupScopedCaBundleDirectory();
             }
 
-            secondContainerId = await VerifySecondDynamicPortInstanceAsync(networkName, port1, workloadDll, decoyBin, azMarker, ct);
+            secondContainerId = await VerifySecondDynamicPortInstanceAsync(networkName, firstContainerId, workloadDll, decoyBin, azMarker, ct);
         }
         finally
         {
@@ -83,64 +144,6 @@ public class FlociAzureIdentityAndAddressTests
             await AzureDockerProcess.RemoveNetworkQuietlyAsync(networkName);
             tempDir.Delete(recursive: true);
         }
-    }
-
-    private static async Task VerifyFlociAccessLogsAndPeerAsync(
-        string containerId,
-        string networkName,
-        string emulatorName,
-        int hostObservedPort,
-        string accountName,
-        CancellationToken ct)
-    {
-        var logs = await AzureDockerProcess.DockerAsync(["logs", containerId], cancellationToken: ct);
-        await Assert.That(logs).Contains($"ACCESS host=127.0.0.1:{hostObservedPort} method=GET uri=/msi/token?api-version=2019-08-01&resource=https://storage.azure.com status=200");
-        await Assert.That(logs).Contains($"ACCESS host=127.0.0.1:{hostObservedPort} method=PUT uri=/{accountName}/shared-box/from-host.bin status=201");
-        await Assert.That(logs).Contains($"ACCESS host={emulatorName}:{FlociAzureContainerImageTags.DefaultContainerPort} method=GET uri=/msi/token?api-version=2019-08-01&resource=https://storage.azure.com status=200");
-        await Assert.That(logs).Contains($"ACCESS host={emulatorName}:{FlociAzureContainerImageTags.DefaultContainerPort} method=PUT uri=/{accountName}/shared-box/from-container.bin status=201");
-        await Assert.That(logs).Contains($"ACCESS host={emulatorName}:{FlociAzureContainerImageTags.DefaultContainerPort} method=GET uri=/{accountName}/shared-box/from-host.bin status=200");
-
-        var containerPeerIp = await AzureDockerProcess.DockerAsync(
-            ["inspect", "-f", $"{{{{(index .NetworkSettings.Networks \"{networkName}\").IPAddress}}}}", containerId],
-            cancellationToken: ct);
-        await Assert.That(containerPeerIp).IsNotNull().And.IsNotEmpty();
-    }
-
-    private static async Task<string> VerifySecondDynamicPortInstanceAsync(
-        string networkName,
-        int firstPort,
-        string workloadDll,
-        string decoyBin,
-        string azMarker,
-        CancellationToken ct)
-    {
-        const string secondName = "floci-azure-two";
-        var containerId = await StartFlociContainerAsync(networkName, secondName, $"floci-az-msi-{secondName}", ct);
-        var port2 = await AzureDockerProcess.GetMappedHostPortAsync(containerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
-        await Assert.That(port2).IsNotEqualTo(firstPort).And.IsNotEqualTo(4577).And.IsNotEqualTo(4566);
-
-        await WaitForFlociHealthAsync(port2, ct);
-        var caPem2 = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port2, ct);
-        await WaitForFlociHttpsReadyAsync(port2, caPem2, ct);
-        var accountName2 = $"flociaz2{Guid.NewGuid():N}"[..16];
-        var advertisedBlob2 = await ProvisionStorageAccountAsync(port2, caPem2, accountName2, ct);
-        var hostEndpoint2 = AzureEndpointTranslator.TranslateForFloci(
-            advertisedBlob2, accountName2, secondName, port2, FlociAzureContainerImageTags.DefaultContainerPort, AzureEndpointView.Host);
-
-        var wired2 = await WireWorkloadsThroughAppHostAsync(secondName, port2, ct);
-        try
-        {
-            await RunHostWorkloadAndAssertAsync(
-                workloadDll, wired2.HostEnv, hostEndpoint2.LogicalUri, accountName2, "box-p2", "from-host-p2.bin", "host-seed-p2", decoyBin, azMarker, ct);
-            var logs2 = await AzureDockerProcess.DockerAsync(["logs", containerId], cancellationToken: ct);
-            await Assert.That(logs2).Contains($"ACCESS host=127.0.0.1:{port2} method=PUT uri=/{accountName2}/box-p2/from-host-p2.bin status=201");
-        }
-        finally
-        {
-            wired2.FlociResource.CleanupScopedCaBundleDirectory();
-        }
-
-        return containerId;
     }
 
     [Test]
@@ -217,7 +220,7 @@ public class FlociAzureIdentityAndAddressTests
             await AzureDockerProcess.DockerAsync(["network", "create", "--internal", networkName], cancellationToken: ct);
             const string emulatorName = "floci-hc";
             const string accountName = "flocihcacct01";
-            var msiSecret = $"floci-az-msi-{emulatorName}";
+            var msiSecret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 
             (containerId, var state) = await StartAndProvisionForHealthAsync(networkName, emulatorName, msiSecret, accountName, ct);
             var neighborCalls = 0;
@@ -271,10 +274,119 @@ public class FlociAzureIdentityAndAddressTests
         }
     }
 
-    private static async Task<AppHostWiredWorkloads> WireWorkloadsThroughAppHostAsync(
-        string emulatorName,
-        int allocatedHostPort,
+    private static async Task<CustomResourceSnapshot> WaitForTerminalStateAsync(
+        ResourceNotificationService notifications,
+        string resourceName,
         CancellationToken ct)
+    {
+        await foreach (var update in notifications.WatchAsync(ct).ConfigureAwait(false))
+        {
+            if (!string.Equals(update.Resource.Name, resourceName, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var state = update.Snapshot.State?.Text;
+            if (string.Equals(state, KnownResourceStates.Finished, StringComparison.Ordinal)
+                || string.Equals(state, KnownResourceStates.FailedToStart, StringComparison.Ordinal)
+                || string.Equals(state, KnownResourceStates.Exited, StringComparison.Ordinal))
+            {
+                return update.Snapshot;
+            }
+        }
+
+        throw new TimeoutException($"Resource '{resourceName}' did not reach a terminal state.");
+    }
+
+    private static async Task VerifyParsedFlociAccessLogsAsync(
+        string containerId,
+        string emulatorName,
+        int hostObservedPort,
+        string accountName,
+        CancellationToken ct)
+    {
+        var logs = await AzureDockerProcess.DockerAsync(["logs", containerId], cancellationToken: ct);
+        var entries = ParseAccessLogs(logs);
+        var hostAuthority = $"127.0.0.1:{hostObservedPort}";
+        var containerAuthority = $"{emulatorName}:{FlociAzureContainerImageTags.DefaultContainerPort}";
+
+        // Filter to workload traffic (MSI + Blob data plane) and assert exact ordered sequence of parsed fields.
+        var workloadEntries = entries
+            .Where(e => (string.Equals(e.Host, hostAuthority, StringComparison.Ordinal)
+                         || string.Equals(e.Host, containerAuthority, StringComparison.Ordinal))
+                        && !e.Uri.StartsWith("/_floci/", StringComparison.Ordinal))
+            .ToArray();
+
+        AccessLogEntry[] expected =
+        [
+            new(hostAuthority, "GET", "/msi/token?api-version=2019-08-01&resource=https://storage.azure.com", 200),
+            new(hostAuthority, "PUT", $"/{accountName}/shared-box?restype=container", 201),
+            new(hostAuthority, "PUT", $"/{accountName}/shared-box/from-host.bin", 201),
+            new(hostAuthority, "GET", $"/{accountName}/shared-box/from-host.bin", 200),
+            new(containerAuthority, "GET", "/msi/token?api-version=2019-08-01&resource=https://storage.azure.com", 200),
+            new(containerAuthority, "PUT", $"/{accountName}/shared-box?restype=container", 409),
+            new(containerAuthority, "PUT", $"/{accountName}/shared-box/from-container.bin", 201),
+            new(containerAuthority, "GET", $"/{accountName}/shared-box/from-container.bin", 200),
+            new(containerAuthority, "GET", $"/{accountName}/shared-box/from-host.bin", 200),
+        ];
+
+        await Assert.That(workloadEntries).IsEquivalentTo(expected, CollectionOrdering.Matching);
+    }
+
+    private static async Task<string> VerifySecondDynamicPortInstanceAsync(
+        string networkName,
+        string firstContainerId,
+        string workloadDll,
+        string decoyBin,
+        string azMarker,
+        CancellationToken ct)
+    {
+        var firstPort = await AzureDockerProcess.GetMappedHostPortAsync(firstContainerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
+        const string secondName = "floci-azure-two";
+        var wired2 = await WireWorkloadsThroughAppHostAsync(secondName, ct);
+        string? containerId = null;
+        try
+        {
+            containerId = await StartFlociContainerAsync(networkName, secondName, wired2.FlociResource.ManagedIdentityHeaderSecret, ct);
+            var port2 = await AzureDockerProcess.GetMappedHostPortAsync(containerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
+            await Assert.That(port2).IsNotEqualTo(firstPort).And.IsNotEqualTo(4577).And.IsNotEqualTo(4566);
+
+            await WaitForFlociHealthAsync(port2, ct);
+            var caPem2 = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port2, ct);
+            await WaitForFlociHttpsReadyAsync(port2, caPem2, ct);
+            var accountName2 = $"flociaz2{Guid.NewGuid():N}"[..16];
+            var advertisedBlob2 = await ProvisionStorageAccountAsync(port2, caPem2, accountName2, ct);
+            var hostEndpoint2 = AzureEndpointTranslator.TranslateForFloci(
+                advertisedBlob2, accountName2, secondName, port2, FlociAzureContainerImageTags.DefaultContainerPort, AzureEndpointView.Host);
+
+            var resolved2 = await ResolveWiredEnvironmentsAsync(wired2, port2, ct);
+            await RunHostWorkloadAndAssertAsync(
+                workloadDll, resolved2.HostEnv, wired2.FlociResource.HostScopedCaBundlePath, hostEndpoint2.LogicalUri, accountName2, "box-p2", "from-host-p2.bin", "host-seed-p2", decoyBin, azMarker, ct);
+
+            var logs2 = await AzureDockerProcess.DockerAsync(["logs", containerId], cancellationToken: ct);
+            var authority2 = $"127.0.0.1:{port2}";
+            var workloadEntries2 = ParseAccessLogs(logs2)
+                .Where(e => string.Equals(e.Host, authority2, StringComparison.Ordinal)
+                            && !e.Uri.StartsWith("/_floci/", StringComparison.Ordinal)
+                            && !e.Uri.StartsWith("/subscriptions/", StringComparison.Ordinal))
+                .ToArray();
+            AccessLogEntry[] expected2 =
+            [
+                new(authority2, "GET", "/msi/token?api-version=2019-08-01&resource=https://storage.azure.com", 200),
+                new(authority2, "PUT", $"/{accountName2}/box-p2?restype=container", 201),
+                new(authority2, "PUT", $"/{accountName2}/box-p2/from-host-p2.bin", 201),
+                new(authority2, "GET", $"/{accountName2}/box-p2/from-host-p2.bin", 200),
+            ];
+            await Assert.That(workloadEntries2).IsEquivalentTo(expected2, CollectionOrdering.Matching);
+            return containerId;
+        }
+        finally
+        {
+            wired2.FlociResource.CleanupScopedCaBundleDirectory();
+        }
+    }
+
+    private static async Task<AppHostModelFixture> WireWorkloadsThroughAppHostAsync(string emulatorName, CancellationToken ct)
     {
         var builder = DistributedApplication.CreateBuilder(["--DcpPublisher:CliPath=model-only-dcp", "--DcpPublisher:DashboardPath=model-only-dashboard"]);
         var floci = builder.AddFlociForAzure(emulatorName);
@@ -297,18 +409,25 @@ public class FlociAzureIdentityAndAddressTests
         await app.Services.GetRequiredService<IDistributedApplicationEventing>()
             .PublishAsync(new BeforeStartEvent(app.Services, model), ct);
 
-        // Allocate the emulator endpoint just as DCP does before resource startup, then invoke the AppHost's CA bundle write.
-        var endpointAnnotation = floci.Resource.Annotations.OfType<EndpointAnnotation>()
+        return new AppHostModelFixture(builder.ExecutionContext, floci.Resource, hostWorker.Resource, containerWorker.Resource);
+    }
+
+    private static async Task<AppHostWiredWorkloads> ResolveWiredEnvironmentsAsync(
+        AppHostModelFixture fixture,
+        int allocatedHostPort,
+        CancellationToken ct)
+    {
+        var endpointAnnotation = fixture.FlociResource.Annotations.OfType<EndpointAnnotation>()
             .Single(static e => string.Equals(e.Name, FlociAzureResource.PrimaryEndpointName, StringComparison.Ordinal));
         endpointAnnotation.AllocatedEndpoint = new AllocatedEndpoint(endpointAnnotation, "127.0.0.1", allocatedHostPort);
-        await floci.Resource.EnsureCaBundleWrittenAsync(ct);
+        await fixture.FlociResource.EnsureCaBundleWrittenAsync(ct);
 
-        var hostEnv = await EvaluateResolvedEnvironmentAsync(builder.ExecutionContext, hostWorker.Resource, ct);
-        var containerEnv = await EvaluateResolvedEnvironmentAsync(builder.ExecutionContext, containerWorker.Resource, ct);
-        var caMount = containerWorker.Resource.Annotations.OfType<ContainerMountAnnotation>()
+        var hostEnv = await EvaluateResolvedEnvironmentAsync(fixture.ExecutionContext, fixture.HostWorker, ct);
+        var containerEnv = await EvaluateResolvedEnvironmentAsync(fixture.ExecutionContext, fixture.ContainerWorker, ct);
+        var caMount = fixture.ContainerWorker.Annotations.OfType<ContainerMountAnnotation>()
             .SingleOrDefault(static m => string.Equals(m.Target, FlociAzureResource.ContainerScopedCaMountPath, StringComparison.Ordinal));
 
-        return new AppHostWiredWorkloads(floci.Resource, hostEnv, containerEnv, caMount?.Source);
+        return new AppHostWiredWorkloads(hostEnv, containerEnv, caMount?.Source);
     }
 
     private static async Task<Dictionary<string, string?>> EvaluateResolvedEnvironmentAsync(
@@ -328,7 +447,6 @@ public class FlociAzureIdentityAndAddressTests
             if (key.StartsWith("ConnectionStrings__", StringComparison.Ordinal)
                 || (value is ReferenceExpression refExpr && refExpr.ValueProviders.Any(static p => p is BicepOutputReference)))
             {
-                // Provisioning (Task 3) supplies Bicep outputs; Task 2 tests supply the provisioned URI separately.
                 continue;
             }
 
@@ -355,6 +473,7 @@ public class FlociAzureIdentityAndAddressTests
     private static async Task<string> RunHostWorkloadAndAssertAsync(
         string workloadDll,
         IReadOnlyDictionary<string, string?> wiredHostEnv,
+        string scopedCaBundlePath,
         Uri blobUri,
         string expectedAccountName,
         string containerName,
@@ -367,6 +486,7 @@ public class FlociAzureIdentityAndAddressTests
         var procEnv = new Dictionary<string, string?>(wiredHostEnv, StringComparer.Ordinal)
         {
             ["ConnectionStrings__blobs"] = blobUri.ToString(),
+            [WorkloadIdentity.SslCertFileKey] = scopedCaBundlePath,
             ["PATH"] = $"{decoyBin}:{Environment.GetEnvironmentVariable("PATH")}",
         };
 
@@ -386,7 +506,7 @@ public class FlociAzureIdentityAndAddressTests
         return hash;
     }
 
-    private static async Task RunContainerWorkloadAndAssertCrossReadAsync(
+    private static async Task RunNonRootContainerWorkloadAndAssertCrossReadAsync(
         string networkName,
         string workloadDir,
         string certsDir,
@@ -395,9 +515,11 @@ public class FlociAzureIdentityAndAddressTests
         string expectedHostHash,
         CancellationToken ct)
     {
+        // Run as non-root UID/GID 65532:65532 to verify 0755 directory / 0644 file permissions on the CA bind mount.
         List<string> dockerRunArgs =
         [
             "run", "--rm",
+            "--user", "65532:65532",
             "--network", networkName,
             "-v", $"{workloadDir}:/workload:ro",
             "-v", $"{certsDir}:{FlociAzureResource.ContainerScopedCaMountPath}:ro",
@@ -428,6 +550,52 @@ public class FlociAzureIdentityAndAddressTests
             .IsEqualTo(doc.RootElement.GetProperty("expectedHash").GetString());
         await Assert.That(doc.RootElement.GetProperty("crossReadLength").GetInt32()).IsEqualTo(4102);
         await Assert.That(doc.RootElement.GetProperty("crossReadHash").GetString()).IsEqualTo(expectedHostHash);
+    }
+
+    private static AccessLogEntry[] ParseAccessLogs(string logs)
+    {
+        List<AccessLogEntry> parsed = [];
+        foreach (var line in logs.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var markerIndex = line.IndexOf("ACCESS ", StringComparison.Ordinal);
+            if (markerIndex < 0)
+            {
+                continue;
+            }
+
+            var fields = line[(markerIndex + "ACCESS ".Length)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string? host = null;
+            string? method = null;
+            string? uri = null;
+            int? status = null;
+            foreach (var field in fields)
+            {
+                if (field.StartsWith("host=", StringComparison.Ordinal))
+                {
+                    host = field["host=".Length..];
+                }
+                else if (field.StartsWith("method=", StringComparison.Ordinal))
+                {
+                    method = field["method=".Length..];
+                }
+                else if (field.StartsWith("uri=", StringComparison.Ordinal))
+                {
+                    uri = field["uri=".Length..];
+                }
+                else if (field.StartsWith("status=", StringComparison.Ordinal)
+                         && int.TryParse(field["status=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var code))
+                {
+                    status = code;
+                }
+            }
+
+            if (host is not null && method is not null && uri is not null && status is { } parsedStatus)
+            {
+                parsed.Add(new AccessLogEntry(host, method, uri, parsedStatus));
+            }
+        }
+
+        return [.. parsed];
     }
 
     private static async Task<(string ContainerId, HealthProbeTarget Target)> StartAndProvisionForHealthAsync(
@@ -563,8 +731,15 @@ public class FlociAzureIdentityAndAddressTests
         stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Last(static line => line is ['{', .., '}']);
 
-    private sealed record AppHostWiredWorkloads(
+    private sealed record AccessLogEntry(string Host, string Method, string Uri, int Status);
+
+    private sealed record AppHostModelFixture(
+        DistributedApplicationExecutionContext ExecutionContext,
         FlociAzureResource FlociResource,
+        IResource HostWorker,
+        IResource ContainerWorker);
+
+    private sealed record AppHostWiredWorkloads(
         Dictionary<string, string?> HostEnv,
         Dictionary<string, string?> ContainerEnv,
         string? ContainerCaMountSource);

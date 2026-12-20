@@ -28,7 +28,8 @@ public class AzureIdentityIsolationTests
 
         await Assert.That(env["AZURE_TOKEN_CREDENTIALS"]).IsEqualTo("ManagedIdentityCredential");
         await Assert.That(env["IDENTITY_ENDPOINT"]).IsEqualTo("https://127.0.0.1:43210/msi/token");
-        await Assert.That(env["IDENTITY_HEADER"]).IsEqualTo("floci-az-msi-floci-az");
+        await Assert.That(env["IDENTITY_HEADER"]).IsEqualTo(floci.Resource.ManagedIdentityHeaderSecret);
+        await Assert.That(floci.Resource.ManagedIdentityHeaderSecret).DoesNotContain("floci-az");
         await Assert.That(env["SSL_CERT_FILE"]).IsEqualTo("/tmp/test-ca-bundle.pem");
 
         // Ambient Azure identity keys are masked with empty strings on host processes.
@@ -68,7 +69,7 @@ public class AzureIdentityIsolationTests
 
         await Assert.That(env["AZURE_TOKEN_CREDENTIALS"]).IsEqualTo("ManagedIdentityCredential");
         await Assert.That(env["IDENTITY_ENDPOINT"]).IsEqualTo("https://floci-az:10000/msi/token");
-        await Assert.That(env["IDENTITY_HEADER"]).IsEqualTo("floci-az-msi-floci-az");
+        await Assert.That(env["IDENTITY_HEADER"]).IsEqualTo(floci.Resource.ManagedIdentityHeaderSecret);
         await Assert.That(env["SSL_CERT_FILE"]).IsEqualTo("/etc/ssl/floci-ca.pem");
 
         foreach (var key in WorkloadIdentity.AmbientAzureCredentialKeys)
