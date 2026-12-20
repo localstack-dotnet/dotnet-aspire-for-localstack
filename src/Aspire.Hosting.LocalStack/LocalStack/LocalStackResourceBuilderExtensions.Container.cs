@@ -1,6 +1,7 @@
 // ReSharper disable CheckNamespace
 
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.LocalStack;
 using Microsoft.Extensions.Logging;
 
@@ -78,21 +79,23 @@ public static partial class LocalStackResourceBuilderExtensions
         return builder;
     }
 
-    /// <summary>Eagerly loads the named LocalStack services and requires them to be healthy.</summary>
+    /// <summary>Eagerly loads the requested AWS services on LocalStack and requires them to be running.</summary>
     /// <param name="builder">The LocalStack resource builder.</param>
-    /// <param name="services">LocalStack service names, for example the values of <see cref="Aspire.Hosting.LocalStack.LocalStackServices"/>.</param>
+    /// <param name="services">AWS services from <see cref="AwsEmulatorService"/> to pre-load and require in health checks.</param>
     /// <returns>The LocalStack resource builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/> on an enabled resource.</exception>
-    /// <exception cref="ArgumentException">A service name is blank or contains a comma.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An element of <paramref name="services"/> is not a defined <see cref="AwsEmulatorService"/> value on an enabled resource.</exception>
     /// <remarks>
-    /// Sets <c>EAGER_SERVICE_LOADING=1</c> and <c>SERVICES</c>, and the health check then requires each service to run.
+    /// Sets <c>EAGER_SERVICE_LOADING=1</c> and <c>SERVICES</c> from the selected LocalStack runtime's ledger mapping
+    /// (deduplicating external keys), and requires each mapped status key to report <c>running</c> before the resource is healthy.
+    /// Services not mapped for the selected LocalStack runtime or an unmatched custom image are rejected before startup.
     /// A nonempty call replaces the previous list; an empty call leaves it unchanged. Setting either variable with
     /// <c>WithEnvironment</c> as well fails environment evaluation, whichever call came first.
     /// On a disabled resource the call does nothing.
     /// </remarks>
     [AspireExport]
     public static IResourceBuilder<LocalStackResource> WithEagerServices(
-        this IResourceBuilder<LocalStackResource> builder, params string[] services)
+        this IResourceBuilder<LocalStackResource> builder, params AwsEmulatorService[] services)
     {
         ArgumentNullException.ThrowIfNull(builder);
         if (!builder.Resource.IsEnabled)
@@ -100,16 +103,13 @@ public static partial class LocalStackResourceBuilderExtensions
             return builder;
         }
 
-        ArgumentNullException.ThrowIfNull(services);
-        if (services.Any(static service => string.IsNullOrWhiteSpace(service) || service.Contains(',', StringComparison.Ordinal)))
-        {
-            throw new ArgumentException("Eager service names must be nonblank and cannot contain commas.", nameof(services));
-        }
+        LocalStackServiceRequirements.ValidateArguments(services);
 
         if (services.Length > 0)
         {
-            if (builder.Resource.EagerServices.IsEmpty)
+            if (!builder.Resource.EagerServicesCallbackRegistered)
             {
+                builder.Resource.EagerServicesCallbackRegistered = true;
                 // Inspect bindings after the AppHost has added its model callbacks, whichever call came first.
                 builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
                 {
@@ -118,7 +118,7 @@ public static partial class LocalStackResourceBuilderExtensions
                 });
             }
 
-            builder.Resource.SetEagerServices([.. services]);
+            builder.Resource.SetRequiredServices([.. services]);
         }
 
         return builder;
@@ -134,7 +134,7 @@ public static partial class LocalStackResourceBuilderExtensions
                 $"Cannot set '{key}' when using WithEagerServices. This environment variable is managed automatically.");
         }
 
-        variables[LocalStackConfigurationKeys.Services] = string.Join(',', resource.EagerServices);
+        variables[LocalStackConfigurationKeys.Services] = string.Join(',', resource.ResolveEagerLoadingNames());
         variables[LocalStackConfigurationKeys.EagerServiceLoading] = "1";
     }
 

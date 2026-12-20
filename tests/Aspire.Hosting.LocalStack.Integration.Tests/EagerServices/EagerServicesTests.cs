@@ -62,7 +62,7 @@ public class EagerServicesTests
         await using var builder = await runtime.CreateTestAppHostAsync(cts.Token);
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
-        var localStack = AddRuntime(builder, runtime, awsConfig).WithEagerServices(LocalStackServices.Sqs);
+        var localStack = AddRuntime(builder, runtime, awsConfig).WithEagerServices(AwsEmulatorService.Sqs);
         await using var app = await builder.BuildAsync(cts.Token);
         await app.StartAsync(cts.Token);
         await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "eager-single", cts.Token);
@@ -93,7 +93,7 @@ public class EagerServicesTests
 
         var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
         var localStack = AddRuntime(builder, runtime, awsConfig)
-            .WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
+            .WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3);
         await using var app = await builder.BuildAsync(cts.Token);
         await app.StartAsync(cts.Token);
         await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "eager-multiple", cts.Token);
