@@ -117,7 +117,10 @@ the assembly of a known public type from the dependency. The accessor does not c
 the instance has the required type.
 
 Fail closed on a matching name from another assembly, an unavailable member, or an invalid
-result. Test the accessor against objects created by the real public upstream API and test
+result. Map only the accessor's own failures to that error: `MissingFieldException` or
+`MissingMethodException` for the accessor kind, and `TypeLoadException` except
+`DllNotFoundException` and `EntryPointNotFoundException`. Let every other exception
+propagate. Test the accessor against objects created by the real public upstream API and test
 the failure paths. Record the pinned dependency and the removal condition in
 [Upstream Watch](../upstream-watch.md).
 

@@ -103,8 +103,8 @@ through a separate `UnsafeAccessor` marked with `UnsafeAccessorType` for each an
 Before calling the accessor it requires the exact full name and the assembly that defines
 `IAWSResource`. The returned name is matched ordinally so bare `WaitFor(stack)` stays
 un-wired while whole-stack, individual-output, and CDK-construct consumers are auto-wired.
-A matching name from another assembly, a `MissingMemberException` or `TypeLoadException`
-at the accessor, or a null result fails closed before any workload starts with an
+A matching name from another assembly, a `MissingMethodException` or `TypeLoadException`
+at the accessor (native-load failures such as `DllNotFoundException` propagate unchanged), or a null result fails closed before any workload starts with an
 `InvalidOperationException` naming the stack or construct resource, the annotation type,
 and the `Aspire.Hosting.AWS` assembly version.
 [`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs)
