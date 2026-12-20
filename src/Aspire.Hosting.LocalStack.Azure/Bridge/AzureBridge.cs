@@ -1,8 +1,11 @@
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure;
 using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
@@ -32,12 +35,7 @@ internal static partial class AzureBridge
 
         if (builder.ExecutionContext.IsRunMode && backend.IsEnabled && !registration.PreOrchestratorRegistered)
         {
-            builder.Services.TryAddSingleton(sp =>
-                new AzurePreOrchestratorGuard(
-                    builder,
-                    sp.GetRequiredService<DistributedApplicationModel>(),
-                    sp.GetRequiredService<ILogger<DistributedApplication>>()));
-            AzurePreOrchestratorHostedService.Add<AzurePreOrchestratorGuard>(builder.Services);
+            RegisterEnabledRunModeServices(builder, backend, registration);
             registration.PreOrchestratorRegistered = true;
         }
     }
@@ -54,6 +52,113 @@ internal static partial class AzureBridge
 
             annotations.Add(new AzureAdoptedResourceAnnotation(emulator));
         }
+    }
+
+    internal static void AdoptGeneratedChildrenOfAdoptedResources(DistributedApplicationModel model, IAzureEmulatorBackend emulator)
+    {
+        // Aspire's AzureResourcePreparer synthesizes role-assignment child Bicep resources (e.g. '<storage>-roles')
+        // during BeforeStartEvent after builder-phase classification. Adopt eligible children whose ancestor is already
+        // adopted while still rejecting any standalone unadopted Bicep resource (AZ-4).
+        foreach (var resource in AzureModelClassifier.GetEligibleResources(model))
+        {
+            if (resource.Annotations.OfType<AzureAdoptedResourceAnnotation>()
+                .Any(annotation => ReferenceEquals(annotation.Emulator, emulator)))
+            {
+                continue;
+            }
+
+            if (HasAdoptedAncestor(resource, emulator))
+            {
+                resource.Annotations.Add(new AzureAdoptedResourceAnnotation(emulator));
+            }
+        }
+    }
+
+    private static bool HasAdoptedAncestor(IResource resource, IAzureEmulatorBackend emulator)
+    {
+        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
+        var current = GetParentOrRoleTarget(resource);
+        while (current is not null && visited.Add(current))
+        {
+            if (current.Annotations.OfType<AzureAdoptedResourceAnnotation>()
+                .Any(annotation => ReferenceEquals(annotation.Emulator, emulator)))
+            {
+                return true;
+            }
+
+            current = GetParentOrRoleTarget(current);
+        }
+
+        return false;
+    }
+
+    private static IResource? GetParentOrRoleTarget(IResource resource) =>
+        resource switch
+        {
+            AzureRoleAssignmentResource roleAssignment => roleAssignment.TargetAzureResource,
+            IResourceWithParent withParent => withParent.Parent,
+            _ => null,
+        };
+
+    private static void RegisterEnabledRunModeServices(
+        IDistributedApplicationBuilder builder,
+        IAzureEmulatorBackend backend,
+        AzureBridgeRegistration registration)
+    {
+        builder.Services.TryAddSingleton(sp =>
+            new AzurePreOrchestratorGuard(
+                builder,
+                sp.GetRequiredService<DistributedApplicationModel>(),
+                sp.GetRequiredService<ILogger<DistributedApplication>>()));
+        AzurePreOrchestratorHostedService.Add<AzurePreOrchestratorGuard>(builder.Services);
+
+        // Q45: keep Azure and Azure:Deployments:* state strictly in memory while preserving parameter sections.
+        LocalDeploymentState.Register(builder.Services);
+
+        // Replace any previously registered ITokenCredentialProvider so declaration order does not matter (AZ-3).
+        builder.Services.RemoveAll<ITokenCredentialProvider>();
+        builder.Services.AddSingleton<ITokenCredentialProvider>(
+            new AzureSyntheticCredentialProvider(() => ResolveSingleEnabledBackend(registration)?.ArmAudience ?? "https://127.0.0.1"));
+
+        // Supply local subscription/tenant/location defaults via public configuration so no developer Azure login or config is needed.
+        builder.Configuration["Azure:SubscriptionId"] = backend.DefaultSubscriptionId;
+        builder.Configuration["Azure:TenantId"] = backend.DefaultTenantId;
+        builder.Configuration["Azure:AllowResourceGroupCreation"] = "true";
+        if (string.IsNullOrWhiteSpace(builder.Configuration["Azure:Location"]))
+        {
+            builder.Configuration["Azure:Location"] = backend.DefaultLocation;
+        }
+
+        // AZ-7: isolate adopted Storage child health checks from DefaultAzureCredential while preserving Azurite and user checks.
+        builder.Services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IPostConfigureOptions<HealthCheckServiceOptions>, AzureAdoptedHealthCheckPostConfigure>());
+
+        // Reuse path coordinator: Q9 compiler preflight, emulator health wait, Q44 ARM target guard, Q50 rejection observer.
+        builder.Services.TryAddSingleton(_ => new AzureProvisioningObserver(() => ResolveSingleEnabledBackend(registration)));
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>((startedEvent, cancellationToken) =>
+            startedEvent.Services.GetRequiredService<AzureProvisioningObserver>()
+                .OnBeforeResourceStartedAsync(startedEvent, cancellationToken));
+    }
+
+    private static IAzureEmulatorBackend? ResolveSingleEnabledBackend(AzureBridgeRegistration registration)
+    {
+        IAzureEmulatorBackend? selected = null;
+        foreach (var candidate in registration.Backends)
+        {
+            if (!candidate.IsEnabled)
+            {
+                continue;
+            }
+
+            if (selected is not null)
+            {
+                return null;
+            }
+
+            selected = candidate;
+        }
+
+        return selected;
     }
 
     private static void BeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent, AzureBridgeRegistration registration)

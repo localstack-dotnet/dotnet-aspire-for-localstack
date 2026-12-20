@@ -1,6 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
+using Aspire.Hosting.LocalStack.Azure.Floci;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -250,9 +251,72 @@ internal static partial class AzureWorkloadAutoWire
 
         workload.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
         {
+            if (isContainer && !context.ExecutionContext.IsPublishMode)
+            {
+                WrapContainerAzureEndpointsForFloci(context.EnvironmentVariables, floci);
+            }
+
             WorkloadIdentity.ApplyFlociManagedIdentity(context, floci, isContainer, context.Logger);
             return Task.CompletedTask;
         }));
+    }
+
+    private static void WrapContainerAzureEndpointsForFloci(
+        Dictionary<string, object> environmentVariables,
+        FlociAzureResource floci)
+    {
+        var keysToWrap = new List<string>();
+        foreach (var (key, value) in environmentVariables)
+        {
+            if (value is IValueProvider and not FlociContainerEndpointValueProvider
+                && ReferencesAdoptedAzureBicep(value, floci))
+            {
+                keysToWrap.Add(key);
+            }
+        }
+
+        foreach (var key in keysToWrap)
+        {
+            environmentVariables[key] = new FlociContainerEndpointValueProvider((IValueProvider)environmentVariables[key], floci);
+        }
+    }
+
+    private static bool ReferencesAdoptedAzureBicep(object root, FlociAzureResource floci)
+    {
+        var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var queue = new Queue<object>();
+        queue.Enqueue(root);
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!visited.Add(current))
+            {
+                continue;
+            }
+
+            if (current is AzureBicepResource bicep
+                && bicep.Annotations.OfType<AzureAdoptedResourceAnnotation>()
+                    .Any(annotation => ReferenceEquals(annotation.Emulator, floci)))
+            {
+                return true;
+            }
+
+            if (current is IResourceWithParent { Parent: { } parent })
+            {
+                queue.Enqueue(parent);
+            }
+
+            if (current is IValueWithReferences withReferences)
+            {
+                foreach (var reference in withReferences.References.Where(static r => r is not null))
+                {
+                    queue.Enqueue(reference);
+                }
+            }
+        }
+
+        return false;
     }
 
     private static bool TryAttachCertificateAuthorityCollection(
