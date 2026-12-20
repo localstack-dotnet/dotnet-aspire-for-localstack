@@ -128,7 +128,7 @@ Configure container behavior on the returned resource builder:
 
 ```csharp
 builder.AddLocalStack()
-    .WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3)
+    .WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3)
     .WithLifetime(ContainerLifetime.Persistent)
     .WithEnvironment("DEBUG", "1")
     .WithLogLevel(Microsoft.Extensions.Logging.LogLevel.Debug)

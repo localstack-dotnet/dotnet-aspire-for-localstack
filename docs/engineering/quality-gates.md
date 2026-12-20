@@ -68,7 +68,7 @@ Review enforces selection and acceptance, including the full diff review in
 
 ## Run Slopwatch for code changes
 
-For changes to code, project files, or tests, restore the tools from the repository
+For changes to code, project files, catalog inputs, or tests, restore the tools from the repository
 manifest and run the required scan from the repository root:
 
 ```sh
@@ -76,10 +76,28 @@ dotnet tool restore
 dotnet tools/localstack-tool.cs -- check-source
 ```
 
-Review any findings using the [slop review rubric](slop-review.md#rubric).
+`check-source` runs the manifest-pinned Slopwatch scan followed by the offline catalog verification
+(`check-catalog`). Review any findings using the [slop review rubric](slop-review.md#rubric).
 The [tool entry point](../../tools/localstack-tool.cs) gives local runs and the CI source
 step one command. The reviewed baseline covers Slopwatch findings, not every rule in
 the rubric.
+
+## Verify the pinned AWS service catalog
+
+Run the offline catalog check directly without network access:
+
+```sh
+dotnet tools/localstack-tool.cs -- check-catalog
+```
+
+`check-catalog` verifies `catalog/catalog.lock.json` against `catalog/ledger.json`, verifies the
+vendored Floci visibility chain (`catalog/sources/sources.lock.json` and `catalog/snapshots/floci.json`),
+checks schema compatibility, overrides, and enum identity continuity, and confirms that the checked-in
+generated files (`AwsEmulatorService.g.cs`, `LocalStackServiceCatalog.g.cs`, and `FlociServiceCatalog.g.cs`)
+match fresh offline generation byte-for-byte. Maintainers refresh the pinned ledger tag over the network
+with `dotnet tools/localstack-tool.cs -- update-catalog <tag> [<expected-commit>]`, which peels annotated
+tags, verifies `SHA256SUMS` against the commit-addressed blob, stages and validates offline before
+replacing the previous pin.
 
 ## Review duplication
 

@@ -76,7 +76,7 @@ the builder returned by `AddLocalStack`:
 | `DebugLevel = 1` | `.WithEnvironment("DEBUG", "1")`; no `DEBUG` is set by default |
 | `LogLevel = LocalStackLogLevel.Debug` | `.WithLogLevel(LogLevel.Debug)` |
 | `AdditionalEnvironmentVariables["PERSISTENCE"] = "1"` | `.WithEnvironment("PERSISTENCE", "1")` |
-| `EagerLoadedServices = [AwsService.Sqs]` | `.WithEagerServices(LocalStackServices.Sqs)` |
+| `EagerLoadedServices = [AwsService.Sqs]` | `.WithEagerServices(AwsEmulatorService.Sqs)` |
 | `EnableDockerSocket = true` | `.WithDockerSocket()` |
 | `Port = 4567` | `.WithEndpoint("http", endpoint => endpoint.Port = 4567)` |
 | `.WithLegacy()` | `.WithLegacyRuntime()` before native image overrides |
@@ -106,6 +106,34 @@ AppHost after updating its calls.
 `LogLevel.Critical` and `LogLevel.None` have no equivalent on LocalStack. Passing
 either to `WithLogLevel` on an enabled LocalStack resource throws
 `ArgumentOutOfRangeException`.
+
+### Migrate eager services to `AwsEmulatorService`
+
+`WithEagerServices` now accepts `params AwsEmulatorService[]` on both
+`IResourceBuilder<LocalStackResource>` and `IResourceBuilder<FlociAwsResource>`.
+The Client's `AwsService` enum is no longer referenced by the hosting package, and
+the provisional `LocalStackServices` string catalog and string overload were removed.
+
+```csharp
+// Before (13.6.0)
+var localStack = builder.AddLocalStack(configureContainer: container =>
+{
+    container.EagerLoadedServices = [AwsService.Sqs, AwsService.DynamoDB, AwsService.S3];
+});
+
+// Before (early 17.0 preview)
+var localStack = builder.AddLocalStack()
+    .WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
+
+// After (17.0)
+var localStack = builder.AddLocalStack()
+    .WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3);
+```
+
+- `AwsEmulatorService` is generated from the pinned AWS Service Ledger with explicit ordinals matching `LocalStack.Client`.
+- Undefined enum values throw `ArgumentOutOfRangeException` at the call site on an enabled resource.
+- Services not mapped for the selected runtime, services hidden from Floci's `/_floci/health` status (such as `AwsEmulatorService.Sts`, `AwsEmulatorService.Signin`, and `AwsEmulatorService.Ec2InstanceConnect`), and unmatched custom images fail before startup instead of hanging at runtime.
+- On Floci, `WithEagerServices` writes no service-loading switches and verifies that the mapped external keys report `running` after `/_floci/init` completes. Ordinary SDK calls to hidden services such as STS remain unaffected.
 
 ### Activation token precedence
 
