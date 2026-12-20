@@ -12,15 +12,13 @@ public class FlociAzureIdentityAndAddressTests
     private const string ResourceGroupName = "rg-floci-az-test";
 
     [Test]
-    public async Task Floci_DistributedApplication_Start_Waits_For_Health_Fetches_Ca_And_Runs_Unchanged_Workload_Over_Tls()
+    public async Task Floci_DistributedApplication_Start_Runs_Unchanged_AddProject_Workload_Over_Tls()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var ct = timeout.Token;
 
-        var workloadDir = AzureDockerProcess.LocateWorkloadOutputDirectory();
-        var workloadDll = Path.Combine(workloadDir, "Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll");
-        var flociName = $"floci-b2-{Guid.NewGuid():N}"[..16];
-        var accountName = $"flocib2{Guid.NewGuid():N}"[..16];
+        var flociName = $"floci-p3-{Guid.NewGuid():N}"[..16];
+        var accountName = $"flocip3{Guid.NewGuid():N}"[..16];
 
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Azure_Integration_AppHost>(
             new DistributedApplicationTestingBuilderOptions { EnableDashboard = false },
@@ -33,7 +31,7 @@ public class FlociAzureIdentityAndAddressTests
 
         // Mark storage with EmulatorResourceAnnotation so Aspire's native Azure provisioner skips real Azure
         // while AzureModelClassifier still adopts it (AZ-3: bare EmulatorResourceAnnotation does not conceal it).
-        var storage = builder.AddAzureStorage("storage-b2")
+        var storage = builder.AddAzureStorage("storage-p3")
             .WithAnnotation(new EmulatorResourceAnnotation());
         var blobs = storage.AddBlobs("blobs");
 
@@ -50,14 +48,16 @@ public class FlociAzureIdentityAndAddressTests
             storage.Resource.ProvisioningTaskCompletionSource?.TrySetResult();
         });
 
-        builder.AddExecutable(
+        // Ordinary ProjectResource consumer pattern (AddProject<TProject>).
+#pragma warning disable CS0618
+        builder.AddProject<Projects.Aspire_Hosting_LocalStack_Azure_Integration_Workload>(
                 "blob-workload",
-                "dotnet",
-                workloadDir,
-                workloadDll,
-                "--container", "b2-box",
-                "--write-blob", "from-dcp.bin",
-                "--payload-seed", "b2-dcp-seed")
+                static options => options.ExcludeLaunchProfile = true)
+#pragma warning restore CS0618
+            .WithArgs(
+                "--container", "p3-box",
+                "--write-blob", "from-project.bin",
+                "--payload-seed", "p3-project-seed")
             .WithEnvironment("AZURE_CLIENT_SECRET", "competing-dcp-host-secret")
             .WithReference(blobs);
 
@@ -271,6 +271,28 @@ public class FlociAzureIdentityAndAddressTests
         {
             await AzureDockerProcess.RemoveContainerQuietlyAsync(containerId);
             await AzureDockerProcess.RemoveNetworkQuietlyAsync(networkName);
+        }
+    }
+
+    [Test]
+    public async Task Floci_Access_Log_Parser_Rejects_Malformed_Reordered_Or_Extra_Fields()
+    {
+        const string validLine = "2026-12-20 INFO ACCESS host=127.0.0.1:10000 method=GET uri=/msi/token status=200";
+        var parsed = ParseAccessLogs(validLine);
+        await Assert.That(parsed).IsEquivalentTo([new AccessLogEntry("127.0.0.1:10000", "GET", "/msi/token", 200)], CollectionOrdering.Matching);
+
+        string[] malformedInputs =
+        [
+            validLine + "\n2026-12-20 INFO ACCESS host=127.0.0.1:10000 method=GET uri=/x status=200 extra=1",
+            validLine + "\n2026-12-20 INFO ACCESS method=GET host=127.0.0.1:10000 uri=/x status=200",
+            validLine + "\n2026-12-20 INFO ACCESS host=127.0.0.1:10000 method=GET uri=/x status=200 status=200",
+            validLine + "\n2026-12-20 INFO ACCESS host=127.0.0.1:10000 method=GET uri=/x status=ok",
+            validLine + "\n2026-12-20 INFO ACCESS host=127.0.0.1:10000 method=GET uri=/x",
+        ];
+
+        foreach (var malformed in malformedInputs)
+        {
+            await Assert.That(() => ParseAccessLogs(malformed)).Throws<FormatException>();
         }
     }
 
@@ -564,38 +586,32 @@ public class FlociAzureIdentityAndAddressTests
             }
 
             var fields = line[(markerIndex + "ACCESS ".Length)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            string? host = null;
-            string? method = null;
-            string? uri = null;
-            int? status = null;
-            foreach (var field in fields)
+            if (fields.Length != 4
+                || !TryExtractField(fields[0], "host=", out var host)
+                || !TryExtractField(fields[1], "method=", out var method)
+                || !TryExtractField(fields[2], "uri=", out var uri)
+                || !TryExtractField(fields[3], "status=", out var statusText)
+                || !int.TryParse(statusText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedStatus))
             {
-                if (field.StartsWith("host=", StringComparison.Ordinal))
-                {
-                    host = field["host=".Length..];
-                }
-                else if (field.StartsWith("method=", StringComparison.Ordinal))
-                {
-                    method = field["method=".Length..];
-                }
-                else if (field.StartsWith("uri=", StringComparison.Ordinal))
-                {
-                    uri = field["uri=".Length..];
-                }
-                else if (field.StartsWith("status=", StringComparison.Ordinal)
-                         && int.TryParse(field["status=".Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var code))
-                {
-                    status = code;
-                }
+                throw new FormatException($"Malformed Floci ACCESS log line: '{line}'.");
             }
 
-            if (host is not null && method is not null && uri is not null && status is { } parsedStatus)
-            {
-                parsed.Add(new AccessLogEntry(host, method, uri, parsedStatus));
-            }
+            parsed.Add(new AccessLogEntry(host, method, uri, parsedStatus));
         }
 
         return [.. parsed];
+    }
+
+    private static bool TryExtractField(string field, string prefix, out string value)
+    {
+        if (field.StartsWith(prefix, StringComparison.Ordinal) && field.Length > prefix.Length)
+        {
+            value = field[prefix.Length..];
+            return true;
+        }
+
+        value = string.Empty;
+        return false;
     }
 
     private static async Task<(string ContainerId, HealthProbeTarget Target)> StartAndProvisionForHealthAsync(

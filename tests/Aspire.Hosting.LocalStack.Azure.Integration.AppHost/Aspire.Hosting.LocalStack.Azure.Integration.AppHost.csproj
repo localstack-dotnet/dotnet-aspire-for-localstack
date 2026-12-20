@@ -7,5 +7,7 @@
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost"/>
     <ProjectReference Include="../../src/Aspire.Hosting.LocalStack.Azure/Aspire.Hosting.LocalStack.Azure.csproj" IsAspireProjectResource="false"/>
+    <ProjectReference Include="../Aspire.Hosting.LocalStack.Azure.Integration.Workload/Aspire.Hosting.LocalStack.Azure.Integration.Workload.csproj"
+                      IsAspireProjectResource="true" ReferenceOutputAssembly="false"/>
   </ItemGroup>
 </Project>

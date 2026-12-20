@@ -16,7 +16,7 @@
     <ProjectReference Include="..\..\src\Aspire.Hosting.LocalStack.Azure\Aspire.Hosting.LocalStack.Azure.csproj"/>
     <ProjectReference Include="..\Aspire.Hosting.LocalStack.Azure.Integration.AppHost\Aspire.Hosting.LocalStack.Azure.Integration.AppHost.csproj"/>
     <ProjectReference Include="..\Aspire.Hosting.LocalStack.Azure.Integration.Workload\Aspire.Hosting.LocalStack.Azure.Integration.Workload.csproj"
-                      ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=$(DefaultTargetFramework)"/>
+                      ReferenceOutputAssembly="false"/>
   </ItemGroup>
 
 </Project>
