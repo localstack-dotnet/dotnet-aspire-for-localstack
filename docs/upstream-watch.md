@@ -105,28 +105,35 @@ and [STS](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95
 clients. It builds them from the stack's
 [`IAWSSDKConfig`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/IAWSSDKConfig.cs#L29-L43),
 which carries only a profile and a region, and from the default credential chain.
-There is no public seam for an endpoint or credentials.
+`IAWSSDKConfig.CreateServiceConfig` and the uploader's client factories are
+internal, and the CDK provisioner constructs the uploader directly. There is
+no public seam to configure those clients before construction and validation.
 
 The package pins the stack's region with a profileless configuration, replaces
 `AWSConfigs.AWSCredentialsGenerators` with the emulator identity, and registers a
 runtime-pipeline customizer that forces S3 path style and swaps the resolved
-endpoint's authority for the emulator's host endpoint (`Aws/Cdk/`). The
-pipeline handlers affect only S3 and STS clients without an explicit
-`ClientConfig.ServiceURL`. Both hooks are process-global: the pipeline customizer
-stays registered for the life of the process, so later region-configured S3 and
-STS clients in that process are still redirected. The composition guard allows
-one AWS cloud emulator per AppHost.
+endpoint's authority for the emulator's host endpoint (`Aws/Cdk/`). The SDK
+can cache an ambient endpoint in `ClientConfig.ServiceURL` during validation
+or endpoint resolution. The handlers preserve a non-empty service URL only
+when it differs ordinally from the ambient URL the SDK resolves for a fresh
+configuration of the same concrete type and profile. An explicitly assigned
+URL equal to the ambient value is therefore redirected too. Both hooks are
+process-global: the pipeline customizer stays registered for the life of the
+process, so later region-configured S3 and STS clients in that process are
+still redirected. The composition guard allows one AWS cloud emulator per
+AppHost.
 [`CdkAssetUploadRedirectTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkAssetUploadRedirectTests.cs)
 pins the handler positions around the SDK's S3 and STS endpoint resolvers and
 verifies that explicit endpoints and S3 path style are preserved;
 [`CdkCredentialsOverrideTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkCredentialsOverrideTests.cs)
 pins the credentials. Run them when updating the AWS SDK or the AWS hosting
-dependency. The missing seam is tracked under
+dependency. The missing pre-construction seam is a draft under
 [roadmap W9](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w9--upstream).
 
-**Removal condition:** an endpoint and credentials field on `IAWSSDKConfig`, or a
-public client factory for the asset uploader, in `Aspire.Hosting.AWS`. Remove both
-hooks and their tests, and set the seam instead.
+**Closing trigger:** `Aspire.Hosting.AWS` exposes public endpoint and credential
+configuration on `IAWSSDKConfig` before SDK client construction, or exposes the
+uploader's client factories through the CDK provisioner. Use that seam and remove
+the process-global hooks and their tests.
 
 ## Live: AWS template creation after AppHost build needs isolated services
 
