@@ -1052,7 +1052,7 @@ var localStack = builder.AddLocalStack("localstack")
 
 With `WithBindMount`, ensure the host script file already carries executable permissions (`chmod +x` on Linux and macOS).
 
-`WaitFor(localstack)` waits for the ready stage to complete successfully. The health check also requires `/_localstack/init/ready` to report `completed: true` and every script to report `SUCCESSFUL`. An empty script list is valid. A failed ready-stage script keeps the resource unhealthy and appears by name in the dashboard's health check details.
+`WaitFor(localstack)` waits for the ready stage to complete successfully. The health check also requires `/_localstack/init/ready` to report `completed: true` and every script to report `SUCCESSFUL`. An empty script list is valid ([`CheckHealthAsync_Returns_Healthy_When_Ready_Stage_Scripts_List_Is_Empty`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackHealthCheckTests.cs)). A failed ready-stage script keeps the resource unhealthy and appears by name in the dashboard's health check details.
 
 On `localstack/localstack:4.14.0`, `/_localstack/health` can return HTTP `200` while scripts are still running or after a script fails. The [startup script tests](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitScriptTests.cs) capture the evidence from `/_localstack/init/ready`: a successful dependent sees `completed: true` and `01-verify-email.sh` as `SUCCESSFUL` at startup and reads back the verified email identity. With `02-fail.sh` in `ERROR`, the endpoint still reports `completed: true`, but the dashboard names the failing script and the dependent stays waiting.
 
