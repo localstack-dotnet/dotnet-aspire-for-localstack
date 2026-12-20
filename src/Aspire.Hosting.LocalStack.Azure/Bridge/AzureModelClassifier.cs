@@ -1,0 +1,32 @@
+using System.Collections.Immutable;
+using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure;
+
+namespace Aspire.Hosting.LocalStack.Azure.Bridge;
+
+/// <summary>
+/// Classifies resources in an Aspire application model for local Azure emulation.
+/// </summary>
+internal static class AzureModelClassifier
+{
+    /// <summary>
+    /// Returns the Azure resources in <paramref name="model"/> that are eligible for local Azure emulation,
+    /// preserving model declaration order.
+    /// </summary>
+    internal static ImmutableArray<IResource> GetEligibleResources(DistributedApplicationModel model) =>
+        [.. model.Resources.Where(IsEligible)];
+
+    /// <summary>
+    /// Returns whether <paramref name="resource"/> is an Azure resource that would otherwise be provisioned
+    /// against Azure rather than already running in a per-service local container emulator such as Azurite.
+    /// </summary>
+    internal static bool IsEligible(IResource resource)
+    {
+        if (resource.IsExcludedFromPublish() || resource.IsContainer())
+        {
+            return false;
+        }
+
+        return resource is IAzureResource || resource.HasAnnotationOfType<AzureBicepResourceAnnotation>();
+    }
+}

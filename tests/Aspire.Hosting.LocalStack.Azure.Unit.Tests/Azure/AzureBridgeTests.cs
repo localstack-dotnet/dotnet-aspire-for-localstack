@@ -1,0 +1,304 @@
+using TUnit.Assertions.Enums;
+
+namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
+
+public class AzureBridgeTests
+{
+    [Test]
+    [Arguments("localstack")]
+    [Arguments("floci")]
+    public async Task Only_Eligible_Resources_Are_Adopted(string backendKind)
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        builder.Services.AddHealthChecks().AddCheck("existing-user-check", static () => HealthCheckResult.Healthy());
+
+        var storageBefore = builder.AddAzureStorage("storage-before");
+        var blobsBefore = storageBefore.AddBlobs("blobs-before");
+
+        var azurite = builder.AddAzureStorage("storage-azurite").RunAsEmulator();
+        var blobsAzurite = azurite.AddBlobs("blobs-azurite");
+
+        IResource emulator = backendKind == "localstack"
+            ? builder.AddLocalStackForAzure("ls-az").Resource
+            : builder.AddFlociForAzure("floci-az").Resource;
+
+        var storageAfter = builder.AddAzureStorage("storage-after");
+        var blobsAfter = storageAfter.AddBlobs("blobs-after");
+        var unrelated = builder.AddContainer("redis", "redis:7").WithHealthCheck("existing-user-check");
+        var bareEmulatorAnnotated = builder.AddAzureStorage("storage-bare-emulator-annotation")
+            .WithAnnotation(new EmulatorResourceAnnotation());
+        var customEmulatorAnnotated = builder.AddAzureStorage("storage-custom-emulator-annotation")
+            .WithAnnotation(new CustomUnrelatedEmulatorAnnotation());
+
+        await using var app = builder.Build();
+
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
+        // Repeat the pass and verify idempotency: no duplicate annotations or work.
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
+
+        var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+        var adoptedNames = model.Resources
+            .Where(static resource => resource.HasAnnotationOfType<AzureAdoptedResourceAnnotation>())
+            .Select(static resource => resource.Name)
+            .ToArray();
+
+        await Assert.That(adoptedNames).IsEquivalentTo(
+            ["storage-before", "storage-after", "storage-bare-emulator-annotation", "storage-custom-emulator-annotation"],
+            CollectionOrdering.Matching);
+
+        foreach (var adopted in new IResource[] { storageBefore.Resource, storageAfter.Resource, bareEmulatorAnnotated.Resource, customEmulatorAnnotated.Resource })
+        {
+            var annotations = adopted.Annotations.OfType<AzureAdoptedResourceAnnotation>().ToArray();
+            await Assert.That(annotations).HasSingleItem();
+            await Assert.That(annotations[0].Emulator).IsSameReferenceAs(emulator);
+        }
+
+        // Preserve Azurite, child references, unrelated container and existing user check.
+        await Assert.That(azurite.Resource.IsContainer()).IsTrue();
+        await Assert.That(azurite.Resource.HasAnnotationOfType<AzureAdoptedResourceAnnotation>()).IsFalse();
+        await Assert.That(blobsAzurite.Resource.Parent).IsSameReferenceAs(azurite.Resource);
+        await Assert.That(blobsBefore.Resource.Parent).IsSameReferenceAs(storageBefore.Resource);
+        await Assert.That(blobsAfter.Resource.Parent).IsSameReferenceAs(storageAfter.Resource);
+        await Assert.That(unrelated.Resource.HasAnnotationOfType<AzureAdoptedResourceAnnotation>()).IsFalse();
+        await Assert.That(unrelated.Resource.Annotations.OfType<HealthCheckAnnotation>().Select(static hc => hc.Key))
+            .Contains("existing-user-check");
+
+        var healthOptions = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+        await Assert.That(healthOptions.Registrations.Select(static r => r.Name)).Contains("existing-user-check");
+    }
+
+    [Test]
+    [Arguments("localstack")]
+    [Arguments("floci")]
+    public async Task Disabled_And_Publish_Preserve_The_Original_Model(string backendKind)
+    {
+        var baselineBuilder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var baselineStorage = baselineBuilder.AddAzureStorage("storage");
+        var baselineBlobs = baselineStorage.AddBlobs("blobs");
+        baselineBuilder.AddContainer("worker", "unused-image").WithReference(baselineBlobs);
+        var baselineBicep = baselineStorage.Resource.GetBicepTemplateString();
+        await using var baselineApp = baselineBuilder.Build();
+        var baselineResourceNames = baselineApp.Services.GetRequiredService<DistributedApplicationModel>()
+            .Resources.Select(static r => r.Name).ToArray();
+        var baselineCredentialProviderType = baselineApp.Services.GetRequiredService<ITokenCredentialProvider>().GetType();
+
+        // Disabled in run mode
+        var disabledBuilder = AzureTestApplicationBuilder.CreateRunBuilder();
+        disabledBuilder.Configuration["LOCALSTACK_AUTH_TOKEN"] = "disabled-probe-token";
+        var disabledStorage = disabledBuilder.AddAzureStorage("storage");
+        var disabledBlobs = disabledStorage.AddBlobs("blobs");
+        var disabledWorker = disabledBuilder.AddContainer("worker", "unused-image").WithReference(disabledBlobs);
+        var isEnabled = false;
+        if (backendKind == "localstack")
+        {
+            var handle = disabledBuilder.AddLocalStackForAzure("ls-az", options => options.WithEnabled(false));
+            isEnabled = handle.Resource.IsEnabled;
+            disabledWorker.WithReference(handle);
+        }
+        else
+        {
+            var handle = disabledBuilder.AddFlociForAzure("floci-az", options => options.WithEnabled(false));
+            isEnabled = handle.Resource.IsEnabled;
+            disabledWorker.WithReference(handle);
+        }
+
+        await using var disabledApp = disabledBuilder.Build();
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(disabledApp);
+
+        var disabledModel = disabledApp.Services.GetRequiredService<DistributedApplicationModel>();
+        await Assert.That(isEnabled).IsFalse();
+        await Assert.That(disabledModel.Resources.Select(static r => r.Name))
+            .IsEquivalentTo(baselineResourceNames, CollectionOrdering.Matching);
+        await Assert.That(disabledModel.Resources.OfType<ParameterResource>()).IsEmpty();
+        await Assert.That(disabledStorage.Resource.HasAnnotationOfType<AzureAdoptedResourceAnnotation>()).IsFalse();
+        await Assert.That(disabledWorker.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();
+        await Assert.That(disabledStorage.Resource.GetBicepTemplateString()).IsEqualTo(baselineBicep);
+        await Assert.That(disabledApp.Services.GetRequiredService<ITokenCredentialProvider>().GetType())
+            .IsEqualTo(baselineCredentialProviderType);
+        await Assert.That(disabledApp.Services.GetServices<IHostedService>().OfType<AzurePreOrchestratorGuard>()).IsEmpty();
+
+        // Enabled declaration in publish mode
+        var publishBuilder = AzureTestApplicationBuilder.CreatePublishBuilder();
+        publishBuilder.Configuration["LOCALSTACK_AUTH_TOKEN"] = "publish-probe-token";
+        var publishStorage = publishBuilder.AddAzureStorage("storage");
+        var publishBlobs = publishStorage.AddBlobs("blobs");
+        var publishWorker = publishBuilder.AddContainer("worker", "unused-image").WithReference(publishBlobs);
+        if (backendKind == "localstack")
+        {
+            var handle = publishBuilder.AddLocalStackForAzure("ls-az");
+            publishWorker.WithReference(handle);
+        }
+        else
+        {
+            var handle = publishBuilder.AddFlociForAzure("floci-az");
+            publishWorker.WithReference(handle);
+        }
+
+        await using var publishApp = publishBuilder.Build();
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(publishApp);
+
+        var publishModel = publishApp.Services.GetRequiredService<DistributedApplicationModel>();
+        await Assert.That(publishModel.Resources.OfType<LocalStackAzureResource>()).IsEmpty();
+        await Assert.That(publishModel.Resources.OfType<FlociAzureResource>()).IsEmpty();
+        await Assert.That(publishModel.Resources.OfType<ParameterResource>()).IsEmpty();
+        await Assert.That(publishStorage.Resource.HasAnnotationOfType<AzureAdoptedResourceAnnotation>()).IsFalse();
+        await Assert.That(publishWorker.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();
+        await Assert.That(publishStorage.Resource.GetBicepTemplateString()).IsEqualTo(baselineBicep);
+        await Assert.That(publishApp.Services.GetRequiredService<ITokenCredentialProvider>().GetType())
+            .IsEqualTo(baselineCredentialProviderType);
+        await Assert.That(publishApp.Services.GetServices<IHostedService>().OfType<AzurePreOrchestratorGuard>()).IsEmpty();
+    }
+
+    [Test]
+    public async Task Nested_Configuration_Keys_Bind_Independently_For_Each_Azure_Vendor()
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        builder.Configuration["Aspire:Hosting:LocalStack:Azure:Enabled"] = "false";
+        builder.Configuration["Aspire:Hosting:Floci:Azure:Enabled"] = "true";
+
+        var localStack = builder.AddLocalStackForAzure("ls-az");
+        var floci = builder.AddFlociForAzure("floci-az");
+
+        await Assert.That(localStack.Resource.IsEnabled).IsFalse();
+        await Assert.That(floci.Resource.IsEnabled).IsTrue();
+        await Assert.That(builder.Resources.OfType<LocalStackAzureResource>()).IsEmpty();
+        await Assert.That(builder.Resources.OfType<FlociAzureResource>().Select(static r => r.Name))
+            .IsEquivalentTo(["floci-az"]);
+
+        var builder2 = AzureTestApplicationBuilder.CreateRunBuilder();
+        builder2.Configuration["Aspire:Hosting:LocalStack:Azure:Enabled"] = "true";
+        builder2.Configuration["Aspire:Hosting:Floci:Azure:Enabled"] = "false";
+
+        var localStack2 = builder2.AddLocalStackForAzure("ls-az");
+        var floci2 = builder2.AddFlociForAzure("floci-az");
+
+        await Assert.That(localStack2.Resource.IsEnabled).IsTrue();
+        await Assert.That(floci2.Resource.IsEnabled).IsFalse();
+        await Assert.That(builder2.Resources.OfType<FlociAzureResource>()).IsEmpty();
+        await Assert.That(builder2.Resources.OfType<LocalStackAzureResource>().Select(static r => r.Name))
+            .IsEquivalentTo(["ls-az"]);
+    }
+
+    [Test]
+    public async Task Disabled_Emulator_Drops_User_Waits_And_Logs_Once_With_Its_Configuration_Key()
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var logger = CaptureAppHostLogs(builder);
+        var disabledLs = builder.AddLocalStackForAzure("ls-disabled", options => options.WithEnabled(false));
+        var disabledFloci = builder.AddFlociForAzure("floci-disabled", options => options.WithEnabled(false));
+        var unrelated = builder.AddContainer("unrelated", "unused-image");
+        var worker = builder.AddContainer("worker", "unused-image")
+            .WaitFor(disabledLs)
+            .WaitFor(disabledFloci)
+            .WaitFor(unrelated);
+        await using var app = builder.Build();
+
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
+
+        await Assert.That(worker.Resource.Annotations.OfType<WaitAnnotation>().Select(static w => w.Resource.Name))
+            .IsEquivalentTo(["unrelated"], CollectionOrdering.Matching);
+
+        var messages = DisabledMessages(logger);
+        await Assert.That(messages).HasSingleItem();
+        await Assert.That(messages[0])
+            .Contains("'ls-disabled' is disabled (Aspire:Hosting:LocalStack:Azure:Enabled=false)")
+            .And.Contains("'floci-disabled' is disabled (Aspire:Hosting:Floci:Azure:Enabled=false)")
+            .And.Contains("Azure resources use the configured Azure account")
+            .And.Contains("worker -> ls-disabled")
+            .And.Contains("worker -> floci-disabled");
+    }
+
+    [Test]
+    public async Task Enabled_WithReference_Adds_Wait_And_Relationship_Once()
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var floci = builder.AddFlociForAzure("floci-az");
+        var worker = builder.AddContainer("worker", "unused-image")
+            .WithReference(floci)
+            .WithReference(floci);
+
+        var waits = worker.Resource.Annotations.OfType<WaitAnnotation>()
+            .Where(wait => ReferenceEquals(wait.Resource, floci.Resource))
+            .ToArray();
+        var relationshipTypes = worker.Resource.Annotations.OfType<ResourceRelationshipAnnotation>()
+            .Where(rel => ReferenceEquals(rel.Resource, floci.Resource))
+            .Select(static rel => rel.Type)
+            .ToArray();
+
+        await Assert.That(waits).HasSingleItem();
+        await Assert.That(relationshipTypes).IsEquivalentTo(["WaitFor", "Reference"], CollectionOrdering.Matching);
+        await Assert.That(typeof(IResourceWithConnectionString).IsAssignableFrom(typeof(FlociAzureResource))).IsFalse();
+        await Assert.That(typeof(IResourceWithConnectionString).IsAssignableFrom(typeof(LocalStackAzureResource))).IsFalse();
+    }
+
+    [Test]
+    public async Task Floci_Azure_Has_No_LocalStack_Activation_Binding()
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        builder.Configuration["LOCALSTACK_AUTH_TOKEN"] = "unused-token-for-floci";
+        var floci = builder.AddFlociForAzure("floci-az");
+        await using var app = builder.Build();
+
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
+
+        await Assert.That(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<ParameterResource>())
+            .IsEmpty();
+
+        var env = new EnvironmentCallbackContext(builder.ExecutionContext, floci.Resource);
+        foreach (var callback in floci.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
+        {
+            await callback.Callback(env);
+        }
+
+        await Assert.That(env.EnvironmentVariables.ContainsKey("LOCALSTACK_AUTH_TOKEN")).IsFalse();
+    }
+
+    [Test]
+    public async Task LocalStack_Azure_Requires_Activation_Token_For_Pinned_Image_And_Redacts_Errors()
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var localStack = builder.AddLocalStackForAzure("ls-az");
+        await using var app = builder.Build();
+
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
+
+        var capture = app.Services.GetRequiredService<LocalStackAzureActivationImageCapture>();
+        await capture.StartAsync(CancellationToken.None);
+
+        var eventing = app.Services.GetRequiredService<IDistributedApplicationEventing>();
+        await eventing.PublishAsync(new BeforeResourceStartedEvent(localStack.Resource, app.Services));
+
+        var env = new EnvironmentCallbackContext(builder.ExecutionContext, localStack.Resource);
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(async () =>
+        {
+            foreach (var callback in localStack.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
+            {
+                await callback.Callback(env);
+            }
+        });
+
+        await Assert.That(error!.Message)
+            .Contains("ls-az")
+            .And.Contains("LOCALSTACK_AUTH_TOKEN")
+            .And.Contains("localstack/localstack-azure:2026.12.0");
+    }
+
+    private static ILogger<DistributedApplication> CaptureAppHostLogs(IDistributedApplicationBuilder builder)
+    {
+        var logger = Substitute.For<ILogger<DistributedApplication>>();
+        logger.IsEnabled(LogLevel.Information).Returns(true);
+        builder.Services.AddSingleton(logger);
+        return logger;
+    }
+
+    private static string[] DisabledMessages(ILogger<DistributedApplication> logger) =>
+    [
+        .. logger.ReceivedCalls()
+            .Where(static call => call.GetMethodInfo().Name == nameof(ILogger.Log) && call.GetArguments()[0] is LogLevel.Information)
+            .Select(static call => call.GetArguments()[2]?.ToString())
+            .OfType<string>()
+            .Where(static message => message.StartsWith("Azure cloud emulator", StringComparison.Ordinal))
+    ];
+
+    private sealed class CustomUnrelatedEmulatorAnnotation : IResourceAnnotation;
+}

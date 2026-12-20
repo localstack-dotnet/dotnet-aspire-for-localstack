@@ -20,8 +20,10 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj" />
+    <Project Path="src/Aspire.Hosting.LocalStack.Azure/Aspire.Hosting.LocalStack.Azure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests.csproj" />
     <Project Path="tests/Aspire.Hosting.LocalStack.Integration.AppHost/Aspire.Hosting.LocalStack.Integration.AppHost.csproj" />
     <Project Path="tests/Aspire.Hosting.LocalStack.Integration.Probe/Aspire.Hosting.LocalStack.Integration.Probe.csproj" />
     <Project Path="tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj" />

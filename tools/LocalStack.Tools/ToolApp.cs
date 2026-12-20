@@ -13,6 +13,7 @@ public static class ToolApp
     internal const string HostingProject = "src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj";
     internal const string RuntimeProject = "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj";
     private const string UnitProject = "tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj";
+    private const string AzureUnitProject = "tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests.csproj";
 
     /// <summary>
     /// Runs the selected repository check, preserving diagnostics and nonzero failures.
@@ -235,22 +236,31 @@ public static class ToolApp
 
     private static async Task<int> RunUnitAsync(string root, string output, CancellationToken cancellationToken)
     {
-        var frameworks = await ReadFrameworksAsync(Path.Combine(root, UnitProject), cancellationToken).ConfigureAwait(false);
         var results = Path.GetFullPath(output);
         Directory.CreateDirectory(results);
-        foreach (var framework in frameworks)
+        var suites = new (string Project, string Label, string Prefix)[]
         {
-            await Console.Out.WriteLineAsync($"Unit tests ({framework})".AsMemory(), cancellationToken).ConfigureAwait(false);
-            var info = ProcessRunner.Create("dotnet", root,
-            [
-                "test", "--project", UnitProject, "--configuration", Configuration, "--framework", framework, "--no-build",
-                "--report-trx", "--report-trx-filename", $"testResults-{framework}.trx", "--results-directory", results,
-                "--", "--timeout", "10m", "--minimum-expected-tests", "1",
-            ]);
-            var result = await ProcessRunner.RunAsync(info, null, null, echo: true, cancellationToken).ConfigureAwait(false);
-            if (result.ExitCode != 0)
+            (UnitProject, "AWS", "testResults"),
+            (AzureUnitProject, "Azure", "testResults-azure"),
+        };
+
+        foreach (var suite in suites)
+        {
+            var frameworks = await ReadFrameworksAsync(Path.Combine(root, suite.Project), cancellationToken).ConfigureAwait(false);
+            foreach (var framework in frameworks)
             {
-                return result.ExitCode;
+                await Console.Out.WriteLineAsync($"Unit tests - {suite.Label} ({framework})".AsMemory(), cancellationToken).ConfigureAwait(false);
+                var info = ProcessRunner.Create("dotnet", root,
+                [
+                    "test", "--project", suite.Project, "--configuration", Configuration, "--framework", framework, "--no-build",
+                    "--report-trx", "--report-trx-filename", $"{suite.Prefix}-{framework}.trx", "--results-directory", results,
+                    "--", "--timeout", "10m", "--minimum-expected-tests", "1",
+                ]);
+                var result = await ProcessRunner.RunAsync(info, null, null, echo: true, cancellationToken).ConfigureAwait(false);
+                if (result.ExitCode != 0)
+                {
+                    return result.ExitCode;
+                }
             }
         }
 
