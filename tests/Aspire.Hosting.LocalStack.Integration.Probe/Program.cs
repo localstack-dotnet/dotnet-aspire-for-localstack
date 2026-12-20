@@ -27,6 +27,18 @@ if (args is ["--profile-check", var reportPath, .. var aliases])
     return;
 }
 
+if (args is [SesIdentityCommand.VerifyArgument, var verifyEmail])
+{
+    Environment.ExitCode = await SesIdentityCommand.VerifyAsync(verifyEmail, CancellationToken.None).ConfigureAwait(false);
+    return;
+}
+
+if (args is [SesIdentityCommand.CheckArgument, var checkEmail])
+{
+    Environment.ExitCode = await SesIdentityCommand.CheckAsync(checkEmail, CancellationToken.None).ConfigureAwait(false);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddLocalStack(builder.Configuration);
 builder.Services.AddAwsService<IAmazonS3>();
