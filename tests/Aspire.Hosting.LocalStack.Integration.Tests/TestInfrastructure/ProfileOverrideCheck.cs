@@ -56,9 +56,9 @@ internal static class ProfileOverrideCheck
                 .IsEquivalentTo(expected, TUnit.Assertions.Enums.CollectionOrdering.Matching)
                 .Because("both profile selections are empty and both SDK credential paths use the injected environment");
 
-            ProcessStartInfo CreateStart(params string[] arguments)
+            ProcessStartInfo CreateStart(string assembly, params string[] arguments)
             {
-                var process = CreateProfileProcess(dotnet, home.FullName, alias, malformedBufferSize, arguments);
+                var process = CreateProfileProcess(dotnet, assembly, home.FullName, alias, malformedBufferSize, arguments);
                 process.Environment[nativeProfileKey ?? "AWS_PROFILE"] = "marker";
                 return process;
             }
@@ -74,12 +74,15 @@ internal static class ProfileOverrideCheck
             .OfType<AssemblyMetadata>().Single(attribute => attribute.Key == key).Value
         ?? throw new InvalidOperationException($"The {key} metadata is missing.");
 
-    private static ProcessStartInfo CreateProfileProcess(string dotnet, string home, string? alias, bool malformedBufferSize, string[] arguments)
+    private static ProcessStartInfo CreateProfileProcess(
+        string dotnet, string assembly, string home, string? alias, bool malformedBufferSize, string[] arguments)
     {
+        // Aspire starts a detached DCP process in the AppHost's working directory, and it can outlive the AppHost.
+        // Windows cannot delete a directory that a running process uses, so the scratch directory is never one.
         var start = new ProcessStartInfo(dotnet)
         {
             UseShellExecute = false,
-            WorkingDirectory = home,
+            WorkingDirectory = Path.GetDirectoryName(assembly),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
@@ -106,6 +109,7 @@ internal static class ProfileOverrideCheck
             start.Environment["AWS__BufferSize"] = "not-an-integer";
         }
 
+        start.ArgumentList.Add(assembly);
         foreach (var argument in alias is null ? arguments : [.. arguments, alias])
         {
             start.ArgumentList.Add(argument);
