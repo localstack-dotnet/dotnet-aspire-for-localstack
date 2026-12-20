@@ -102,7 +102,7 @@ internal sealed class AzureBicepCompilerPreflight
             foreach (var extension in extensions)
             {
                 var candidate = Path.Combine(dir, commandName + extension);
-                if (File.Exists(candidate))
+                if (FileExistsAndIsExecutable(candidate))
                 {
                     return candidate;
                 }
@@ -112,10 +112,32 @@ internal sealed class AzureBicepCompilerPreflight
         return null;
     }
 
+    private static bool FileExistsAndIsExecutable(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return true;
+        }
+
+        try
+        {
+            // Match Aspire 17.0.0 PathLookupHelper.cs:226-252 at 2d325b13.
+            const UnixFileMode executeBits = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+            return (File.GetUnixFileMode(path) & executeBits) != UnixFileMode.None;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private static async Task<bool> ProbeAzureCliBicepWithoutInstallAsync(string azPath, CancellationToken cancellationToken)
     {
-        // Route any accidental auto-download attempt to a non-listening loopback discard port so
-        // probing whether Azure CLI already has Bicep installed can never silently download tools.
         var startInfo = new ProcessStartInfo(azPath)
         {
             RedirectStandardOutput = true,
@@ -127,12 +149,6 @@ internal sealed class AzureBicepCompilerPreflight
         startInfo.ArgumentList.Add("version");
         startInfo.Environment["AZURE_BICEP_CHECK_VERSION"] = "false";
         startInfo.Environment["AZURE_CORE_COLLECT_TELEMETRY"] = "no";
-        startInfo.Environment["HTTP_PROXY"] = "http://127.0.0.1:9";
-        startInfo.Environment["HTTPS_PROXY"] = "http://127.0.0.1:9";
-        startInfo.Environment["http_proxy"] = "http://127.0.0.1:9";
-        startInfo.Environment["https_proxy"] = "http://127.0.0.1:9";
-        startInfo.Environment["NO_PROXY"] = string.Empty;
-        startInfo.Environment["no_proxy"] = string.Empty;
 
         using var process = Process.Start(startInfo);
         if (process is null)

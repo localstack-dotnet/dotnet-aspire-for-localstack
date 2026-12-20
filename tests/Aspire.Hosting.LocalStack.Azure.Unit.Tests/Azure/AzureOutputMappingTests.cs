@@ -31,7 +31,11 @@ public class AzureOutputMappingTests
                   "tableEndpoint": { "type": "String", "value": "https://{{account}}.table.core.windows.net/" },
                   "dataLakeEndpoint": { "type": "String", "value": "https://{{account}}.dfs.core.windows.net/" },
                   "replicaCount": { "type": "Int", "value": 3 },
-                  "isHnsEnabled": { "type": "Bool", "value": false }
+                  "isHnsEnabled": { "type": "Bool", "value": false },
+                  "settings": {
+                    "type": "Object",
+                    "value": { "values": ["https://{{account}}.blob.core.windows.net/", 3, false, "unchanged"] }
+                  }
                 }
               }
             }
@@ -74,6 +78,9 @@ public class AzureOutputMappingTests
         await Assert.That(outputs.GetProperty("name").GetProperty("value").GetString()).IsEqualTo(account);
         await Assert.That(outputs.GetProperty("replicaCount").GetProperty("value").GetInt32()).IsEqualTo(3);
         await Assert.That(outputs.GetProperty("isHnsEnabled").GetProperty("value").GetBoolean()).IsFalse();
+
+        var nestedValues = outputs.GetProperty("settings").GetProperty("value").GetProperty("values");
+        await Assert.That(nestedValues.GetRawText()).IsEqualTo($"""["https://127.0.0.1:{hostPort}/{account}",3,false,"unchanged"]""");
     }
 
     [Test]
@@ -173,6 +180,39 @@ public class AzureOutputMappingTests
         var ex = await Assert.ThrowsAsync<AzureOutputValidationException>(() =>
             client.GetAsync(new Uri(armEndpoint, DeploymentPath)));
         await Assert.That(ex!.SanitizedReason).Contains(expectedReasonFragment);
+    }
+
+    [Test]
+    [Arguments("""{ "url": "https://public.invalid/" }""", "url")]
+    [Arguments("""["https://public.invalid/"]""", "settings")]
+    public async Task LocalArmHandler_Rejects_Public_URIs_In_Objects_And_Arrays_AZ9(string value, string outputKey)
+    {
+        var armEndpoint = new Uri("https://127.0.0.1:41555");
+        var json = $$"""
+            {
+              "properties": {
+                "provisioningState": "Succeeded",
+                "outputs": {
+                  "settings": { "value": {{value}} }
+                }
+              }
+            }
+            """;
+        using var stub = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        });
+        using var handler = new LocalArmDelegatingHandler(
+            stub, armEndpoint, "Floci Azure", (_, _) => throw new InvalidOperationException("Not a Storage endpoint"));
+        using var client = new HttpClient(handler);
+
+        var failure = await Assert.ThrowsAsync<AzureOutputValidationException>(async () =>
+        {
+            using var response = await client.GetAsync(new Uri(armEndpoint, DeploymentPath));
+        });
+
+        await Assert.That(failure!.SanitizedReason).IsEqualTo(
+            $"Floci Azure rejected unrecognized public or non-local host 'public.invalid' on ARM output '{outputKey}'.");
     }
 
     [Test]

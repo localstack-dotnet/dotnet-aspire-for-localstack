@@ -85,6 +85,40 @@ public class AzureProvisioningTests
     }
 
     [Test]
+    public async Task FormatSanitizedCause_Q44_Reports_The_Package_Arm_Target_Rejection()
+    {
+        var expectedEndpoint = new Uri("https://127.0.0.1:45123");
+        var options = new ArmClientOptions
+        {
+            Environment = new ArmEnvironment(new Uri("https://provider-canary.invalid"), "https://provider-canary.invalid"),
+        };
+        var failure = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+        {
+            ArmTargetGuard.VerifyTargetMatchesSelectedEmulatorOrThrow(options, expectedEndpoint, "Floci Azure");
+            return Task.CompletedTask;
+        });
+
+        var cause = AzureProvisioningObserver.FormatSanitizedCause(new InvalidOperationException("Unable to provision.", failure));
+
+        await Assert.That(cause).IsEqualTo(
+            "Floci Azure stopped provisioning because the resolved ARM target does not match the selected local emulator 'https://127.0.0.1:45123'");
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task FormatSanitizedCause_Q44_Reports_Seam_Drift_Without_Exception_Text(bool typeDrift)
+    {
+        Exception drift = typeDrift
+            ? new TypeLoadException("provider-type-canary")
+            : new MissingFieldException("provider-field-canary");
+
+        var cause = AzureProvisioningObserver.FormatSanitizedCause(new InvalidOperationException("Unable to provision.", drift));
+
+        await Assert.That(cause).IsEqualTo("Aspire ARM client seam '_options' is not usable; provisioning stopped");
+    }
+
+    [Test]
     public async Task LocalDeploymentState_Isolates_Azure_Sections_In_Memory_And_Delegates_Parameters()
     {
         var inner = new RecordingDeploymentStateManager();
@@ -117,6 +151,81 @@ public class AzureProvisioningTests
 
         // ClearAllStateAsync refuses to wipe persisted non-Azure sections.
         await Assert.ThrowsAsync<NotSupportedException>(() => state.ClearAllStateAsync());
+    }
+
+    [Test]
+    public async Task CompilerPreflight_Q9_Skips_NonExecutable_Bicep_On_Unix()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Skip.Test("Unix execute bits determine whether the Bicep shim is runnable.");
+            return;
+        }
+
+        var tempDir = Directory.CreateTempSubdirectory("az-q9-path-");
+        try
+        {
+            var executableDir = tempDir.CreateSubdirectory("bin");
+            var nonExecutable = Path.Combine(tempDir.FullName, "bicep");
+            var executable = Path.Combine(executableDir.FullName, "bicep");
+            await File.WriteAllTextAsync(nonExecutable, "#!/bin/sh\nexit 0\n");
+            await File.WriteAllTextAsync(executable, "#!/bin/sh\nexit 0\n");
+            File.SetUnixFileMode(nonExecutable, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.GroupExecute);
+            var searchPath = $"{tempDir.FullName}{Path.PathSeparator}{executableDir.FullName}";
+
+            var choice = await CreatePreflightWithSearchPath(searchPath)
+                .EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None);
+
+            await Assert.That(choice.Kind).IsEqualTo(AzureBicepCompilerKind.StandaloneBicep);
+            await Assert.That(choice.ExecutablePath).IsEqualTo(executable);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Test]
+    [NotInParallel]
+    public async Task CompilerPreflight_Q9_Leaves_Proxy_Environment_To_The_Caller()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Skip.Test("This process-boundary test uses a Unix az shim.");
+            return;
+        }
+
+        const string callerProxy = "http://127.0.0.1:10";
+        const string callerNoProxy = "localhost,127.0.0.1";
+        var tempDir = Directory.CreateTempSubdirectory("az-q9-proxy-");
+        try
+        {
+            var az = Path.Combine(tempDir.FullName, "az");
+            var marker = Path.Combine(tempDir.FullName, "proxy-check");
+            await File.WriteAllTextAsync(az, $"""
+                #!/bin/sh
+                if [ "$HTTP_PROXY" = "{callerProxy}" ] && [ "$HTTPS_PROXY" = "{callerProxy}" ] &&
+                   [ "$http_proxy" = "{callerProxy}" ] && [ "$https_proxy" = "{callerProxy}" ] &&
+                   [ "$NO_PROXY" = "{callerNoProxy}" ] && [ "$no_proxy" = "{callerNoProxy}" ]; then
+                    echo preserved
+                else
+                    echo overwritten
+                fi > "{marker}"
+                """);
+            File.SetUnixFileMode(az, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+            var choice = await RunWithProbeProxyAsync(callerProxy, callerNoProxy, () =>
+                CreatePreflightWithSearchPath(tempDir.FullName)
+                    .EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None));
+
+            await Assert.That(choice.ExecutablePath).IsEqualTo(az);
+            await Assert.That((await File.ReadAllTextAsync(marker)).Trim()).IsEqualTo("preserved");
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
     }
 
     [Test]
@@ -211,6 +320,7 @@ public class AzureProvisioningTests
     }
 
     [Test]
+    [NotInParallel]
     public async Task CompilerPreflight_Q9_Already_Usable_AzureCli_Alone_Succeeds_And_Unusable_AzureCli_Fails_Without_Silent_Install()
     {
         var tempDir = Directory.CreateTempSubdirectory("az-q9-cli-");
@@ -233,33 +343,40 @@ public class AzureProvisioningTests
                 return;
             }
 
-            // Real executable shim: already-usable `az bicep version` succeeds and sees network-blocked proxy env.
+            const string discardProxy = "http://127.0.0.1:9";
+            const string checkProbe = $"""
+                #!/bin/sh
+                [ "$#" -eq 2 ] && [ "$1" = bicep ] && [ "$2" = version ] &&
+                [ "$AZURE_BICEP_CHECK_VERSION" = false ] && [ "$HTTPS_PROXY" = "{discardProxy}" ] || exit 2
+                """;
+
             var usableBinDir = Path.Combine(tempDir.FullName, "usable-bin");
             Directory.CreateDirectory(usableBinDir);
-            var proxyLogPath = Path.Combine(tempDir.FullName, "proxy.log");
             var usableAzBin = Path.Combine(usableBinDir, "az");
-            await File.WriteAllTextAsync(
-                usableAzBin,
-                $"#!/bin/sh\necho \"HTTPS_PROXY=$HTTPS_PROXY\" > \"{proxyLogPath}\"\necho \"Bicep CLI version 0.50.24\"\nexit 0\n");
+            await File.WriteAllTextAsync(usableAzBin, $"{checkProbe}\necho 'Bicep CLI version'\n");
             File.SetUnixFileMode(usableAzBin, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
             var preflightWithUsableAz = CreatePreflightWithSearchPath(usableBinDir);
-            var usableChoice = await preflightWithUsableAz.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None);
+            var usableChoice = await RunWithProbeProxyAsync(discardProxy, string.Empty, () =>
+                preflightWithUsableAz.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None));
             await Assert.That(usableChoice.Kind).IsEqualTo(AzureBicepCompilerKind.AzureCliBicep);
             await Assert.That(usableChoice.ExecutablePath).IsEqualTo(usableAzBin);
-            await Assert.That(await File.ReadAllTextAsync(proxyLogPath)).Contains("HTTPS_PROXY=http://127.0.0.1:9");
 
-            // Unusable `az` that tries to print "Installing Bicep CLI..." must be rejected without installing.
+            // Reject an installation attempt even when the CLI would otherwise report success.
             var unusableBinDir = Path.Combine(tempDir.FullName, "unusable-bin");
             Directory.CreateDirectory(unusableBinDir);
             var unusableAzBin = Path.Combine(unusableBinDir, "az");
-            await File.WriteAllTextAsync(unusableAzBin, "#!/bin/sh\necho 'Installing Bicep CLI v0.50.24...' >&2\nexit 1\n");
+            var invoked = Path.Combine(tempDir.FullName, "version-invoked");
+            await File.WriteAllTextAsync(unusableAzBin,
+                $"{checkProbe}\necho version > \"{invoked}\"\necho 'Installing Bicep CLI...' >&2\nexit 0\n");
             File.SetUnixFileMode(unusableAzBin, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
             var preflightWithUnusableAz = CreatePreflightWithSearchPath(unusableBinDir);
-            var err = await Assert.ThrowsAsync<AzureBicepCompilerUnavailableException>(() =>
-                preflightWithUnusableAz.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None));
+            var err = await RunWithProbeProxyAsync(discardProxy, string.Empty, async () =>
+                await Assert.ThrowsAsync<AzureBicepCompilerUnavailableException>(() =>
+                    preflightWithUnusableAz.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None)));
             await Assert.That(err!.Message).Contains("storage").And.Contains("Floci Azure").And.Contains("silent installation is disabled");
+            await Assert.That(await File.ReadAllTextAsync(invoked)).IsEqualTo("version\n");
         }
         finally
         {
@@ -287,6 +404,7 @@ public class AzureProvisioningTests
     {
         if (OperatingSystem.IsWindows())
         {
+            Skip.Test("The invalid-template fixture uses Unix executable shims for bicep and az.");
             return;
         }
 
@@ -650,6 +768,32 @@ public class AzureProvisioningTests
         return new AzureBicepCompilerPreflight(
             cmd => AzureBicepCompilerPreflight.FindExecutableInSearchPath(cmd, searchPath, OperatingSystem.IsWindows()),
             (azPath, ct) => (Task<bool>)probeMethod.Invoke(null, [azPath, ct])!);
+    }
+
+    private static async Task<T> RunWithProbeProxyAsync<T>(string proxy, string noProxy, Func<Task<T>> probe)
+    {
+        (string Name, string Value)[] settings =
+        [
+            ("HTTP_PROXY", proxy), ("HTTPS_PROXY", proxy), ("http_proxy", proxy), ("https_proxy", proxy),
+            ("NO_PROXY", noProxy), ("no_proxy", noProxy),
+        ];
+        var previous = settings.Select(setting => (setting.Name, Value: Environment.GetEnvironmentVariable(setting.Name))).ToArray();
+        try
+        {
+            foreach (var (name, value) in settings)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
+
+            return await probe();
+        }
+        finally
+        {
+            foreach (var (name, value) in previous)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
+        }
     }
 
     private sealed class RecordingDeploymentStateManager : IDeploymentStateManager

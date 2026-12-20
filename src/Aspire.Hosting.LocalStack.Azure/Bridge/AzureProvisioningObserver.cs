@@ -91,6 +91,11 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
                     return compilerUnavailable.SanitizedReason;
                 case AzureOutputValidationException outputValidation:
                     return outputValidation.SanitizedReason;
+                case DistributedApplicationException guardFailure
+                    when ArmTargetGuard.GetSanitizedReason(guardFailure) is { } reason:
+                    return reason;
+                case MissingMemberException or TypeLoadException:
+                    return ArmTargetGuard.SeamUnavailableReason;
                 case RequestFailedException requestFailed:
                     // Never emit untrusted ErrorCode, Message, Content, or Headers in the package's own log entry (Q50/Q53).
                     return string.Create(CultureInfo.InvariantCulture, $"ARM deployment rejected with HTTP {requestFailed.Status}");

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -167,7 +166,7 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
         }
 
         var expectedAccountName = ExtractStringOutputValue(outputs, "name");
-        var mutated = false;
+        var replacements = new List<(JsonValue Node, string Value)>();
 
         foreach (var entry in outputs)
         {
@@ -178,30 +177,52 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
                 continue;
             }
 
-            if (valueNode is not JsonValue jsonValue || !jsonValue.TryGetValue<string>(out var stringValue))
-            {
-                // Keep non-string outputs (numbers, booleans, arrays, objects) typed and untouched.
-                continue;
-            }
-
-            if (!IsEndpointOrUriOutput(entry.Key, stringValue))
-            {
-                continue;
-            }
-
-            var translatedUri = ValidateAndTranslateUriOutput(entry.Key, stringValue, expectedAccountName);
-            if (!string.Equals(stringValue, translatedUri, StringComparison.Ordinal))
-            {
-                outputObject["value"] = translatedUri;
-                mutated = true;
-            }
+            CollectUriOutputReplacements(valueNode, entry.Key, expectedAccountName, replacements);
         }
 
-        if (mutated)
+        if (replacements.Count > 0)
         {
+            foreach (var (node, value) in replacements)
+            {
+                node.ReplaceWith(value);
+            }
+
             var updatedJson = rootObject.ToJsonString();
             var mediaType = response.Content.Headers.ContentType?.MediaType ?? "application/json";
             response.Content = new StringContent(updatedJson, Encoding.UTF8, mediaType);
+        }
+    }
+
+    private void CollectUriOutputReplacements(
+        JsonNode? node,
+        string key,
+        string? account,
+        List<(JsonValue Node, string Value)> replacements)
+    {
+        switch (node)
+        {
+            case JsonObject properties:
+                foreach (var (property, value) in properties)
+                {
+                    CollectUriOutputReplacements(value, property, account, replacements);
+                }
+
+                break;
+            case JsonArray items:
+                foreach (var item in items)
+                {
+                    CollectUriOutputReplacements(item, key, account, replacements);
+                }
+
+                break;
+            case JsonValue value when value.TryGetValue<string>(out var text) && IsEndpointOrUriOutput(key, text):
+                var translated = ValidateAndTranslateUriOutput(key, text, account);
+                if (!string.Equals(text, translated, StringComparison.Ordinal))
+                {
+                    replacements.Add((value, translated));
+                }
+
+                break;
         }
     }
 
@@ -294,7 +315,4 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
 
         return text;
     }
-
-    internal static string FormatAuthority(Uri uri) =>
-        string.Create(CultureInfo.InvariantCulture, $"{uri.Host}:{uri.Port}");
 }
