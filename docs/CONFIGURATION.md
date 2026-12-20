@@ -281,10 +281,12 @@ the AppHost's environment and the developer's identity; containers inherit none.
   Aspire's hidden docked-terminal host is auto-wired as a host process; an AWS CLI
   running in an attached host shell uses that shell's emulator settings.
 - **A container** is auto-wired only on a signal: `WithReference(localStack)`,
-  `WithAwsConnectionStyle(...)`, `WithReference(awsConfig)`, a reference or a
-  wait to an AWS resource (the AWS integration's `WithReference(stack)` adds a
-  wait), or a Dockerfile build, which makes it application code. Other
-  containers, such as Redis or Postgres, receive nothing.
+  `WithAwsConnectionStyle(...)`, `WithReference(awsConfig)`, a reference to a
+  CloudFormation template, imported stack, individual stack output, or CDK
+  construct (matched by target resource name — a bare `WaitFor(stack)` alone or
+  literal text equal to a resolved output does not auto-wire a container), or a
+  Dockerfile build, which makes it application code. Other containers, such as
+  Redis or Postgres, receive nothing.
 - **The Lambda test tool and the API Gateway emulator** get the emulator's
   credentials and region and never an endpoint setting: the tool's bundled AWS SDK
   [signs custom-endpoint requests for the wrong region](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1).
@@ -648,16 +650,25 @@ dotnet tools/localstack-tool.cs -- verify-consumer artifacts/runtime-baseline-pa
 ```
 
 Supply one locally packed `LocalStack.Aspire.Hosting` archive. The check verifies
-the package hash, builds an independent consumer against the archive with the
-consumer fixture's own SDK and C# version, and runs it on the candidate's assembly
-and dependency graph. The consumer calls the 17.0 shape: a disabled and an enabled
-`AddLocalStack`, the LocalStack builder methods, and `WithReference` on a workload.
-Two negative controls must fail: a changed package checksum, and the same consumer
-run without the candidate assembly. There is no binary baseline: callers of the
-removed 13.x APIs must migrate and recompile, and a 17.0 binary baseline returns
-with the first stable 17.0.0. Restore caches and staged binaries are temporary; logs
-and hash evidence remain in the output directory. The check does not start
-services or replace runtime acceptance.
+the archive contents (`lib/<tfm>/Aspire.Hosting.LocalStack.dll` for every target in
+`AllTargetFrameworks`, required package assets, and `.nuspec` dependencies including
+`Aspire.Hosting` and `Aspire.Hosting.AWS` with no `LocalStack.Client` or
+`Aspire.Hosting.Azure`), verifies the package hash, builds an independent consumer
+against the archive with the consumer fixture's own SDK and C# version (reading
+`AspireVersion` and `AWSSDK.SQS` from `Directory.Packages.props`), checks the
+resolved assemblies in `obj/project.assets.json` and the output folder, and runs
+the consumer against a running legacy LocalStack emulator with isolated empty AWS
+profile files. The consumer calls the 17.0 shape: config- and option-disabled
+`AddLocalStack` handles, native container APIs, `WithAwsConnectionStyle` overrides
+(`AwsSdk` and `Contained`), `WithReference` on enabled and disabled handles, and a
+live SQS create/send/receive round trip (`ROUNDTRIP_OK` and `ABI_OK`).
+Typed service requirements (`LocalStackServices.Sqs`) stay in the fixture until
+the typed-services replacement lands. Two negative controls must fail: a changed
+package checksum, and the same consumer run without the candidate assembly. There
+is no binary baseline: callers of the removed 13.x APIs must migrate and recompile,
+and a 17.0 binary baseline returns with the first stable 17.0.0. Restore caches
+and staged binaries are temporary; logs and hash evidence remain in the output
+directory. The check does not replace the full runtime acceptance suite.
 
 ## Service Loading Strategy
 

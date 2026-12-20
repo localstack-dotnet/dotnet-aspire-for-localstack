@@ -340,9 +340,16 @@ can carry one ([ADR 0006](../adr/0006-auto-wire-by-reach-inspect-everything.md))
   executable.
 - Containers inherit nothing, so a container gets a style only on a signal: an
   emulator reference, a style annotation, an AWS SDK configuration reference, or
-  a relationship to an `IAWSResource`. The AWS integration's
-  `WithReference(stack)` adds only a wait relationship, so a wait counts. A
-  container that Aspire builds from a Dockerfile is application code and needs
+  being named as the target of `CloudFormationReferenceAnnotation` on an
+  `ICloudFormationResource` (covering templates, imported stacks, and individual
+  outputs) or `ConstructReferenceAnnotation` on an `IResourceWithConstruct` (CDK
+  constructs). A bare `WaitFor(stack)` adds only a wait relationship and does not
+  auto-wire a container; literal text equal to a resolved output does not either.
+  Because `Aspire.Hosting.AWS` keeps both annotations and their `TargetResource`
+  properties internal, the lookup checks the exact ordinal target name and fails
+  closed before any workload starts if the expected readable `string` property is
+  absent or changed ([Upstream Watch](../upstream-watch.md#live-internal-aws-hosting-types-recognized-by-name)).
+  A container that Aspire builds from a Dockerfile is application code and needs
   no signal.
 - The Lambda test tool and the API Gateway emulator are recognized by type and
   get credentials and region without an endpoint: their bundled AWS SDK signs

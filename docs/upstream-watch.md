@@ -77,25 +77,56 @@ and replace their registration-order tests with tests of the new seam.
 ## Live: Internal AWS hosting types recognized by name
 
 The AWS hosting integration declares its
-[`CloudFormationReferenceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationReferenceAnnotation.cs#L6-L13),
+[`CloudFormationReferenceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationReferenceAnnotation.cs#L13-L19),
+[`ConstructReferenceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CDK/ConstructReferenceAnnotation.cs#L14-L25),
 [`SDKResourceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/SDKResourceAnnotation.cs#L5-L11),
 [`SQSEventSourceResource`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Lambda/SQSEventSourceResource.cs#L6-L8),
 and [`DynamoDBStreamsEventSourceResource`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Lambda/DynamoDBStreamsEventSourceResource.cs#L6-L8)
 as internal types. Their concrete types cannot be referenced directly; the pollers'
 public `ExecutableResource` base also describes unrelated executables.
 
-The package recognizes `SDKResourceAnnotation` and the pollers by exact ordinal
-full name for auto-wiring. Its table also pins `CloudFormationReferenceAnnotation`
-for the contract test; production does not read that name. [`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs)
-checks all four names against the pinned AWS assembly, the annotation and executable
-shapes, and matching behavior. Run it when updating the AWS hosting dependency.
-The missing public seam is tracked as a draft under
-[roadmap W9](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w9--upstream);
-filing it needs owner approval.
+In `Aspire.Hosting` 17.0.0,
+[`WaitForCore`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ResourceBuilderExtensions.cs#L2844-L2849)
+adds only a `WaitFor` relationship and `WaitAnnotation`. In `Aspire.Hosting.AWS` 13.7.4,
+[`WithEnvironment(name, StackOutputReference)`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationExtensions.cs#L104-L110)
+adds `CloudFormationReferenceAnnotation` on the stack with no wait or relationship,
+[`WithReference(stack)`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationExtensions.cs#L164-L172)
+adds the same annotation plus `WaitFor`, and
+[`WithReference` / `WithEnvironment` for CDK constructs](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CDK/CDKExtensions.cs#L180-L217)
+add `ConstructReferenceAnnotation` on the construct and delegate to the stack output helper.
+Both annotations keep `TargetResource` internal, with no public interface or `ToString()` override.
 
-**Removal condition:** a public marker or seam in `Aspire.Hosting.AWS` that passes
-the same recognition and shape contract. Replace name recognition and update the
-contract test to exercise that public seam.
+The package recognizes `SDKResourceAnnotation`, the pollers, and both reference annotations
+by exact ordinal full name for auto-wiring. `AwsUpstreamTypes.ReferencesAwsResource` reads
+`TargetResource` on `CloudFormationReferenceAnnotation` and `ConstructReferenceAnnotation`
+under a single paired `#pragma warning disable S3011` / `#pragma warning restore S3011`
+and matches the container name ordinally so bare `WaitFor(stack)` stays un-wired while
+whole-stack, individual-output, and CDK-construct consumers are auto-wired. If an annotation
+of either recognized full name lacks a readable `string TargetResource` property (or returns
+`null`), auto-wiring fails closed before any workload starts with an `InvalidOperationException`
+naming the stack or construct resource, the annotation type, and the `Aspire.Hosting.AWS`
+assembly version.
+[`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs)
+pins all five full names, the non-public `string TargetResource` shape
+(`Reference_Annotations_Expose_A_NonPublic_String_TargetResource`), exact ordinal matching
+(`ReferencesAwsResource_Matches_Only_The_Exact_Ordinal_Target_Name`), and the fail-closed path
+(`ReferencesAwsResource_Fails_Closed_When_TargetResource_Shape_Changes`).
+[`WorkloadAutoWireTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AutoWire/WorkloadAutoWireTests.cs)
+exercises wait-only, whole-stack, individual-output, CDK-construct, and literal-text containers
+sharing a stack in both declaration orders and with an imported stack. Run both suites when
+updating the AWS hosting dependency.
+
+**W9 draft request (not filed; filing requires owner approval):** ask `Aspire.Hosting.AWS`
+to expose the referencing resource publicly — either public marker annotations/properties on
+CloudFormation and CDK resources carrying the target resource name, or standard `Reference`
+relationships emitted by `WithReference(stack)`, `WithEnvironment(name, StackOutputReference)`,
+and construct `WithReference`/`WithEnvironment` — so hosting integrations can distinguish
+consumers from bare `WaitFor(stack)` without non-public reflection (`S3011`).
+
+**Removal condition:** `Aspire.Hosting.AWS` exposes the referencing resource publicly and
+passes the same recognition, ordinal-matching, and wait-vs-reference contract. Replace name
+recognition and the `S3011` reflection lookup, and update `AwsUpstreamTypesTests` to exercise
+that public seam.
 
 ## Live: CDK asset uploads are redirected through process-global AWS SDK hooks
 

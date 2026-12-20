@@ -137,10 +137,17 @@ require removed 13.x signatures to keep working.
 The [public API contract tests](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Core/PublicApiCompatibilityTests.cs)
 check selected signatures and metadata, including that the 13.x APIs removed in 17.0
 stay removed. The
-[packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) builds the
+[packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) verifies
+the packed archive (`AllTargetFrameworks` assets, required files, and `.nuspec`
+dependencies excluding `LocalStack.Client` and `Aspire.Hosting.Azure`), builds the
 [17.0 consumer fixture](../../tests/compatibility/LocalStack.Consumer/Program.cs) against the
-packed candidate with the fixture's own SDK and C# version and runs it on the candidate
-graph; its package-checksum and missing-assembly negative controls must fail. There is no
+packed candidate with the fixture's own SDK and C# version, checks the resolved assemblies
+in `project.assets.json` and the output directory, and runs the consumer against a running
+legacy emulator for config- and option-disabled handles, native container APIs,
+`WithAwsConnectionStyle` overrides, and an SQS create/send/receive round trip
+(`ROUNDTRIP_OK` and `ABI_OK`); its package-checksum and missing-assembly negative controls
+must fail. Typed service requirements (`LocalStackServices.Sqs`) remain in the fixture
+pending replacement. There is no
 binary baseline until 17.0.0 is stable, so no check runs a caller compiled against an
 earlier release. Neither check sweeps the entire previous-release surface or exercises
 both assets at runtime. Review enforces the extra comparisons needed for broader claims.
