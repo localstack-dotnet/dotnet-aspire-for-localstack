@@ -11,6 +11,7 @@ internal static class CdkBootstrapProvisioningProcess
 {
     internal const string Command = "--verify-cdk-bootstrap";
     internal const string WarmJsiiPackageCacheCommand = "--warm-jsii-package-cache";
+    internal const string FailureDetailsFileName = "child-failure.txt";
     private const string CredentialsFileName = "credentials";
     private const string HomeDirectoryName = "home";
     private const string JsiiPackageCacheRootKey = "JSII_RUNTIME_PACKAGE_CACHE_ROOT";
@@ -54,7 +55,7 @@ internal static class CdkBootstrapProvisioningProcess
             start.Environment["AWS_SHARED_CREDENTIALS_FILE"] = credentials;
             start.Environment["AWS_EC2_METADATA_DISABLED"] = "true";
             IsolateUserFolders(start, directory);
-            await AssertSuccessfulExitAsync(start, failBootstrap);
+            await AssertSuccessfulExitAsync(start, failBootstrap, Path.Combine(directory.FullName, FailureDetailsFileName));
         }
         finally
         {
@@ -122,12 +123,19 @@ internal static class CdkBootstrapProvisioningProcess
         return start;
     }
 
-    internal static async Task AssertSuccessfulExitAsync(ProcessStartInfo start, bool failBootstrap)
+    internal static async Task AssertSuccessfulExitAsync(ProcessStartInfo start, bool failBootstrap, string? failureDetailsPath = null)
     {
-        var result = (ChildResult)await RunToExitAsync(start, TimeSpan.FromSeconds(90));
+        var exitCode = await RunToExitAsync(start, TimeSpan.FromSeconds(90));
+        var result = (ChildResult)exitCode;
         var label = Enum.IsDefined(result) ? result.ToString() : "UnexpectedChildExit";
         var scenario = failBootstrap ? "BootstrapFailure" : "BootstrapDeployment";
-        await Assert.That(result == ChildResult.Success).IsTrue().Because($"{scenario}: {label}");
+        var details = failureDetailsPath is not null && File.Exists(failureDetailsPath)
+            ? await File.ReadAllTextAsync(failureDetailsPath)
+            : string.Empty;
+        var because = details.Length > 0
+            ? $"{scenario}: {label} (exit code {exitCode}): {details}"
+            : $"{scenario}: {label} (exit code {exitCode})";
+        await Assert.That(result).IsEqualTo(ChildResult.Success).Because(because);
     }
 
     private static void IsolateUserFolders(ProcessStartInfo start, DirectoryInfo directory)
@@ -177,8 +185,7 @@ internal static class CdkBootstrapProvisioningProcess
         {
             var home = OperatingSystem.IsWindows() ? Environment.GetEnvironmentVariable("USERPROFILE")
                 : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            await Assert.That(string.Equals(home, Path.Combine(directory, HomeDirectoryName), StringComparison.Ordinal))
-                .IsTrue().Because("Child uses its test-owned home.");
+            await Assert.That(home).IsEqualTo(Path.Combine(directory, HomeDirectoryName)).Because("Child uses its test-owned home.");
 
             stage = ChildResult.EmptyAwsProfiles;
             // Reserve a port without listening. An unexpected SDK call is refused, and cannot reach another listener.
@@ -196,8 +203,11 @@ internal static class CdkBootstrapProvisioningProcess
                 directory, endpoint, existingStatus, expectedChangeSet, failBootstrap, next => stage = next);
             return (int)ChildResult.Success;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            await File.WriteAllTextAsync(
+                Path.Combine(directory, FailureDetailsFileName),
+                $"{exception.GetType().FullName}: {exception.Message}");
             return (int)stage;
         }
     }

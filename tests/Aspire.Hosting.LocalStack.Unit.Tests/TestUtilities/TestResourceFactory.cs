@@ -25,7 +25,7 @@ internal static class TestResourceFactory
 
     /// <summary>
     /// Creates a CDK stack resource without constructing a CDK <c>Stack</c>, which would start the jsii runtime.
-    /// Its properties behave as automatic properties.
+    /// <see cref="IAWSResource.AWSSDKConfig"/> and <see cref="ICloudFormationResource.CloudFormationClient"/> start as <see langword="null"/>.
     /// </summary>
     public static IStackResource CreateStackResource(string name)
     {
@@ -33,6 +33,8 @@ internal static class TestResourceFactory
         var annotations = new ResourceAnnotationCollection();
         stack.Name.Returns(name);
         stack.Annotations.Returns(annotations);
+        stack.AWSSDKConfig = null;
+        stack.CloudFormationClient = null;
         return stack;
     }
 }

@@ -353,7 +353,10 @@ public class WorkloadAutoWireTests
 
         await Assert.That(workloads.Select(workload => workload.Annotations.OfType<EnvironmentCallbackAnnotation>().Count()))
             .IsEquivalentTo(callbacks, TUnit.Assertions.Enums.CollectionOrdering.Matching);
-        await Assert.That(callbacks.All(count => count >= 1)).IsTrue();
+        foreach (var (workload, count) in workloads.Zip(callbacks))
+        {
+            await Assert.That(count).IsGreaterThanOrEqualTo(1).Because($"'{workload.Name}' must have at least one environment callback.");
+        }
     }
 
     [Test]

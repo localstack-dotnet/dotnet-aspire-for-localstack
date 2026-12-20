@@ -189,8 +189,6 @@ public class CloudFormationAutoWireRuleTests
             var builder = AwsBridgeTests.CreateRunBuilder();
             var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
             var stack = builder.AddResource(TestResourceFactory.CreateStackResource("cdk"));
-            // NSubstitute auto-creates a non-null proxy unless explicitly cleared; model a stack with no SDK config.
-            stack.Resource.AWSSDKConfig = null;
             await using var app = builder.Build();
 
             await AwsBridgeTests.PublishBeforeStartAsync(app);

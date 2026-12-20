@@ -229,7 +229,16 @@ public class AwsConnectionSettingsTests
         var variables = await AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
 
         await Assert.That(variables).DoesNotContainKey("LocalStack__Session__AwsSessionToken");
-        await Assert.That(variables.Keys.Count(key => key.StartsWith("LocalStack__", StringComparison.Ordinal))).IsEqualTo(7);
+        await Assert.That(variables.Keys.Where(key => key.StartsWith("LocalStack__", StringComparison.Ordinal)))
+            .IsEquivalentTo([
+                "LocalStack__UseLocalStack",
+                "LocalStack__Session__AwsAccessKeyId",
+                "LocalStack__Session__AwsAccessKey",
+                "LocalStack__Session__RegionName",
+                "LocalStack__Config__LocalStackHost",
+                "LocalStack__Config__UseSsl",
+                "LocalStack__Config__EdgePort",
+            ]);
     }
 
     [Test]

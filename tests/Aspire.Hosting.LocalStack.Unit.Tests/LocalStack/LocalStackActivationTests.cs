@@ -163,7 +163,7 @@ public class LocalStackActivationTests
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
-        await Assert.That(Equals(environment["LOCALSTACK_AUTH_TOKEN"], expected)).IsTrue();
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo(expected);
         await Assert.That(builder.Resources.OfType<ParameterResource>().Single()).IsSameReferenceAs(rawParameter.Resource);
         await Assert.That(await ResourceLog(app, localStack.Resource)).IsEmpty();
     }
@@ -219,7 +219,7 @@ public class LocalStackActivationTests
             var parameter = builder.Resources.OfType<ParameterResource>().Single();
             await Assert.That(parameter.Name).IsEqualTo("enabled-auth-token");
             var environment = await EvaluateEnvironment(builder, enabled.Resource);
-            await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], parameter)).IsTrue();
+            await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(parameter);
             await Assert.That(disabled.Resource.Annotations).IsEmpty();
         }
 
@@ -248,10 +248,9 @@ public class LocalStackActivationTests
         var parameter = builder.Resources.OfType<ParameterResource>().Single();
         await Assert.That(parameter.Name).IsEqualTo("localstack-auth-token");
         await Assert.That(parameter.Secret).IsTrue();
-        await Assert.That(parameter.Default is null).IsTrue();
-        var isBoundToExpectedParameter = environment.TryGetValue("LOCALSTACK_AUTH_TOKEN", out var binding)
-            && ReferenceEquals(binding, parameter);
-        await Assert.That(isBoundToExpectedParameter).IsTrue();
+        await Assert.That(parameter.Default).IsNull();
+        await Assert.That(environment).ContainsKey("LOCALSTACK_AUTH_TOKEN");
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(parameter);
         // Selecting the source checks presence once; binding and environment evaluation do not resolve the value.
         await Assert.That(trap.Reads).IsEqualTo(1);
         // Core's initial snapshot records the configuration key, not the value or a published default.
@@ -342,7 +341,7 @@ public class LocalStackActivationTests
 
         var parameter = builder.Resources.OfType<ParameterResource>().Single();
         await Assert.That(parameter.Name).IsEqualTo("localstack-auth-token");
-        await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], parameter)).IsTrue();
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(parameter);
     }
 
     [Test]
@@ -359,7 +358,7 @@ public class LocalStackActivationTests
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(builder.Resources.OfType<ParameterResource>().Single()).IsSameReferenceAs(caller.Resource);
-        await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], caller.Resource)).IsTrue();
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(caller.Resource);
     }
 
     [Test]
@@ -414,8 +413,8 @@ public class LocalStackActivationTests
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That((await ResourceLog(app, localStack.Resource)).Length).IsEqualTo(2);
-        await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"],
-            builder.Resources.OfType<ParameterResource>().Single())).IsTrue();
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(
+            builder.Resources.OfType<ParameterResource>().Single());
     }
 
     [Test]
@@ -437,7 +436,7 @@ public class LocalStackActivationTests
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
-        await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], caller.Resource)).IsTrue();
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(caller.Resource);
         await Assert.That(await ResourceLog(app, localStack.Resource)).HasSingleItem();
     }
 
@@ -498,7 +497,7 @@ public class LocalStackActivationTests
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
-        await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], caller.Resource)).IsTrue();
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(caller.Resource);
         await Assert.That(await ResourceLog(app, localStack.Resource)).HasSingleItem();
     }
 
@@ -593,7 +592,7 @@ public class LocalStackActivationTests
         await StartResource(app, localStack.Resource);
         var restarted = await EvaluateEnvironment(builder, localStack.Resource);
 
-        await Assert.That(ReferenceEquals(created["LOCALSTACK_AUTH_TOKEN"], caller.Resource)).IsTrue();
+        await Assert.That(created["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(caller.Resource);
         await Assert.That(restarted["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo("synthetic-raw-token");
     }
 
@@ -612,7 +611,7 @@ public class LocalStackActivationTests
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
-        await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], caller.Resource)).IsTrue();
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(caller.Resource);
         var warning = await Assert.That(await ResourceLog(app, localStack.Resource)).HasSingleItem();
         await Assert.That(warning).Contains("'emulator'").And.DoesNotContain("synthetic-");
     }
@@ -1005,12 +1004,12 @@ public class LocalStackActivationTests
         await Assert.That(variables["LocalStack__Config__UseSsl"]).IsEqualTo("False");
         await Assert.That(variables).DoesNotContainKey("LocalStack__Config__UseLegacyPorts");
         await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("True");
-        await Assert.That(Equals(variables["LocalStack__Session__AwsAccessKeyId"], "synthetic-id")).IsTrue();
-        await Assert.That(Equals(variables["LocalStack__Session__AwsAccessKey"], "synthetic-key")).IsTrue();
-        await Assert.That(Equals(variables["LocalStack__Session__AwsSessionToken"], "synthetic-session")).IsTrue();
-        await Assert.That(localStack.Resource.Identity.AccessKeyId == "synthetic-id").IsTrue();
-        await Assert.That(localStack.Resource.Identity.SecretAccessKey == "synthetic-key").IsTrue();
-        await Assert.That(localStack.Resource.Identity.SessionToken == "synthetic-session").IsTrue();
+        await Assert.That(variables["LocalStack__Session__AwsAccessKeyId"]).IsEqualTo("synthetic-id");
+        await Assert.That(variables["LocalStack__Session__AwsAccessKey"]).IsEqualTo("synthetic-key");
+        await Assert.That(variables["LocalStack__Session__AwsSessionToken"]).IsEqualTo("synthetic-session");
+        await Assert.That(localStack.Resource.Identity.AccessKeyId).IsEqualTo("synthetic-id");
+        await Assert.That(localStack.Resource.Identity.SecretAccessKey).IsEqualTo("synthetic-key");
+        await Assert.That(localStack.Resource.Identity.SessionToken).IsEqualTo("synthetic-session");
     }
 
     [Test]
@@ -1035,7 +1034,7 @@ public class LocalStackActivationTests
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
         var dependencies = await localStack.Resource.GetResourceDependenciesAsync(builder.ExecutionContext);
 
-        await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], parameter.Resource)).IsTrue();
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(parameter.Resource);
         await Assert.That(dependencies).Contains(parameter.Resource);
         await Assert.That(builder.Resources.OfType<ParameterResource>().Single()).IsSameReferenceAs(parameter.Resource);
         await Assert.That(reads).IsEqualTo(0);
@@ -1096,7 +1095,7 @@ public class LocalStackActivationTests
         {
             var parameter = builder.Resources.OfType<ParameterResource>().Single();
             await Assert.That(parameter.Secret).IsTrue();
-            await Assert.That(ReferenceEquals(environment["LOCALSTACK_AUTH_TOKEN"], parameter)).IsTrue();
+            await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(parameter);
         }
     }
 

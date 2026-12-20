@@ -493,13 +493,18 @@ public class AwsIdentitySentinelTests
         var callbacks = project.Annotations.OfType<EnvironmentCallbackAnnotation>().ToArray();
         await Assert.That(callbacks.Length).IsEqualTo(2).Because("the late project needs one wiring callback and one sentinel");
         var variables = await AutoWireTestHost.EvaluateAsync(builder, project, KnownNetworkIdentifiers.LocalhostNetwork);
-        await Assert.That(variables.TryGetValue(AwsSdkSettings.AccessKeyId, out var id) && id == "local-id").IsTrue();
-        await Assert.That(variables.TryGetValue(AwsSdkSettings.SecretAccessKey, out var key) && key == "local-key").IsTrue();
-        await Assert.That(variables.TryGetValue(AwsSdkSettings.Region, out var region) && region == "eu-central-1").IsTrue();
-        await Assert.That(variables.TryGetValue(AwsSdkSettings.SessionToken, out var token) && token.Length == 0).IsTrue();
-        await Assert.That(variables.TryGetValue(AwsSdkSettings.EndpointUrl, out var endpoint) &&
-            endpoint == $"http://{AutoWireTestHost.HostName}:{AutoWireTestHost.HostPort}").IsTrue();
-        await Assert.That(variables.TryGetValue("LocalStack__UseLocalStack", out var enabled) && enabled == "True").IsTrue();
+        await Assert.That(variables).ContainsKey(AwsSdkSettings.AccessKeyId);
+        await Assert.That(variables[AwsSdkSettings.AccessKeyId]).IsEqualTo("local-id");
+        await Assert.That(variables).ContainsKey(AwsSdkSettings.SecretAccessKey);
+        await Assert.That(variables[AwsSdkSettings.SecretAccessKey]).IsEqualTo("local-key");
+        await Assert.That(variables).ContainsKey(AwsSdkSettings.Region);
+        await Assert.That(variables[AwsSdkSettings.Region]).IsEqualTo("eu-central-1");
+        await Assert.That(variables).ContainsKey(AwsSdkSettings.SessionToken);
+        await Assert.That(variables[AwsSdkSettings.SessionToken]).IsEqualTo(string.Empty);
+        await Assert.That(variables).ContainsKey(AwsSdkSettings.EndpointUrl);
+        await Assert.That(variables[AwsSdkSettings.EndpointUrl]).IsEqualTo($"http://{AutoWireTestHost.HostName}:{AutoWireTestHost.HostPort}");
+        await Assert.That(variables).ContainsKey("LocalStack__UseLocalStack");
+        await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("True");
 
         var context = new EnvironmentCallbackContext(builder.ExecutionContext, project,
             new Dictionary<string, object>(StringComparer.Ordinal) { [S3EndpointKey] = RealEndpoint });
@@ -565,8 +570,8 @@ public class AwsIdentitySentinelTests
 
         var variables = await AutoWireTestHost.EvaluateAsync(builder, app.GetResource<ContainerResource>(WorkloadName),
             KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
-        await Assert.That(variables.TryGetValue(AwsSdkSettings.EndpointUrl, out var endpoint) &&
-            endpoint == $"http://{AutoWireTestHost.ContainerAlias}:{AutoWireTestHost.ContainerPort}").IsTrue();
+        await Assert.That(variables).ContainsKey(AwsSdkSettings.EndpointUrl);
+        await Assert.That(variables[AwsSdkSettings.EndpointUrl]).IsEqualTo($"http://{AutoWireTestHost.ContainerAlias}:{AutoWireTestHost.ContainerPort}");
     }
 
     [Test]
@@ -588,9 +593,12 @@ public class AwsIdentitySentinelTests
         var configuration = await BuildExecutionConfigurationAsync(app, app.GetResource<LambdaEmulatorResource>(WorkloadName));
         var variables = configuration.EnvironmentVariables.ToDictionary(StringComparer.Ordinal);
         await Assert.That(variables).DoesNotContainKey(AwsSdkSettings.EndpointUrl);
-        await Assert.That(variables.TryGetValue(AwsSdkSettings.AccessKeyId, out var id) && id == "local-id").IsTrue();
-        await Assert.That(variables.TryGetValue(AwsSdkSettings.SecretAccessKey, out var key) && key == "local-key").IsTrue();
-        await Assert.That(variables.TryGetValue(AwsSdkSettings.Region, out var region) && region == "eu-central-1").IsTrue();
+        await Assert.That(variables).ContainsKey(AwsSdkSettings.AccessKeyId);
+        await Assert.That(variables[AwsSdkSettings.AccessKeyId]).IsEqualTo("local-id");
+        await Assert.That(variables).ContainsKey(AwsSdkSettings.SecretAccessKey);
+        await Assert.That(variables[AwsSdkSettings.SecretAccessKey]).IsEqualTo("local-key");
+        await Assert.That(variables).ContainsKey(AwsSdkSettings.Region);
+        await Assert.That(variables[AwsSdkSettings.Region]).IsEqualTo("eu-central-1");
     }
 
     [Test]

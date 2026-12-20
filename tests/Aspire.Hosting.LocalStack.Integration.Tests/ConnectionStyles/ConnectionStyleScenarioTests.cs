@@ -170,13 +170,15 @@ public class ConnectionStyleScenarioTests
         var model = fixture.App.Services.GetRequiredService<DistributedApplicationModel>();
         var tools = model.Resources.Where(resource => resource is LambdaEmulatorResource or APIGatewayEmulatorResource).ToArray();
 
+        var defaults = new LocalStackHostingOptions();
         await Assert.That(tools.Length).IsEqualTo(2);
         foreach (var tool in tools)
         {
             var environment = await GetStartedEnvironmentAsync(fixture.App, tool, cancellationToken);
             await Assert.That(environment.Keys.Where(AwsEndpointKey)).IsEmpty().Because($"'{tool.Name}' must not get an endpoint.");
             await Assert.That(environment.Keys.Where(key => key.StartsWith("LocalStack__", StringComparison.Ordinal))).IsEmpty();
-            await Assert.That(environment["AWS_ACCESS_KEY_ID"]).IsNotEmpty();
+            await Assert.That(environment["AWS_ACCESS_KEY_ID"]).IsEqualTo(defaults.AccessKeyId);
+            await Assert.That(environment["AWS_SECRET_ACCESS_KEY"]).IsEqualTo(defaults.SecretAccessKey);
             await Assert.That(environment["AWS_REGION"]).IsEqualTo(fixture.RegionName);
             await Assert.That(environment["AWS_EC2_METADATA_DISABLED"]).IsEqualTo("true");
         }
