@@ -10,7 +10,7 @@ using ChildResult = Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk.CdkBootstrapPro
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 
-[ParallelLimiter<CdkProvisioningChildLimit>]
+[NotInParallel("CdkBootstrapProvisioningChild")]
 public class CdkBootstrapProvisioningTests
 {
     [Test]
