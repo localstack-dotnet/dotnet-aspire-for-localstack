@@ -1,6 +1,6 @@
 # Upstream Watch
 
-Date: 2026-11-30
+Date: 2026-12-20
 
 Defects that live in upstream code, not in this package. Each entry records the evidence, what this repository does in the meantime, and the trigger that closes it. A workaround here is a holding position with an exit, never a design.
 
@@ -241,6 +241,45 @@ which only the unit test project references. Run it when updating that pin in
 **Removal condition:** the toolkit implements this package's backend contract, or
 this package contributes the bridge. Replace the name check with the contract and
 retire the contract test.
+
+## Live: CommunityToolkit Floci Azure emulator recognized by name
+
+`CommunityToolkit.Aspire.Hosting.Floci` 17.0.0 declares its Azure emulator as the
+public `FlociAzureContainerResource`, deriving from the shared abstract
+`FlociContainerResource` base used by the toolkit's AWS and GCP emulators.
+
+`LocalStack.Aspire.Hosting.Azure` recognizes `FlociAzureContainerResource` and its
+subclasses by exact ordinal full name (`CommunityToolkitAzureTypes`) so the Azure
+package does not reference the toolkit. It does not match the shared base, so
+toolkit AWS and GCP emulators remain allowed alongside an enabled Azure emulator.
+[`CommunityToolkitAzureTypesTests`](../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/CommunityToolkitAzureTypesTests.cs)
+pins the full name, assembly, and hierarchy against the pinned toolkit package.
+
+**Removal condition:** the toolkit implements this package's Azure backend contract,
+or this package contributes the bridge. Replace the name check with the contract and
+retire the contract test.
+
+## Live: Azure.Core EnvironmentCredential performs MSAL instance discovery without an environment opt-out
+
+In `Azure.Core` 1.63.0 (`Aspire.Azure.Storage.Blobs` 17.0.0), `EnvironmentCredential`
+and `DefaultAzureCredential` do not expose an environment variable or configuration
+binding for `TokenCredentialOptions.DisableInstanceDiscovery`. When an unchanged
+application workload uses `AZURE_TOKEN_CREDENTIALS=EnvironmentCredential` with a
+custom `AZURE_AUTHORITY_HOST`, MSAL still queries `login.microsoftonline.com` for
+cloud instance discovery.
+
+**Current handling:** Floci Azure `0.20.0` avoids this path by serving the native
+App Service Managed Identity protocol at `/msi/token` (`AZURE_TOKEN_CREDENTIALS=ManagedIdentityCredential`,
+`IDENTITY_ENDPOINT`, `IDENTITY_HEADER`), which acquires local tokens with zero public
+DNS lookups or developer fallback. LocalStack Azure `2026.12.0` exposes neither
+`/msi/token` nor `/metadata/identity/oauth2/token` (both return `404`), so unchanged
+workloads cannot yet use local OAuth without public discovery attempts; this gap is
+pinned in [`LocalStackAzureAddressAndAuthControlTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureAddressAndAuthControlTests.cs).
+
+**Closing trigger:** `Azure.Core` adds an environment/configuration opt-out for
+MSAL instance discovery, or LocalStack Azure exposes a native Managed Identity token
+endpoint. Verify zero public DNS lookups from an unchanged `AddAzureBlobServiceClient`
+workload and retire this entry.
 
 ## Live: LocalStack.Client identical-value contract
 

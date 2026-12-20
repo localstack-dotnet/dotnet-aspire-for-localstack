@@ -982,6 +982,44 @@ builder.AddLocalStack()
 builder.AddLocalStack().WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb);
 ```
 
+## Azure Emulators (Preview)
+
+The `LocalStack.Aspire.Hosting.Azure` package provides `AddLocalStackForAzure` and `AddFlociForAzure` for running typed `Aspire.Hosting.Azure` declarations locally without modifying application SDK registrations. It has no dependency on `LocalStack.Aspire.Hosting` or `Aspire.Hosting.AWS`.
+
+### Canonical Azure Configuration
+
+Each backend binds its own independent nested section under `Aspire:Hosting`:
+
+```json
+{
+  "Aspire": {
+    "Hosting": {
+      "LocalStack": {
+        "Azure": {
+          "Enabled": true
+        }
+      },
+      "Floci": {
+        "Azure": {
+          "Enabled": true
+        }
+      }
+    }
+  }
+}
+```
+
+Both entries are enabled by default and always return a non-null builder whose `IsEnabled` property reflects the effective setting. When disabled or in publish mode, no emulator container, wait, adoption annotation, activation parameter, or credential replacement is added to the model.
+
+### Supported Azure Run-Mode Combinations
+
+- At most one Azure cloud emulator may be enabled per AppHost (`AddLocalStackForAzure`, `AddFlociForAzure`, or the CommunityToolkit Floci Azure emulator).
+- CommunityToolkit AWS and GCP emulators remain allowed alongside an enabled Azure emulator.
+- An Azure Storage account configured with `RunAsEmulator()` (Azurite) is preserved untouched alongside adopted typed Storage accounts.
+- `AddLocalStackForAzure` requires `LOCALSTACK_AUTH_TOKEN` (via `WithAuthToken(secretParameter)`, configuration, or non-blank container environment) for the pinned `localstack/localstack-azure:2026.12.0` image. `AddFlociForAzure` uses `floci/floci-az:0.20.0` and binds no LocalStack activation token.
+
+See [Hosting Model — Azure model classification, caller isolation, and address selection](architecture/hosting-model.md#azure-model-classification-caller-isolation-and-address-selection) for per-vendor TLS, Managed Identity, and dynamic-port routing behavior.
+
 ## Troubleshooting
 
 ### Environment Variable Conflicts
