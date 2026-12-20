@@ -44,8 +44,18 @@ internal sealed record LedgerDocument(
 
 internal sealed record SourcesLockDocument(
     string LedgerRelease,
+    string LocalStackCurrentRef,
     string FlociRef,
     string FlociSnapshotSha256);
+
+internal sealed record LocalStackCurrentBinding(
+    string ImageRegistry,
+    string ImageName,
+    string ImageTag,
+    string CoverageRevision,
+    string CaptureFile,
+    string CaptureSha256,
+    string CapturedAt);
 
 internal sealed record FlociSnapshotEntry(
     string Key,
@@ -63,6 +73,7 @@ internal sealed record VerifiedCatalogInputs(
     LedgerDocument Ledger,
     SourcesLockDocument SourcesLock,
     FlociSnapshotDocument FlociSnapshot,
+    LocalStackCurrentBinding LocalStackCurrentBinding,
     CatalogOverrides Overrides);
 
 internal sealed record GeneratedCatalogFile(string RelativePath, string Content);

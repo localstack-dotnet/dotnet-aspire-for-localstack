@@ -12,6 +12,7 @@ internal static class CatalogTool
     internal const string LedgerRelativePath = "catalog/ledger.json";
     internal const string SourcesLockRelativePath = "catalog/sources/sources.lock.json";
     internal const string FlociSnapshotRelativePath = "catalog/snapshots/floci.json";
+    internal const string CurrentBindingRelativePath = "catalog/localstack-current.binding.json";
     internal const string OverridesRelativePath = "catalog/overrides.json";
 
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
@@ -34,9 +35,19 @@ internal static class CatalogTool
         var ledgerBytes = await ReadRequiredBytesAsync(root, LedgerRelativePath, cancellationToken).ConfigureAwait(false);
         var sourcesLockBytes = await ReadRequiredBytesAsync(root, SourcesLockRelativePath, cancellationToken).ConfigureAwait(false);
         var flociSnapshotBytes = await ReadRequiredBytesAsync(root, FlociSnapshotRelativePath, cancellationToken).ConfigureAwait(false);
+        var currentBindingBytes = await ReadRequiredBytesAsync(root, CurrentBindingRelativePath, cancellationToken).ConfigureAwait(false);
+        var currentBinding = CatalogValidator.ParseLocalStackCurrentBinding(currentBindingBytes);
+        var currentCaptureBytes = await ReadRequiredBytesAsync(root, "catalog/" + currentBinding.CaptureFile, cancellationToken).ConfigureAwait(false);
         var overridesBytes = await ReadOptionalBytesAsync(root, OverridesRelativePath, cancellationToken).ConfigureAwait(false);
 
-        var verified = CatalogValidator.Validate(lockBytes, ledgerBytes, sourcesLockBytes, flociSnapshotBytes, overridesBytes);
+        var verified = CatalogValidator.Validate(
+            lockBytes,
+            ledgerBytes,
+            sourcesLockBytes,
+            flociSnapshotBytes,
+            currentBindingBytes,
+            currentCaptureBytes,
+            overridesBytes);
 
         if (previousLedgerPath is not null)
         {
@@ -117,24 +128,76 @@ internal static class CatalogTool
         var lockJson = SerializeLock(new CatalogLock(
             CatalogValidator.ExpectedRepository, tag, commit, candidateLedger.SchemaVersion, expectedLedgerSha));
         var lockBytes = Utf8NoBom.GetBytes(lockJson);
+        var currentBindingBytes = await ReadRequiredBytesAsync(root, CurrentBindingRelativePath, cancellationToken).ConfigureAwait(false);
+        var currentBinding = CatalogValidator.ParseLocalStackCurrentBinding(currentBindingBytes);
+        var captureRelativePath = "catalog/" + currentBinding.CaptureFile;
+        var currentCaptureBytes = await ReadRequiredBytesAsync(root, captureRelativePath, cancellationToken).ConfigureAwait(false);
         var overridesBytes = await ReadOptionalBytesAsync(root, OverridesRelativePath, cancellationToken).ConfigureAwait(false);
 
-        var verified = CatalogValidator.Validate(lockBytes, ledgerBytes, sourcesLockBytes, flociSnapshotBytes, overridesBytes);
+        var verified = CatalogValidator.Validate(
+            lockBytes,
+            ledgerBytes,
+            sourcesLockBytes,
+            flociSnapshotBytes,
+            currentBindingBytes,
+            currentCaptureBytes,
+            overridesBytes);
 
-        var existingLedgerPath = Path.Combine(root, LedgerRelativePath);
-        if (File.Exists(existingLedgerPath))
-        {
-            var existingLedgerBytes = await File.ReadAllBytesAsync(existingLedgerPath, cancellationToken).ConfigureAwait(false);
-            var existingLedger = CatalogValidator.ParseLedger(existingLedgerBytes);
-            CatalogValidator.ValidateIdentityContinuity(existingLedger, verified.Ledger);
-        }
+        await ValidateContinuityAgainstExistingPinAsync(root, verified.Ledger, cancellationToken).ConfigureAwait(false);
 
         var generated = CatalogCodeGenerator.Generate(verified);
+        await StageVerifyAndCommitAsync(
+            root,
+            lockBytes,
+            ledgerBytes,
+            sourcesLockBytes,
+            flociSnapshotBytes,
+            currentBindingBytes,
+            captureRelativePath,
+            currentCaptureBytes,
+            overridesBytes,
+            generated,
+            cancellationToken).ConfigureAwait(false);
+
+        return 0;
+    }
+
+    private static async Task ValidateContinuityAgainstExistingPinAsync(
+        string root,
+        LedgerDocument candidateLedger,
+        CancellationToken cancellationToken)
+    {
+        var existingLedgerPath = Path.Combine(root, LedgerRelativePath);
+        if (!File.Exists(existingLedgerPath))
+        {
+            return;
+        }
+
+        var existingLedgerBytes = await File.ReadAllBytesAsync(existingLedgerPath, cancellationToken).ConfigureAwait(false);
+        var existingLedger = CatalogValidator.ParseLedger(existingLedgerBytes);
+        CatalogValidator.ValidateIdentityContinuity(existingLedger, candidateLedger);
+    }
+
+    private static async Task StageVerifyAndCommitAsync(
+        string root,
+        byte[] lockBytes,
+        byte[] ledgerBytes,
+        byte[] sourcesLockBytes,
+        byte[] flociSnapshotBytes,
+        byte[] currentBindingBytes,
+        string captureRelativePath,
+        byte[] currentCaptureBytes,
+        byte[]? overridesBytes,
+        IReadOnlyList<GeneratedCatalogFile> generated,
+        CancellationToken cancellationToken)
+    {
         var staging = Directory.CreateTempSubdirectory("localstack-catalog-stage-");
         try
         {
             await WriteStagedFilesAsync(staging.FullName, lockBytes, ledgerBytes, sourcesLockBytes, flociSnapshotBytes, generated, cancellationToken)
                 .ConfigureAwait(false);
+            await WriteFileAsync(Path.Combine(staging.FullName, CurrentBindingRelativePath), currentBindingBytes, cancellationToken).ConfigureAwait(false);
+            await WriteFileAsync(Path.Combine(staging.FullName, captureRelativePath), currentCaptureBytes, cancellationToken).ConfigureAwait(false);
             if (overridesBytes is not null)
             {
                 await WriteFileAsync(Path.Combine(staging.FullName, OverridesRelativePath), overridesBytes, cancellationToken).ConfigureAwait(false);
@@ -149,8 +212,6 @@ internal static class CatalogTool
         {
             staging.Delete(recursive: true);
         }
-
-        return 0;
     }
 
     internal static void ConfigureDefaultHttpClient(HttpClient client)

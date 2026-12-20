@@ -83,15 +83,16 @@ internal static class LocalStackServiceRequirements
             return (LocalStackServiceCatalog.Legacy, $"localstack-legacy {LocalStackServiceCatalog.LegacyVersion}");
         }
 
-        if (MatchesOfficialImage(annotation, catalog.Current))
+        if (MatchesOfficialImage(annotation, catalog.Current)
+            && string.Equals(catalog.Current.Tag, LocalStackServiceCatalog.CurrentImageTag, StringComparison.Ordinal))
         {
-            return (LocalStackServiceCatalog.Current, $"localstack-current {LocalStackContainerImageTags.Tag}");
+            return (LocalStackServiceCatalog.Current, $"localstack-current {LocalStackServiceCatalog.CurrentImageTag}");
         }
 
         var effective = FormatImageReference(annotation);
         throw new DistributedApplicationException(
             $"LocalStack resource '{resource.Name}' cannot resolve explicit service requirements for unmatched image '{effective}'. " +
-            $"Explicit service requirements match only qualified cataloged LocalStack images ({catalog.Current.Image}:{catalog.Current.Tag} and {catalog.Legacy.Image}:{LocalStackServiceCatalog.LegacyVersion}).");
+            $"Explicit service requirements match only qualified cataloged LocalStack images ({catalog.Current.Image}:{LocalStackServiceCatalog.CurrentImageTag} and {catalog.Legacy.Image}:{LocalStackServiceCatalog.LegacyVersion}).");
     }
 
     private static bool MatchesOfficialImage(ContainerImageAnnotation annotation, LocalStackRuntimeImage expected)

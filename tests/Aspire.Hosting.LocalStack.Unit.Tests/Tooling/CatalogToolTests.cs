@@ -63,6 +63,7 @@ public sealed class CatalogToolTests : IDisposable
         // LocalStack current and legacy maps.
         await Assert.That(LocalStackServiceCatalog.Current.Count).IsEqualTo(125);
         await Assert.That(LocalStackServiceCatalog.Legacy.Count).IsEqualTo(36);
+        await Assert.That(LocalStackServiceCatalog.CurrentImageTag).IsEqualTo("2026.11.1");
         await Assert.That(LocalStackServiceCatalog.LegacyVersion).IsEqualTo("4.14.0");
         await Assert.That(FlociServiceCatalog.VendorVersion).IsEqualTo("2.5.0");
     }
@@ -342,6 +343,65 @@ public sealed class CatalogToolTests : IDisposable
         await Assert.That(offlineError!.Message).Contains("Floci snapshot SHA-256 mismatch");
     }
 
+    [Test]
+    public async Task Refuses_LocalStack_Current_Binding_Hash_And_Coverage_Revision_Mismatches()
+    {
+        var hashRoot = await CopyCurrentPinAsync();
+        await File.AppendAllTextAsync(Path.Combine(hashRoot, "catalog/captures/localstack-current-2026.11.1-health.json"), " ");
+        var hashError = await Assert.ThrowsAsync<InvalidDataException>(
+            () => CatalogTool.CheckAsync(hashRoot, CancellationToken.None));
+        await Assert.That(hashError!.Message).Contains("SHA-256 mismatch");
+
+        var revRoot = await CopyCurrentPinAsync();
+        var bindingPath = Path.Combine(revRoot, CatalogTool.CurrentBindingRelativePath);
+        var bindingNode = JsonNode.Parse(await File.ReadAllTextAsync(bindingPath))!.AsObject();
+        bindingNode["coverageRevision"] = "0000000000000000000000000000000000000000";
+        await File.WriteAllTextAsync(bindingPath, bindingNode.ToJsonString());
+        var revError = await Assert.ThrowsAsync<InvalidDataException>(
+            () => CatalogTool.CheckAsync(revRoot, CancellationToken.None));
+        await Assert.That(revError!.Message).Contains("coverageRevision");
+
+        var fieldRoot = await CopyCurrentPinAsync();
+        var fieldBindingPath = Path.Combine(fieldRoot, CatalogTool.CurrentBindingRelativePath);
+        var fieldBindingNode = JsonNode.Parse(await File.ReadAllTextAsync(fieldBindingPath))!.AsObject();
+        fieldBindingNode["extra"] = "unexpected";
+        await File.WriteAllTextAsync(fieldBindingPath, fieldBindingNode.ToJsonString());
+        var fieldError = await Assert.ThrowsAsync<InvalidDataException>(
+            () => CatalogTool.CheckAsync(fieldRoot, CancellationToken.None));
+        await Assert.That(fieldError!.Message).Contains("Unexpected field 'extra'");
+    }
+
+    [Test]
+    public async Task Enforces_Ledger_Current_Health_Capture_Rule_Including_Pinpoint_Exception()
+    {
+        var unexpectedRoot = await CopyCurrentPinAsync();
+        await WriteCaptureAndUpdateBindingHashAsync(unexpectedRoot, """{"services":{"sqs":"available","unknown-svc":"available"}}""");
+        var unexpectedError = await Assert.ThrowsAsync<InvalidDataException>(
+            () => CatalogTool.CheckAsync(unexpectedRoot, CancellationToken.None));
+        await Assert.That(unexpectedError!.Message).Contains("localstack-current health drift: 1 unexpected, 0 missing.");
+
+        var pinpointOnlyRoot = await CopyCurrentPinAsync();
+        await WriteCaptureAndUpdateBindingHashAsync(pinpointOnlyRoot, """{"services":{"pinpoint":"available"}}""");
+        var pinpointOnlyError = await Assert.ThrowsAsync<InvalidDataException>(
+            () => CatalogTool.CheckAsync(pinpointOnlyRoot, CancellationToken.None));
+        await Assert.That(pinpointOnlyError!.Message).Contains("must contain at least one coverage key");
+
+        var validPinpointRoot = await CopyCurrentPinAsync();
+        await WriteCaptureAndUpdateBindingHashAsync(validPinpointRoot, """{"services":{"sqs":"available","pinpoint":"available"}}""");
+        await Assert.That(await CatalogTool.CheckAsync(validPinpointRoot, CancellationToken.None)).IsEqualTo(0);
+    }
+
+    private static async Task WriteCaptureAndUpdateBindingHashAsync(string root, string captureJson)
+    {
+        var capturePath = Path.Combine(root, "catalog/captures/localstack-current-2026.11.1-health.json");
+        var captureBytes = Encoding.UTF8.GetBytes(captureJson);
+        await File.WriteAllBytesAsync(capturePath, captureBytes);
+        var bindingPath = Path.Combine(root, CatalogTool.CurrentBindingRelativePath);
+        var bindingNode = JsonNode.Parse(await File.ReadAllTextAsync(bindingPath))!.AsObject();
+        bindingNode["captureSha256"] = CatalogValidator.ComputeSha256Hex(captureBytes);
+        await File.WriteAllTextAsync(bindingPath, bindingNode.ToJsonString());
+    }
+
     private async Task<string> CopyCurrentPinAsync()
     {
         var dir = Path.Combine(_workspace.FullName, Guid.NewGuid().ToString("N"));
@@ -351,6 +411,8 @@ public sealed class CatalogToolTests : IDisposable
             CatalogTool.LedgerRelativePath,
             CatalogTool.SourcesLockRelativePath,
             CatalogTool.FlociSnapshotRelativePath,
+            CatalogTool.CurrentBindingRelativePath,
+            "catalog/captures/localstack-current-2026.11.1-health.json",
             CatalogCodeGenerator.EnumRelativePath,
             CatalogCodeGenerator.LocalStackMapRelativePath,
             CatalogCodeGenerator.FlociMapRelativePath,

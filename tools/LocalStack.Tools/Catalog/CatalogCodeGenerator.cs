@@ -63,6 +63,7 @@ internal static class CatalogCodeGenerator
         sb.Append("internal static class LocalStackServiceCatalog\n");
         sb.Append("{\n");
         sb.Append(CultureInfo.InvariantCulture, $"    internal const string CurrentVersion = {Quote(currentVendor.Version)};\n");
+        sb.Append(CultureInfo.InvariantCulture, $"    internal const string CurrentImageTag = {Quote(inputs.LocalStackCurrentBinding.ImageTag)};\n");
         sb.Append(CultureInfo.InvariantCulture, $"    internal const string LegacyVersion = {Quote(legacyVendor.Version)};\n\n");
         AppendLocalStackDictionary(sb, "Current", inputs.Ledger.Services, CatalogValidator.LocalStackCurrentVendorId);
         sb.Append('\n');

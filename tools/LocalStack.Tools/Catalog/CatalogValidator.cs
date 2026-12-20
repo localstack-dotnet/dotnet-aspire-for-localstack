@@ -34,6 +34,11 @@ internal static partial class CatalogValidator
     private static readonly FrozenSet<string> AllowedOverrideEntryProperties =
         FrozenSet.ToFrozenSet(["serviceId", "reason", "summary"], StringComparer.Ordinal);
 
+    private static readonly FrozenSet<string> AllowedCurrentBindingProperties =
+        FrozenSet.ToFrozenSet(
+            ["imageRegistry", "imageName", "imageTag", "coverageRevision", "captureFile", "captureSha256", "capturedAt"],
+            StringComparer.Ordinal);
+
     private static readonly FrozenSet<string> AllowedLifecycleStates =
         FrozenSet.ToFrozenSet(["active", "removedFromAwsSdk"], StringComparer.Ordinal);
 
@@ -51,6 +56,8 @@ internal static partial class CatalogValidator
         byte[] ledgerBytes,
         byte[] sourcesLockBytes,
         byte[] flociSnapshotBytes,
+        byte[] currentBindingBytes,
+        byte[] currentCaptureBytes,
         byte[]? overridesBytes)
     {
         var catalogLock = ParseLock(lockBytes);
@@ -89,11 +96,14 @@ internal static partial class CatalogValidator
         var flociSnapshot = ParseFlociSnapshot(flociSnapshotBytes);
         ValidateFlociVisibilityConsistency(ledger, sourcesLock, flociSnapshot);
 
+        var currentBinding = ParseLocalStackCurrentBinding(currentBindingBytes);
+        ValidateLocalStackCurrentBinding(currentBinding, currentCaptureBytes, ledger, sourcesLock);
+
         var overrides = overridesBytes is null
             ? new CatalogOverrides([])
             : ParseAndValidateOverrides(overridesBytes, ledger);
 
-        return new VerifiedCatalogInputs(catalogLock, ledger, sourcesLock, flociSnapshot, overrides);
+        return new VerifiedCatalogInputs(catalogLock, ledger, sourcesLock, flociSnapshot, currentBinding, overrides);
     }
 
     internal static void ValidateIdentityContinuity(LedgerDocument previous, LedgerDocument candidate)
@@ -395,6 +405,8 @@ internal static partial class CatalogValidator
         var root = RequireObject(document.RootElement, "catalog/sources/sources.lock.json");
         var ledgerRelease = RequireString(root, "ledgerRelease", "catalog/sources/sources.lock.json");
         var sources = RequireObjectProperty(root, "sources", "catalog/sources/sources.lock.json");
+        var localStackCurrent = RequireObjectProperty(sources, LocalStackCurrentVendorId, "catalog/sources/sources.lock.json.sources");
+        var localStackCurrentRef = RequireString(localStackCurrent, "ref", "sources.localstack-current");
         var floci = RequireObjectProperty(sources, FlociVendorId, "catalog/sources/sources.lock.json.sources");
         var flociRef = RequireString(floci, "ref", "sources.floci");
         var flociSnapshotSha256 = RequireString(floci, "snapshotSha256", "sources.floci");
@@ -403,7 +415,123 @@ internal static partial class CatalogValidator
             throw new InvalidDataException($"Invalid sources.floci.snapshotSha256 '{flociSnapshotSha256}'.");
         }
 
-        return new SourcesLockDocument(ledgerRelease, flociRef, flociSnapshotSha256);
+        return new SourcesLockDocument(ledgerRelease, localStackCurrentRef, flociRef, flociSnapshotSha256);
+    }
+
+    internal static LocalStackCurrentBinding ParseLocalStackCurrentBinding(byte[] bindingBytes)
+    {
+        const string context = "catalog/localstack-current.binding.json";
+        using var document = ParseJson(bindingBytes, context);
+        var root = RequireObject(document.RootElement, context);
+        RejectUnexpectedProperties(root, AllowedCurrentBindingProperties, context);
+
+        var imageRegistry = RequireString(root, "imageRegistry", context);
+        var imageName = RequireString(root, "imageName", context);
+        var imageTag = RequireString(root, "imageTag", context);
+        var coverageRevision = RequireString(root, "coverageRevision", context);
+        var captureFile = RequireString(root, "captureFile", context);
+        var captureSha256 = RequireString(root, "captureSha256", context);
+        var capturedAt = RequireString(root, "capturedAt", context);
+
+        if (!IsValidSha256(captureSha256))
+        {
+            throw new InvalidDataException($"Invalid captureSha256 '{captureSha256}' in '{context}'.");
+        }
+
+        if (!CaptureDateRegex().IsMatch(capturedAt))
+        {
+            throw new InvalidDataException($"Invalid capturedAt '{capturedAt}' in '{context}'; expected YYYY-MM-DD.");
+        }
+
+        if (Path.IsPathRooted(captureFile) || captureFile.Contains("..", StringComparison.Ordinal) || captureFile.Contains('\\', StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"Invalid captureFile '{captureFile}' in '{context}'; expected a relative POSIX path under catalog/.");
+        }
+
+        return new LocalStackCurrentBinding(
+            imageRegistry, imageName, imageTag, coverageRevision, captureFile, captureSha256, capturedAt);
+    }
+
+    private static void ValidateLocalStackCurrentBinding(
+        LocalStackCurrentBinding binding,
+        byte[] captureBytes,
+        LedgerDocument ledger,
+        SourcesLockDocument sourcesLock)
+    {
+        var ledgerRevision = ledger.Vendors[LocalStackCurrentVendorId].Version;
+        if (!string.Equals(binding.CoverageRevision, ledgerRevision, StringComparison.Ordinal)
+            || !string.Equals(binding.CoverageRevision, sourcesLock.LocalStackCurrentRef, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException(
+                $"LocalStack current binding coverageRevision '{binding.CoverageRevision}' does not match vendored ledger '{ledgerRevision}' / sources.lock '{sourcesLock.LocalStackCurrentRef}'.");
+        }
+
+        var actualCaptureSha = ComputeSha256Hex(captureBytes);
+        if (!string.Equals(actualCaptureSha, binding.CaptureSha256, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException(
+                $"LocalStack current capture '{binding.CaptureFile}' SHA-256 mismatch: expected '{binding.CaptureSha256}', got '{actualCaptureSha}'.");
+        }
+
+        var actualKeys = ReadHealthCaptureKeys(captureBytes);
+        var coverage = ledger.Services
+            .Where(static s => s.Listings.ContainsKey(LocalStackCurrentVendorId))
+            .SelectMany(static s => s.Listings[LocalStackCurrentVendorId].Keys)
+            .ToHashSet(StringComparer.Ordinal);
+        var expected = new HashSet<string>(coverage, StringComparer.Ordinal)
+        {
+            // Matches aws-service-ledger HealthCheck.cs at 906cd0e: pinpoint is a known extra health key absent from the coverage index.
+            "pinpoint",
+        };
+
+        var unexpected = actualKeys.Count(key => !expected.Contains(key));
+        if (unexpected != 0)
+        {
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"{LocalStackCurrentVendorId} health drift: {unexpected} unexpected, 0 missing."));
+        }
+
+        if (!actualKeys.Overlaps(coverage))
+        {
+            throw new InvalidDataException($"{LocalStackCurrentVendorId} health capture must contain at least one coverage key.");
+        }
+    }
+
+    private static HashSet<string> ReadHealthCaptureKeys(byte[] response)
+    {
+        const string invalid = "Expected a nonempty health services object with unique keys and string states.";
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(response, new JsonDocumentOptions { AllowDuplicateProperties = false });
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException(invalid, error);
+        }
+
+        using (document)
+        {
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("services", out var services)
+                || services.ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidDataException(invalid);
+            }
+
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in services.EnumerateObject())
+            {
+                if (string.IsNullOrWhiteSpace(property.Name)
+                    || property.Value.ValueKind != JsonValueKind.String
+                    || !keys.Add(property.Name))
+                {
+                    throw new InvalidDataException(invalid);
+                }
+            }
+
+            return keys.Count > 0 ? keys : throw new InvalidDataException(invalid);
+        }
     }
 
     private static FlociSnapshotDocument ParseFlociSnapshot(byte[] flociSnapshotBytes)
@@ -610,4 +738,7 @@ internal static partial class CatalogValidator
 
     [GeneratedRegex(@"^\s*(?<name>[A-Z][A-Za-z0-9]*)\s*=\s*(?<ordinal>[0-9]+)\s*,?\s*$", RegexOptions.Multiline, matchTimeoutMilliseconds: 1000)]
     private static partial Regex EnumMemberRegex();
+
+    [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex CaptureDateRegex();
 }

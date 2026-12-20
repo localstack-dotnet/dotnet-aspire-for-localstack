@@ -252,6 +252,19 @@ public class LocalStackContainerTests
     }
 
     [Test]
+    public async Task Current_Image_Tag_Matches_The_Bound_Service_Catalog()
+    {
+        var currentTag = (string?)typeof(LocalStackContainerImageTags)
+            .GetField(nameof(LocalStackContainerImageTags.Tag), BindingFlags.NonPublic | BindingFlags.Static)
+            ?.GetRawConstantValue();
+        var boundTag = (string?)typeof(LocalStackServiceCatalog)
+            .GetField(nameof(LocalStackServiceCatalog.CurrentImageTag), BindingFlags.NonPublic | BindingFlags.Static)
+            ?.GetRawConstantValue();
+
+        await Assert.That(currentTag).IsEqualTo(boundTag);
+    }
+
+    [Test]
     public async Task Unmatched_Custom_Image_With_Eager_Services_Fails_Before_Start()
     {
         var builder = CreateRunBuilder();
@@ -263,6 +276,22 @@ public class LocalStackContainerTests
         var error = await Assert.That(() => PublishBeforeStart(app)).ThrowsExactly<DistributedApplicationException>();
 
         await Assert.That(error!.Message).Contains("ls-custom").And.Contains("LocalStack").And.Contains("custom-tag");
+
+        var mirrorBuilder = CreateRunBuilder();
+        mirrorBuilder.AddLocalStack("ls-mirror")
+            .WithImageRegistry("mirror.example")
+            .WithEagerServices(AwsEmulatorService.Sqs);
+        await using var mirrorApp = mirrorBuilder.Build();
+        var mirrorError = await Assert.That(() => PublishBeforeStart(mirrorApp)).ThrowsExactly<DistributedApplicationException>();
+        await Assert.That(mirrorError!.Message).Contains("ls-mirror").And.Contains("mirror.example");
+
+        var digestBuilder = CreateRunBuilder();
+        digestBuilder.AddLocalStack("ls-digest")
+            .WithImageSHA256(new string('a', 64))
+            .WithEagerServices(AwsEmulatorService.Sqs);
+        await using var digestApp = digestBuilder.Build();
+        var digestError = await Assert.That(() => PublishBeforeStart(digestApp)).ThrowsExactly<DistributedApplicationException>();
+        await Assert.That(digestError!.Message).Contains("ls-digest").And.Contains("sha256:");
     }
 
     [Test]

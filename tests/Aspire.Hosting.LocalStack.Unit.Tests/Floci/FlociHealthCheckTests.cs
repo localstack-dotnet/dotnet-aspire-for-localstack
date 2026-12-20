@@ -18,6 +18,8 @@ public class FlociHealthCheckTests
     [Arguments("""{"completed":{"boot":true,"start":true,"ready":true}}""", HealthStatus.Healthy)]
     [Arguments("""{"completed":{"boot":true,"start":true,"ready":true},"scripts":{"boot":[],"start":[],"ready":[],"shutdown":[]}}""", HealthStatus.Healthy)]
     [Arguments("""{"completed":{"boot":true,"start":true,"ready":true},"scripts":{"ready":[{"script":"01-seed.sh","state":"successful","return_code":0}]}}""", HealthStatus.Healthy)]
+    // Spec predicate requires completed.ready == true and no failed hooks; a running hook is not a failed hook.
+    [Arguments("""{"completed":{"boot":true,"start":true,"ready":true},"scripts":{"ready":[{"script":"01-seed.sh","state":"running"}]}}""", HealthStatus.Healthy)]
     [Arguments("""{"completed":{"boot":true,"start":true,"ready":false}}""", HealthStatus.Unhealthy)]
     [Arguments("""{"completed":{"boot":true,"start":true,"ready":false},"scripts":{"ready":[{"script":"01-seed.sh","state":"running"}]}}""", HealthStatus.Unhealthy)]
     [Arguments("""{"completed":{"boot":true,"start":true}}""", HealthStatus.Unhealthy)]
