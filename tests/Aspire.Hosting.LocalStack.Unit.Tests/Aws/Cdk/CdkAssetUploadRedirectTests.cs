@@ -51,6 +51,41 @@ public class CdkAssetUploadRedirectTests
     }
 
     [Test]
+    public async Task Explicit_S3_Client_Keeps_Its_Resolved_Endpoint_And_Path_Style()
+    {
+        var endpoint = new Uri("http://bucket.localhost:4570/key");
+        var config = new AmazonS3Config { ServiceURL = "http://localhost:4570", ForcePathStyle = false };
+        using var client = new AmazonS3Client(new BasicAWSCredentials("test", "test"), config);
+        var executionContext = CreateRequestContext(client, endpoint);
+        var innerHandler = Substitute.For<IPipelineHandler>();
+        var pathStyle = new CdkAssetUploadForcePathStyleHandler { InnerHandler = innerHandler };
+        var redirect = new CdkAssetUploadEndpointRedirectHandler(new Uri("http://localhost:4566")) { InnerHandler = innerHandler };
+
+        pathStyle.InvokeSync(executionContext);
+        redirect.InvokeSync(executionContext);
+
+        await Assert.That(executionContext.RequestContext.Request.Endpoint).IsEqualTo(endpoint);
+        await Assert.That(config.ForcePathStyle).IsFalse();
+    }
+
+    [Test]
+    public async Task Explicit_Sts_Client_Keeps_Its_Resolved_Endpoint()
+    {
+        var endpoint = new Uri("http://localhost:4571/");
+        using var client = new Amazon.SecurityToken.AmazonSecurityTokenServiceClient(new BasicAWSCredentials("test", "test"),
+            new Amazon.SecurityToken.AmazonSecurityTokenServiceConfig { ServiceURL = endpoint.AbsoluteUri });
+        var executionContext = CreateRequestContext(client, endpoint);
+        var redirect = new CdkAssetUploadEndpointRedirectHandler(new Uri("http://localhost:4566"))
+        {
+            InnerHandler = Substitute.For<IPipelineHandler>(),
+        };
+
+        redirect.InvokeSync(executionContext);
+
+        await Assert.That(executionContext.RequestContext.Request.Endpoint).IsEqualTo(endpoint);
+    }
+
+    [Test]
     public async Task Register_Should_Insert_S3_Handlers_Around_S3_Endpoint_Resolver()
     {
         CdkAssetUploadRedirect.Deregister();
@@ -110,5 +145,19 @@ public class CdkAssetUploadRedirectTests
 
         return property.GetValue(client) as RuntimePipeline
             ?? throw new InvalidOperationException("AmazonServiceClient.RuntimePipeline value is null.");
+    }
+
+    private static IExecutionContext CreateRequestContext(AmazonServiceClient client, Uri endpoint)
+    {
+        var request = Substitute.For<IRequest>();
+        request.Endpoint = endpoint;
+
+        var requestContext = Substitute.For<IRequestContext>();
+        requestContext.ClientConfig.Returns(client.Config);
+        requestContext.Request.Returns(request);
+
+        var executionContext = Substitute.For<IExecutionContext>();
+        executionContext.RequestContext.Returns(requestContext);
+        return executionContext;
     }
 }

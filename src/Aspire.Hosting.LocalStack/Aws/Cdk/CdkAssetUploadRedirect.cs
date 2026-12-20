@@ -58,7 +58,7 @@ internal sealed class CdkAssetUploadRedirect(Uri emulatorUrl) : IRuntimePipeline
 }
 
 /// <summary>
-/// Forces S3 path-style addressing for the CDK asset uploader's S3 client. Runs before endpoint
+/// Forces S3 path-style addressing when the client has no explicit service URL. Runs before endpoint
 /// resolution so the bucket is placed in the request path (which survives the later authority swap).
 /// </summary>
 internal sealed class CdkAssetUploadForcePathStyleHandler : PipelineHandler
@@ -79,7 +79,7 @@ internal sealed class CdkAssetUploadForcePathStyleHandler : PipelineHandler
     {
         ArgumentNullException.ThrowIfNull(executionContext);
 
-        if (executionContext.RequestContext.ClientConfig is AmazonS3Config config)
+        if (executionContext.RequestContext.ClientConfig is AmazonS3Config config && string.IsNullOrEmpty(config.ServiceURL))
         {
             config.ForcePathStyle = true;
         }
@@ -88,9 +88,10 @@ internal sealed class CdkAssetUploadForcePathStyleHandler : PipelineHandler
 
 /// <summary>
 /// Rewrites only the authority (scheme/host/port) of the already-resolved request endpoint to the
-/// emulator endpoint, preserving the resolved path. Runs after endpoint resolution and does not touch
-/// the client config, so <see cref="Amazon.Runtime.ClientConfig.RegionEndpoint"/> stays set — the CDK
-/// asset uploader reads that region back from its STS client after GetCallerIdentity.
+/// emulator endpoint for clients without an explicit service URL, preserving the resolved path.
+/// Runs after endpoint resolution and does not touch the client config, so
+/// <see cref="Amazon.Runtime.ClientConfig.RegionEndpoint"/> stays set — the CDK asset uploader reads
+/// that region back from its STS client after GetCallerIdentity.
 /// </summary>
 internal sealed class CdkAssetUploadEndpointRedirectHandler(Uri emulatorUrl) : PipelineHandler
 {
@@ -110,7 +111,13 @@ internal sealed class CdkAssetUploadEndpointRedirectHandler(Uri emulatorUrl) : P
     {
         ArgumentNullException.ThrowIfNull(executionContext);
 
-        var request = executionContext.RequestContext.Request;
+        var requestContext = executionContext.RequestContext;
+        if (!string.IsNullOrEmpty(requestContext.ClientConfig?.ServiceURL))
+        {
+            return;
+        }
+
+        var request = requestContext.Request;
         if (request?.Endpoint is { } resolved)
         {
             request.Endpoint = new UriBuilder(resolved)
