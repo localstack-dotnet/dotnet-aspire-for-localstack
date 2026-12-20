@@ -23,7 +23,7 @@
     <ProjectReference Include="../Aspire.Hosting.LocalStack.Integration.AppHost/Aspire.Hosting.LocalStack.Integration.AppHost.csproj"
                       ReferenceOutputAssembly="false"/>
     <ProjectReference Include="../Aspire.Hosting.LocalStack.Integration.Probe/Aspire.Hosting.LocalStack.Integration.Probe.csproj"
-                      ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=$(DefaultTargetFramework)"/>
+                      ReferenceOutputAssembly="false"/>
   </ItemGroup>
 
   <ItemGroup>
