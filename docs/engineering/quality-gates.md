@@ -61,6 +61,11 @@ rendering check. For code changes, inspect the build and test jobs and the Linux
 source check. The Linux secret-free integration route and the trusted runtime pair are
 not interchangeable. Inspect their evidence when the contract calls for it.
 
+The [shared build setup](../../.github/actions/setup-build/action.yml) pins and installs
+standalone Bicep on Linux when integration prerequisites are enabled. It adds the
+install directory ahead of runner-provided tools on `PATH`, so the secret-free Floci
+Azure integration suite exercises the pinned standalone compiler.
+
 Record the revision, commands or lanes, targets, executed cases, and material omissions
 in the PR. A failed, skipped, unrun, or unrelated check is not passing evidence.
 Review enforces selection and acceptance, including the full diff review in
