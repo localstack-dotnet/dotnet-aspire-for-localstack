@@ -18,12 +18,12 @@ internal static class RuntimeRunner
             Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY"),
             (info, token) => ProcessRunner.RunAsync(info, secret,
                 Path.Combine(info.Environment["LOCALSTACK_TEST_RESULTS_DIRECTORY"]!, "test.log"), echo: true, token),
-            args => ToolApp.GitAsync(root, args), StepLimit, cancellationToken);
+            args => ToolApp.GitAsync(root, args), StepLimit, startInfo: null, cancellationToken);
 
     internal static async Task<int> RunAsync(string root, string runtime, string outputPath, string framework,
         string? secret, string? summaryDestination,
         Func<ProcessStartInfo, CancellationToken, Task<(int ExitCode, string Output)>> execute,
-        Func<string[], Task<string>> git, TimeSpan stepLimit, CancellationToken cancellationToken)
+        Func<string[], Task<string>> git, TimeSpan stepLimit, ProcessStartInfo? startInfo, CancellationToken cancellationToken)
     {
         var configuration = RuntimeEvidence.GetConfiguration(framework);
         var output = ToolApp.NewOutput(outputPath);
@@ -54,7 +54,7 @@ internal static class RuntimeRunner
         };
         await WriteRecordAsync().ConfigureAwait(false);
         await Console.Out.WriteLineAsync($"Runtime {runtime} ({framework}) started PID={Environment.ProcessId}".AsMemory(), CancellationToken.None).ConfigureAwait(false);
-        var info = CreateCommand(root, runtime, framework, reports, pipes.FullName, credentials, secret, manifest["scenarios"]!.AsArray().Count);
+        var info = CreateCommand(root, runtime, framework, reports, pipes.FullName, credentials, secret, manifest["scenarios"]!.AsArray().Count, startInfo);
         info.Environment["GITHUB_STEP_SUMMARY"] = summary;
         info.Environment["LOCALSTACK_TEST_EXECUTION_ID"] = executionId;
         var completed = false;
@@ -226,15 +226,16 @@ internal static class RuntimeRunner
     }
 
     private static ProcessStartInfo CreateCommand(string root, string runtime, string framework, string reports,
-        string pipes, string credentials, string? secret, int minimumTests)
+        string pipes, string credentials, string? secret, int minimumTests, ProcessStartInfo? startInfo)
     {
+        // The session limit only stops a hung run. Each test keeps its own limit.
         var info = ProcessRunner.Create("dotnet", root,
         [
             "test", "--project", ToolApp.RuntimeProject, "--configuration", ToolApp.Configuration, "--framework", framework,
             "--report-trx", "--report-trx-filename", "runtime.trx", "--results-directory", reports,
             "--", "--maximum-parallel-tests", "1", "--minimum-expected-tests",
-            minimumTests.ToString(System.Globalization.CultureInfo.InvariantCulture), "--timeout", "10m",
-        ]);
+            minimumTests.ToString(System.Globalization.CultureInfo.InvariantCulture), "--timeout", "20m",
+        ], startInfo);
         info.Environment["LOCALSTACK_TEST_RUNTIME"] = runtime;
         info.Environment["LOCALSTACK_TEST_RESULTS_DIRECTORY"] = reports;
         info.Environment["AWS_ACCESS_KEY_ID"] = "test";

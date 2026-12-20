@@ -15,13 +15,15 @@ var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.USEast1);
 
 // Bootstrap the localstack container with enhanced configuration
 var localstack = builder
-    .AddLocalStack("localstack", awsConfig, configureContainer: container =>
-    {
-        container.WithLegacy(builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"));
-        container.Lifetime = ContainerLifetime.Session;
-        container.DebugLevel = 1;
-        container.LogLevel = LocalStackLogLevel.Debug;
-    });
+    .AddLocalStack("localstack")
+    .WithReference(awsConfig)
+    .WithLifetime(ContainerLifetime.Session)
+    .WithEnvironment("DEBUG", "1")
+    .WithLogLevel(LocalStackLogLevel.Debug);
+if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
+{
+    localstack.WithLegacyRuntime();
+}
 
 var urlShortenerStack = builder
     .AddAWSCDKStack("custom", scope => new UrlShortenerStack(scope, "aspire-url-shortener"))
@@ -74,8 +76,5 @@ builder.AddDotnetProject("Frontend", "../LocalStack.Lambda.Frontend/LocalStack.L
     .WithEnvironment("ApiGateway__BaseUrl", apiGateway.GetEndpoint("http"))
     .WithExternalHttpEndpoints()
     .WaitFor(apiGateway);
-
-// Autoconfigures the LocalStack for both AWS Cloudformation and CDK resources adds LocalStack reference to all resources that uses AWS references
-builder.UseLocalStack(localstack);
 
 await builder.Build().RunAsync().ConfigureAwait(false);

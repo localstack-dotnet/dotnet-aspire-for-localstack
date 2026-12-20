@@ -7,34 +7,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `LocalStackResource.IsEnabled` reports whether the emulator was added to the model. `WithReference(awsConfig)` on the LocalStack builder supplies a fallback region.
+- Configure the LocalStack resource builder with `WithAuthToken(secretParameter)`, `WithLegacyRuntime()`, `WithEagerServices(...)`, `WithDockerSocket()`, and `WithLogLevel(...)`. `LocalStackServices` supplies common eager-service names. See the [configuration guide](docs/CONFIGURATION.md).
+- Declaring an enabled emulator [auto-wires](docs/CONFIGURATION.md#what-auto-wiring-covers) every CloudFormation template, imported CloudFormation stack, CDK stack and Lambda event-source poller, in any declaration order. `WithReference(localStack)` on a workload adds the wait and the dashboard reference.
+- [Connection styles](docs/CONFIGURATION.md#connection-styles): each auto-wired workload gets exactly one of `AwsConnectionStyle.LocalStackClient` (the default for .NET projects), `AwsSdk` (the default for every other workload: `AWS_ENDPOINT_URL`, credentials and `AWS_REGION`) or `Contained` (credentials and region, no endpoint). Select one per workload with `WithAwsConnectionStyle(...)`, or for every workload with `options.WithConnectionStyle(...)` or `Aspire:Hosting:LocalStack:ConnectionStyle`.
+- The [identity sentinel](docs/CONFIGURATION.md#what-the-guarantee-covers) rejects AWS credential keys and `.aws` mounts on containers outside auto-wiring, and real AWS endpoint settings on workloads, while an emulator is enabled.
+
+### Fixed
+
+- Workloads added after the AWS auto-wire sweep receive the same [connection settings](docs/CONFIGURATION.md#auto-wire-by-reach) as workloads declared earlier, before the identity sentinel inspects them.
+
 ### Changed
 
+- The default current LocalStack image moves to `2026.11.1`.
 - AppHosts now require Aspire 17. The hosting package ships .NET 10 and .NET 11 assets, and the unit and integration suites run on both frameworks. Workloads can target their own frameworks. The 13.x integration no longer receives updates.
 - Repository builds use the .NET 11 SDK and C# 15. The packed-consumer compatibility check still uses the .NET 10 SDK and C# 12.
+- `AddLocalStack` is [enabled by default](docs/UPGRADING.md#enabled-by-default) and returns a builder even when disabled. [Check `Resource.IsEnabled`](docs/UPGRADING.md#check-isenabled-instead-of-null) instead of checking for null.
+- Two enabled LocalStack resources are rejected before startup. The same [composition guard](docs/CONFIGURATION.md#supported-combinations) rejects DynamoDB Local, and the CommunityToolkit Floci AWS emulator (`AddFlociAws`), alongside an enabled LocalStack resource, regardless of declaration order.
+- AppHost CloudFormation and CDK provisioning uses a CloudFormation client whose service URL is the emulator's host endpoint, instead of LocalStack.Client's proxy mode. Aspire.Hosting.AWS deploys `CDKBootstrap` before any CDK stack, regardless of declaration order. It reuses a matching template digest on a persistent emulator, and a failed bootstrap stops dependent CDK stacks. See [CDK bootstrap behavior](docs/CONFIGURATION.md#cdk-bootstrap).
+- Workload `LocalStack__*` settings are added during AppHost startup, instead of when the emulator's connection string became available. See [workload callback precedence](docs/CONFIGURATION.md#conflicting-settings-stop-the-workload).
+- Every project and executable is [auto-wired by reach](docs/UPGRADING.md#every-host-process-is-auto-wired) without `WithReference(localStack)` and without a wait on the emulator. A container is auto-wired on a signal: an emulator, AWS resource or AWS SDK configuration reference, a style, or a Dockerfile build. The Lambda test tool and the API Gateway emulator get the emulator's credentials and region and no endpoint.
+- Non-.NET workloads that reference the emulator now get the AWS SDK style instead of the `LocalStack__*` settings. See [workloads keep one style](docs/UPGRADING.md#non-net-workloads-get-the-aws-sdk-style).
+- Plain AWS SDK code in a .NET project now reaches the emulator: the LocalStack.Client style also writes `AWS_ENDPOINT_URL` and `AWS_REGION`, with the same emulator and region as its `LocalStack__*` settings. See [the standard endpoint on .NET projects](docs/UPGRADING.md#net-projects-also-receive-the-standard-aws-endpoint).
+- Auto-wired workload styles clear `AWS_PROFILE` and `AWS__Profile` (including inherited selections on host processes), and write `AWS_REGION`, `AWS__Region` and `AWS_EC2_METADATA_DISABLED=true`. See [profile keys are removed](docs/UPGRADING.md#profile-keys-are-removed-from-auto-wired-workloads).
+- Credentials, endpoints or a LocalStack.Client proxy setting that conflict with a workload's style now fail that workload's start, naming the setting and never its value. On `AwsSdk`, a [custom global `AWS_ENDPOINT_URL`](docs/UPGRADING.md#keep-a-custom-global-aws-endpoint) requires `Contained` unless it matches the emulator. See [conflicting settings](docs/UPGRADING.md#conflicting-settings-now-fail-the-workload).
+- Auto-wired host processes without a session token receive an empty `AWS_SESSION_TOKEN`, so they do not pair an inherited token with the emulator's keys.
+- An explicit LocalStack region now wins over `WithReference(awsConfig)`. See [region precedence](docs/UPGRADING.md#region-precedence).
+- The AWS session token is optional. With no token, AppHost AWS SDK clients use basic credentials, event-source pollers receive an empty `AWS_SESSION_TOKEN`, and the omitted Client setting lets LocalStack.Client apply its default. See [session token migration](docs/UPGRADING.md#session-token-is-optional).
+- `WithAuthToken` and AppHost configuration now take precedence over a raw `LOCALSTACK_AUTH_TOKEN` set during model construction or `BeforeStart`. Replacing the raw binding logs one warning per resource start, without the value. See [activation token precedence](docs/UPGRADING.md#activation-token-precedence).
+- Persistent lifetime no longer defaults to host port `4566` when no port is specified. Aspire can persist and reuse its dynamically assigned host port. See [port migration](docs/UPGRADING.md#configure-the-container-on-the-resource-builder).
+- The package no longer sets `LOCALSTACK_HOST` to the host's mapped address. SQS queue URLs follow the caller through `SQS_ENDPOINT_STRATEGY=dynamic`, and LocalStack keeps its own container view for other advertised URLs. See [advertised addresses](docs/UPGRADING.md#advertised-addresses).
 
 ### Removed
 
-- **Client-shaped hosting APIs.** Migrate these twelve entries to the package-owned configuration and resource model:
-  - `AddLocalStack(name, localStackOptions, awsConfig, configureContainer)`: use a package-owned `AddLocalStack` overload with `LocalStackHostingOptions` or configuration. Named calls that omitted `name` must now supply it.
-  - `AddLocalStackOptions()`: configure `Aspire:Hosting:LocalStack` and call `AddLocalStack`; the legacy `LocalStack` configuration section remains readable.
+- The `AddLocalStack` overloads, including the Client-shaped overload, are replaced by [one entry](docs/UPGRADING.md#one-addlocalstack-entry). Configure container behavior on the returned builder.
+- The legacy AppHost `LocalStack:*` section and its `UseSsl` and `UseLegacyPorts` flags are no longer read. See [configuration migration](docs/UPGRADING.md#move-to-the-canonical-apphost-section).
+- `LocalStackContainerOptions` and its extensions (including `WithLegacy` and literal `WithAuthToken`) are removed. Use [native Aspire container configuration and the LocalStack builder methods](docs/UPGRADING.md#configure-the-container-on-the-resource-builder). `WithEagerServices` takes service names instead of the Client's `AwsService` enum.
+- **Client-shaped hosting APIs.** Migrate these entries to the package-owned configuration and resource model:
+  - `AddLocalStackOptions()`: configure `Aspire:Hosting:LocalStack` and call `AddLocalStack`.
   - `ILocalStackResource.Options` and `LocalStackResource.Options`: retain the configuration in the AppHost rather than reading Client options back from the resource.
   - `LocalStackResource(string, ILocalStackOptions)`: create the resource through `AddLocalStack`.
   - `LocalStackConfigurationExtensions.WithUseLocalStack`: use `LocalStackHostingOptions.WithEnabled`.
   - `LocalStackConfigurationExtensions.WithRegion`: use `LocalStackHostingOptions.WithRegion`.
   - `LocalStackConfigurationExtensions.WithSessionOptions`: use `WithRegion` and `WithCredentials` on `LocalStackHostingOptions`.
-  - `LocalStackConfigurationExtensions.WithConfigOptions`, `WithEdgePort`, `WithLocalStackHost`, and `WithUseSsl`: endpoints are discovered through Aspire; set a fixed host port through container options when needed. The legacy configuration section still supplies the compatibility flags `UseSsl` and `UseLegacyPorts`.
+  - `LocalStackConfigurationExtensions.WithConfigOptions`, `WithEdgePort`, `WithLocalStackHost`, and `WithUseSsl`: endpoints are discovered through Aspire. Use `WithEndpoint` to set a fixed host port when needed.
 
-  Recompile and migrate callers of removed methods, constructors, or property getters; already-compiled callers cannot bind to them. Externally implemented `ILocalStackResource` instances no longer supply hosting state and cannot be used with this package's wiring; create the resource with `AddLocalStack` instead. The 13.x line is unsupported.
+  Recompile and migrate callers of removed methods, constructors, or property getters; already-compiled callers cannot bind to them. The 13.x line is unsupported.
+- `UseLocalStack` is removed: an enabled emulator [auto-wires its AWS resources](docs/UPGRADING.md#declaring-the-emulator-auto-wires-aws-resources).
+- `ILocalStackResource` is removed. Use [`IResourceBuilder<LocalStackResource>`](docs/UPGRADING.md#use-iresourcebuilderlocalstackresource).
+- [#12](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/12): The emulator no longer implements `IResourceWithConnectionString`, and referencing workloads no longer receive `ConnectionStrings__<emulator>`. See [the emulator has no connection string](docs/UPGRADING.md#the-emulator-has-no-connection-string).
+- `WithReference(localStack)` on CloudFormation and CDK resources and `AddAWSCDKBootstrapCloudFormationTemplateForLocalStack` are removed. See [CloudFormation and CDK resources](docs/UPGRADING.md#cloudformation-and-cdk-resources-no-longer-reference-the-emulator).
+- The package no longer depends on `LocalStack.Client`. [Reference it yourself](docs/UPGRADING.md#reference-localstackclient-yourself) where you use its types.
+- The read-only endpoint-conflict warning is removed; the conflicts it reported now fail the workload's start.
+- The package no longer writes `LocalStack__Config__UseLegacyPorts`. LocalStack.Client applies its own default, and `LocalStack__Config__EdgePort` carries the allocated port.
 
 ### Fixed
 
-- Positional null calls from `AddLocalStack("localstack", null)` through `AddLocalStack("localstack", null, null, container => ...)` and `AddLocalStack("localstack", null, null, null)` compile and use the bound configuration. A null `configureOptions` is accepted, and the container callback still runs when LocalStack is enabled.
+- Activation follows the image selected by a later `BeforeStart` handler, including on explicit-start resources.
+- [#24](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/24): SQS `QueueUrl` follows the requesting workload's address instead of a single shared host address.
+- [#34](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/34): Resource-specific health checks share one named HTTP client registration per AppHost.
+- [#35](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/35): The package sets `DOCKER_HOST` only when mounting the Docker socket with `WithDockerSocket()`.
+- CloudFormation resources provisioned in the emulator no longer show a dashboard link to the real AWS CloudFormation console.
 
 ## [13.6.0] - 2026-11-15
 
 ### Added
 
-- **Explicit runtime and activation options.** `WithLegacy(bool enabled = true)` selects the qualified token-free compatibility preset; current runtime activation accepts an explicit scalar or a caller-owned secret parameter through `WithAuthToken`. Input precedence is fluent → exact extra-env key → host configuration. Explicit blanks suppress fallback; deferred values are not resolved during dependency discovery.
+- **Explicit runtime and activation options.** `WithLegacy(bool enabled = true)` selects the qualified token-free compatibility preset; current runtime activation accepts an explicit scalar or a caller-owned secret parameter through `WithAuthToken`. The package selects the input from the fluent call, exact extra-env key, then host configuration. Explicit blanks suppress fallback. A later raw `WithEnvironment` binding can still override the selected token, even with a blank. The activation guard does not resolve deferred values during dependency discovery.
 - **Shared runtime acceptance infrastructure.** The same declared scenarios run against the current and the legacy image, one test process per profile.
   - Each run's record (`schema_version` 2) binds the TRX and every image receipt to its `execution_id` by SHA-256. `validate-runtime` rejects stale, dirty, incomplete or mismatched evidence.
   - Reports are masked and checked for the activation token before publication, and the check fails closed.
@@ -45,7 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Canonical `Aspire:Hosting:LocalStack` configuration section.** Host settings bind from `Aspire:Hosting:LocalStack` (`Aspire__Hosting__LocalStack__*` as environment variables). The legacy `LocalStack:*` section remains honored at lower precedence; resolution runs defaults → legacy `LocalStack:*` → canonical `Aspire:Hosting:LocalStack:*` → the `configureOptions` callback → `IAWSSDKConfig.Region`.
 - **New `AddLocalStack` overloads.** `AddLocalStack()`, `AddLocalStack(name)`, `AddLocalStack(name, awsConfig, configureContainer)`, and `AddLocalStack(name, awsConfig, configureOptions, configureContainer)` replace the previous all-optional signature. `Enabled` defaults to `false`, so each overload still returns `null` — and starts no container — until LocalStack is enabled through configuration or the `configureOptions` callback.
 - **Fail-fast validation of enabled hosting options.** When LocalStack is enabled, a missing or whitespace `Region`, `AccessKeyId`, `SecretAccessKey`, or `SessionToken` throws a `DistributedApplicationException` that aggregates every invalid property name without echoing the supplied credential values. When LocalStack is disabled, validation is skipped entirely.
-- **Endpoint-conflict warning.** When LocalStack.Client proxy configuration and native `AWS_ENDPOINT_URL*` configuration coexist on the same workload, the package emits a read-only, best-effort warning through the resource logger. It never adds, removes, or overwrites environment values.
+- **Endpoint-conflict warning.** `UseLocalStack` registers a best-effort, read-only resource warning when it observes LocalStack.Client proxy configuration and native `AWS_ENDPOINT_URL*` configuration on the same LocalStack-wired workload. It does not choose between the two configurations.
 
 ### Changed
 
@@ -107,9 +148,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking Changes
 
-- **DynamoDB Local Combination Rejected**: `UseLocalStack()` now fails fast when `AddAWSDynamoDBLocal` is present
+- **DynamoDB Local Combination Rejected**: `UseLocalStack()` with enabled LocalStack rejects DynamoDB Local regardless of declaration order.
   - **Impact**:
-    - AppHosts that previously combined `UseLocalStack()` with `AddAWSDynamoDBLocal` now fail during AppHost startup
+    - The call throws immediately if DynamoDB Local is already declared; for a later declaration, the guard throws before startup.
     - Complementary compute emulators (Lambda, API Gateway, SQS/DynamoDB Streams pollers) remain supported
   - **Rationale**:
     - DynamoDB Local and LocalStack's DynamoDB are competing backends

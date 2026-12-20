@@ -1,3 +1,5 @@
+using Aspire.Hosting.LocalStack.LocalStack;
+
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
 internal enum RuntimeTestProfile
@@ -6,17 +8,15 @@ internal enum RuntimeTestProfile
     Legacy,
 }
 
-internal sealed record RuntimeTestImage(string Registry, string Image, string? Tag, string? Digest);
-
 internal sealed class RuntimeTestConfiguration
 {
-    private static readonly Task<RuntimeTestConfiguration> ProcessConfiguration = ReadAsync(
+    private static readonly Lazy<RuntimeTestConfiguration> ProcessConfiguration = new(() => Read(
         Environment.GetEnvironmentVariable("LOCALSTACK_TEST_RUNTIME"),
-        Path.Combine(AppContext.BaseDirectory, "runtime-images.json"),
+        LocalStackRuntimeCatalog.Production,
         Environment.GetEnvironmentVariable("LOCALSTACK_TEST_RESULTS_DIRECTORY"),
-        executionId: Environment.GetEnvironmentVariable("LOCALSTACK_TEST_EXECUTION_ID"));
+        executionId: Environment.GetEnvironmentVariable("LOCALSTACK_TEST_EXECUTION_ID")));
 
-    private RuntimeTestConfiguration(RuntimeTestProfile profile, RuntimeTestImage expectedImage, string outputDirectory, string? executionId)
+    private RuntimeTestConfiguration(RuntimeTestProfile profile, LocalStackRuntimeImage expectedImage, string outputDirectory, string? executionId)
     {
         Profile = profile;
         ExpectedImage = expectedImage;
@@ -26,55 +26,81 @@ internal sealed class RuntimeTestConfiguration
 
     internal RuntimeTestProfile Profile { get; }
 
-    internal RuntimeTestImage ExpectedImage { get; }
+    internal LocalStackRuntimeImage ExpectedImage { get; }
 
     internal string OutputDirectory { get; }
 
     internal string? ExecutionId { get; }
 
     internal static Task<RuntimeTestConfiguration> ForCurrentProcessAsync(CancellationToken cancellationToken = default)
-        => ProcessConfiguration.WaitAsync(cancellationToken);
+        => Task.FromResult(ProcessConfiguration.Value).WaitAsync(cancellationToken);
 
-    internal LocalStackContainerOptions ConfigureContainer(LocalStackContainerOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        if (Profile == RuntimeTestProfile.Legacy)
-        {
-            options.WithLegacy();
-        }
+    internal IResourceBuilder<LocalStackResource> ConfigureContainer(IResourceBuilder<LocalStackResource> builder) =>
+        Profile == RuntimeTestProfile.Legacy ? builder.WithLegacyRuntime() : builder;
 
-        return options;
-    }
-
-    internal string[] CreateAppHostArguments() =>
+    internal string[] CreateAppHostArguments(string? regionName = null) =>
     [
         "Aspire:Hosting:LocalStack:Enabled=true",
         Profile == RuntimeTestProfile.Legacy
             ? "Playground:LocalStack:UseLegacy=true"
             : "Playground:LocalStack:UseLegacy=false",
+        .. regionName is null ? [] : new[] { $"Aspire:Hosting:LocalStack:Region={regionName}" },
     ];
 
     internal Task<IDistributedApplicationTestingBuilder> CreateTestAppHostAsync(CancellationToken cancellationToken) =>
         DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Integration_AppHost>(
             CreateAppHostArguments(), cancellationToken);
 
-    internal static RuntimeTestImage ReadEffectiveImage(IResource resource)
+    internal async Task<string> WriteStartedImageReceiptAsync(
+        DistributedApplication app, string resourceName, string scenarioGroup, CancellationToken cancellationToken)
+    {
+        // Aspire populates the image property from the model in the Starting state. A container ID
+        // on the first start proves DCP has reported the container and its spec.
+        var update = await app.ResourceNotifications.WaitForResourceAsync(resourceName,
+            update => HasContainerId(update.Snapshot) || KnownResourceStates.TerminalStates.Contains(update.Snapshot.State?.Text, StringComparer.Ordinal),
+            cancellationToken);
+        if (!HasContainerId(update.Snapshot))
+        {
+            throw new InvalidOperationException($"Resource '{resourceName}' reached '{update.Snapshot.State?.Text}' without a DCP container.");
+        }
+
+        var reference = update.Snapshot.Properties.SingleOrDefault(property => property.Name == DcpContainerSnapshotProperties.Image)?.Value as string;
+        var expectedReference = $"{ExpectedImage.Registry}/{ExpectedImage.Image}:{ExpectedImage.Tag}";
+        if (reference != expectedReference)
+        {
+            throw new InvalidOperationException($"Expected Aspire to resolve '{expectedReference}' for '{resourceName}', but DCP reported '{reference}'.");
+        }
+
+        // The exact reference matches the tag-only preset, so its components are the observed identity.
+        return await WriteImageReceiptAsync(ExpectedImage, scenarioGroup, OutputDirectory, cancellationToken);
+    }
+
+    private static bool HasContainerId(CustomResourceSnapshot snapshot) =>
+        snapshot.Properties.Any(property => property.Name == DcpContainerSnapshotProperties.Id && property.Value is string { Length: > 0 });
+
+    internal static LocalStackRuntimeImage ReadEffectiveImage(IResource resource)
     {
         ArgumentNullException.ThrowIfNull(resource);
         var annotation = resource.Annotations.OfType<ContainerImageAnnotation>().LastOrDefault()
             ?? throw new InvalidOperationException("The selected resource has no container image annotation.");
-        return new RuntimeTestImage(annotation.Registry ?? "docker.io", annotation.Image, annotation.Tag, annotation.SHA256);
+        return LocalStackRuntimeResolver.FromAnnotation(annotation);
     }
 
-    internal async Task<string> WriteImageReceiptAsync(
+    internal Task<string> WriteModelImageReceiptAsync(
         IResource resource, string scenarioGroup, string outputDirectory, CancellationToken cancellationToken = default)
     {
         var image = ReadEffectiveImage(resource);
         if (image != ExpectedImage)
         {
-            throw new InvalidOperationException("Selected runtime image differs from the independent qualification record.");
+            throw new InvalidOperationException("Selected runtime image differs from the repository's qualified preset.");
         }
 
+        return WriteImageReceiptAsync(image, scenarioGroup, outputDirectory, cancellationToken);
+    }
+
+    private async Task<string> WriteImageReceiptAsync(
+        LocalStackRuntimeImage image, string scenarioGroup, string outputDirectory, CancellationToken cancellationToken)
+    {
         Directory.CreateDirectory(outputDirectory);
         var id = Profile == RuntimeTestProfile.Legacy ? "legacy" : "current";
         var path = Path.Combine(outputDirectory, $"{id}-image-{Guid.NewGuid():N}.json");
@@ -90,9 +116,8 @@ internal sealed class RuntimeTestConfiguration
         return path;
     }
 
-    internal static async Task<RuntimeTestConfiguration> ReadAsync(
-        string? selector, string qualificationFile, string? resultsDirectory = null,
-        string? executionId = null, CancellationToken cancellationToken = default)
+    internal static RuntimeTestConfiguration Read(
+        string? selector, LocalStackRuntimeCatalog catalog, string? resultsDirectory = null, string? executionId = null)
     {
         var profile = selector switch
         {
@@ -100,33 +125,15 @@ internal sealed class RuntimeTestConfiguration
             "legacy" => RuntimeTestProfile.Legacy,
             _ => throw new ArgumentException("Runtime selector must be current or legacy.", nameof(selector)),
         };
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(qualificationFile, cancellationToken));
-        if (document.RootElement.GetProperty("schema_version").GetInt32() != 1)
-        {
-            throw new InvalidOperationException("Unsupported runtime qualification schema.");
-        }
-
         var id = profile == RuntimeTestProfile.Legacy ? "legacy" : "current";
-        var row = document.RootElement.GetProperty("images").GetProperty(id);
-        var image = new RuntimeTestImage(
-            RequiredString(row, "registry"),
-            RequiredString(row, "image"),
-            row.GetProperty("tag").GetString(),
-            row.GetProperty("digest").GetString());
-        if ((image.Tag is null) == (image.Digest is null))
+        var image = profile == RuntimeTestProfile.Legacy ? catalog.Legacy : catalog.Current;
+        if (string.IsNullOrWhiteSpace(image.Registry) || string.IsNullOrWhiteSpace(image.Image)
+            || string.IsNullOrWhiteSpace(image.Tag) || image.Digest is not null)
         {
-            throw new InvalidOperationException("A qualified runtime needs exactly one tag or digest.");
+            throw new InvalidOperationException("A qualified runtime needs a registry, image and version tag, with no digest.");
         }
 
         var output = resultsDirectory ?? Path.Combine(AppContext.BaseDirectory, "runtime-results", id);
         return new RuntimeTestConfiguration(profile, image, Path.GetFullPath(output), executionId);
-    }
-
-    private static string RequiredString(JsonElement row, string field)
-    {
-        var value = row.GetProperty(field).GetString();
-        return !string.IsNullOrWhiteSpace(value)
-            ? value
-            : throw new InvalidOperationException("Runtime qualification has an empty required image field.");
     }
 }

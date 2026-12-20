@@ -20,7 +20,7 @@ public sealed class CdkTemplateVerificationTests : IDisposable
     public async Task Rejects_A_One_Byte_Template_Change()
     {
         await CreateFixtureAsync();
-        var template = Path.Combine(_directory.FullName, "src", "Aspire.Hosting.LocalStack", "CDK", "cdk-bootstrap.template");
+        var template = Path.Combine(_directory.FullName, "src", "Aspire.Hosting.LocalStack", "Aws", "Cdk", "cdk-bootstrap.template");
         await File.WriteAllBytesAsync(template, [1, 2, 4]);
 
         var error = await Assert.That(async () => { await CdkTemplateVerification.VerifyAsync(_directory.FullName, CancellationToken.None); })
@@ -61,7 +61,7 @@ public sealed class CdkTemplateVerificationTests : IDisposable
         var tooling = _directory.CreateSubdirectory("tools/cdk");
         var package = tooling.CreateSubdirectory("node_modules/aws-cdk");
         var upstream = package.CreateSubdirectory("lib/api/bootstrap");
-        var embedded = _directory.CreateSubdirectory("src/Aspire.Hosting.LocalStack/CDK");
+        var embedded = _directory.CreateSubdirectory("src/Aspire.Hosting.LocalStack/Aws/Cdk");
         await File.WriteAllTextAsync(Path.Combine(tooling.FullName, "package.json"), """{"dependencies":{"aws-cdk":"42.3.1"}}""");
         await File.WriteAllTextAsync(Path.Combine(package.FullName, "package.json"), """{"name":"aws-cdk","version":"42.3.1"}""");
         await File.WriteAllBytesAsync(Path.Combine(upstream.FullName, "bootstrap-template.yaml"), [1, 2, 3]);

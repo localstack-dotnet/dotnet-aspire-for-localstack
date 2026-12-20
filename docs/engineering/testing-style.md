@@ -123,6 +123,10 @@ Check the executed totals and identities for the selected frameworks, runtime pr
 backend cases. A skip or an empty run leaves that case unverified. See
 [quality gates](quality-gates.md#choose-checks-for-the-diff).
 
+The runtime suite rejects a skipped result, so every case in it must run where that suite runs.
+A process check for another operating system that needs no emulator belongs in the unit suite,
+which runs on every supported operating system.
+
 ## 7. Never accept false evidence
 
 - No bulk inline fixture dumps, expected values harvested from the code under test,

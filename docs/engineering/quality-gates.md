@@ -103,6 +103,11 @@ own command syntax, credential handling, report formats, and publication trigger
 those details at their owner. Report which route ran. Secret-free PR checks and the
 authenticated runtime pair provide different evidence.
 
+- Image receipts compare the image registry, name and tag with the
+  [repository-owned pins](../../src/Aspire.Hosting.LocalStack/LocalStack/LocalStackContainerImageTags.cs).
+  Runnable scenarios check the image reference in a DCP-backed resource snapshot
+  with a container ID. The composition-rejection scenario records the declared
+  image because Aspire must reject it before preparing a container.
 - Validate clean current and legacy runs for each evaluated target framework at the same
   revision and configuration. Use fresh output directories. Inspect executed totals,
   shared case identities, image receipts, and the validator result. Skips, missing
@@ -114,17 +119,109 @@ authenticated runtime pair provide different evidence.
   [testing style](testing-style.md). A passing LocalStack pair establishes the LocalStack
   baseline.
 
+**AWS 17.0 acceptance requirement, pending CI implementation:** run Floci AWS
+alongside legacy LocalStack on the secret-free PR path. Qualify current LocalStack
+through trusted runs. Stable requires all three profiles at the candidate revision
+on both targets. Compare shared scenario identities and assertions; keep distinct
+activation and startup behavior in backend-specific cases. A missing or failing
+Floci run blocks stable. A LocalStack image override or Client test cannot replace it.
+
+**17.0 migration gate:** require a [13.x upgrade guide](../UPGRADING.md) with
+before/after examples for every removed public API, a key map, changed defaults,
+Client dependency guidance and a checklist. Compile the old examples against
+their stated baseline and the replacements against the packed candidate. Include
+CloudFormation, CDK, Lambda and the Floci alternative. Verify the legacy AppHost
+section warns once without applying its values. This breaking release does not
+require removed 13.x signatures to keep working.
+
 The [public API contract tests](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Core/PublicApiCompatibilityTests.cs)
-check selected signatures and metadata. The
-[packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) builds a
-consumer against the candidate and runs an already compiled caller with the candidate
-assembly. Neither sweeps the entire previous-release surface or exercises both assets
-at runtime. Review enforces the extra comparisons needed for broader claims. Do not
-call a package compatible with a runtime or consumer path that was not exercised.
+check selected signatures and metadata, including that the 13.x APIs removed in 17.0
+stay removed. The
+[packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) builds the
+[17.0 consumer fixture](../../tests/compatibility/LocalStack.Consumer/Program.cs) against the
+packed candidate with the fixture's own SDK and C# version and runs it on the candidate
+graph; its package-checksum and missing-assembly negative controls must fail. There is no
+binary baseline until 17.0.0 is stable, so no check runs a caller compiled against an
+earlier release. Neither check sweeps the entire previous-release surface or exercises
+both assets at runtime. Review enforces the extra comparisons needed for broader claims.
+Do not call a package compatible with a runtime or consumer path that was not exercised.
 
 Keep failing diagnostics available through the route's report handling. Review the outcome
 and the case inventory before signing off. Use [workflow](workflow.md#review-delivery-and-release)
 for the delivery decision and [slop review](slop-review.md#apply-the-rubric-to-the-diff) for the diff review.
+
+## Watch for newer LocalStack releases
+
+The [weekly image drift workflow](../../.github/workflows/image-drift.yml) reads Docker
+Hub's public tag list and reports a warning if a newer date-based release exists.
+It requires HTTP 200 on every page and ignores aliases, prereleases and architecture
+suffixes. The workflow has read-only repository permissions and does not change the
+pin or qualify the new image.
+Run the same advisory check locally with:
+
+```sh
+dotnet tools/localstack-tool.cs -- check-image-drift
+```
+
+## Keep integration tests off real AWS
+
+A test run never needs real AWS, and the AWS hosting integration can reach for it on its
+own: it validates a visible AWS profile against the real STS endpoint when AWS
+provisioning or a Lambda function is registered
+([Upstream Watch](../upstream-watch.md#live-the-aws-hosting-integration-validates-a-visible-aws-profile-against-real-sts)).
+A developer's own `~/.aws` files must stay invisible to every integration run.
+
+- **Session.** [`AwsProfileIsolation`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/AwsProfileIsolation.cs)
+  points `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` at empty files in a directory
+  that the test session owns. It also selects the credentials file through
+  `AWSConfigs.AWSProfilesLocation` and turns off the SDK's legacy persistence store, an
+  encrypted store that only Windows fills; only Linux has exercised that setting. It runs
+  before the first test, because the SDK keeps the locations it reads first. The after-hook
+  restores the previous values and deletes the directory.
+- **Runtime command.** `run-runtime` starts the test process with both variables pointing
+  at an empty file in the run's own scratch directory, after it removes every inherited
+  `AWS_*` variable. Nothing before the session hook sees a developer profile either.
+- **Guard.** [`AwsProfileIsolationTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/AwsProfileIsolationTests.cs)
+  fail when either variable is unset, names a non-empty file or names a file outside the
+  session's own directory, when the SDK's profiles location is another file, or when the
+  SDK lists any profile. The messages name the variable and the defect and never print a
+  path. `RuntimeToolingTests` pins the runtime command's side.
+- **Scenarios that need a profile**, such as the connection-style scenarios under the
+  ambient identity, replace both variables for their own duration and restore the
+  session's files afterwards. They never register AWS provisioning or a Lambda function
+  while they do.
+
+### Stop traffic that leaves for another host
+
+The empty profile files close one known path to AWS. The in-process guard checks
+AWS SDK requests before they leave the process.
+
+- **In-process guard.**
+  [`EmulatorEgressGuard`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/EmulatorEgressGuard.cs)
+  sits in the pipeline of every AWS SDK client that the test process creates, directly
+  before the SDK's HTTP handler, whether a test or the AppHost builds the client. A
+  direct request needs loopback or a registered emulator endpoint. An SDK proxy or
+  a .NET default proxy used for that request must itself be a registered emulator.
+  The guard pins the default proxy once per SDK client configuration, even when clients
+  share it. The SDK caches its transport, so changing the proxy requires a new SDK client.
+  Registrations cover a scheme, host and effective port and last until their fixture or
+  session releases them. Host consumer checks compare their settings with the AppHost's
+  allocated emulator endpoint before creating an SDK client. The guard refuses unknown
+  custom transports. Its own tests explicitly admit offline stubs. The SDK transport
+  runs with automatic redirects disabled, so it cannot follow a redirect below the
+  guard. A blocked request throws `EgressBlockedException` before any network I/O
+  and identifies the client, operation and host without including credentials. The
+  test assembly installs the guard in a module initializer.
+  The probe workload links and installs its own copy of the guard first in its `Program.cs`.
+  Guard coverage is limited to AWS SDK clients in the test process and the probe workload:
+  other processes, such as projects the orchestrator starts and functions in the Lambda
+  Test Tool, are not guarded and rely on auto-wiring and empty profile files.
+  [`EmulatorEgressGuardTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/EmulatorEgressGuardTests.cs)
+  and [`ProbeEgressGuardTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/ProbeEgressGuardTests.cs)
+  decide with stub transports and loopback servers only, so a missing guard fails them
+  without a packet leaving the machine. Code that catches the exception hides it: the AWS
+  integration's profile validation does. The empty profile files therefore stop that
+  call from being attempted, and the guard stops it from leaving if they fail.
 
 ## Measure performance claims
 

@@ -4,6 +4,8 @@
 
 A .NET Aspire hosting integration for [LocalStack](https://localstack.cloud/) that enables local development and testing of cloud applications using AWS services. This package extends the official [AWS integrations for .NET Aspire](https://github.com/aws/integrations-on-dotnet-aspire-for-aws) to provide LocalStack-specific functionality.
 
+**Scope of this branch:** the examples below use LocalStack for AWS. The [17.0 design](docs/adr/0002-one-package-per-cloud.md) places LocalStack and Floci in each cloud's package, with a separate Azure preview. The [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) tracks which integrations are ready. Changing the container image alone does not provide the planned Floci integration.
+
 ## Installation
 
 ```bash
@@ -33,11 +35,11 @@ When explicitly disabled, this integration leaves resources on the official AWS 
 Configure LocalStack integration in your Aspire AppHost project using the package-owned hosting API:
 
 Since 13.6.0 the package defaults to a qualified current LocalStack image, which
-requires `LOCALSTACK_AUTH_TOKEN` from secure AppHost configuration and suitable
-LocalStack entitlement. AWS access keys in the example are separate from this
-activation token. See [runtime selection and activation](docs/CONFIGURATION.md#runtime-selection-and-container-activation)
+requires a `LOCALSTACK_AUTH_TOKEN` binding and suitable LocalStack entitlement.
+AWS access keys in the example are separate from this activation token.
+See [runtime selection and activation](docs/CONFIGURATION.md#runtime-selection-and-container-activation)
 for deferred secret parameters, precedence, custom images and the explicit
-token-free `container.WithLegacy()` compatibility preset. This selects the LocalStack
+token-free `WithLegacyRuntime()` compatibility preset. This selects the LocalStack
 container image independently of the AppHost version.
 
 ```csharp
@@ -48,29 +50,24 @@ var awsConfig = builder.AddAWSSDKConfig()
     .WithProfile("default")
     .WithRegion(RegionEndpoint.USWest2);
 
-// 2. Add LocalStack container with hosting options
-var localStack = builder.AddLocalStack(
-    "localstack",
-    awsConfig,
-    options => options
-        .WithEnabled(true)
-        .WithCredentials("accessKey", "secretKey", "token"),
-    container => container.Lifetime = ContainerLifetime.Session);
+// 2. Add LocalStack container with hosting options. Declaring it auto-wires the AWS resources.
+var localStack = builder.AddLocalStack(configure: options =>
+        options.WithCredentials("accessKey", "secretKey"))
+    .WithReference(awsConfig);
 
 // 3. Add your AWS resources as usual
 var awsResources = builder.AddAWSCloudFormationTemplate("resources", "template.yaml")
     .WithReference(awsConfig);
 
 var project = builder.AddDotnetProject("api", "../MyService/MyService.csproj")
-    .WithReference(awsResources);
-
-// 4. Auto-configure LocalStack for all AWS resources
-builder.UseLocalStack(localStack);
+    .WithReference(awsResources)
+    .WithReference(localStack);
 
 builder.Build().Run();
 ```
 
-> **Region precedence:** the region comes from `awsConfig` here (`us-west-2`), which is why the options callback does not set one. Resolution order, lowest to highest, is defaults -> legacy `LocalStack:*` -> canonical `Aspire:Hosting:LocalStack:*` -> the `configureOptions` callback -> `IAWSSDKConfig.Region`, so an `awsConfig` region, when one is set, wins over `.WithRegion(...)`.
+`awsConfig` supplies the region here because no explicit region is configured.
+See [region and identity settings](docs/CONFIGURATION.md#host-configuration).
 
 Simpler configurations are also supported:
 
@@ -81,19 +78,21 @@ var localStack = builder.AddLocalStack();
 // Named resource
 var localStack = builder.AddLocalStack("localstack");
 
-// Named resource with AWS config and container options
-var localStack = builder.AddLocalStack("localstack", awsConfig,
-    configureContainer: container => container.Lifetime = ContainerLifetime.Session);
+// Named resource with an AWS region reference and container settings
+var localStack = builder.AddLocalStack("localstack").WithReference(awsConfig)
+    .WithLifetime(ContainerLifetime.Session);
 ```
 
-> **LocalStack is opt-in.** `Enabled` defaults to `false`, so an `AddLocalStack` call that is not explicitly enabled returns `null`, `UseLocalStack(null)` becomes a no-op, and no container starts. Enable it with `Aspire:Hosting:LocalStack:Enabled=true` (or the legacy `LocalStack:UseLocalStack=true`), or by calling `.WithEnabled(true)` in a `configureOptions` callback.
+`AddLocalStack` is enabled by default. When disabled, it still returns a builder,
+but `localStack.Resource.IsEnabled` is false and no container is added.
 
-The `UseLocalStack()` method automatically:
+An enabled emulator automatically, in any declaration order:
 
-- Detects all AWS resources (CloudFormation, CDK stacks)
-- Configures LocalStack endpoints for all AWS services and project resources
-- Sets up proper dependency ordering and CDK bootstrap if needed
-- Transfers LocalStack configuration to service projects via environment variables
+- Auto-wires CloudFormation templates, imported stacks, CDK stacks and Lambda event-source pollers
+- Deploys the CDK bootstrap stack when the AppHost has a CDK stack
+- Transfers LocalStack configuration to workloads that reference it, or that read CloudFormation outputs, via environment variables
+
+See [what auto-wiring covers](docs/CONFIGURATION.md#what-auto-wiring-covers).
 
 #### AppHost Configuration
 
@@ -107,8 +106,7 @@ Host-level LocalStack settings use the canonical configuration section `Aspire:H
         "Enabled": true,
         "Region": "us-east-1",
         "AccessKeyId": "accessKey",
-        "SecretAccessKey": "secretKey",
-        "SessionToken": "token"
+        "SecretAccessKey": "secretKey"
       }
     }
   }
@@ -122,43 +120,20 @@ Aspire__Hosting__LocalStack__Enabled=true
 Aspire__Hosting__LocalStack__Region=us-east-1
 ```
 
-> **Migration note:** The legacy `LocalStack:*` section (e.g. `"LocalStack": { "UseLocalStack": true }`) remains supported for backward compatibility. Canonical `Aspire:Hosting:LocalStack:*` settings take precedence when both are present.
+See the [upgrade guide](docs/UPGRADING.md) to migrate the legacy AppHost section.
 
 #### Container Configuration
 
-The `configureContainer` parameter customizes container behavior. Lazy loading starts services when first accessed; eager loading requests preloading and adds required-service health checks. Backend dependencies and provider policy also affect the enabled set:
+Configure container behavior on the returned resource builder:
 
 ```csharp
-builder.AddLocalStack("localstack", awsConfig: null, configureContainer: container =>
-{
-    // Eagerly load specific services for faster startup
-    container.EagerLoadedServices = [AwsService.Sqs, AwsService.DynamoDb, AwsService.S3];
-
-    // Optional: Use Persistent lifetime for container reuse between runs
-    // (Default is Session - container cleaned up when application stops)
-    container.Lifetime = ContainerLifetime.Persistent;
-
-    // Optional: Enable verbose logging for troubleshooting
-    container.DebugLevel = 1;
-    container.LogLevel = LocalStackLogLevel.Debug;
-
-    // Optional: Use a specific port instead of dynamic port assignment
-    container.Port = 4566;
-});
+builder.AddLocalStack()
+    .WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3)
+    .WithLifetime(ContainerLifetime.Persistent)
+    .WithEnvironment("DEBUG", "1")
+    .WithLogLevel(LocalStackLogLevel.Debug)
+    .WithEndpoint("http", endpoint => endpoint.Port = 4566);
 ```
-
-**Available Options:**
-
-- **`EagerLoadedServices`** - Request preloading and require these services to report running before health succeeds
-- **`Lifetime`** - Container lifecycle: `Session` (default - cleaned up on stop) or `Persistent` (survives restarts)
-- **`DebugLevel`** - LocalStack debug verbosity (0 = default, 1 = verbose)
-- **`LogLevel`** - Log level control (Error, Warn, Info, Debug, Trace, etc.)
-- **`Port`** - Static port mapping for LocalStack container. If not set, Session lifetime uses dynamic ports (avoids conflicts) and Persistent lifetime uses port 4566 (default LocalStack port). Set explicitly for predictable endpoint URLs
-- **`ContainerRegistry`** - Custom container registry (default: `docker.io`). Use when pulling from private registries
-- **`ContainerImage`** - Custom image name (default: `localstack/localstack`). Use when image is mirrored with different path
-- **`ContainerImageTag`** - Override the selected runtime preset's tag; registry/image/tag overrides remain independent and win over preset selection
-- **`EnableDockerSocket`** - Mounts `/var/run/docker.sock` so LocalStack can start its own containers (required for LocalStack Lambda support; default: `false`, and it carries security implications)
-- **`AdditionalEnvironmentVariables`** - Custom environment variables for advanced scenarios
 
 > **Enabled, preloaded and health-required services are different sets.** The package emits `EAGER_SERVICE_LOADING=1` and `SERVICES=<list>`, and requires every requested service to report `running`. Backend provider availability, mandatory dependencies and strict-loading settings can change the enabled set; this is not a guarantee that every unlisted service is unavailable. See [service loading](docs/CONFIGURATION.md#service-loading-strategy).
 
@@ -210,8 +185,8 @@ The `LocalStack.Aspire.Hosting` host automatically transfers LocalStack configur
 
 ## Features
 
-- **Auto-Configuration**: Single `UseLocalStack()` call automatically detects and configures all AWS resources
-- **Manual Configuration**: Fine-grained control with explicit `WithReference()` calls for each resource
+- **Auto-Wiring**: Declaring an enabled emulator configures every CloudFormation and CDK resource; no further call is needed
+- **Explicit References**: `WithReference(localStack)` gives a workload the emulator settings and a dashboard reference
 - **AWS Service Integration**: Works with CloudFormation templates, CDK stacks, and AWS service clients
 - **Automatic Fallback**: Falls back to real AWS services when LocalStack is disabled
 - **Container Lifecycle Management**: Configurable container with session/persistent lifetime options
@@ -242,10 +217,10 @@ dotnet add package LocalStack.Aspire.Hosting --prerelease --source github-locals
 
 ## Known Limitations
 
-- **`AddAWSDynamoDBLocal` cannot be combined with `UseLocalStack()`.** DynamoDB Local and LocalStack's DynamoDB are competing backends — data written to one is invisible to the other — so `UseLocalStack()` fails fast with a clear error instead of silently splitting DynamoDB state. Model DynamoDB through the CDK/CloudFormation path so LocalStack serves it, or drop `UseLocalStack()` to keep DynamoDB Local. Complementary compute emulators (Lambda, API Gateway, SQS/DynamoDB Streams pollers) remain fully supported.
+- **DynamoDB Local cannot run alongside an enabled LocalStack AWS cloud emulator.** To keep DynamoDB Local, disable or remove the emulator. See [supported combinations](docs/CONFIGURATION.md#supported-combinations).
 - **DynamoDB Streams event sources currently require `us-east-1`.** The AWS Lambda Test Tool's bundled AWS SDK signs requests for `us-east-1` whenever a custom endpoint (such as LocalStack) is configured, regardless of the configured region. LocalStack namespaces resources per signing region, so the stream poller only finds tables deployed to `us-east-1`. This is an upstream SDK defect; this package's configuration is correct and needs no change once the upstream fix ships. SQS event sources are not affected.
-- **Do not combine LocalStack.Client proxy configuration with `AWS_ENDPOINT_URL*`.** If `LocalStack__UseLocalStack=true`, LocalStack.Client configures an AWS SDK proxy. Native endpoint variables can also populate `ClientConfig.ServiceURL`, creating a mixed configuration where traffic follows the Client proxy while signing behavior follows the custom endpoint. On affected AWSSDK.Core versions, a request configured for a non-default region can silently be signed for `us-east-1`. This package does not automatically emit, remove, or overwrite `AWS_ENDPOINT_URL*` values on your service projects or AWS resources. (The internal SQS and DynamoDB Streams event-source helper resources are the exception: they are external Lambda Test Tool processes with no LocalStack.Client, so they are routed through `AWS_ENDPOINT_URL*` by design.) Use either the LocalStack.Client integration or an explicit native AWS SDK endpoint setup, not both. Bare AWS SDK custom-endpoint users are also subject to the upstream signing-region defect. See [LocalStack.Client #27](https://github.com/localstack-dotnet/localstack-dotnet-client/issues/27#issuecomment-4937111791) for the verified runtime matrix.
-- **The conflict warning is best-effort.** When the package can observe coexistence of LocalStack.Client proxy configuration and native `AWS_ENDPOINT_URL*` variables on the same workload, it emits a read-only warning via the resource logger. The warning does not add, remove, or overwrite environment values, and it sees the `LocalStack__*` settings the package adds to a referenced workload. It cannot observe environment callbacks appended after the package adapts that workload, which happens when the LocalStack connection string becomes available.
+- **Each workload gets one connection style.** .NET projects get the LocalStack.Client settings together with an `AWS_ENDPOINT_URL` and `AWS_REGION` that name the same emulator and region, and every other auto-wired workload gets the standard `AWS_ENDPOINT_URL` settings; a workload that carries conflicting settings fails to start. See [connection styles](docs/CONFIGURATION.md#connection-styles).
+- **An environment callback appended after the package's callbacks can override its settings.** See [workload callback precedence](docs/CONFIGURATION.md#conflicting-settings-stop-the-workload).
 
 ## Examples
 

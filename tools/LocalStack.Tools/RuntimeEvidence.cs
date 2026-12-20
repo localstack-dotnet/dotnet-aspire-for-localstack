@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
+using Aspire.Hosting.LocalStack.LocalStack;
 
 namespace LocalStack.Tools;
 
@@ -115,9 +116,24 @@ internal static class RuntimeEvidence
     internal static async Task<(JsonNode Manifest, JsonNode Images)> ReadInputsAsync(string root)
     {
         var manifest = await ReadAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json")).ConfigureAwait(false);
-        var images = await ReadAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json")).ConfigureAwait(false);
-        return (manifest, images);
+        return (manifest, new JsonObject
+        {
+            ["schema_version"] = 1,
+            ["images"] = new JsonObject
+            {
+                ["current"] = ImageRow(LocalStackRuntimeCatalog.Production.Current),
+                ["legacy"] = ImageRow(LocalStackRuntimeCatalog.Production.Legacy),
+            },
+        });
     }
+
+    private static JsonObject ImageRow(LocalStackRuntimeImage image) => new()
+    {
+        ["registry"] = image.Registry,
+        ["image"] = image.Image,
+        ["tag"] = image.Tag,
+        ["digest"] = image.Digest,
+    };
 
     internal static async Task<JsonNode> ReadAsync(string path)
     {

@@ -49,41 +49,21 @@ configuration by default. Their explicit `Playground__LocalStack__UseLegacy=true
 setting selects the token-free compatibility preset without changing the AWS
 identity. See [runtime selection](../../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
 
-This integration provides **two ways** to configure LocalStack with your AWS resources:
-
-### ⚡ Auto-Configure Approach (Recommended)
-
-**Single method configures everything automatically**
+Declaring an enabled LocalStack resource auto-wires the AWS resources. No further call is needed:
 
 ```csharp
 // 1. Add LocalStack container
-var localstack = builder.AddLocalStack("localstack", awsConfig, configureContainer: container => {
-    container.Lifetime = ContainerLifetime.Session;
-    container.LogLevel = LocalStackLogLevel.Debug;
-});
+var localstack = builder.AddLocalStack("localstack").WithReference(awsConfig)
+    .WithLifetime(ContainerLifetime.Session)
+    .WithLogLevel(LocalStackLogLevel.Debug);
 
-// 2. Add your AWS resources normally
+// 2. Add your AWS resources normally; the declaration above auto-wires them
 var awsResources = builder.AddAWSCloudFormationTemplate("resources", "app-resources.template")
     .WithReference(awsConfig);
-
-// 3. Auto-configure everything with one call
-builder.UseLocalStack(localstack);  // 🪄 Automatically detects and configures all AWS resources
 ```
 
-### 🔧 Manual Approach (Fine-grained Control)
-
-**Explicit reference management for each resource**
-
-```csharp
-// Manual LocalStack references (currently commented out in Program.cs files)
-var awsResources = builder.AddAWSCloudFormationTemplate("resources", "app-resources.template")
-    .WithReference(localstack);  // Manual LocalStack reference
-
-var project = builder.AddDotnetProject("Frontend", "../LocalStack.Provisioning.Frontend/LocalStack.Provisioning.Frontend.csproj")
-    .WithReference(localstack);  // Manual project reference
-```
-
-**💡 Hands-on Learning**: Both `Program.cs` files document the manual approach in comments. The CloudFormation AppHost has ready-to-uncomment `.WithReference(localstack)` lines; the CDK AppHost only describes the manual lines, so you add them by hand. Either way, comment out `builder.UseLocalStack(localstack);` first.
+The Frontend reads the stack outputs, so it also receives the LocalStack.Client
+settings. See [what auto-wiring covers](../../docs/CONFIGURATION.md#what-auto-wiring-covers).
 
 ## Getting Started
 
@@ -121,44 +101,11 @@ The `LocalStack.Aspire.Hosting` package provides seamless integration between .N
 
 ### Key Features
 
-- **Automatic Resource Detection**: Auto-configure all AWS resources with `UseLocalStack()`
-- **Manual vs Auto-Configure**: Choice between fine-grained control and convention-based setup
+- **Auto-Wiring**: Declaring an enabled LocalStack resource configures every CloudFormation and CDK resource
 - **Container Lifecycle Management**: Configurable container cleanup behavior
-- **Interface-Based Design**: Better type safety and abstraction with `ILocalStackResource`
 - **Service Configuration**: Automatic AWS SDK configuration for LocalStack endpoints
 - **Resource Provisioning**: Support for CloudFormation and CDK resource provisioning
-- **Bidirectional Tracking**: Annotation system for resource relationship visibility
 - **Development Experience**: Hot reload, logging, and debugging support
-
-### Switching Between Configuration Approaches
-
-Both `Program.cs` files are currently configured for **auto-configure mode**. To experiment with manual configuration:
-
-#### In CloudFormation AppHost
-
-```csharp
-// Comment out auto-configure
-// builder.UseLocalStack(localstack);
-
-// Uncomment manual references
-// .WithReference(localstack)
-```
-
-#### In CDK AppHost
-
-Only the bootstrap call is left as a comment here, so the manual references have to be written by hand:
-
-```csharp
-// Comment out auto-configure
-// builder.UseLocalStack(localstack);
-
-// Add the CDK bootstrap stack back (returns null when LocalStack is disabled)
-var cdkBootstrap = builder.AddAWSCDKBootstrapCloudFormationTemplateForLocalStack(localstack);
-
-// Then add these to the CDK stack and the Frontend project
-// .WithReference(localstack)
-// .WaitFor(cdkBootstrap!)
-```
 
 ## Frontend Application
 

@@ -1,11 +1,10 @@
-#pragma warning disable IDE0130
 // ReSharper disable CheckNamespace
 
-using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack;
-using Aspire.Hosting.LocalStack.Internal;
 
+#pragma warning disable IDE0130
 namespace Aspire.Hosting;
+#pragma warning restore IDE0130
 
 /// <summary>
 /// Fluent extension methods for <see cref="LocalStackHostingOptions"/>.
@@ -52,85 +51,51 @@ public static class LocalStackHostingOptionsExtensions
     /// <param name="options">The hosting options instance.</param>
     /// <param name="accessKeyId">The AWS access key ID.</param>
     /// <param name="secretAccessKey">The AWS secret access key.</param>
-    /// <param name="sessionToken">The AWS session token.</param>
+    /// <param name="sessionToken">The optional AWS session token.</param>
     /// <returns>The same <paramref name="options"/> instance for chaining.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="accessKeyId"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="secretAccessKey"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="sessionToken"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">Thrown when any credential argument is empty or whitespace.</exception>
+    /// <exception cref="ArgumentException">Thrown when a supplied credential argument is empty or whitespace.</exception>
     public static LocalStackHostingOptions WithCredentials(
         this LocalStackHostingOptions options,
         string accessKeyId,
         string secretAccessKey,
-        string sessionToken)
+        string? sessionToken = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(accessKeyId);
         ArgumentException.ThrowIfNullOrWhiteSpace(accessKeyId);
         ArgumentNullException.ThrowIfNull(secretAccessKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(secretAccessKey);
-        ArgumentNullException.ThrowIfNull(sessionToken);
-        ArgumentException.ThrowIfNullOrWhiteSpace(sessionToken);
+        if (sessionToken is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(sessionToken);
+        }
 
         options.AccessKeyId = accessKeyId;
         options.SecretAccessKey = secretAccessKey;
         options.SessionToken = sessionToken;
         return options;
     }
-}
-
-/// <summary>
-/// Fluent configuration for LocalStack container runtime selection.
-/// </summary>
-public static class LocalStackContainerOptionsExtensions
-{
-    /// <summary>
-    /// Selects an explicit container activation token above environment and host configuration.
-    /// </summary>
-    /// <param name="options">The container options.</param>
-    /// <param name="authToken">The activation token. Blank input suppresses lower-priority sources.</param>
-    /// <returns>The same <paramref name="options"/> instance for chaining.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is <see langword="null"/>.</exception>
-    public static LocalStackContainerOptions WithAuthToken(this LocalStackContainerOptions options, string authToken)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-
-        options.AuthTokenSource = LocalStackAuthTokenSource.FromLiteral(authToken);
-        return options;
-    }
 
     /// <summary>
-    /// Selects a deferred container activation parameter above environment and host configuration.
+    /// Sets the connection style every auto-wired workload gets unless it selects its own with <c>WithAwsConnectionStyle</c>.
     /// </summary>
-    /// <param name="options">The container options.</param>
-    /// <param name="authToken">The secret activation parameter. Its value is not resolved here.</param>
-    /// <returns>The same <paramref name="options"/> instance for chaining.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">Thrown when the parameter is not marked secret.</exception>
-    public static LocalStackContainerOptions WithAuthToken(
-        this LocalStackContainerOptions options,
-        IResourceBuilder<ParameterResource> authToken)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-
-        options.AuthTokenSource = LocalStackAuthTokenSource.FromParameter(authToken);
-        return options;
-    }
-
-    /// <summary>
-    /// Selects the legacy runtime preset without changing explicit container image overrides.
-    /// </summary>
-    /// <param name="options">The container options.</param>
-    /// <param name="enabled">Whether to select the legacy preset instead of the current preset.</param>
+    /// <param name="options">The hosting options instance.</param>
+    /// <param name="style">The connection style for every auto-wired workload.</param>
     /// <returns>The same <paramref name="options"/> instance for chaining.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="options"/> is <see langword="null"/>.</exception>
-    public static LocalStackContainerOptions WithLegacy(this LocalStackContainerOptions options, bool enabled = true)
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="style"/> is not a defined value.</exception>
+    public static LocalStackHostingOptions WithConnectionStyle(this LocalStackHostingOptions options, AwsConnectionStyle style)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (!Enum.IsDefined(style))
+        {
+            throw new ArgumentOutOfRangeException(nameof(style), style, "The connection style is not a defined value.");
+        }
 
-        options.RuntimePreset = enabled ? LocalStackRuntimePreset.Legacy : LocalStackRuntimePreset.Current;
+        options.ConnectionStyle = style;
         return options;
     }
 }
-#pragma warning restore IDE0130

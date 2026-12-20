@@ -31,6 +31,7 @@ public static class ToolApp
             {
                 ["check-source"] => await CheckSourceAsync(root, cancellation.Token).ConfigureAwait(false),
                 ["check-cdk-template"] => await CheckCdkTemplateAsync(root, cancellation.Token).ConfigureAwait(false),
+                ["check-image-drift"] => await CheckImageDriftAsync(cancellation.Token).ConfigureAwait(false),
                 ["package-version", var gitRef, var defaultBranch, var run, var output] =>
                     await PackageBuildVersion.WriteAsync(root, gitRef, defaultBranch, run, output, cancellation.Token).ConfigureAwait(false),
                 ["run-runtime", var runtime, var output] => await RunRuntimeAsync(root, runtime, output, null, cancellation.Token).ConfigureAwait(false),
@@ -43,6 +44,7 @@ public static class ToolApp
                     Usage:
                       check-source
                       check-cdk-template
+                      check-image-drift
                       package-version <git-ref> <default-branch> <run-number> <output-file>
                       run-runtime <current|legacy> <output-root> [<framework>]
                       validate-runtime <current-dir> <legacy-dir> [<framework>]
@@ -75,6 +77,13 @@ public static class ToolApp
         var version = await CdkTemplateVerification.VerifyAsync(root, cancellationToken).ConfigureAwait(false);
         await Console.Out.WriteLineAsync($"The embedded bootstrap template matches aws-cdk {version}.".AsMemory(), cancellationToken).ConfigureAwait(false);
         return 0;
+    }
+
+    private static async Task<int> CheckImageDriftAsync(CancellationToken cancellationToken)
+    {
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true };
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        return await DockerHubReleaseDrift.CheckAsync(client, Console.Out, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<int> CheckSourceAsync(string root, CancellationToken cancellationToken)

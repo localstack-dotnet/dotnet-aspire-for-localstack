@@ -55,10 +55,31 @@ public sealed class RuntimeToolingTests : IDisposable
         }, framework: OtherFramework);
 
         await Assert.That(exitCode).IsEqualTo(0);
-        var observed = await RuntimeEvidence.ValidateAsync(Output(), "legacy", "revision", Manifest(), Images(), OtherFramework);
+        var (_, images) = await RuntimeEvidence.ReadInputsAsync(Path.Combine(_directory.FullName, "root"));
+        var observed = await RuntimeEvidence.ValidateAsync(Output(), "legacy", "revision", Manifest(), images, OtherFramework);
         await Assert.That(observed).Contains(("Example.Tests", "Works", null));
-        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(Output(), "legacy", "revision", Manifest(), Images(), FixtureFramework); })
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(Output(), "legacy", "revision", Manifest(), images, FixtureFramework); })
             .ThrowsExactly<InvalidDataException>();
+    }
+
+    [Test]
+    [Arguments("current", LocalStackContainerImageTags.Tag)]
+    [Arguments("legacy", LocalStackContainerImageTags.LegacyTag)]
+    public async Task Evidence_Inputs_Use_The_Owned_Image_Without_An_Image_File(string runtime, string tag)
+    {
+        Directory.CreateDirectory(Path.Combine(_directory.FullName, ".github/scripts"));
+        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, ".github/scripts/common_runtime_tests.json"), Manifest().ToJsonString());
+
+        var (_, images) = await RuntimeEvidence.ReadInputsAsync(_directory.FullName);
+        var expected = new JsonObject
+        {
+            ["registry"] = LocalStackContainerImageTags.Registry,
+            ["image"] = LocalStackContainerImageTags.Image,
+            ["tag"] = tag,
+            ["digest"] = null,
+        };
+
+        await Assert.That(JsonNode.DeepEquals(images["images"]?[runtime], expected)).IsTrue();
     }
 
     [Test]
@@ -67,6 +88,69 @@ public sealed class RuntimeToolingTests : IDisposable
         var exitCode = await RunFixtureAsync(async (info, _) =>
         {
             await Assert.That(info.Environment["PATH"]).IsEqualTo(Environment.GetEnvironmentVariable("PATH"));
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        });
+
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("AWS_SHARED_CREDENTIALS_FILE")]
+    [Arguments("AWS_CONFIG_FILE")]
+    public async Task Runtime_Child_Reads_An_Empty_AWS_Profile_File_Owned_By_The_Run(string variable)
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            var scratch = Path.GetDirectoryName(info.Environment["GITHUB_STEP_SUMMARY"]!)!;
+            var path = info.Environment.TryGetValue(variable, out var value) ? value ?? string.Empty : string.Empty;
+
+            await Assert.That(path).IsNotEmpty();
+            await Assert.That(Path.GetDirectoryName(path)).IsEqualTo(scratch);
+            await Assert.That(File.Exists(path)).IsTrue();
+            await Assert.That(new FileInfo(path).Length).IsEqualTo(0L);
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        });
+
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Runtime_Child_Does_Not_Inherit_Other_AWS_Variables()
+    {
+        const string sentinel = "AWS_SYNTHETIC_INHERITED_CHECK";
+        var startInfo = new ProcessStartInfo();
+        startInfo.Environment[sentinel] = "synthetic";
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            await Assert.That(info.Environment.ContainsKey(sentinel)).IsFalse();
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        }, startInfo: startInfo);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Rejects_A_Successful_Test_Command_Without_A_Report()
+    {
+        var failure = await Assert.That(() => RunFixtureAsync((_, _) => Task.FromResult((0, string.Empty))))
+            .ThrowsExactly<InvalidDataException>();
+
+        await Assert.That(failure?.Message).Contains("runtime.trx");
+        var record = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(Output(), "profile-run.json")))!;
+        await Assert.That(record["status"]!.GetValue<string>()).IsEqualTo("failed");
+    }
+
+    [Test]
+    public async Task Runs_Dotnet_Test_Directly_With_The_Standard_Session_Timeout()
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            await Assert.That(info.FileName).IsEqualTo("dotnet");
+            await Assert.That(info.ArgumentList[0]).IsEqualTo("test");
+            await Assert.That(info.ArgumentList[info.ArgumentList.IndexOf("--timeout") + 1]).IsEqualTo("20m");
             await EmitReportsAsync(info);
             return (0, string.Empty);
         });
@@ -1014,19 +1098,17 @@ public sealed class RuntimeToolingTests : IDisposable
 
     private async Task<int> RunFixtureAsync(Func<ProcessStartInfo, CancellationToken, Task<(int, string)>> execute,
         string? destination = null, Func<string[], Task<string>>? git = null, TimeSpan? stepLimit = null,
-        string framework = FixtureFramework, CancellationToken cancellationToken = default)
+        string framework = FixtureFramework, ProcessStartInfo? startInfo = null, CancellationToken cancellationToken = default)
     {
         var root = _directory.CreateSubdirectory("root").FullName;
         Directory.CreateDirectory(Path.Combine(root, ".github/scripts"));
-        Directory.CreateDirectory(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure"));
         await File.WriteAllTextAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json"), Manifest().ToJsonString(), cancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json"), Images().ToJsonString(), cancellationToken);
         return await RuntimeRunner.RunAsync(root, "legacy", Output(), framework, Secret, destination, (info, token) =>
         {
             _scratch.Add(Path.GetDirectoryName(info.Environment["GITHUB_STEP_SUMMARY"]!)!);
             return execute(info, token);
         }, git ?? (args => Task.FromResult(args[0] == "rev-parse" ? "revision" : "")),
-            stepLimit ?? RuntimeRunner.StepLimit, cancellationToken);
+            stepLimit ?? RuntimeRunner.StepLimit, startInfo, cancellationToken);
     }
 
     private static async Task EmitReportsAsync(ProcessStartInfo info)
@@ -1035,9 +1117,16 @@ public sealed class RuntimeToolingTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(reports, "runtime.trx"), Report());
         Directory.CreateDirectory(Path.Combine(reports, "nested"));
         var receipt = JsonNode.Parse("""
-            {"schema_version":2,"runtime_id":"legacy","scenario_group":"lambda","image":{"registry":"docker.io","image":"localstack/localstack","tag":"legacy-tag","digest":null}}
+            {"schema_version":2,"runtime_id":"legacy","scenario_group":"lambda"}
             """)!;
         receipt["execution_id"] = info.Environment["LOCALSTACK_TEST_EXECUTION_ID"];
+        receipt["image"] = new JsonObject
+        {
+            ["registry"] = LocalStackContainerImageTags.Registry,
+            ["image"] = LocalStackContainerImageTags.Image,
+            ["tag"] = LocalStackContainerImageTags.LegacyTag,
+            ["digest"] = null,
+        };
         await File.WriteAllTextAsync(Path.Combine(reports, "nested", "legacy-image-one.json"), receipt.ToJsonString());
     }
 

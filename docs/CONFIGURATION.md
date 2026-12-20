@@ -1,27 +1,29 @@
 # LocalStack Configuration Guide
 
-This guide covers LocalStack configuration for Aspire 17 AppHosts targeting .NET 10. The 13.x hosting integration no longer receives updates. When migrating, replace the removed Client-shaped AppHost APIs as described in the [changelog](../CHANGELOG.md). Referenced workloads still receive the `LocalStack__*` settings used by LocalStack.Client.
+This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting integration no longer receives updates. See the [upgrade guide](UPGRADING.md) to migrate an existing AppHost. Declaring an enabled emulator [auto-wires the AWS resources](#what-auto-wiring-covers) and every workload that could reach AWS, each with one [connection style](#connection-styles).
 
 ## Quick Reference
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `EagerLoadedServices` | `IReadOnlyCollection<AwsService>` | `[]` (empty) | AWS services to pre-load at container startup |
-| `Lifetime` | `ContainerLifetime` | `Session` | Container lifecycle behavior |
-| `Port` | `int?` | `null` | Static port mapping for LocalStack container |
-| `ContainerRegistry` | `string?` | `null` (`docker.io`) | Custom container registry |
-| `ContainerImage` | `string?` | `null` (`localstack/localstack`) | Custom container image name |
-| `ContainerImageTag` | `string?` | `null` (selected runtime preset) | Custom container image tag/version |
-| `EnableDockerSocket` | `bool` | `false` | Mount Docker socket for Lambda support |
-| `DebugLevel` | `int` | `0` | LocalStack DEBUG flag (0 or 1) |
-| `LogLevel` | `LocalStackLogLevel` | `Error` | LocalStack LS_LOG level |
-| `AdditionalEnvironmentVariables` | `IDictionary<string, string>` | `{}` (empty) | Custom environment variables |
+| `WithEagerServices` | Service names | None | AWS services to pre-load at container startup |
+| `WithLifetime` | `ContainerLifetime` | `Session` | Container lifecycle behavior |
+| `WithEndpoint("http", …)` | Endpoint options | See [port configuration](#port-configuration) | Host port mapping |
+| `WithImage`, `WithImageRegistry`, `WithImageTag` | Image, registry, tag | Selected runtime preset | Override the selected image |
+| `WithDockerSocket` | — | Not mounted | Mount Docker socket for Lambda support |
+| `WithLogLevel` | `LocalStackLogLevel` | `Error` | LocalStack `LS_LOG` level |
+| `WithEnvironment` | Name and value | No `DEBUG` setting | Set `DEBUG` or other container environment variables |
+| `WithAwsConnectionStyle` (on a workload) | `AwsConnectionStyle` | By workload type | Select the workload's [connection style](#connection-styles) |
 
 ## Host Configuration
 
 Host-level LocalStack settings control whether the LocalStack resource is created and how it authenticates. These use the canonical `Aspire:Hosting:LocalStack` configuration section.
 
-> **LocalStack is disabled by default.** `LocalStackHostingOptions.Enabled` defaults to `false`, so until you opt in `AddLocalStack` returns `null`, `UseLocalStack(null)` is a no-op, and no container starts. Every `configureContainer` example in this guide assumes that opt-in is already in place. Opt in one of three ways: set `Aspire:Hosting:LocalStack:Enabled` to `true` in configuration (shown below), set the legacy `LocalStack:UseLocalStack` to `true`, or pass a `configureOptions` callback that calls `.WithEnabled(true)`.
+`AddLocalStack` is **enabled by default** and always returns a builder. Set
+`Aspire:Hosting:LocalStack:Enabled=false` or call `options.WithEnabled(false)` to turn
+it off. The returned resource then has `IsEnabled == false` and is not added to
+the model. No container or health check is registered, nothing is auto-wired, and
+`WithReference(localStack)` does nothing.
 
 ### Canonical Configuration
 
@@ -34,7 +36,7 @@ Host-level LocalStack settings control whether the LocalStack resource is create
         "Region": "us-east-1",
         "AccessKeyId": "accessKey",
         "SecretAccessKey": "secretKey",
-        "SessionToken": "token"
+        "ConnectionStyle": "AwsSdk"
       }
     }
   }
@@ -48,51 +50,365 @@ Aspire__Hosting__LocalStack__Enabled=true
 Aspire__Hosting__LocalStack__Region=us-east-1
 Aspire__Hosting__LocalStack__AccessKeyId=accessKey
 Aspire__Hosting__LocalStack__SecretAccessKey=secretKey
-Aspire__Hosting__LocalStack__SessionToken=token
+Aspire__Hosting__LocalStack__ConnectionStyle=AwsSdk
 ```
 
-> **Migration note:** The legacy `LocalStack:*` section (e.g. `"LocalStack": { "UseLocalStack": true }`) remains supported for backward compatibility. Canonical `Aspire:Hosting:LocalStack:*` settings take precedence when both are present. New projects should use the canonical section.
+`ConnectionStyle` is optional. Leave it unset to [select the style by workload type](#selecting-a-style).
+
+The legacy AppHost `LocalStack:*` section is ignored. Its presence produces one
+AppHost warning before startup. It remains a separate, valid section for
+workloads that configure LocalStack.Client themselves.
 
 ### C# Callback Configuration
 
 Hosting options can also be set programmatically in the `AddLocalStack` callback:
 
 ```csharp
-var localStack = builder.AddLocalStack(
-    "localstack",
-    awsConfig,
-    options => options
-        .WithEnabled(true)
-        .WithRegion("us-east-1")
-        .WithCredentials("accessKey", "secretKey", "token"),
-    container => container.Lifetime = ContainerLifetime.Session);
+var localStack = builder.AddLocalStack(configure: options => options
+        .WithRegion("eu-west-1")
+        .WithCredentials("accessKey", "secretKey"))
+    .WithReference(awsConfig);
 ```
 
-Options are resolved from lowest to highest precedence: built-in defaults, the legacy `LocalStack:*` section, the canonical `Aspire:Hosting:LocalStack:*` section, the `configureOptions` callback, and finally `IAWSSDKConfig.Region`. The callback therefore overrides configuration file values, but an `awsConfig` that carries a region overrides the callback's region.
+The AppHost binds `Aspire:Hosting:LocalStack` first, then runs `configure`. If
+`Region` is still unset, `WithReference(awsConfig)` supplies its region, or
+LocalStack uses `us-east-1` when neither source supplies one. The reference
+supplies only a region, not an AWS profile or credentials.
+
+`SessionToken` is optional and separate from container activation. When omitted:
+
+- AppHost AWS SDK clients use basic credentials with the configured access and secret keys.
+- Event-source pollers and every auto-wired host process (project, executable, AWS local tool) receive an empty `AWS_SESSION_TOKEN`. A host process inherits the AppHost's environment; the empty value stops it from pairing an inherited session token with the emulator's keys. The AWS SDK treats an empty token as no token.
+- Auto-wired containers, which inherit nothing, receive no `AWS_SESSION_TOKEN`.
+- The package omits `LocalStack__Session__AwsSessionToken` from the Client settings so LocalStack.Client can apply its own default.
+
+An explicit session token is used by the SDK clients and passed to the pollers and every auto-wired workload.
+
+## Supported Combinations
+
+The composition guard runs before resource startup and provisioning in run
+mode. It does not run in publish mode. LocalStack is the AWS cloud emulator
+backend of this package today. The guard also recognizes the AWS emulator of
+`CommunityToolkit.Aspire.Hosting.Floci` (`AddFlociAws`). It does not detect
+other third-party emulators.
+
+| Run-mode composition | Result |
+| --- | --- |
+| One enabled AWS cloud emulator | Allowed. The emulator [auto-wires](#what-auto-wiring-covers) the AWS resources. |
+| One enabled AWS cloud emulator and AWS local tools, such as Lambda tooling | Allowed. |
+| One enabled AWS cloud emulator and other disabled declarations | Allowed. The enabled emulator remains in use. |
+| Two or more enabled AWS cloud emulators | Rejected before startup. |
+| One enabled AWS cloud emulator and the CommunityToolkit Floci AWS emulator (`AddFlociAws`) | Rejected before startup. The error names both resources; use one AWS emulator per AppHost. The toolkit's Floci Azure and GCP emulators are not AWS emulators and are allowed. |
+| One enabled AWS cloud emulator and DynamoDB Local | Rejected before startup. The LocalStack.Client connection style cannot send just DynamoDB to another endpoint, and tables declared in a CloudFormation or CDK stack exist only in the cloud emulator. |
+| One enabled AWS cloud emulator and concurrent hosted-service startup (`HostOptions.ServicesStartConcurrently = true`, in code or configuration) | Rejected before any hosted service starts, because the AWS cloud emulator needs sequential hosted-service startup: with concurrent startup, the host still starts Aspire's orchestrator, and with it DCP, after the package's pre-orchestrator inspection fails. |
+| Only disabled emulator declarations, with or without DynamoDB Local | Allowed. There is no emulator container or LocalStack auto-wire. AWS resources use their configured AWS account; DynamoDB Local keeps its own explicit references. |
+
+For a supported run-mode combination, startup drops waits that target disabled
+emulators, even when another emulator is enabled. Waits on enabled or unrelated
+resources remain in place. All disabled declarations appear in one startup log
+entry, each with its own enablement key. If none is enabled, the entry reads
+`AWS cloud emulator '<name>' is disabled (Aspire:Hosting:LocalStack:Enabled=false); AWS resources use the configured AWS account`
+for a single disabled LocalStack declaration. Otherwise it names the emulator
+that remains enabled. The entry lists the dropped waits, or says that none were
+dropped. Publish mode does not emit this entry.
+
+## What Auto-Wiring Covers
+
+In run mode, an enabled emulator auto-wires these resources, whichever order
+they are declared in. No call on the resource is needed:
+
+| Resource | What the package does |
+| --- | --- |
+| CloudFormation template (`AddAWSCloudFormationTemplate`) | Waits for the emulator, and provisions through a CloudFormation client whose service URL is the emulator's host endpoint, signed for the emulator region with its credentials. |
+| Imported CloudFormation stack (`AddAWSCloudFormationStack`) | The same client; the stack is read, not changed. |
+| CDK stack (`AddAWSCDKStack`) | The same client, a profileless AWS SDK configuration pinned to the emulator region, and the CDK bootstrap stack described below. |
+| Lambda SQS and DynamoDB Streams event-source pollers | Wait for the emulator and receive `AWS_ENDPOINT_URL` (plus the DynamoDB and DynamoDB Streams service endpoints for the Streams poller), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and `AWS_DEFAULT_REGION` for the emulator. |
+| Every project and executable, and containers with a signal | One [connection style](#connection-styles) each, chosen by [reach](#auto-wire-by-reach). |
+| The Lambda test tool and the API Gateway emulator | Credentials, region, `AWS_EC2_METADATA_DISABLED=true`, empty profile masks, and an empty `AWS_SESSION_TOKEN` when none is configured; no endpoint and no `LocalStack__` settings. They ignore `WithAwsConnectionStyle`. |
+| A workload with `WithReference(localStack)` | Waits for the emulator and shows the reference on the dashboard. A container is auto-wired by the reference. No connection string is added. |
+
+Because the CloudFormation client targets the emulator's own address, the
+dashboard shows no AWS console link for these resources.
+
+See [workload callback precedence](#conflicting-settings-stop-the-workload)
+for how the package's settings and callbacks interact with `WithEnvironment`.
+
+The emulator is an endpoint resource, not a connection string. AppHost code
+that needs its address uses `GetEndpoint("http")` on the builder, or
+`app.GetEndpoint("localstack", "http")` in a test.
+
+### CDK bootstrap
+
+In run mode, with an enabled emulator and an official `AddAWSCDKStack`, the
+package adds one `CDKBootstrap` template. Aspire.Hosting.AWS deploys it into the
+emulator before provisioning any CDK stack. The name is reserved in that model
+for both the logical resource and the physical stack. Publish mode does not add
+the bootstrap.
+
+On a persistent emulator, Aspire.Hosting.AWS updates a different
+`CDKBootstrap` stack to the bundled template, as in 13.x. Upstream compares
+the `AspireAppHost_SHA256` digest of the template, parameters and tags, not the
+`BootstrapVersion` output.
+
+| Existing stack | What Aspire.Hosting.AWS does |
+| --- | --- |
+| Absent or `DELETE_COMPLETE` | Submits a `CREATE` change set. |
+| `CREATE_COMPLETE`, `UPDATE_COMPLETE` or `UPDATE_ROLLBACK_COMPLETE` | Reuses a matching digest without a write. Otherwise submits an `UPDATE` change set, even for a newer bootstrap version. A recognized no-changes result reuses the stack. |
+| `ROLLBACK_COMPLETE` | Deletes the stack, waits for deletion, then submits a `CREATE` change set. `ROLLBACK_IN_PROGRESS` is checked again after it settles. |
+| `REVIEW_IN_PROGRESS` | Attempts a new `CREATE` change set without deleting the review stack first. |
+| `DELETE_IN_PROGRESS` | Waits for deletion, then submits a `CREATE` change set. |
+| Other states, including `CREATE_IN_PROGRESS` or `UPDATE_IN_PROGRESS` | Reports an invalid state for updating. |
+
+If provisioning fails, the bootstrap reaches `FailedToStart` so the CDK
+stacks stop waiting and fail, with the dashboard on or off. Provisioning runs
+once per AppHost start; another emulator-ready event does not retry it.
+
+## Connection Styles
+
+Each auto-wired workload gets exactly one connection style. LocalStack.Client
+settings and standard AWS SDK settings that name different endpoints or regions
+would misroute a workload silently, because the two resolve endpoints
+differently. Every setting the package writes to a workload names one emulator
+and one region.
+
+| Style | For | What the workload reaches |
+| --- | --- | --- |
+| `LocalStackClient` | .NET projects, by default | The emulator through LocalStack.Client. |
+| `AwsSdk` | Every other auto-wired workload, by default | The emulator through the standard AWS SDK endpoint setting. |
+| `Contained` | Workloads you select | Neither the emulator nor the real cloud with an identity the AppHost provides. |
+
+### What each style writes
+
+Every value comes from the emulator: endpoints are resolved in each consumer's
+own network, so a host process gets the host address and port and a container
+gets the emulator's container-network address and container port.
+
+| Setting | `LocalStackClient` | `AwsSdk` | `Contained` | AWS local tool |
+| --- | --- | --- | --- | --- |
+| `LocalStack__UseLocalStack` | `True` | `False` | `False` | not written |
+| `LocalStack__Session__AwsAccessKeyId`, `__AwsAccessKey`, `__RegionName`, `LocalStack__Config__LocalStackHost`, `__UseSsl`, `__EdgePort` | written | not written | not written | not written |
+| `LocalStack__Session__AwsSessionToken` | only with a session token | not written | not written | not written |
+| `AWS_ENDPOINT_URL` | the emulator URL | the emulator URL | not written | not written |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | written | written | written | written |
+| `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
+| `AWS_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
+| `AWS_EC2_METADATA_DISABLED` | `true` | `true` | `true` | `true` |
+| `AWS_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName` | `AWS_PROFILE` and `AWS__Profile` set empty, plus any present spelling of `AWS:Profile` or `AWS:AWSProfileName` (and `AWS_PROFILE` case variants on Windows), on host processes; all three removed on containers | the same | the same | masked like host processes |
+
+Every region setting the package writes, `AWS_REGION`, `AWS__Region` and
+`LocalStack__Session__RegionName`, has the same value: the emulator region. The
+two styles that write `AWS_ENDPOINT_URL`, `LocalStackClient` and `AwsSdk`, always
+write `AWS_REGION` next to it. With an explicit endpoint the AWS SDK for .NET
+takes the S3 bucket location from `AWS_REGION` or the profile, not from the
+client, so a missing `AWS_REGION` would let an ambient region decide where
+buckets are created. The endpoint value is never empty.
+
+The package never writes `LocalStack__Config__UseLegacyPorts`; LocalStack.Client
+uses its own default, and the edge port setting carries the allocated port.
+
+### One emulator in both setting families
+
+| Standard setting | Identical to |
+| --- | --- |
+| `AWS_ENDPOINT_URL` | the URL that `LocalStack__Config__LocalStackHost` and `LocalStack__Config__EdgePort` spell, in the consumer's own network |
+| `AWS_REGION` and `AWS__Region` | `LocalStack__Session__RegionName` |
+
+The `LocalStackClient` style lets LocalStack.Client and plain AWS SDK code in
+one workload reach the same emulator; see the
+[hosting model](architecture/hosting-model.md#connection-styles-are-written-by-one-owner).
+
+### Auto-wire by reach
+
+A workload can reach a real cloud only with an identity. Host processes inherit
+the AppHost's environment and the developer's identity; containers inherit none.
+
+- **Every project and executable** is auto-wired, with or without a reference:
+  `AddProject`, `AddCSharpApp`, `AddDotnetProject`, `AddExecutable`, and the
+  JavaScript, Python, Go, Java and Rust app resources. The package adds no wait
+  and no dashboard relationship, so such a workload starts even while the
+  emulator is unhealthy.
+  Aspire's hidden docked-terminal host is auto-wired as a host process; an AWS CLI
+  running in an attached host shell uses that shell's emulator settings.
+- **A container** is auto-wired only on a signal: `WithReference(localStack)`,
+  `WithAwsConnectionStyle(...)`, `WithReference(awsConfig)`, a reference or a
+  wait to an AWS resource (the AWS integration's `WithReference(stack)` adds a
+  wait), or a Dockerfile build, which makes it application code. Other
+  containers, such as Redis or Postgres, receive nothing.
+- **The Lambda test tool and the API Gateway emulator** get the emulator's
+  credentials and region and never an endpoint setting: the tool's bundled AWS SDK
+  [signs custom-endpoint requests for the wrong region](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1).
+  They ignore `WithAwsConnectionStyle`.
+- **The event-source pollers** keep the settings in [the table above](#what-auto-wiring-covers).
+
+Each auto-wired workload logs one line naming its style and the reason, for
+example `host process`, `referenced AWS resource`, `Dockerfile build`,
+`AWS local tool` or `override`. Publish mode writes no emulator settings.
+
+### Selecting a style
+
+The first of these that applies wins:
+
+1. `WithAwsConnectionStyle(style)` on the workload.
+2. `options.WithConnectionStyle(style)` in the `AddLocalStack` callback, or
+   `Aspire:Hosting:LocalStack:ConnectionStyle` in configuration.
+3. The workload type: `LocalStackClient` for a .NET project, `AwsSdk` for every
+   other workload.
+
+```csharp
+var localStack = builder.AddLocalStack(configure: options => options.WithConnectionStyle(AwsConnectionStyle.AwsSdk));
+builder.AddProject<Projects.Api>("api").WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
+builder.AddProject<Projects.Reports>("reports").WithAwsConnectionStyle(AwsConnectionStyle.Contained);
+```
+
+`AwsConnectionStyle` lives in the `Aspire.Hosting.LocalStack` namespace.
+
+### Conflicting settings stop the workload
+
+The package owns the identity and endpoint settings of an auto-wired workload. It
+compares the settings already on the workload before it writes its own, and fails
+that workload's start when one of them conflicts:
+
+- an `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` or `AWS_SESSION_TOKEN` that
+  differs from the emulator's identity;
+- on `LocalStackClient`, an `AWS_ENDPOINT_URL` or `AWS_ENDPOINT_URL_<service>`
+  that points anywhere other than the emulator, except
+  `AWS_ENDPOINT_URL_BEDROCK_AGENTCORE`, which the AWS integration sets for a
+  service the emulator does not serve;
+- on `AwsSdk`, an `AWS_ENDPOINT_URL` that points anywhere other than the
+  emulator, or `LocalStack__UseLocalStack=true`.
+
+The error names the resource and the setting, never the value, and suggests
+`WithAwsConnectionStyle(AwsConnectionStyle.Contained)`, except for a contained
+workload and an AWS local tool, which ignores styles; their errors only ask to
+remove the setting. On `AwsSdk`, a global `AWS_ENDPOINT_URL` equivalent to
+the emulator endpoint in the workload's network is accepted. A deferred value
+is resolved before comparison. A raw `null` or a deferred `null` counts as
+absent; an explicitly empty string is invalid. For Windows host processes all
+case variants of the global key are checked, and only `AWS_ENDPOINT_URL` is
+written. On Linux, macOS, and in containers the check is case-sensitive. Select
+`Contained` to keep a custom global endpoint instead of receiving the emulator's.
+On `AwsSdk` and `Contained`, an
+`AWS_ENDPOINT_URL_<service>` that points elsewhere, for example at a MinIO
+container, is kept; on `LocalStackClient`, one that names the emulator is kept.
+The package adds its callbacks to workloads already in the model in its builder
+`BeforeStart` handler. It wires workloads added by later builder handlers in the
+DI phase of `BeforeStart`, then reconciles workloads added after that phase just
+before the orchestrator starts. A `WithEnvironment` callback registered before
+the package's callbacks is checked against the selected connection style. A
+callback appended after them, including by a later startup handler on an
+already-wired workload, is not checked and can override them.
+
+### AWS SDK style notes
+
+These apply to plain AWS SDK code in a workload that receives `AWS_ENDPOINT_URL`:
+every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
+
+- **Signing.** A custom endpoint needs `AWSSDK.Core` 4.0.102.6 or later to sign
+  for the configured region; see
+  [Upstream Watch](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1).
+- **S3 addressing.** An emulator endpoint has no per-bucket host names. Set
+  `ForcePathStyle = true` on S3 clients.
+- **Profiles.** On auto-wired projects and executables, the connection style
+  writes empty `AWS_PROFILE` and `AWS__Profile` values to override selections
+  from the AppHost environment or the model. It also empties any present spelling
+  of `AWS:Profile` or the legacy `AWS:AWSProfileName`, regardless of case or
+  whether it uses `:` or `__`. It leaves `ProfilesLocation` and
+  `AWSProfilesLocation` unchanged.
+  On Windows it also empties any spelling of `AWS_PROFILE` that differs only
+  in case, because native environment lookup there is case-insensitive. The AWS
+  SDK and `AWSSDK.Extensions.NETCore.Setup` treat empty selections as unset and
+  resolve the emulator's environment credentials. Containers do not inherit the
+  AppHost environment, so the package removes `AWS_PROFILE`, `AWS__Profile` and
+  `AWS__AWSProfileName` from the model without adding empty values. The Lambda
+  test tool, API Gateway emulator, and SQS and DynamoDB Streams event-source
+  pollers apply the same profile overrides as host workloads. A profile selected
+  by name in application code remains outside the package's reach.
+- **Service-specific endpoints.** The package relies on the global
+  `AWS_ENDPOINT_URL`. The only service-specific keys it writes are
+  `AWS_ENDPOINT_URL_DYNAMODB` and `AWS_ENDPOINT_URL_DYNAMODB_STREAMS`, for the
+  DynamoDB Streams poller, next to the global key. The AWS SDK for .NET builds
+  `AWS_ENDPOINT_URL_<service>` names with culture-sensitive case conversion:
+  under the `tr-TR` or `az` culture a service id with a lowercase `i`, such as
+  `Kinesis`, yields a dotted capital `İ`, and the SDK silently does not read your
+  `AWS_ENDPOINT_URL_KINESIS`. The global key is not affected.
+
+### What the guarantee covers
+
+With an enabled emulator in run mode, the AppHost assigns the emulator's
+identity to the workloads it auto-wires. The identity sentinel rejects
+the keys `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`,
+`AWS_PROFILE`, `AWS__Profile` and the legacy `AWS__AWSProfileName` in the model
+environment of other containers, even when a value is empty. It matches
+`AWS__Profile` and `AWS__AWSProfileName` case-insensitively. Native
+keys follow the host's environment name casing.
+
+For those containers, the sentinel also inspects the model's mount annotations.
+It rejects a bind source or container target with a `.aws` path segment, and a
+volume named `.aws`. Bind sources are compared case-insensitively on Windows and
+macOS, and case-sensitively on Linux. Container targets and volume names use
+case-sensitive matching.
+
+On any workload, the sentinel checks the model's `AWS_ENDPOINT_URL` and
+`AWS_ENDPOINT_URL_<SERVICE>` values when they are strings, `Uri` values, or
+reference expressions made entirely of literal text. It rejects endpoints at
+`amazonaws.com`, `amazonaws.com.cn`, `api.aws`, and their subdomains, including
+bare host names and host names with a port. For host processes, it also checks
+endpoint settings inherited from the AppHost environment. A same-name model
+setting that reaches the launch environment takes precedence. An empty string
+clears an inherited value; an empty literal reference expression does not,
+because Aspire drops it. Containers receive no AppHost environment settings
+through inheritance.
+
+The sentinel captures the endpoint key names and whether each points to a real
+AWS host once, at the first host workload environment evaluation that reaches
+the sentinel or in its hosted service's synchronous `StartAsync` after every
+`StartingAsync` has finished, whichever comes first. All host workloads share
+that classification, including on workload restart. Aspire copies the AppHost environment into DCP's
+launch configuration later, during the orchestrator's `StartAsync`, after DCP
+runtime and certificate preparation. A change between those two reads can make
+the sentinel's classification differ from what DCP inherits. Changes after
+DCP takes its copy do not affect the environment it passes to workloads.
+
+A violation during resource startup leaves the resource in `FailedToStart`;
+an early environment gather during `BeforeStartEvent` that reaches the sentinel
+throws on a violation and aborts AppHost startup if the exception propagates.
+If a workload's environment is gathered before the package attaches its
+callbacks, the early gather bypasses inspection and a later gather can lose
+previously evaluated settings. The cause is that
+[Aspire caches evaluated callbacks](upstream-watch.md#live-appending-an-environment-callback-after-a-gather-can-drop-settings).
+
+The sentinel does not inspect deferred values such as parameters and endpoint
+references, or callbacks added after the sentinel.
+Later launch configuration such as certificate trust, container runtime
+arguments, credentials in code or an image, and profiles selected in code are
+also outside the inspection.
 
 ## Runtime Selection and Container Activation
 
-These runtime and onboarding APIs were added in 13.6.0.
-
-The current preset selects `docker.io/localstack/localstack:2026.10.6`.
-`container.WithLegacy()` selects the explicitly supported token-free compatibility
-candidate `4.14.0`; `WithLegacy(false)` restores the current preference. Legacy
-selects the container image independently of the AppHost version. It does not
-promise every new capability or vendor backports.
+The default uses the current `docker.io/localstack/localstack` image.
+`WithLegacyRuntime()` selects the supported token-free legacy image. Both presets
+use fixed version tags from [the image tag declarations](../src/Aspire.Hosting.LocalStack/LocalStack/LocalStackContainerImageTags.cs),
+independent of the AppHost version. The legacy image does not include every new
+capability or vendor backport.
 
 ```csharp
-var localStack = builder.AddLocalStack(
-    "localstack", awsConfig: null,
-    options => options.WithEnabled(true),
-    container => container.WithLegacy());
+var localStack = builder.AddLocalStack().WithLegacyRuntime();
 ```
 
-Explicit non-null `ContainerRegistry`, `ContainerImage` and `ContainerImageTag`
-values override the selected preset independently, regardless of assignment order.
-A different mirror, image or floating tag is custom, not a verified legacy/current
-identity. There is no runtime registry lookup, automatic downgrade or real-AWS
-fallback. An explicit override that exactly matches the qualified current image
-still has the current image's activation requirement.
+Use Aspire's `WithImageTag(tag)` to select another tag, `WithImage(image, tag)`
+to select another image, or `WithImageRegistry(registry)` to select a mirror.
+Aspire's `WithImageSHA256` also remains available for explicit overrides. Select
+the preset first if the override sets a value equal to the default: Aspire does
+not record that write, so a later `WithLegacyRuntime()` can still change the
+default tag. [`WithImage(image)`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ContainerResourceBuilderExtensions.cs#L442-L483)
+without a tag or digest selects Aspire's `latest`; pass an explicit version tag to pin it.
+
+A different mirror, image or tag is custom, not a qualified preset. There is
+no runtime registry lookup, automatic downgrade or real-AWS fallback. The
+activation check captures the image after `BeforeStart` and all hosted-service
+`StartingAsync` callbacks, before Aspire prepares the container. Edits after
+preparation do not change the prepared image or how a restart is checked. An override
+that matches the qualified current image still requires activation.
 
 ### Activation Is Not AWS Identity
 
@@ -103,56 +419,82 @@ The package does not log in, manage accounts/licenses, install a CLI, or turn
 that token into AWS access keys, session credentials or Client workload settings.
 
 Provide `LOCALSTACK_AUTH_TOKEN` through the AppHost's secure configuration or
-environment, or pass an explicit source in the container callback:
+environment, or pass a secret parameter on the resource builder:
 
 ```csharp
 var activation = builder.AddParameter("localstack-activation", secret: true);
-var localStack = builder.AddLocalStack(
-    "localstack", awsConfig: null,
-    options => options.WithEnabled(true),
-    container => container.WithAuthToken(activation));
+var localStack = builder.AddLocalStack().WithAuthToken(activation);
 ```
 
-`WithAuthToken(string)` also accepts a value already obtained from secure
-configuration. Do not hardcode tokens or commit them to configuration files.
-The parameter overload requires `Secret == true` and retains the original
-resource without reading its value.
+Do not hardcode tokens or commit them to configuration files. `WithAuthToken`
+requires `Secret == true`. It retains the original parameter without reading
+its value. In run mode the package takes the token from the first of these
+sources:
 
-Package-owned source precedence is:
+1. The caller's secret parameter from `WithAuthToken`. A failed explicit
+   parameter does not fall back to AppHost configuration.
+2. Nonblank AppHost configuration at `LOCALSTACK_AUTH_TOKEN`. At `BeforeStart`
+   the package turns it into a secret parameter named `{name}-auth-token`. The
+   package truncates the resource-name prefix and trims trailing hyphens to fit
+   Aspire's 64-character limit. If the name is already in use, startup rejects
+   it. Pass a secret parameter explicitly with `WithAuthToken(parameter)`.
+3. A `LOCALSTACK_AUTH_TOKEN` value set with `WithEnvironment` on the LocalStack
+   resource. It is used only when neither of the first two sources exists.
 
-1. Last explicit `WithAuthToken` call, including a blank string.
-2. Exact `AdditionalEnvironmentVariables["LOCALSTACK_AUTH_TOKEN"]` entry.
-3. `builder.Configuration["LOCALSTACK_AUTH_TOKEN"]`, normally supplied by the
-   standard host environment/configuration providers.
-4. No binding.
+The package binds source 1 or 2 just before Aspire evaluates the container
+environment, after the AppHost's own `WithEnvironment` calls, including those
+made from a `BeforeStart` handler. If the environment then holds a
+`LOCALSTACK_AUTH_TOKEN` value from `WithEnvironment`, the package replaces it and
+writes one warning to the resource log for each start of the resource. The
+warning names the resource and the `WithEnvironment` source. It never contains
+the value. Remove the `WithEnvironment` call and keep `WithAuthToken` or
+configuration.
 
-An explicit empty/whitespace value suppresses lower-priority fallback. A failed
-explicit parameter never switches to an ambient token. Winning nonblank scalar
-inputs become private secret parameters with no published default; caller-owned
-secret parameters stay deferred. The package creates no automatic activation
-parameter/binding/guard when disabled or publishing, and does not remove
-caller-owned parameters used elsewhere. LocalStack itself remains excluded from
-the deployment manifest.
+The exception is a `WithEnvironment` value written after the package has added
+its binding. The package does not see it in time. When Aspire evaluates the
+environment with such a value, the outcome depends on the package's sources:
+with `WithAuthToken` or configuration, the later value overwrites the package's
+token; on the current image without another source, the start fails before the
+later value is applied, so it does not count. A value is too late when it is
+written:
 
-The exact known-current image gets a safe missing-binding error before any container
-is created: the resource reaches `FailedToStart`, and its log names the resource and
-`LOCALSTACK_AUTH_TOKEN`. `StartAsync` does not throw for it.
-Deferred bindings are left to Core's resolution/cancellation behavior;
-LocalStack validates actual token/license/entitlement validity. Legacy/custom
-images do not acquire an inferred token requirement, and supplied values are
-not stripped from them.
+- on an explicit-start resource: from any handler that runs after the
+  resource's endpoints are allocated, for example a `BeforeResourceStarted`
+  handler or another resource's `ConnectionStringAvailable` handler, or from an
+  endpoint-allocation handler registered after the package's;
+- on any other resource: from a `BeforeResourceStarted` handler registered after
+  the package's.
 
-Configure image/binding changes during ordinary model construction. Later generic
-Core environment calls retain their normal precedence, but deliberately injecting
-a raw string through `WithEnvironment` does not retroactively gain secret
-protection. Prefer a secret parameter. Hooks appended after this integration's
-finalization are outside the guard's ordering guarantee.
+The emulator is an endpoint resource and raises no `ConnectionStringAvailable`
+event of its own. On a persistent explicit-start resource, a value written after
+endpoint allocation, for example from a `BeforeResourceStarted` handler or from
+another resource's `ConnectionStringAvailable` handler, is not part of the
+container Aspire creates at application start, so the package's token stays until
+the environment is evaluated again, for example on a restart.
+
+A value written while the AppHost model is built, or from a `BeforeStart`
+handler, is in time. `WithAuthToken` and configuration have no such limit.
+
+The exact qualified current image needs one of the three sources. A
+`WithEnvironment` value that is empty or only whitespace counts as missing. A
+parameter or expression passed to `WithEnvironment` counts without the package
+resolving it. Without a source, the missing-token error comes before any
+container is created: the resource reaches `FailedToStart`, and its log names
+the resource and `LOCALSTACK_AUTH_TOKEN` and lists the configuration, parameter
+and legacy-runtime options. `StartAsync` does not throw for it.
+
+Legacy and custom images can start without an activation token and keep one
+when supplied. Configure image and activation settings during ordinary model
+construction. Aspire resolves the parameter value and LocalStack validates the
+token and entitlement.
+
+Disabled resources and publish mode do not run activation validation or create
+an automatic parameter or environment binding. The package does not remove
+caller-owned parameters. LocalStack itself stays out of the deployment manifest.
 
 Secret flags protect normal framework presentation, not host/container
-administrators, arbitrary object serialization or vendor logs. Scalar selection
-is snapshotted while building the AppHost; it is not hot credential rotation.
-Persistent-container reuse/recreation and rotation still need runtime acceptance;
-the package does not delete user data or license caches to make them work.
+administrators, arbitrary object serialization or vendor logs. This is not hot
+credential rotation; the package does not delete user data or license caches.
 
 ### Shared Runtime Validation and Trusted CI
 
@@ -186,8 +528,10 @@ uploading an unmasked report. The existing secret-free/unit upload path is retai
 Each run writes `profile-run.json` (`schema_version` 2). It records the execution-time
 revision, source cleanliness, target configuration, an `execution_id`, and the SHA-256 of `runtime.trx`
 and of every host image receipt. The integration tests receive the same id through
-`LOCALSTACK_TEST_EXECUTION_ID` and write it into each receipt. Receipts show model
-selection, not successful startup by themselves. The validator requires:
+`LOCALSTACK_TEST_EXECUTION_ID` and write it into each receipt. Runnable scenarios
+record the image DCP reported, not whether the resource became healthy. The
+composition-rejection scenario records the declared image because it never prepares
+a container. The validator requires:
 - both complete passing profiles;
 - a matching clean revision and configuration;
 - the same executed test identities;
@@ -253,11 +597,16 @@ dotnet tools/localstack-tool.cs -- verify-consumer artifacts/runtime-baseline-pa
 ```
 
 Supply one locally packed `LocalStack.Aspire.Hosting` archive. The check verifies
-the package hash and exercises the retained public contract with the candidate's
-assembly and dependency graph. Callers of the removed 13.x APIs must migrate and
-recompile. Restore caches and staged binaries are temporary; logs and hash
-evidence remain in the output directory. The check does not start services or
-replace runtime acceptance.
+the package hash, builds an independent consumer against the archive with the
+consumer fixture's own SDK and C# version, and runs it on the candidate's assembly
+and dependency graph. The consumer calls the 17.0 shape: a disabled and an enabled
+`AddLocalStack`, the LocalStack builder methods, and `WithReference` on a workload.
+Two negative controls must fail: a changed package checksum, and the same consumer
+run without the candidate assembly. There is no binary baseline: callers of the
+removed 13.x APIs must migrate and recompile, and a 17.0 binary baseline returns
+with the first stable 17.0.0. Restore caches and staged binaries are temporary; logs
+and hash evidence remain in the output directory. The check does not start
+services or replace runtime acceptance.
 
 ## Service Loading Strategy
 
@@ -279,45 +628,37 @@ var localstack = builder.AddLocalStack(); // No eager loading - uses lazy loadin
 
 ### Eager Loading
 
-Pre-loads specific AWS services during container startup. The container takes longer to start but subsequent requests have no cold-start latency.
+Requests that LocalStack load specific AWS services during container startup. The health check waits for each requested service to report `running`. This is a startup condition, not a guarantee that a particular operation will succeed.
 
 ```csharp
-builder.AddLocalStack("localstack", awsConfig: null, configureContainer: container =>
-{
-    container.EagerLoadedServices = [AwsService.Sqs, AwsService.DynamoDb, AwsService.S3];
-});
+builder.AddLocalStack().WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
 ```
 
 This sets the [`EAGER_SERVICE_LOADING=1`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) and [`SERVICES`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) environment variables automatically.
+
+Each nonempty `WithEagerServices` call replaces the previous list; it does not
+append to it. Calling it with no arguments leaves the existing list unchanged.
+Do not also set `SERVICES` or `EAGER_SERVICE_LOADING` with `WithEnvironment`.
+If both were configured during model construction, Aspire's environment
+evaluation rejects the conflicting key regardless of declaration order.
 
 > **Enabled, preloaded and health-required sets differ.** The package emits `SERVICES` and requests eager loading, but the selected backend applies its available-provider filtering, mandatory dependencies and strict-loading policy. Do not assume the list is an exact final allow-list across images. Package health still requires every requested service to report `running`; relaxing backend restrictions does not preload or health-check everything.
 
 **When to use:**
 
-- CI/CD pipelines (consistent startup, no cold-start flakiness)
-- Integration tests (eliminate service initialization variance)
+- CI/CD pipelines that need a named service before dependent workloads start
+- Integration tests that would otherwise trigger initialization on the first call
 - When you know exactly which services you'll use
 
 **Available Services:**
 
-You can eagerly load any AWS service supported by LocalStack. Common examples:
+Choose service keys reported by the selected LocalStack runtime. Common examples:
 
 ```csharp
-container.EagerLoadedServices =
-[
-    AwsService.Sqs,           // Simple Queue Service
-    AwsService.DynamoDb,      // DynamoDB
-    AwsService.S3,            // S3 Storage
-    AwsService.Sns,           // Simple Notification Service
-    AwsService.Lambda,        // Lambda Functions
-    AwsService.CloudFormation,// CloudFormation
-    AwsService.SecretsManager,// Secrets Manager
-    AwsService.Ssm,           // Systems Manager (Parameter Store)
-    // ... see LocalStack docs for full list
-];
+localStack.WithEagerServices(LocalStackServices.Sqs, LocalStackServices.Sns, "secretsmanager");
 ```
 
-For a complete list of supported services, check the [LocalStack health endpoint](https://docs.localstack.cloud/aws/capabilities/networking/internal-endpoints/#localstack-endpoints) at `/_localstack/health`.
+Inspect the [LocalStack health endpoint](https://docs.localstack.cloud/aws/capabilities/networking/internal-endpoints/#localstack-endpoints) at `/_localstack/health` for this instance's service states. Visible keys can vary by version and entitlement. A missing key cannot satisfy the health check. The response is not an operation coverage list.
 
 ## Container Lifetime
 
@@ -329,7 +670,7 @@ Container is created when the application starts and destroyed when it stops. Th
 
 ```csharp
 // Default - no need to set explicitly
-container.Lifetime = ContainerLifetime.Session;
+localStack.WithLifetime(ContainerLifetime.Session);
 ```
 
 **When to use:**
@@ -344,8 +685,12 @@ container.Lifetime = ContainerLifetime.Session;
 Container survives application restarts. Data may persist between debugging sessions depending on your configuration.
 
 ```csharp
-container.Lifetime = ContainerLifetime.Persistent;
+localStack.WithLifetime(ContainerLifetime.Persistent);
 ```
+
+Aspire reuses the container only while its configuration, including the host
+port, stays the same. See [port configuration](#port-configuration) for how the
+allocated port is kept across runs.
 
 **When to use:**
 
@@ -359,24 +704,20 @@ Controls how LocalStack's port is mapped from the container to the host machine.
 
 ### Default Behavior
 
-By default, port mapping depends on container lifetime:
-
-```csharp
-// Session lifetime (Default) - uses dynamic port assignment
-container.Lifetime = ContainerLifetime.Session;
-// Port will be: random available port
-
-// Persistent lifetime - uses default LocalStack port (4566)
-container.Lifetime = ContainerLifetime.Persistent;
-// Port will be: 4566
-```
+Aspire allocates a host port when none is set, even with persistent lifetime.
+LocalStack still listens on container port `4566`. For the default proxyless
+persistent endpoint, Aspire reuses its allocated host port from the AppHost's
+user secrets or the file designated by `ASPIRE_SECRETS_FILE`
+(with `DcpPublisher:RandomizePorts=false`). If it cannot persist a dynamic
+port, Aspire warns and may recreate the container on restart. Use a fixed host
+port or an explicitly proxied endpoint if that suits your AppHost better.
 
 ### Static Port Mapping
 
 You can explicitly specify a port to ensure predictable endpoint URLs:
 
 ```csharp
-container.Port = 4566; // Always use port 4566
+localStack.WithEndpoint("http", endpoint => endpoint.Port = 4566);
 ```
 
 ### When to Use Static Ports
@@ -400,12 +741,26 @@ If you encounter port conflicts:
 
 ```csharp
 // Option 1: Use a different static port
-container.Port = 4567;
+localStack.WithEndpoint("http", endpoint => endpoint.Port = 4567);
 
-// Option 2: Switch to Session lifetime for dynamic port assignment
-container.Lifetime = ContainerLifetime.Session;
-// Dynamic ports are used automatically when Lifetime = Session and Port is not set
+// Option 2: Remove the fixed port and let Aspire assign one.
 ```
+
+## Advertised Addresses
+
+With `SQS_ENDPOINT_STRATEGY=dynamic` (the default set by `AddLocalStack`),
+LocalStack derives each SQS `QueueUrl` from the request. A host workload
+receives the host address and mapped port it used; a workload on the container
+network receives the container address and target port it used. To choose a
+different strategy, call `WithEnvironment("SQS_ENDPOINT_STRATEGY", "standard")`
+after `AddLocalStack`.
+
+The package does not set `LOCALSTACK_HOST`. For URLs that depend on that
+setting, such as S3 virtual-host URLs, LocalStack keeps its own container view
+of its address: `localhost.localstack.cloud` on its gateway port, 4566, in the
+qualified legacy image. Those URLs are not guaranteed to work from workloads
+outside the emulator container. This SQS behavior does not configure the SDK
+endpoint for a workload.
 
 ## Custom Container Registry
 
@@ -420,73 +775,59 @@ Organizations often need to pull images from:
 - **Internal registries** (Azure Container Registry, AWS ECR) for air-gapped environments
 - **Custom builds** with organization-specific configurations
 
-### Configuration Properties
+### Image Overrides
 
-Three properties work together to specify the complete image location:
+Use Aspire's native image methods to specify the complete image location:
 
 ```csharp
-builder.AddLocalStack("localstack", awsConfig: null, configureContainer: container =>
-{
-    container.ContainerRegistry = "artifactory.company.com";  // Where to pull from
-    container.ContainerImage = "docker-mirrors/localstack/localstack";  // Image path
-    container.ContainerImageTag = "2026.10.6";  // Pin to a specific LocalStack version
-    container.WithAuthToken(activation);  // A mirror is a custom identity; the image still needs its token
-});
+builder.AddLocalStack()
+    .WithImage("docker-mirrors/localstack/localstack", "my-current-tag")
+    .WithImageRegistry("artifactory.company.com")
+    .WithAuthToken(activation);
 ```
 
 **Defaults:**
 
-- `ContainerRegistry`: `docker.io` (Docker Hub)
-- `ContainerImage`: `localstack/localstack`
-- `ContainerImageTag`: `2026.10.6`, the qualified current image: a fixed pin, not a floating `latest`. It requires a LocalStack activation token (see [Runtime Selection and Container Activation](#runtime-selection-and-container-activation)). `WithLegacy()` selects the token-free `4.14.0`, the last release before LocalStack moved from semver to calendar versions.
+- Registry: `docker.io` (Docker Hub)
+- Repository: `localstack/localstack`
+- Tag: the fixed, qualified current image, not a floating `latest`. See [Runtime Selection and Container Activation](#runtime-selection-and-container-activation) for the current and legacy presets.
 
-An image whose registry, path or tag differs from the qualified current image is a custom identity. The package does not check activation for custom images, but a current LocalStack image still needs `LOCALSTACK_AUTH_TOKEN`. Pass it with `WithAuthToken`.
+For activation, the exact current path and tag are recognized without a registry and with either `docker.io` or `index.docker.io`. The package does not check activation for custom images, but a current LocalStack image still needs `LOCALSTACK_AUTH_TOKEN`. Pass it with `WithAuthToken`.
 
 ### Common Scenarios
 
 #### Artifactory
 
 ```csharp
-container.ContainerRegistry = "artifactory.company.com";
-container.ContainerImage = "docker-local/localstack/localstack";
-container.ContainerImageTag = "2026.10.6";
-// Pulls: artifactory.company.com/docker-local/localstack/localstack:2026.10.6
+localStack.WithImage("docker-local/localstack/localstack", "my-tag")
+    .WithImageRegistry("artifactory.company.com");
 ```
 
 #### Azure Container Registry (ACR)
 
 ```csharp
-container.ContainerRegistry = "mycompany.azurecr.io";
-container.ContainerImage = "localstack/localstack";
-container.ContainerImageTag = "2026.10.6";
-// Pulls: mycompany.azurecr.io/localstack/localstack:2026.10.6
+localStack.WithImage("localstack/localstack", "my-tag")
+    .WithImageRegistry("mycompany.azurecr.io");
 ```
 
 #### AWS Elastic Container Registry (ECR)
 
 ```csharp
-container.ContainerRegistry = "123456789012.dkr.ecr.us-west-2.amazonaws.com";
-container.ContainerImage = "localstack/localstack";
-container.ContainerImageTag = "2026.10.6";
-// Pulls: 123456789012.dkr.ecr.us-west-2.amazonaws.com/localstack/localstack:2026.10.6
+localStack.WithImage("localstack/localstack", "my-tag")
+    .WithImageRegistry("123456789012.dkr.ecr.us-west-2.amazonaws.com");
 ```
 
 #### GitHub Container Registry (GHCR)
 
 ```csharp
-container.ContainerRegistry = "ghcr.io";
-container.ContainerImage = "myorg/localstack";
-container.ContainerImageTag = "custom-build-123";
-// Pulls: ghcr.io/myorg/localstack:custom-build-123
+localStack.WithImage("myorg/localstack", "custom-build-123").WithImageRegistry("ghcr.io");
 ```
 
 #### Pin to Specific Version
 
 ```csharp
 // Only override the tag to use a different LocalStack version
-container.ContainerImageTag = "2026.10.0";
-container.WithAuthToken(activation);
-// Pulls: docker.io/localstack/localstack:2026.10.0
+localStack.WithImageTag("my-tag").WithAuthToken(activation);
 ```
 
 Any tag other than the qualified current one is a custom identity. The package does not check activation for it, so check the image's own requirements. Every LocalStack image from `2026.03.0` on, `latest` included, requires `LOCALSTACK_AUTH_TOKEN`; pass it with `WithAuthToken`.
@@ -509,23 +850,7 @@ az acr login --name mycompany
 aws ecr get-login-password --region us-west-2 | docker login --username AWS --password-stdin 123456789012.dkr.ecr.us-west-2.amazonaws.com
 ```
 
-### Backward Compatibility
-
-All three properties are optional and default to the public Docker Hub image:
-
-```csharp
-// These are equivalent:
-builder.AddLocalStack();
-
-builder.AddLocalStack("localstack", awsConfig: null, configureContainer: container =>
-{
-    container.ContainerRegistry = "docker.io";
-    container.ContainerImage = "localstack/localstack";
-    container.ContainerImageTag = "2026.10.6"; // The qualified current image, spelled out
-});
-```
-
-An explicit override that exactly matches the qualified current image keeps the current image's activation requirement, so both forms need the token.
+An explicit override that exactly matches the qualified current image keeps that image's activation requirement.
 
 ## Logging and Debugging
 
@@ -534,12 +859,12 @@ An explicit override that exactly matches the qualified current image keeps the 
 Controls LocalStack's [`DEBUG`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) flag for increased log verbosity.
 
 ```csharp
-container.DebugLevel = 1; // Enable verbose logging
+localStack.WithEnvironment("DEBUG", "1");
 ```
 
-**Values:**
+The package does not set `DEBUG` by default. LocalStack accepts:
 
-- `0` (default): Standard log level
+- `0`: Standard log level
 - `1`: Increased log level with more verbose logs (useful for troubleshooting)
 
 ### Log Level
@@ -547,7 +872,7 @@ container.DebugLevel = 1; // Enable verbose logging
 Controls LocalStack's [`LS_LOG`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) environment variable.
 
 ```csharp
-container.LogLevel = LocalStackLogLevel.Debug;
+localStack.WithLogLevel(LocalStackLogLevel.Debug);
 ```
 
 **Available Levels:**
@@ -571,10 +896,12 @@ LocalStack Lambda requires access to Docker on the host to create containers for
 ### Enabling Docker Socket
 
 ```csharp
-container.EnableDockerSocket = true;
+localStack.WithDockerSocket();
 ```
 
-This mounts `/var/run/docker.sock` from the host into the LocalStack container, allowing it to manage Docker containers.
+This bind mounts `/var/run/docker.sock` and sets
+`DOCKER_HOST=unix:///var/run/docker.sock` in the LocalStack container. The
+package sets neither by default.
 
 ### When to use
 
@@ -585,20 +912,21 @@ This mounts `/var/run/docker.sock` from the host into the LocalStack container, 
 
 - Grants the LocalStack container access to Docker on the host
 - Only enable when specifically needed for Lambda or other container-based features
-- Default is `false` for security best practices
+- Not mounted unless the AppHost calls `WithDockerSocket()`
 
-**Note:** The [playground Lambda examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/lambda) use the AWS Lambda emulator (hybrid approach) and do not require this setting. Enable this only if you specifically need LocalStack's Lambda emulator.
+**Note:** The [playground Lambda examples](../playground/lambda) use the AWS Lambda test tool and do not require this setting.
 
 ## Advanced Environment Variables
 
 For advanced scenarios, you can pass custom environment variables to the LocalStack container:
 
 ```csharp
-container.AdditionalEnvironmentVariables["LOCALSTACK_AUTH_TOKEN"] = "your-auth-token";
-container.AdditionalEnvironmentVariables["PERSISTENCE"] = "1";
+localStack.WithAuthToken(activation).WithEnvironment("PERSISTENCE", "1");
 ```
 
-**Important:** Do not manually set `SERVICES` or `EAGER_SERVICE_LOADING` - these are managed automatically when using `EagerLoadedServices`. An exception will be thrown if conflicts are detected.
+**Important:** Use [activation configuration](#activation-is-not-aws-identity)
+for the activation token and [eager loading](#eager-loading) for `SERVICES` and
+`EAGER_SERVICE_LOADING`.
 
 **Common Use Cases:**
 
@@ -611,110 +939,100 @@ container.AdditionalEnvironmentVariables["PERSISTENCE"] = "1";
 ### Development (Fast Iteration)
 
 ```csharp
-builder.AddLocalStack("localstack", awsConfig: null, configureContainer: container =>
-{
-    // Default Session lifetime is fine for most development
-    container.LogLevel = LocalStackLogLevel.Warn;
-    // Use lazy loading for faster startup
-});
+builder.AddLocalStack().WithLogLevel(LocalStackLogLevel.Warn);
 ```
 
 ### Development (Container Reuse)
 
 ```csharp
-builder.AddLocalStack("localstack", awsConfig: null, configureContainer: container =>
-{
-    // Use Persistent to reuse container between runs
-    container.Lifetime = ContainerLifetime.Persistent;
-    container.LogLevel = LocalStackLogLevel.Warn;
-});
+builder.AddLocalStack().WithLifetime(ContainerLifetime.Persistent).WithLogLevel(LocalStackLogLevel.Warn);
 ```
 
 ### CI/CD
 
 ```csharp
-builder.AddLocalStack("localstack", awsConfig: null, configureContainer: container =>
-{
-    // Default Session lifetime is perfect for CI/CD
-    container.LogLevel = LocalStackLogLevel.Error;
-
-    // Eagerly load all services used in tests
-    container.EagerLoadedServices = [AwsService.Sqs, AwsService.DynamoDb, AwsService.S3];
-});
+builder.AddLocalStack().WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
 ```
 
 ### Enterprise with Private Registry
 
 ```csharp
-builder.AddLocalStack("localstack", awsConfig: null, configureContainer: container =>
-{
-    // Pull from private Artifactory
-    container.ContainerRegistry = "artifactory.company.com";
-    container.ContainerImage = "docker-local/localstack/localstack";
-    container.ContainerImageTag = "2026.10.6";
-    container.WithAuthToken(activation);
-
-    container.Lifetime = ContainerLifetime.Persistent;
-    container.LogLevel = LocalStackLogLevel.Warn;
-
-    // Use static port for consistency with other tools
-    container.Port = 4566;
-});
+builder.AddLocalStack()
+    .WithImage("docker-local/localstack/localstack", "my-current-tag")
+    .WithImageRegistry("artifactory.company.com")
+    .WithAuthToken(activation)
+    .WithLifetime(ContainerLifetime.Persistent)
+    .WithLogLevel(LocalStackLogLevel.Warn)
+    .WithEndpoint("http", endpoint => endpoint.Port = 4566);
 ```
 
 ### Debugging
 
 ```csharp
-builder.AddLocalStack("localstack", awsConfig: null, configureContainer: container =>
-{
-    // Default Session lifetime - clean state for each debug session
-    container.LogLevel = LocalStackLogLevel.Debug;
-    container.DebugLevel = 1;
-
-    // Use static port for easier debugging
-    container.Port = 4566;
-
-    // Eagerly load to see startup issues
-    container.EagerLoadedServices = [AwsService.Sqs];
-});
+builder.AddLocalStack()
+    .WithLogLevel(LocalStackLogLevel.Debug)
+    .WithEnvironment("DEBUG", "1")
+    .WithEndpoint("http", endpoint => endpoint.Port = 4566)
+    .WithEagerServices(LocalStackServices.Sqs);
 ```
 
 ### Integration Testing
 
 ```csharp
-builder.AddLocalStack("localstack", awsConfig: null, configureContainer: container =>
-{
-    // Default Session lifetime - perfect for isolated test runs
-    container.LogLevel = LocalStackLogLevel.Error;
-
-    // Dynamic ports by default - allows parallel test runs without conflicts
-
-    // Eagerly load services to avoid cold-start variance
-    container.EagerLoadedServices = [AwsService.Sqs, AwsService.DynamoDb];
-});
+builder.AddLocalStack().WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb);
 ```
 
 ## Troubleshooting
 
 ### Environment Variable Conflicts
 
-If you get an error about environment variable conflicts:
+If startup reports an environment variable conflict:
 
 ```text
-InvalidOperationException: Cannot set 'SERVICES' or 'EAGER_SERVICE_LOADING'
-in AdditionalEnvironmentVariables when using EagerLoadedServices.
+InvalidOperationException: Cannot set 'SERVICES' when using WithEagerServices. This environment variable is managed automatically.
 ```
 
-**Solution:** Remove manual `SERVICES` or `EAGER_SERVICE_LOADING` from `AdditionalEnvironmentVariables`:
+The message names `SERVICES` or `EAGER_SERVICE_LOADING`, whichever was set with
+`WithEnvironment`.
+
+**Solution:** Pass the service names to `WithEagerServices` instead of setting those variables:
 
 ```csharp
-// ❌ DON'T DO THIS
-container.AdditionalEnvironmentVariables["SERVICES"] = "sqs,dynamodb";
-container.EagerLoadedServices = [AwsService.S3]; // Conflict!
-
-// ✅ DO THIS
-container.EagerLoadedServices = [AwsService.Sqs, AwsService.DynamoDb, AwsService.S3];
+localStack.WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
 ```
+
+### A Workload Fails With a Connection Style Conflict
+
+If a workload reaches `FailedToStart` with a message such as:
+
+```text
+Resource 'worker' sets 'AWS_ACCESS_KEY_ID', which holds a credential that differs from the emulator's identity.
+Resource 'worker' sets 'AWS_ENDPOINT_URL', which points at an endpoint other than the emulator.
+```
+
+remove the setting from the workload, or select `Contained` with
+`WithAwsConnectionStyle(AwsConnectionStyle.Contained)`. See
+[conflicting settings](#conflicting-settings-stop-the-workload).
+
+### The Identity Sentinel Rejects AWS Settings
+
+The environment-setting cases below leave the workload in `FailedToStart` when
+detected during resource startup. An [early environment gather](#what-the-guarantee-covers)
+throws instead and can abort AppHost startup.
+
+- **A container outside auto-wiring sets a credential or profile key.**
+  Remove the key. If the container uses AWS
+  locally, also select `WithAwsConnectionStyle(AwsConnectionStyle.AwsSdk)` or
+  reference the emulator with `WithReference(localStack)` so it receives the
+  emulator's settings.
+- **A container outside auto-wiring mounts a `.aws` path.** AppHost startup
+  fails. Remove the mount and use a connection style or emulator reference if
+  the container needs emulator credentials.
+- **A workload sets an endpoint on a real AWS host.** Remove the setting so its
+  connection style can supply the endpoint, or point the service at a local
+  endpoint. To run against real AWS, disable the emulator for the AppHost.
+- **A host process inherits a real AWS endpoint.** Unset the named key in the
+  AppHost environment or set the key in the AppHost model.
 
 ### Container Health Checks Fail
 
@@ -723,18 +1041,12 @@ If health checks fail after container starts:
 1. **Enable verbose logging:**
 
    ```csharp
-   container.DebugLevel = 1;
-   container.LogLevel = LocalStackLogLevel.Debug;
+   localStack.WithEnvironment("DEBUG", "1").WithLogLevel(LocalStackLogLevel.Debug);
    ```
 
 2. **Check Aspire Dashboard:** Look at health check details for specific failing services
 
-3. **Review `EagerLoadedServices`:** The check requires every requested service to report `running`. Backend-enabled services can also include dependencies; this is not an exact cross-image allow-list. Correct the required list to match the workload rather than hiding a service failure merely to obtain a green check:
-
-   ```csharp
-   // With no services listed the check only requires the container to report healthy
-   container.EagerLoadedServices = [];
-   ```
+3. **Review `WithEagerServices`:** The check requires every requested service to report `running`. Backend-enabled services can also include dependencies; this is not an exact cross-image allow-list. Correct the required list to match the workload rather than hiding a service failure merely to obtain a green check. Without an eager service list, the check requires only the container to report healthy.
 
 ### Data Not Persisting
 
@@ -744,7 +1056,7 @@ If you expect data to persist between runs:
 2. **Enable persistence:** See [LocalStack Persistence documentation](https://docs.localstack.cloud/aws/capabilities/state-management/persistence/)
 
    ```csharp
-   container.AdditionalEnvironmentVariables["PERSISTENCE"] = "1";
+   localStack.WithEnvironment("PERSISTENCE", "1");
    ```
 
 ## Best Practices

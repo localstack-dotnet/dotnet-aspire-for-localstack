@@ -52,6 +52,8 @@
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.158.0"/>
     <!-- test packages -->
     <PackageVersion Include="Aspire.Hosting.Testing" Version="$(AspireVersion)"/>
+    <!-- Test-only: pins the toolkit type the composition guard recognizes by name. -->
+    <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Floci" Version="17.0.0"/>
     <PackageVersion Include="NSubstitute" Version="6.2.0"/>
     <PackageVersion Include="TUnit" Version="1.87.12"/>
   </ItemGroup>

@@ -40,6 +40,21 @@ public class LocalStackCdkResourceTests(LocalStackCdkFixture fixture)
     }
 
     [Test]
+    public async Task CloudFormation_Resources_Have_No_Real_Aws_Console_Url(CancellationToken cancellationToken)
+    {
+        var notifications = fixture.App.Services.GetRequiredService<ResourceNotificationService>();
+        foreach (var name in new[] { "custom", "CDKBootstrap" })
+        {
+            var resource = await notifications.WaitForResourceAsync(name,
+                update => update.Snapshot.State?.Text == KnownResourceStates.Running, cancellationToken);
+            var urls = resource.Snapshot.Urls.Select(url => url.Url).ToArray();
+
+            await Assert.That(urls.Any(url => url.Contains("console.aws.amazon.com", StringComparison.OrdinalIgnoreCase))).IsFalse()
+                .Because($"Resource '{name}' must not link to the real AWS console: {string.Join(' ', urls)}");
+        }
+    }
+
+    [Test]
     public async Task CloudFormation_Stack_Should_Have_Required_Outputs()
     {
         var bucketName = fixture.StackOutputs.GetOutput("BucketName");
@@ -68,7 +83,7 @@ public class LocalStackCdkResourceTests(LocalStackCdkFixture fixture)
         var bucketName = fixture.StackOutputs.GetOutput("BucketName")
             ?? throw new InvalidOperationException("BucketName output not found");
 
-        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackConnectionString, fixture.RegionName);
+        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackEndpoint, fixture.RegionName);
 
         var s3Client = session.CreateClientByImplementation<AmazonS3Client>();
         var doesS3BucketExist = await AmazonS3Util.DoesS3BucketExistV2Async(s3Client, bucketName);
@@ -83,7 +98,7 @@ public class LocalStackCdkResourceTests(LocalStackCdkFixture fixture)
         var topicArn = fixture.StackOutputs.GetOutput("ChatTopicArn")
             ?? throw new InvalidOperationException("ChatTopicArn output not found");
 
-        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackConnectionString, fixture.RegionName);
+        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackEndpoint, fixture.RegionName);
 
         var snsClient = session.CreateClientByImplementation<AmazonSimpleNotificationServiceClient>();
         var topicAttributesResponse = await snsClient.GetTopicAttributesAsync(topicArn, cancellationToken);
@@ -102,7 +117,7 @@ public class LocalStackCdkResourceTests(LocalStackCdkFixture fixture)
         var queueUrl = fixture.StackOutputs.GetOutput("ChatMessagesQueueUrl")
             ?? throw new InvalidOperationException("ChatMessagesQueueUrl output not found");
 
-        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackConnectionString, fixture.RegionName);
+        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackEndpoint, fixture.RegionName);
 
         var sqsClient = session.CreateClientByImplementation<AmazonSQSClient>();
         var queueAttributesResponse = await sqsClient.GetQueueAttributesAsync(queueUrl, ["QueueArn"], cancellationToken);
@@ -122,7 +137,7 @@ public class LocalStackCdkResourceTests(LocalStackCdkFixture fixture)
         var tableName = fixture.StackOutputs.GetOutput("ChatMessagesTableName")
             ?? throw new InvalidOperationException("ChatMessagesTableName output not found");
 
-        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackConnectionString, fixture.RegionName);
+        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackEndpoint, fixture.RegionName);
 
         var dynamoDbClient = session.CreateClientByImplementation<AmazonDynamoDBClient>();
         var tableResponse = await dynamoDbClient.DescribeTableAsync(tableName, cancellationToken);

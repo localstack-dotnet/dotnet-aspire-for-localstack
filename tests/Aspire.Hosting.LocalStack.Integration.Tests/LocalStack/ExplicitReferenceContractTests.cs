@@ -8,7 +8,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 public class ExplicitReferenceContractTests
 {
     [Test]
-    public async Task Explicit_Import_Is_ReadOnly_And_Bare_Workload_Receives_Client9(CancellationToken cancellationToken)
+    public async Task Imported_Stack_Is_Read_Only_And_Auto_Wired_By_Presence(CancellationToken cancellationToken)
     {
         var directory = Directory.CreateTempSubdirectory("explicit-reference-");
         try
@@ -27,25 +27,24 @@ public class ExplicitReferenceContractTests
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(timeout.Token);
         await using var builder = await runtime.CreateTestAppHostAsync(timeout.Token);
-        var localStack = builder.AddLocalStack("localstack", awsConfig: null,
-            options => options.WithEnabled(true).WithRegion("eu-central-1").WithCredentials("test", "test", "test"),
-            container => runtime.ConfigureContainer(container));
+        var localStack = runtime.ConfigureContainer(builder.AddLocalStack("localstack",
+            options => options.WithEnabled(true).WithRegion("eu-central-1").WithCredentials("test", "test", "test")));
         await Assert.That(localStack).IsNotNull();
-        await runtime.WriteImageReceiptAsync(localStack!.Resource, "explicit-reference", runtime.OutputDirectory, timeout.Token);
         var template = Path.Combine(directory, "seed.json");
         await File.WriteAllTextAsync(template, """
             {"Resources":{"Marker":{"Type":"AWS::S3::Bucket"}},"Outputs":{"Witness":{"Value":"local-import-witness"}}}
             """, timeout.Token);
-        var seed = builder.AddAWSCloudFormationTemplate("seed-" + Guid.NewGuid().ToString("N"), template)
-            .WithReference(localStack);
-        var imported = builder.AddAWSCloudFormationStack("imported", seed.Resource.StackName)
-            .WithReference(localStack).WaitFor(seed);
-        var worker = builder.AddExecutable("bare-worker", "dotnet", directory, "--info").WithReference(localStack);
+        // Neither stack references the emulator: declaring it auto-wires both.
+        var seed = builder.AddAWSCloudFormationTemplate("seed-" + Guid.NewGuid().ToString("N"), template);
+        var imported = builder.AddAWSCloudFormationStack("imported", seed.Resource.StackName).WaitFor(seed);
+        var worker = builder.AddExecutable("bare-worker", "dotnet", directory, "--info").WithReference(localStack)
+            .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
         ReadOnlyCloudFormationRecorder? recorder = null;
-        localStack.OnConnectionStringAvailable((_, _, _) =>
+        // The package selects the client when the emulator's endpoints are allocated, before the emulator starts.
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(localStack.Resource, (_, _) =>
         {
             var client = imported.Resource.CloudFormationClient
-                ?? throw new InvalidOperationException("Explicit import has no selected LocalStack client.");
+                ?? throw new InvalidOperationException("The imported stack has no auto-wired emulator client.");
             var wrapped = ReadOnlyCloudFormationRecorder.Wrap(client);
             recorder = wrapped.Recorder;
             recorder.Operations.Clear();
@@ -54,6 +53,7 @@ public class ExplicitReferenceContractTests
         });
         await using var app = await builder.BuildAsync(timeout.Token);
         await app.StartAsync(timeout.Token);
+        await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "explicit-reference", timeout.Token);
         var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
         await notifications.WaitForResourceAsync("imported", KnownResourceStates.Running, timeout.Token);
 
@@ -61,14 +61,14 @@ public class ExplicitReferenceContractTests
             .IsEqualTo("local-import-witness");
         await Assert.That(recorder).IsNotNull();
         await Assert.That(recorder!.Operations.ToArray()).IsEquivalentTo(["DescribeStacksAsync"]);
-        var connection = await app.GetConnectionStringAsync("localstack", cancellationToken: timeout.Token)
-            ?? throw new InvalidOperationException("LocalStack connection string is missing.");
+        var connection = app.GetEndpoint("localstack", "http").ToString();
         await VerifyWorkerAsync(builder, worker.Resource, connection, timeout.Token);
         await VerifyImportFailureControlsAsync(connection, timeout.Token);
     }
 
     private static async Task VerifyImportFailureControlsAsync(string connection, CancellationToken cancellationToken)
     {
+        using var registration = EmulatorEgressGuard.Allow(new Uri(connection));
         var session = LocalStackTestHelpers.CreateLocalStackSession(connection, "eu-central-1");
         using var inner = session.CreateClientByImplementation<AmazonCloudFormationClient>();
         var wrapped = ReadOnlyCloudFormationRecorder.Wrap(inner);
@@ -101,14 +101,12 @@ public class ExplicitReferenceContractTests
             ["LocalStack__Session__RegionName"] = "eu-central-1",
             ["LocalStack__Config__LocalStackHost"] = endpoint.Host,
             ["LocalStack__Config__UseSsl"] = "False",
-            ["LocalStack__Config__UseLegacyPorts"] = "False",
             ["LocalStack__Config__EdgePort"] = endpoint.Port.ToString(CultureInfo.InvariantCulture),
         };
         await Assert.That(values).IsEquivalentTo(expected);
-        var config = new ConfigOptions(values["LocalStack__Config__LocalStackHost"],
-            edgePort: int.Parse(values["LocalStack__Config__EdgePort"], CultureInfo.InvariantCulture));
-        var session = SessionStandalone.Init().WithConfigurationOptions(config)
-            .WithSessionOptions(new SessionOptions("test", "test", "test", "eu-central-1")).Create();
+        await Assert.That(values).DoesNotContainKey("LocalStack__Config__UseLegacyPorts");
+        using var registration = EmulatorEgressGuard.Allow(endpoint);
+        var session = LocalStackTestHelpers.CreateConsumerSession(values, endpoint);
         using var client = session.CreateClientByImplementation<AmazonS3Client>();
         var response = await client.ListBucketsAsync(cancellationToken);
         await Assert.That(response.HttpStatusCode).IsEqualTo(HttpStatusCode.OK);

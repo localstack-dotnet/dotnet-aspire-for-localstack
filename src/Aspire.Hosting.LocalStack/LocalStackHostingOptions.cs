@@ -3,22 +3,20 @@ namespace Aspire.Hosting.LocalStack;
 /// <summary>
 /// Package-owned options for configuring a LocalStack resource.
 /// Designed to be used with ConfigurationBinder, C# callbacks, and fluent extension methods.
-/// Default values match LocalStack.Client's built-in defaults for backward compatibility.
 /// </summary>
 public sealed class LocalStackHostingOptions
 {
     /// <summary>
     /// Gets or sets whether LocalStack is enabled.
-    /// When <see langword="false"/>, LocalStack resource creation
-    /// returns <see langword="null"/> without allocating a container.
+    /// Defaults to <see langword="true"/>. When disabled, no resource is added to the application model.
     /// </summary>
-    public bool Enabled { get; set; }
+    public bool Enabled { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the AWS region used by LocalStack sessions.
-    /// Default: <c>"us-east-1"</c>.
+    /// When unset, the referenced AWS SDK region or the emulator's default is used.
     /// </summary>
-    public string Region { get; set; } = "us-east-1";
+    public string? Region { get; set; }
 
     /// <summary>
     /// Gets or sets the AWS access key ID used by LocalStack sessions.
@@ -34,7 +32,14 @@ public sealed class LocalStackHostingOptions
 
     /// <summary>
     /// Gets or sets the AWS session token used by LocalStack sessions.
-    /// Default: <c>"token"</c>.
+    /// Defaults to <see langword="null"/>.
     /// </summary>
-    public string SessionToken { get; set; } = "token";
+    public string? SessionToken { get; set; }
+
+    /// <summary>
+    /// Gets or sets the connection style every auto-wired workload gets unless it selects its own with
+    /// <c>WithAwsConnectionStyle</c>. Defaults to <see langword="null"/>: .NET projects get
+    /// <see cref="AwsConnectionStyle.LocalStackClient"/> and every other workload gets <see cref="AwsConnectionStyle.AwsSdk"/>.
+    /// </summary>
+    public AwsConnectionStyle? ConnectionStyle { get; set; }
 }

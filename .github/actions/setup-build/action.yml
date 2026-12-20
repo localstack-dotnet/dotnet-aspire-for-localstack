@@ -7,6 +7,9 @@ inputs:
   check-source:
     description: Run the repository's Slopwatch gate before building.
     default: 'false'
+  cache-packages:
+    description: Restore and save the NuGet package cache.
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -15,8 +18,9 @@ runs:
         global-json-file: global.json
     - uses: actions/setup-dotnet@v5
       with:
-        global-json-file: tests/compatibility/LocalStack.LegacyConsumer/global.json
+        global-json-file: tests/compatibility/LocalStack.Consumer/global.json
     - uses: actions/cache@v6
+      if: inputs.cache-packages == 'true'
       with:
         path: ~/.nuget/packages
         key: ${{ runner.os }}-nuget-${{ hashFiles('global.json', '.config/dotnet-tools.json', '**/Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}

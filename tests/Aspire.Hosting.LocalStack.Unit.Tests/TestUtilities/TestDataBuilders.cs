@@ -1,3 +1,4 @@
+
 namespace Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
 
 internal static class TestDataBuilders
@@ -9,14 +10,12 @@ internal static class TestDataBuilders
         return mockConfig;
     }
 
-    public static LocalStackHostingState CreateHostingState(
+    public static LocalStackHostingOptions CreateHostingOptions(
         bool enabled = true,
         string regionName = "us-east-1",
-        bool useSsl = false,
-        bool useLegacyPorts = false,
         string awsAccessKeyId = "test-key",
         string awsAccessKey = "test-secret",
-        string awsSessionToken = "test-token")
+        string? awsSessionToken = "test-token")
         => new()
         {
             Enabled = enabled,
@@ -24,9 +23,14 @@ internal static class TestDataBuilders
             AccessKeyId = awsAccessKeyId,
             SecretAccessKey = awsAccessKey,
             SessionToken = awsSessionToken,
-            UseSsl = useSsl,
-            UseLegacyPorts = useLegacyPorts,
         };
+
+    public static AwsEmulatorIdentity CreateIdentity(
+        string regionName = "us-east-1",
+        string awsAccessKeyId = "test-key",
+        string awsAccessKey = "test-secret",
+        string? awsSessionToken = "test-token")
+        => new(regionName, awsAccessKeyId, awsAccessKey, awsSessionToken);
 
     /// <summary>
     /// Gets a real project file path for testing project functionality.

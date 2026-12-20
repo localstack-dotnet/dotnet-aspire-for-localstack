@@ -8,9 +8,7 @@ This example builds a **URL Shortener service** that leverages the best of both 
 
 - **AWS Lambda & API Gateway Emulators**: Ultra-fast local feedback loop for serverless compute, see [.NET Aspire Lambda Local Development Feature Tracker](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/issues/17) for more details and how to use them.
 - **LocalStack**: Full-featured DynamoDB and S3 for data persistence and storage
-- **Auto-Configuration**: Uses the recommended `UseLocalStack()` approach for automatic resource discovery
-
-> 💡 **Configuration Approach**: This example uses the **auto-configuration feature** (`UseLocalStack()`) which is the recommended approach. For manual configuration examples with explicit `WithReference()` calls, see the [provisioning examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/README.md).
+- **Auto-Wiring**: Declaring the LocalStack resource configures the AWS resources; no further call is needed
 
 ## Architecture
 
@@ -207,7 +205,7 @@ This example uses LocalStack with the [AWS emulators for Aspire](https://aws.ama
 - **SQS Event Source**: Demonstrates Lambda triggers from SQS queues with LocalStack
 - **DynamoDB Streams Event Source**: Demonstrates change-data-capture — table writes trigger async processing without the producer publishing a second event
 
-The auto-configuration feature automatically detects and configures all these resources with a single `UseLocalStack(localstack)` call, including the critical `AWS_ENDPOINT_URL` environment variable for the SQS and DynamoDB Streams event sources.
+Declaring the LocalStack resource auto-wires all these resources, including the critical `AWS_ENDPOINT_URL` environment variable for the SQS and DynamoDB Streams event sources.
 
 ## Development Benefits
 

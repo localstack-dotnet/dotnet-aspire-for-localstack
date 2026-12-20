@@ -7,17 +7,18 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
 {
     private DistributedApplication? _app;
+    private IDisposable? _emulatorRegistration;
     private IDistributedApplicationTestingBuilder? _builder;
     private CloudFormationStackOutputs? _stackOutputs;
 
     public DistributedApplication App => _app ?? throw new InvalidOperationException("App not initialized");
 
-    public string LocalStackConnectionString { get; private set; } = string.Empty;
+    public string LocalStackEndpoint { get; private set; } = string.Empty;
 
     /// <summary>
-    /// AWS region extracted from the LocalStack resource configuration.
+    /// AWS region used by the AppHost and by the assertion clients.
     /// </summary>
-    public string RegionName { get; private set; } = string.Empty;
+    public string RegionName { get; } = RegionEndpoint.USWest2.SystemName;
 
     public CloudFormationStackOutputs StackOutputs => _stackOutputs ?? throw new InvalidOperationException("Stack outputs not initialized");
 
@@ -27,10 +28,8 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cts.Token);
 
         var appHost = await DistributedApplicationTestingBuilder
-            .CreateAsync<Projects.LocalStack_Provisioning_CDK_AppHost>(runtime.CreateAppHostArguments(), cts.Token);
+            .CreateAsync<Projects.LocalStack_Provisioning_CDK_AppHost>(runtime.CreateAppHostArguments(RegionName), cts.Token);
         _builder = appHost;
-        await runtime.WriteImageReceiptAsync(appHost.Resources.Single(resource => resource.Name == "localstack"),
-            "cdk", runtime.OutputDirectory, cts.Token);
 
         // Configure logging to capture Aspire app logs
         appHost.Services.AddLogging(logging =>
@@ -41,6 +40,7 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
 
         _app = await appHost.BuildAsync(cts.Token);
         await _app.StartAsync(cts.Token);
+        await runtime.WriteStartedImageReceiptAsync(_app, "localstack", "cdk", cts.Token);
 
         var resourceNotificationService = _app.Services.GetRequiredService<ResourceNotificationService>();
 
@@ -49,10 +49,10 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
         await resourceNotificationService.WaitForResourceAsync("custom", KnownResourceStates.Running, cts.Token);
         await resourceNotificationService.WaitForResourceAsync("CDKBootstrap", KnownResourceStates.Running, cts.Token);
 
-        // Get LocalStack connection string and region
-        LocalStackConnectionString = await _app.GetConnectionStringAsync("localstack", cancellationToken: cts.Token)
-                                     ?? throw new InvalidOperationException("LocalStack connection string is null");
-        RegionName = RegionEndpoint.USWest2.SystemName;
+        // The emulator is an endpoint resource; tests reach it through its host endpoint.
+        var endpoint = _app.GetEndpoint("localstack", "http");
+        _emulatorRegistration = EmulatorEgressGuard.Allow(endpoint);
+        LocalStackEndpoint = endpoint.ToString();
 
         // Extract CloudFormation outputs
         _stackOutputs = await LocalStackTestHelpers.WaitForStackOutputsAsync(
@@ -63,6 +63,7 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _emulatorRegistration?.Dispose();
         if (_builder is not null)
         {
             await _builder.DisposeAsync();

@@ -8,9 +8,8 @@ namespace LocalStack.Tools;
 internal static class ConsumerVerification
 {
     private const string Library = "Aspire.Hosting.LocalStack.dll";
-    private const string Fixture = "tests/compatibility/LocalStack.LegacyConsumer";
-    private const string BaselineVersion = "13.4.0";
-    private static readonly string[] FixtureFiles = ["LocalStack.LegacyConsumer.csproj", "Directory.Packages.props", "Program.cs"];
+    private const string Fixture = "tests/compatibility/LocalStack.Consumer";
+    private static readonly string[] FixtureFiles = ["LocalStack.Consumer.csproj", "Directory.Packages.props", "Program.cs"];
 
     internal static async Task<int> RunAsync(string root, string packages, string outputPath, CancellationToken cancellationToken)
     {
@@ -25,8 +24,7 @@ internal static class ConsumerVerification
             var feed = Path.Combine(scratch.FullName, "feed");
             Directory.CreateDirectory(feed);
             File.Copy(archive, Path.Combine(feed, Path.GetFileName(archive)));
-            var (baseline, _) = await BuildAsync(root, scratch.FullName, output, "baseline", BaselineVersion, framework, null, null, cancellationToken).ConfigureAwait(false);
-            var (candidate, language) = await BuildAsync(root, scratch.FullName, output, "candidate", version, framework, feed, packageId, cancellationToken).ConfigureAwait(false);
+            var (candidate, language) = await BuildAsync(root, scratch.FullName, output, version, framework, feed, packageId, cancellationToken).ConfigureAwait(false);
             var candidateDirectory = Path.GetDirectoryName(candidate)!;
             var caller = Path.GetFileName(candidate);
             var cached = Path.Combine(scratch.FullName, "candidate-packages", packageId.ToLowerInvariant(), version.ToLowerInvariant());
@@ -40,17 +38,14 @@ internal static class ConsumerVerification
             }
 
             await RunCallerAsync(candidate, expected, Path.Combine(output, "source-run.log"), cancellationToken).ConfigureAwait(false);
-            var staging = Path.Combine(scratch.FullName, "old-binary-on-candidate");
+
+            // The same caller must fail once the candidate library is gone, so the run above proves that assembly loaded.
+            var staging = Path.Combine(scratch.FullName, "candidate-without-library");
             ProcessRunner.CopyDirectory(candidateDirectory, staging);
             var stagedCaller = Path.Combine(staging, caller);
-            File.Copy(baseline, stagedCaller, overwrite: true);
-            await RunCallerAsync(stagedCaller, expected, Path.Combine(output, "binary-run.log"), cancellationToken).ConfigureAwait(false);
-            var missing = Path.Combine(staging, Library);
-            var retained = missing + ".retained";
-            File.Move(missing, retained);
-            try
+            File.Delete(Path.Combine(staging, Library));
+            using (var missingTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
-                using var missingTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 missingTimeout.CancelAfter(TimeSpan.FromSeconds(30));
                 var result = await ProcessRunner.RunAsync(ProcessRunner.Create("dotnet", staging, [stagedCaller, expected]), null,
                     Path.Combine(output, "missing-assembly-negative.log"), echo: true, missingTimeout.Token).ConfigureAwait(false);
@@ -59,21 +54,15 @@ internal static class ConsumerVerification
                     throw new InvalidDataException("The missing-candidate negative control unexpectedly passed.");
                 }
             }
-            finally
-            {
-                File.Move(retained, missing);
-            }
 
             var evidence = new JsonObject
             {
-                ["baseline_package"] = BaselineVersion,
                 ["candidate_package"] = version,
                 ["sdk_family"] = sdkFamily,
                 ["target_framework"] = framework,
                 ["language"] = "C#" + language,
                 ["package_sha512_verified"] = true,
                 ["source_consumer"] = "passed",
-                ["retained_api_old_binary_candidate_graph"] = "passed",
                 ["candidate_package_sha512"] = saved.Trim(),
                 ["loaded_library_sha256"] = expected,
                 ["package_hash_negative"] = true,
@@ -175,8 +164,9 @@ internal static class ConsumerVerification
     }
 
     private static async Task<(string TargetPath, string LanguageVersion)> BuildAsync(string root, string scratch, string output,
-        string name, string version, string framework, string? feed, string? candidateId, CancellationToken cancellationToken)
+        string version, string framework, string feed, string candidateId, CancellationToken cancellationToken)
     {
+        const string name = "candidate";
         var directory = Path.Combine(scratch, name);
         Directory.CreateDirectory(directory);
         foreach (var file in FixtureFiles)
@@ -184,25 +174,16 @@ internal static class ConsumerVerification
             File.Copy(Path.Combine(root, Fixture, file), Path.Combine(directory, file));
         }
 
-        var sources = new XElement("packageSources", new XElement("clear"));
-        if (feed is not null)
-        {
-            sources.Add(new XElement("add", new XAttribute("key", "candidate"), new XAttribute("value", feed)));
-        }
-
+        var sources = new XElement("packageSources", new XElement("clear"),
+            new XElement("add", new XAttribute("key", "candidate"), new XAttribute("value", feed)));
         sources.Add(new XElement("add", new XAttribute("key", "nuget.org"), new XAttribute("value", "https://api.nuget.org/v3/index.json")));
         var configuration = Path.Combine(directory, "NuGet.Config");
         await File.WriteAllTextAsync(configuration, new XDocument(new XElement("configuration", sources)).ToString(), cancellationToken).ConfigureAwait(false);
         List<string> properties =
         [
             $"-p:Configuration={ToolApp.Configuration}", $"-p:TargetFramework={framework}", $"-p:ConsumerPackageVersion={version}",
-            "-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false",
+            $"-p:ConsumerPackageId={candidateId}", "-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false",
         ];
-        if (feed is not null)
-        {
-            properties.Add($"-p:ConsumerPackageId={candidateId}");
-            properties.Add("-p:DefineConstants=CANDIDATE_FLUENT");
-        }
 
         await ExecuteAsync(["restore", "--configfile", configuration, .. properties], "restore").ConfigureAwait(false);
         await ExecuteAsync(["build", "--no-restore", .. properties], "build").ConfigureAwait(false);
@@ -237,7 +218,7 @@ internal static class ConsumerVerification
         var result = await ProcessRunner.RunAsync(info, null, log, echo: true, timeout.Token).ConfigureAwait(false);
         if (result.ExitCode != 0 || !result.Output.Contains("ABI_OK", StringComparison.Ordinal))
         {
-            throw new InvalidDataException("The source or old-binary consumer did not complete on the candidate graph.");
+            throw new InvalidDataException("The consumer did not complete on the candidate graph.");
         }
     }
 
