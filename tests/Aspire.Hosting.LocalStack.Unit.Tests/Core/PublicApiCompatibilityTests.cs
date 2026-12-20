@@ -116,6 +116,73 @@ public class PublicApiCompatibilityTests
         await Assert.That(parameters[1].IsOptional).IsFalse();
     }
 
+    [Test]
+    public async Task AddFlociForAws_Has_One_Entry_With_A_Name_And_One_Options_Callback()
+    {
+        var methods = PublicAddFlociForAwsMethods().ToArray();
+        await Assert.That(methods).HasSingleItem();
+        var method = methods.Single();
+        var nullability = new NullabilityInfoContext();
+        await Assert.That(method.ReturnType).IsEqualTo(typeof(IResourceBuilder<FlociAwsResource>));
+        await Assert.That(nullability.Create(method.ReturnParameter).ReadState).IsEqualTo(NullabilityState.NotNull);
+        var parameters = method.GetParameters();
+        await Assert.That(parameters.Length).IsEqualTo(3);
+        await Assert.That(parameters[0].ParameterType).IsEqualTo(BuilderType);
+        await Assert.That(parameters[1].ParameterType).IsEqualTo(StringType);
+        await Assert.That(parameters[2].ParameterType).IsEqualTo(typeof(Action<FlociAwsHostingOptions>));
+        await Assert.That(parameters[1].Name).IsEqualTo("name");
+        await Assert.That(parameters[1].IsOptional).IsTrue();
+        await Assert.That(parameters[1].DefaultValue as string).IsEqualTo("floci");
+        await Assert.That(parameters[1].GetCustomAttribute<ResourceNameAttribute>()).IsNotNull();
+        await Assert.That(parameters[2].Name).IsEqualTo("configure");
+        await Assert.That(parameters[2].IsOptional).IsTrue();
+        await Assert.That(parameters[2].DefaultValue).IsNull();
+        await Assert.That(nullability.Create(parameters[2]).ReadState).IsEqualTo(NullabilityState.Nullable);
+    }
+
+    [Test]
+    public async Task AddFlociForAws_Should_Not_Use_OverloadResolutionPriorityAttribute()
+    {
+        var overloadPriorityAttributes = PublicAddFlociForAwsMethods()
+            .SelectMany(method => method.GetCustomAttributesData())
+            .Where(attribute => string.Equals(
+                attribute.AttributeType.FullName,
+                "System.Runtime.CompilerServices.OverloadResolutionPriorityAttribute",
+                StringComparison.Ordinal))
+            .ToArray();
+
+        await Assert.That(overloadPriorityAttributes).IsEmpty();
+    }
+
+    [Test]
+    public async Task FlociAwsResource_Is_An_Endpoint_Resource_Not_A_Connection_String()
+    {
+        await Assert.That(typeof(FlociAwsResource).IsAssignableTo(typeof(IResourceWithConnectionString))).IsFalse();
+        await Assert.That(typeof(FlociAwsResource).IsAssignableTo(typeof(IResourceWithEndpoints))).IsTrue();
+        await Assert.That(typeof(FlociAwsResource).GetProperty("ConnectionStringExpression")).IsNull();
+        await Assert.That(typeof(FlociAwsResource).IsSealed).IsTrue();
+        await Assert.That(typeof(FlociAwsResource).Namespace).IsEqualTo("Aspire.Hosting.ApplicationModel");
+        await Assert.That(typeof(FlociAwsHostingOptions).Namespace).IsEqualTo("Aspire.Hosting.LocalStack");
+    }
+
+    [Test]
+    public async Task Floci_Reference_Is_The_Only_Public_Workload_Reference()
+    {
+        var references = typeof(FlociAwsResourceBuilderExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => method.Name == "WithReference" && method.IsGenericMethodDefinition).ToArray();
+
+        await Assert.That(references).HasSingleItem();
+        var parameters = references[0].GetParameters();
+        await Assert.That(parameters.Length).IsEqualTo(2);
+        await Assert.That(parameters[1].ParameterType).IsEqualTo(typeof(IResourceBuilder<FlociAwsResource>));
+        await Assert.That(parameters[1].IsOptional).IsFalse();
+    }
+
+    private static IEnumerable<MethodInfo> PublicAddFlociForAwsMethods()
+        => typeof(FlociAwsResourceBuilderExtensions)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => string.Equals(method.Name, nameof(FlociAwsResourceBuilderExtensions.AddFlociForAws), StringComparison.Ordinal));
+
     private static async Task AssertVendorExtension(string name, Type builder, params Type[] parameters)
     {
         var methods = typeof(LocalStackResourceBuilderExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
