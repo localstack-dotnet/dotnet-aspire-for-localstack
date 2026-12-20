@@ -551,6 +551,45 @@ The repository pin remains `2.5.0` until a newer release is qualified.
 for both host and container views. Switch `AddFlociForAws` to that setting and
 update the container-caller assertion in `FlociEndpointContractTests`.
 
+## Live: LocalStack does not return S3 object bytes after a graceful container replacement
+
+On the pinned current image (`localstack/localstack:2026.11.1`) and on explicit
+`localstack/localstack-pro:2026.11.1`, `PERSISTENCE=1` with a volume at
+`/var/lib/localstack` does not make an S3 object's bytes survive Aspire replacing
+the container. [Aspire 17.0.0 `DcpExecutor.StopAsync`](https://github.com/microsoft/aspire/blob/v17.0.0/src/Aspire.Hosting/Dcp/DcpExecutor.cs#L295-L330)
+requests resource cleanup. The pinned DCP
+[stops the container first](https://github.com/microsoft/dcp/blob/02587e8f87bc76cb01d6baf60314c693b7a88976/controllers/container_common.go#L151-L167)
+and waits [10 seconds](https://github.com/microsoft/dcp/blob/02587e8f87bc76cb01d6baf60314c693b7a88976/controllers/container_controller.go#L58-L59)
+before killing it. A round-4 local diagnosis saw SIGTERM, exit code 0, and logged
+snapshot saves and loads. After replacement, `GetObject` returned HTTP 200 with the
+original content length, and the body ended early (`ResponseEnded`). That happened
+for `SNAPSHOT_SAVE_STRATEGY=ON_SHUTDOWN` with `SNAPSHOT_LOAD_STRATEGY=ON_STARTUP`
+on `net10.0`, and for `ON_REQUEST` save with `ON_STARTUP` load on `net11.0`. On the
+community current preset, the default strategies and `ON_REQUEST` saves with each
+automatic load strategy restored S3 metadata and did not return the object bytes.
+The trusted run on the previous head reported a missing bucket instead. Both fail
+the replacement contract.
+
+[LocalStack's persistence documentation](https://docs.localstack.cloud/aws/developer-tools/snapshots/persistence/)
+says the default save strategy is `SCHEDULED` (every 15 seconds), `ON_SHUTDOWN`
+saves during shutdown, and `ON_REQUEST` saves on each modifying call. The default
+load strategy is lazy `ON_REQUEST`; `ON_STARTUP` loads before the first call.
+`ON_SHUTDOWN` is documented as incomplete if shutdown is not clean. The observed
+stop was graceful, and the byte failure still followed logged successful saves and
+restores, including `ON_REQUEST`. `MANUAL` is not a setting the helper can set and
+then leave to Aspire's replacement.
+
+The package does not ship LocalStack `WithDataVolume`. A caller who wants the
+native setting uses `WithEnvironment("PERSISTENCE", "1")` and their own volume.
+Floci's `WithDataVolume` remains.
+[`Data_Volume_Survives_Container_Replacement`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociEndpointContractTests.cs)
+covers replacement for that backend.
+
+**Closing trigger:** on the pinned licensed image, a documented save and load
+strategy makes `GetObject` return the original object bytes after Aspire replaces
+the container. Re-add LocalStack `WithDataVolume`, set that strategy in the helper,
+and restore the replacement test.
+
 ## Closed: token-free legacy candidate was unverified
 
 On 2026-10-17, the legacy candidate started without activation and passed the
