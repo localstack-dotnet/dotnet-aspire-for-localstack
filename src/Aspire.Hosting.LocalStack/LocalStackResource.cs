@@ -15,7 +15,8 @@ namespace Aspire.Hosting.ApplicationModel;
 /// A resource that represents a LocalStack container. It is an endpoint resource: workloads reach it through its
 /// endpoints, not through a connection string.
 /// </summary>
-public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend
+[AspireExport(ExposeProperties = true)]
+public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend, IResourceWithCustomWithReference<LocalStackResource>
 {
     /// <summary>
     /// The well-known endpoint name for the LocalStack
@@ -96,4 +97,50 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend
     /// Gets the primary endpoint for the LocalStack edge port.
     /// </summary>
     public EndpointReference PrimaryEndpoint => _primaryEndpoint ??= new EndpointReference(this, PrimaryEndpointName);
+
+    static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<LocalStackResource>.TryWithReference<TDestination>(
+        IResourceBuilder<TDestination> builder,
+        IResourceBuilder<IResource> source,
+        string? connectionName,
+        bool optional,
+        string? name)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(source);
+
+        if (source is not IResourceBuilder<LocalStackResource> localStackSource)
+        {
+            return null;
+        }
+
+        if (connectionName is not null)
+        {
+            throw new InvalidOperationException("Reference names are not supported for LocalStack resources.");
+        }
+
+        if (optional)
+        {
+            throw new InvalidOperationException("Optional references are not supported for LocalStack resources.");
+        }
+
+        if (name is not null)
+        {
+            throw new InvalidOperationException("Named service references are not supported for LocalStack resources.");
+        }
+
+        if (builder.Resource is not IResourceWithWaitSupport waitTarget)
+        {
+            throw new InvalidOperationException(
+                $"The resource '{builder.Resource.Name}' cannot reference LocalStack because it does not support waiting for dependencies.");
+        }
+
+        if (localStackSource.Resource.IsEnabled)
+        {
+            var waitBuilder = builder as IResourceBuilder<IResourceWithWaitSupport>
+                ?? builder.ApplicationBuilder.CreateResourceBuilder(waitTarget);
+            CloudEmulatorReference.Add(waitBuilder, localStackSource.Resource);
+        }
+
+        return builder;
+    }
 }

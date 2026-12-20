@@ -3,6 +3,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS;
 using Aspire.Hosting.LocalStack;
+using Aspire.Hosting.LocalStack.Ats;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Container;
@@ -42,6 +43,7 @@ public static partial class LocalStackResourceBuilderExtensions
     /// image has no configured activation token, that resource reaches <c>FailedToStart</c> and <c>StartAsync</c> does
     /// not throw.
     /// </remarks>
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the internal addLocalStack export with LocalStackOptions.")]
     public static IResourceBuilder<LocalStackResource> AddLocalStack(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name = "localstack",
@@ -90,6 +92,58 @@ public static partial class LocalStackResourceBuilderExtensions
         return resourceBuilder;
     }
 
+    /// <summary>
+    /// Declares a LocalStack emulator and adds its container to the application model when enabled.
+    /// </summary>
+    /// <param name="builder">The <see cref="IDistributedApplicationBuilder"/>.</param>
+    /// <param name="name">The name of the resource.</param>
+    /// <param name="options">Optional settings applied after binding AppHost configuration. Omitted properties keep their configured values.</param>
+    /// <returns>A resource builder, even when <see cref="LocalStackResource.IsEnabled"/> is false.</returns>
+    [AspireExport("addLocalStack")]
+    internal static IResourceBuilder<LocalStackResource> AddLocalStackForPolyglot(
+        this IDistributedApplicationBuilder builder,
+        [ResourceName] string name,
+        LocalStackOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        return builder.AddLocalStack(name, options is null ? null : hostingOptions => ApplyPolyglotOptions(hostingOptions, options));
+    }
+
+    private static void ApplyPolyglotOptions(LocalStackHostingOptions target, LocalStackOptions source)
+    {
+        if (source.Enabled is { } enabled)
+        {
+            target.Enabled = enabled;
+        }
+
+        if (source.Region is not null)
+        {
+            target.Region = source.Region;
+        }
+
+        if (source.AccessKeyId is not null)
+        {
+            target.AccessKeyId = source.AccessKeyId;
+        }
+
+        if (source.SecretAccessKey is not null)
+        {
+            target.SecretAccessKey = source.SecretAccessKey;
+        }
+
+        if (source.SessionToken is not null)
+        {
+            target.SessionToken = source.SessionToken;
+        }
+
+        if (source.ConnectionStyle is { } connectionStyle)
+        {
+            target.ConnectionStyle = connectionStyle;
+        }
+    }
+
     /// <summary>Makes a workload wait for the LocalStack emulator and draws the dashboard relationship to it.</summary>
     /// <typeparam name="TDestination">The workload resource type.</typeparam>
     /// <param name="builder">The workload resource builder.</param>
@@ -100,6 +154,7 @@ public static partial class LocalStackResourceBuilderExtensions
     /// or without the call. The call adds no connection string and does nothing when the emulator is disabled.
     /// Calling it again with the same emulator adds nothing.
     /// </remarks>
+    [AspireExportIgnore(Reason = "Polyglot AppHosts use the core withReference dispatcher via IResourceWithCustomWithReference<LocalStackResource>.")]
     public static IResourceBuilder<TDestination> WithReference<TDestination>(
         this IResourceBuilder<TDestination> builder, IResourceBuilder<LocalStackResource> emulator)
         where TDestination : IResourceWithEnvironment, IResourceWithWaitSupport
@@ -119,6 +174,7 @@ public static partial class LocalStackResourceBuilderExtensions
     /// <param name="builder">The LocalStack resource builder.</param>
     /// <param name="awsConfig">The configuration whose region to use when no explicit region is set.</param>
     /// <returns>The LocalStack resource builder.</returns>
+    [AspireExport("withAWSSDKConfigReference")]
     public static IResourceBuilder<LocalStackResource> WithReference(
         this IResourceBuilder<LocalStackResource> builder, IAWSSDKConfig awsConfig)
     {

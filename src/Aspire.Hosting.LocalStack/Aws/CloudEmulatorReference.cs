@@ -10,7 +10,7 @@ internal static class CloudEmulatorReference
     /// reference. Repeated calls add nothing.
     /// </summary>
     internal static void Add<TDestination>(IResourceBuilder<TDestination> workload, IAwsEmulatorBackend emulator)
-        where TDestination : IResourceWithEnvironment, IResourceWithWaitSupport
+        where TDestination : IResourceWithWaitSupport
     {
         if (References(workload.Resource, emulator))
         {
