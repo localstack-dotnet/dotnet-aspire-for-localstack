@@ -1,68 +1,71 @@
+using Microsoft.Extensions.Logging;
+
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Container;
 
 public class LocalStackLogLevelTests
 {
+    private static readonly HashSet<string> LocalStack414LogLevels =
+    [
+        with(StringComparer.Ordinal),
+        "trace-internal",
+        "trace",
+        "debug",
+        "info",
+        "warn",
+        "error",
+        "warning",
+    ];
+
     [Test]
-    [MethodDataSource(nameof(AllLogLevelMappingsTestData))]
-    public async Task ToEnvironmentValue_Should_Map_All_Enum_Values_Correctly(LocalStackLogLevel logLevel, string expectedValue)
+    [Arguments(LogLevel.Trace, "trace")]
+    [Arguments(LogLevel.Debug, "debug")]
+    [Arguments(LogLevel.Information, "info")]
+    [Arguments(LogLevel.Warning, "warn")]
+    [Arguments(LogLevel.Error, "error")]
+    public async Task ToEnvironmentValue_Should_Map_Supported_LogLevels_Correctly(LogLevel logLevel, string expectedValue)
     {
         var result = logLevel.ToEnvironmentValue();
 
         await Assert.That(result).IsEqualTo(expectedValue);
+        await Assert.That(LocalStack414LogLevels).Contains(result);
     }
 
     [Test]
-    public async Task LocalStackLogLevel_Should_Have_All_Expected_Values()
+    [Arguments(LogLevel.Critical)]
+    [Arguments(LogLevel.None)]
+    public async Task ToEnvironmentValue_Should_Reject_Unsupported_LogLevels(LogLevel unsupported)
     {
-        var enumValues = Enum.GetValues<LocalStackLogLevel>();
+        var error = await Assert.That(() => unsupported.ToEnvironmentValue()).ThrowsExactly<ArgumentOutOfRangeException>();
 
-        await Assert.That(enumValues.Length).IsEqualTo(7);
-        await Assert.That(enumValues).Contains(LocalStackLogLevel.Trace);
-        await Assert.That(enumValues).Contains(LocalStackLogLevel.TraceInternal);
-        await Assert.That(enumValues).Contains(LocalStackLogLevel.Debug);
-        await Assert.That(enumValues).Contains(LocalStackLogLevel.Info);
-        await Assert.That(enumValues).Contains(LocalStackLogLevel.Warn);
-        await Assert.That(enumValues).Contains(LocalStackLogLevel.Error);
-        await Assert.That(enumValues).Contains(LocalStackLogLevel.Warning);
+        await Assert.That(error!.ParamName).IsEqualTo("level");
+        await Assert.That(error.Message).Contains(unsupported.ToString());
     }
 
     [Test]
-    public async Task LocalStackLogLevel_Should_Have_Unique_Integer_Values()
+    [Arguments((LogLevel)999)]
+    [Arguments((LogLevel)(-1))]
+    public async Task ToEnvironmentValue_Should_Reject_Undefined_LogLevels(LogLevel invalidLogLevel)
     {
-        var enumValues = Enum.GetValues<LocalStackLogLevel>();
-        var integerValues = enumValues.Cast<int>().ToArray();
+        var error = await Assert.That(() => invalidLogLevel.ToEnvironmentValue()).ThrowsExactly<ArgumentOutOfRangeException>();
 
-        await Assert.That(integerValues.Length).IsEqualTo(integerValues.Distinct().Count());
+        await Assert.That(error!.ParamName).IsEqualTo("level");
     }
 
     [Test]
-    public async Task ToEnvironmentValue_Should_Handle_Invalid_Enum_Values_Gracefully()
+    public async Task WithLogLevel_Emits_Only_Values_Accepted_By_LocalStack_4_14()
     {
-        const LocalStackLogLevel invalidLogLevel = (LocalStackLogLevel)999;
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        foreach (var level in new[] { LogLevel.Trace, LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error })
+        {
+            var localStack = builder.AddLocalStack($"ls-{level.ToString().ToLowerInvariant()}").WithLogLevel(level);
+            var context = new EnvironmentCallbackContext(builder.ExecutionContext, localStack.Resource);
+            foreach (var annotation in localStack.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
+            {
+                await annotation.Callback(context);
+            }
 
-        // The implementation doesn't throw for invalid values, it handles them gracefully
-        var result = invalidLogLevel.ToEnvironmentValue();
-        await Assert.That(result).IsNotNull();
-    }
-
-    [Test]
-    public async Task ToEnvironmentValue_Should_Handle_Negative_Enum_Values_Gracefully()
-    {
-        const LocalStackLogLevel invalidLogLevel = (LocalStackLogLevel)(-1);
-
-        // The implementation doesn't throw for invalid values, it handles them gracefully
-        var result = invalidLogLevel.ToEnvironmentValue();
-        await Assert.That(result).IsNotNull();
-    }
-
-    public static IEnumerable<(LocalStackLogLevel, string)> AllLogLevelMappingsTestData()
-    {
-        yield return (LocalStackLogLevel.Trace, "trace");
-        yield return (LocalStackLogLevel.TraceInternal, "trace-internal");
-        yield return (LocalStackLogLevel.Debug, "debug");
-        yield return (LocalStackLogLevel.Info, "info");
-        yield return (LocalStackLogLevel.Warn, "warn");
-        yield return (LocalStackLogLevel.Error, "error");
-        yield return (LocalStackLogLevel.Warning, "warning");
+            var value = (string)context.EnvironmentVariables["LS_LOG"];
+            await Assert.That(LocalStack414LogLevels).Contains(value);
+        }
     }
 }

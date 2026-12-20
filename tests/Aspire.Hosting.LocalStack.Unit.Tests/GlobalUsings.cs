@@ -13,7 +13,6 @@ global using Aspire.Hosting.AWS.CDK;
 global using Aspire.Hosting.AWS.CloudFormation;
 global using Aspire.Hosting.LocalStack.Aws;
 global using Aspire.Hosting.LocalStack.Aws.Cdk;
-global using Aspire.Hosting.LocalStack.Container;
 global using Aspire.Hosting.LocalStack.Internal;
 global using Aspire.Hosting.LocalStack.LocalStack;
 global using Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;

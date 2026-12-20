@@ -78,8 +78,9 @@ public class PublicApiCompatibilityTests
         await AssertVendorExtension("WithLegacyRuntime", localStackBuilder);
         await AssertVendorExtension("WithEagerServices", localStackBuilder, typeof(string[]));
         await AssertVendorExtension("WithDockerSocket", localStackBuilder);
-        await AssertVendorExtension("WithLogLevel", localStackBuilder, typeof(LocalStackLogLevel));
+        await AssertVendorExtension("WithLogLevel", localStackBuilder, typeof(Microsoft.Extensions.Logging.LogLevel));
         var assembly = typeof(LocalStackResource).Assembly;
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStack.Container.LocalStackLogLevel")).IsNull();
         await Assert.That(assembly.GetType("Aspire.Hosting.LocalStack.LocalStackContainerOptions")).IsNull();
         await Assert.That(assembly.GetType("Aspire.Hosting.LocalStackContainerOptionsExtensions")).IsNull();
     }

@@ -156,5 +156,5 @@ public class EagerServicesTests
         runtime.ConfigureContainer(builder.AddLocalStack().WithReference(awsConfig))
             .WithLifetime(ContainerLifetime.Session)
             .WithEnvironment("DEBUG", "1")
-            .WithLogLevel(LocalStackLogLevel.Debug);
+            .WithLogLevel(LogLevel.Debug);
 }

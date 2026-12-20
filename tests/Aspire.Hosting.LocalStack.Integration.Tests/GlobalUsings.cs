@@ -14,7 +14,6 @@ global using Amazon.SQS;
 global using Amazon.SQS.Model;
 global using Aspire.Hosting.ApplicationModel;
 global using Aspire.Hosting.AWS.CloudFormation;
-global using Aspire.Hosting.LocalStack.Container;
 global using Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 global using Aspire.Hosting.Testing;
 global using LocalStack.Client;

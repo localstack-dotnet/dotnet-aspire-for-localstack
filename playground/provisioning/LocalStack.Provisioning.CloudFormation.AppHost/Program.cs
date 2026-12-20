@@ -3,8 +3,8 @@
 // and adjusted for Aspire.Hosting.LocalStack. All rights reserved.
 
 using Amazon;
-using Aspire.Hosting.LocalStack.Container;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -18,7 +18,7 @@ var localstack = builder
     .WithReference(awsConfig)
     .WithLifetime(ContainerLifetime.Session)
     .WithEnvironment("DEBUG", "1")
-    .WithLogLevel(LocalStackLogLevel.Debug);
+    .WithLogLevel(LogLevel.Debug);
 if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
 {
     localstack.WithLegacyRuntime();

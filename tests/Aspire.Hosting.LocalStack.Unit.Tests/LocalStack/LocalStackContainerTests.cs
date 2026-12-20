@@ -1,4 +1,5 @@
 using Aspire.Hosting.Eventing;
+using Microsoft.Extensions.Logging;
 using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
@@ -79,7 +80,7 @@ public class LocalStackContainerTests
         await Assert.That(variables).DoesNotContainKey("DEBUG");
         await Assert.That(variables["LS_LOG"]).IsEqualTo("error");
 
-        localStack.WithLogLevel(LocalStackLogLevel.Trace).WithEnvironment("DEBUG", "1");
+        localStack.WithLogLevel(LogLevel.Trace).WithEnvironment("DEBUG", "1");
         variables = await EvaluateEnvironment(localStack);
 
         await Assert.That(variables["DEBUG"]).IsEqualTo("1");
@@ -231,7 +232,8 @@ public class LocalStackContainerTests
             static b => b.WithEagerServices(" ", "sqs,sns"),
             static b => b.WithEagerServices(LocalStackServices.Sqs),
             static b => b.WithDockerSocket(),
-            static b => b.WithLogLevel(LocalStackLogLevel.Debug),
+            static b => b.WithLogLevel(LogLevel.Debug),
+            static b => b.WithLogLevel(LogLevel.Critical),
         };
 
         foreach (var call in calls)

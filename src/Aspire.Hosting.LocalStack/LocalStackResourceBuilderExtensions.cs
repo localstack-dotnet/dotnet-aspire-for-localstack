@@ -6,13 +6,13 @@ using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Ats;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
-using Aspire.Hosting.LocalStack.Container;
 using Aspire.Hosting.LocalStack.Internal;
 using Aspire.Hosting.LocalStack.LocalStack;
 using Aspire.Hosting.Lifecycle;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
 
 #pragma warning disable IDE0130
 namespace Aspire.Hosting;
@@ -83,7 +83,7 @@ public static partial class LocalStackResourceBuilderExtensions
             .ConfigureRuntimeImage(LocalStackRuntimeCatalog.Production.Current)
             .WithHttpEndpoint(targetPort: Constants.DefaultContainerPort, name: LocalStackResource.PrimaryEndpointName)
             .WithLifetime(ContainerLifetime.Session)
-            .WithLogLevel(LocalStackLogLevel.Error)
+            .WithLogLevel(LogLevel.Error)
             .WithEnvironment(LocalStackConfigurationKeys.SqsEndpointStrategy, LocalStackConfigurationKeys.SqsEndpointStrategyDynamic)
             .WithExternalHttpEndpoints()
             .ExcludeFromManifest(); // LocalStack is for local development only
