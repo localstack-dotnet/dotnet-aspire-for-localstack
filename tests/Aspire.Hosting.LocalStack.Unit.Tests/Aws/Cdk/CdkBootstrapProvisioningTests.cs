@@ -13,6 +13,9 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 [NotInParallel("CdkBootstrapProvisioningChild")]
 public class CdkBootstrapProvisioningTests
 {
+    [After(Class)]
+    public static void DeleteJsiiPackageCache() => CdkBootstrapProvisioningProcess.DeleteJsiiPackageCache();
+
     [Test]
     [Arguments(null, "CREATE")]
     [Arguments("ROLLBACK_COMPLETE", "CREATE")]

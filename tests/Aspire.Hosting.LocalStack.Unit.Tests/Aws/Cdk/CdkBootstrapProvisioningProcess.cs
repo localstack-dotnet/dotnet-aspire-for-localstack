@@ -11,6 +11,8 @@ internal static class CdkBootstrapProvisioningProcess
     internal const string Command = "--verify-cdk-bootstrap";
     private const string CredentialsFileName = "credentials";
     private const string HomeDirectoryName = "home";
+    private const string JsiiPackageCacheRootKey = "JSII_RUNTIME_PACKAGE_CACHE_ROOT";
+    private static readonly Lazy<DirectoryInfo> JsiiPackageCache = new(() => Directory.CreateTempSubdirectory("jsii-package-cache-"));
     private static readonly string[] RuntimeEnvironmentKeys =
     [
         "PATH", "PATHEXT", "SystemRoot",
@@ -58,11 +60,23 @@ internal static class CdkBootstrapProvisioningProcess
             start.Environment["TMPDIR"] = directory.FullName;
             start.Environment["TMP"] = directory.FullName;
             start.Environment["TEMP"] = directory.FullName;
+            // jsii keeps its package cache under the home or local app data folder, which is new for every case,
+            // so each child would extract the CDK packages again. One cache for the test run keeps the identity
+            // isolation above; jsii locks each cache entry, so concurrent children can share it.
+            start.Environment[JsiiPackageCacheRootKey] = JsiiPackageCache.Value.FullName;
             await AssertSuccessfulExitAsync(start, failBootstrap);
         }
         finally
         {
             directory.Delete(recursive: true);
+        }
+    }
+
+    internal static void DeleteJsiiPackageCache()
+    {
+        if (JsiiPackageCache.IsValueCreated)
+        {
+            JsiiPackageCache.Value.Delete(recursive: true);
         }
     }
 
