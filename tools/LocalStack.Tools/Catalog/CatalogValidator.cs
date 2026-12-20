@@ -482,7 +482,13 @@ internal static partial class CatalogValidator
                 $"LocalStack current capture '{binding.CaptureFile}' SHA-256 mismatch: expected '{binding.CaptureSha256}', got '{actualCaptureSha}'.");
         }
 
-        var actualKeys = ReadHealthCaptureKeys(captureBytes);
+        var (actualKeys, capturedVersion) = ReadHealthCapture(captureBytes);
+        if (!string.Equals(capturedVersion, binding.ImageTag, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException(
+                $"LocalStack current capture '{binding.CaptureFile}' reports version '{capturedVersion}', but the binding pins image tag '{binding.ImageTag}'. Capture the pinned image and update the binding.");
+        }
+
         var coverage = ledger.Services
             .Where(static s => s.Listings.ContainsKey(LocalStackCurrentVendorId))
             .SelectMany(static s => s.Listings[LocalStackCurrentVendorId].Keys)
@@ -506,9 +512,9 @@ internal static partial class CatalogValidator
         }
     }
 
-    private static HashSet<string> ReadHealthCaptureKeys(byte[] response)
+    private static (HashSet<string> Keys, string Version) ReadHealthCapture(byte[] response)
     {
-        const string invalid = "Expected a nonempty health services object with unique keys and string states.";
+        const string invalid = "Expected a health capture with a string version and a nonempty services object with unique keys and string states.";
         JsonDocument document;
         try
         {
@@ -523,7 +529,10 @@ internal static partial class CatalogValidator
         {
             if (document.RootElement.ValueKind != JsonValueKind.Object
                 || !document.RootElement.TryGetProperty("services", out var services)
-                || services.ValueKind != JsonValueKind.Object)
+                || services.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("version", out var version)
+                || version.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(version.GetString()))
             {
                 throw new InvalidDataException(invalid);
             }
@@ -539,7 +548,7 @@ internal static partial class CatalogValidator
                 }
             }
 
-            return keys.Count > 0 ? keys : throw new InvalidDataException(invalid);
+            return keys.Count > 0 ? (keys, version.GetString()!) : throw new InvalidDataException(invalid);
         }
     }
 

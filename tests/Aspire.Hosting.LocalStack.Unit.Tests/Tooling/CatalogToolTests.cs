@@ -395,6 +395,36 @@ public sealed class CatalogToolTests : IDisposable
     }
 
     [Test]
+    public async Task Offline_Check_Rejects_A_Capture_From_Another_LocalStack_Version()
+    {
+        var root = await CopyCurrentPinAsync();
+        var binding = await ReadCurrentBindingAsync(root);
+        await WriteCaptureAndUpdateBindingHashAsync(root, """{"version":"2026.10.0","services":{"sqs":"available"}}""");
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(
+            () => CatalogTool.CheckAsync(root, CancellationToken.None));
+
+        await Assert.That(error!.Message).IsEqualTo(
+            $"LocalStack current capture '{binding["captureFile"]}' reports version '2026.10.0', but the binding pins image tag '{binding["imageTag"]}'. Capture the pinned image and update the binding.");
+    }
+
+    [Test]
+    public async Task Offline_Check_Rejects_A_Capture_Without_A_Version()
+    {
+        var root = await CopyCurrentPinAsync();
+        var binding = await ReadCurrentBindingAsync(root);
+        var captureBytes = Encoding.UTF8.GetBytes("""{"services":{"sqs":"available"}}""");
+        await File.WriteAllBytesAsync(Path.Combine(root, CaptureRelativePath(binding)), captureBytes);
+        binding["captureSha256"] = CatalogValidator.ComputeSha256Hex(captureBytes);
+        await File.WriteAllTextAsync(Path.Combine(root, CatalogTool.CurrentBindingRelativePath), binding.ToJsonString());
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(
+            () => CatalogTool.CheckAsync(root, CancellationToken.None));
+
+        await Assert.That(error!.Message).Contains("Expected a health capture with a string version");
+    }
+
+    [Test]
     public async Task Enforces_Ledger_Current_Health_Capture_Rule_Including_Pinpoint_Exception()
     {
         var unexpectedRoot = await CopyCurrentPinAsync();
@@ -418,7 +448,13 @@ public sealed class CatalogToolTests : IDisposable
     {
         var binding = await ReadCurrentBindingAsync(root);
         var capturePath = Path.Combine(root, CaptureRelativePath(binding));
-        var captureBytes = Encoding.UTF8.GetBytes(captureJson);
+        var capture = JsonNode.Parse(captureJson)!.AsObject();
+        if (!capture.ContainsKey("version"))
+        {
+            capture["version"] = binding["imageTag"]!.GetValue<string>();
+        }
+
+        var captureBytes = Encoding.UTF8.GetBytes(capture.ToJsonString());
         await File.WriteAllBytesAsync(capturePath, captureBytes);
         var bindingPath = Path.Combine(root, CatalogTool.CurrentBindingRelativePath);
         binding["captureSha256"] = CatalogValidator.ComputeSha256Hex(captureBytes);
