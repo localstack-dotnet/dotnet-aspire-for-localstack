@@ -15,7 +15,7 @@ public static class ToolApp
     private const string UnitProject = "tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj";
     private const string AzureUnitProject = "tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests.csproj";
     private const string AzureIntegrationProject = "tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests.csproj";
-    private const string FlociAzureIntegrationFilter = "/*/*/FlociAzureIdentityAndAddressTests/*";
+    private const string FlociAzureIntegrationFilter = "/*/*/FlociAzure*/*";
 
     /// <summary>
     /// Runs the selected repository check, preserving diagnostics and nonzero failures.

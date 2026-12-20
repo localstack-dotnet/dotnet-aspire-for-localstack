@@ -21,6 +21,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     private readonly Lock _caSync = new();
     private EndpointReference? _primaryEndpoint;
     private string? _scopedCaBundleDirectory;
+    private string? _cachedCaCertificatePem;
     private int _writtenForHostPort;
     private Task<string>? _inFlightCaWrite;
 
@@ -67,6 +68,17 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     internal string HostScopedCaBundlePath => Path.Combine(ScopedCaBundleDirectory, "floci-azure-ca-bundle.pem");
 
+    internal string? CachedCaCertificatePem
+    {
+        get
+        {
+            lock (_caSync)
+            {
+                return _cachedCaCertificatePem;
+            }
+        }
+    }
+
     bool IAzureEmulatorBackend.IsEnabled => IsEnabled;
 
     EndpointReference IAzureEmulatorBackend.ArmEndpoint => PrimaryEndpoint;
@@ -75,10 +87,68 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     string IAzureEmulatorBackend.EnabledConfigurationKey => FlociAzureConfigurationKeys.Enabled;
 
+    string IAzureEmulatorBackend.DefaultSubscriptionId => "00000000-0000-0000-0000-000000000001";
+
+    string IAzureEmulatorBackend.DefaultTenantId => "00000000-0000-0000-0000-000000000002";
+
+    string IAzureEmulatorBackend.DefaultLocation => "eastus";
+
+    string IAzureEmulatorBackend.ArmAudience => "https://127.0.0.1";
+
     void IAzureEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
     {
         // Floci Azure requires no vendor activation token.
     }
+
+    Uri IAzureEmulatorBackend.GetLocalArmEndpoint()
+    {
+        if (!PrimaryEndpoint.IsAllocated)
+        {
+            throw new DistributedApplicationException(
+                $"Floci Azure endpoint '{PrimaryEndpointName}' must be allocated before ARM provisioning begins.");
+        }
+
+        return new Uri(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"https://127.0.0.1:{PrimaryEndpoint.Port}"));
+    }
+
+    async Task IAzureEmulatorBackend.EnsureArmReadyAsync(CancellationToken cancellationToken)
+    {
+        await EnsureCaBundleWrittenAsync(cancellationToken).ConfigureAwait(false);
+        var caPem = CachedCaCertificatePem
+            ?? throw new DistributedApplicationException($"Floci Azure '{Name}' CA certificate was not loaded.");
+        await WaitForHttpsReadyAsync(PrimaryEndpoint.Port, caPem, cancellationToken).ConfigureAwait(false);
+    }
+
+    HttpMessageHandler IAzureEmulatorBackend.CreateLocalArmTransportHandler()
+    {
+        var caPem = CachedCaCertificatePem
+            ?? throw new DistributedApplicationException($"Floci Azure '{Name}' CA certificate must be fetched before creating the ARM transport.");
+        return FlociAzureCaTrust.CreateScopedTlsHandler(caPem);
+    }
+
+    AzureResolvedEndpoint IAzureEmulatorBackend.TranslateAdvertisedStorageEndpoint(
+        string advertisedEndpoint,
+        string expectedAccountName,
+        AzureEndpointView view)
+    {
+        if (!PrimaryEndpoint.IsAllocated)
+        {
+            throw new DistributedApplicationException(
+                $"Floci Azure endpoint '{PrimaryEndpointName}' must be allocated before translating storage outputs.");
+        }
+
+        return AzureEndpointTranslator.TranslateForFloci(
+            advertisedEndpoint,
+            expectedAccountName,
+            Name,
+            PrimaryEndpoint.Port,
+            FlociAzureContainerImageTags.DefaultContainerPort,
+            view,
+            useHttps: true);
+    }
+
+    Microsoft.Extensions.Diagnostics.HealthChecks.IHealthCheck IAzureEmulatorBackend.CreateAdoptedStorageChildHealthCheck(IResource childResource) =>
+        new FlociStorageChildHealthCheck(this, childResource);
 
     internal Task<string> EnsureCaBundleWrittenAsync(CancellationToken cancellationToken)
     {
@@ -119,6 +189,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         {
             directory = _scopedCaBundleDirectory;
             _scopedCaBundleDirectory = null;
+            _cachedCaCertificatePem = null;
             _writtenForHostPort = 0;
             _inFlightCaWrite = null;
             certificatesToDispose = [.. CertificateAuthorityCollection.Certificates];
@@ -147,6 +218,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
             previousCerts = [.. CertificateAuthorityCollection.Certificates];
             CertificateAuthorityCollection.Certificates.Clear();
             CertificateAuthorityCollection.Certificates.Add(parsedCert);
+            _cachedCaCertificatePem = pem;
             _writtenForHostPort = port;
         }
 
@@ -156,6 +228,43 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         }
 
         return bundlePath;
+    }
+
+    private static async Task WaitForHttpsReadyAsync(int allocatedHostPort, string caPem, CancellationToken cancellationToken)
+    {
+        using var handler = FlociAzureCaTrust.CreateScopedTlsHandler(caPem);
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(3) };
+        var healthUri = new Uri(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"https://127.0.0.1:{allocatedHostPort}/_floci/health"));
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        Exception? lastFailure = null;
+
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                using var response = await client.GetAsync(healthUri, cancellationToken).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode)
+                {
+                    return;
+                }
+            }
+            catch (HttpRequestException ex)
+            {
+                lastFailure = ex;
+            }
+            catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                lastFailure = ex;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
+        }
+
+        var timeoutMessage = $"Floci Azure HTTPS endpoint on 127.0.0.1:{allocatedHostPort} did not become ready within 30 seconds.";
+        throw lastFailure is not null
+            ? new DistributedApplicationException(timeoutMessage, lastFailure)
+            : new DistributedApplicationException(timeoutMessage);
     }
 
     private static string CreateScopedCaBundleDirectory(string resourceName)
