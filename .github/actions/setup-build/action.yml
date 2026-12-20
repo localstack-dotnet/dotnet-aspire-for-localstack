@@ -2,7 +2,7 @@ name: Setup build environment
 description: Install the repository and consumer SDKs, restore local tools, and optionally install the integration-test prerequisites.
 inputs:
   integration:
-    description: Install Node.js and the AWS CDK CLI for the playground integration tests.
+    description: Install Node.js and the AWS CDK CLI for playground integration tests, plus standalone Bicep on Linux.
     default: 'false'
   check-source:
     description: Run the repository's Slopwatch gate before building.
@@ -42,4 +42,23 @@ runs:
         npm ci --prefix tools/cdk
         dotnet tools/localstack-tool.cs -- check-cdk-template
         echo "$GITHUB_WORKSPACE/tools/cdk/node_modules/.bin" >> "$GITHUB_PATH"
+      shell: bash
+    - name: Install pinned standalone Bicep CLI
+      if: inputs.integration == 'true' && runner.os == 'Linux'
+      env:
+        BICEP_VERSION: '0.50.24'
+      run: |
+        case "$RUNNER_ARCH" in
+          X64) asset=bicep-linux-x64 ;;
+          ARM64) asset=bicep-linux-arm64 ;;
+          *) echo "Unsupported Linux runner architecture for Bicep: $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        bicep_dir="$RUNNER_TEMP/localstack-bicep"
+        mkdir -p "$bicep_dir"
+        curl --fail --silent --show-error --location \
+          "https://github.com/Azure/bicep/releases/download/v$BICEP_VERSION/$asset" \
+          --output "$bicep_dir/bicep"
+        chmod +x "$bicep_dir/bicep"
+        "$bicep_dir/bicep" --version
+        echo "$bicep_dir" >> "$GITHUB_PATH"
       shell: bash
