@@ -1,5 +1,6 @@
-using System.Reflection;
+using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.AWS;
 using Aspire.Hosting.AWS.CDK;
 using Aspire.Hosting.AWS.CloudFormation;
 
@@ -15,6 +16,14 @@ internal static class AwsUpstreamTypes
     internal const string AspireDashboardName = "aspire-dashboard";
     internal const string AspireOrchestratorHostService = "Aspire.Hosting.Orchestrator.OrchestratorHostService";
 
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_TargetResource")]
+    private static extern string GetCloudFormationTargetResource(
+        [UnsafeAccessorType(CloudFormationReferenceAnnotation + ", Aspire.Hosting.AWS")] object annotation);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_TargetResource")]
+    private static extern string GetConstructTargetResource(
+        [UnsafeAccessorType(ConstructReferenceAnnotation + ", Aspire.Hosting.AWS")] object annotation);
+
     internal static bool Is(IResource resource, string fullName)
         => string.Equals(resource.GetType().FullName, fullName, StringComparison.Ordinal);
 
@@ -24,16 +33,17 @@ internal static class AwsUpstreamTypes
     internal static bool ReferencesAwsResource(ContainerResource container, IEnumerable<IResource> modelResources)
     {
         var targetName = container.Name;
+        var upstreamAssembly = typeof(IAWSResource).Assembly;
         foreach (var resource in modelResources)
         {
             if (resource is ICloudFormationResource
-                && HasTargetAnnotation(resource, CloudFormationReferenceAnnotation, targetName))
+                && HasTargetAnnotation(resource, CloudFormationReferenceAnnotation, targetName, upstreamAssembly, GetCloudFormationTargetResource))
             {
                 return true;
             }
 
             if (resource is IResourceWithConstruct
-                && HasTargetAnnotation(resource, ConstructReferenceAnnotation, targetName))
+                && HasTargetAnnotation(resource, ConstructReferenceAnnotation, targetName, upstreamAssembly, GetConstructTargetResource))
             {
                 return true;
             }
@@ -42,7 +52,8 @@ internal static class AwsUpstreamTypes
         return false;
     }
 
-    private static bool HasTargetAnnotation(IResource resource, string fullName, string targetName)
+    internal static bool HasTargetAnnotation(IResource resource, string fullName, string targetName,
+        System.Reflection.Assembly expectedAssembly, Func<IResourceAnnotation, string?> readTarget)
     {
         foreach (var annotation in resource.Annotations)
         {
@@ -52,19 +63,22 @@ internal static class AwsUpstreamTypes
                 continue;
             }
 
-            // Aspire.Hosting.AWS 13.7.4 keeps CloudFormationReferenceAnnotation.TargetResource and
-            // ConstructReferenceAnnotation.TargetResource internal with no public seam; remove when
-            // Aspire.Hosting.AWS exposes the referencing resource publicly.
-#pragma warning disable S3011
-            var property = annotationType.GetProperty("TargetResource", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-#pragma warning restore S3011
-            if (property is not { CanRead: true } || property.PropertyType != typeof(string))
+            // UnsafeAccessorType does not validate the receiver against the named type.
+            if (annotationType.Assembly != expectedAssembly)
             {
                 throw InvalidAnnotationShape(resource, fullName);
             }
 
-            var target = property.GetValue(annotation) as string
-                ?? throw InvalidAnnotationShape(resource, fullName);
+            string target;
+            try
+            {
+                target = readTarget(annotation) ?? throw InvalidAnnotationShape(resource, fullName);
+            }
+            catch (Exception error) when (error is MissingMemberException or TypeLoadException)
+            {
+                throw InvalidAnnotationShape(resource, fullName, error);
+            }
+
             if (string.Equals(target, targetName, StringComparison.Ordinal))
             {
                 return true;
@@ -74,10 +88,11 @@ internal static class AwsUpstreamTypes
         return false;
     }
 
-    private static InvalidOperationException InvalidAnnotationShape(IResource resource, string fullName)
+    private static InvalidOperationException InvalidAnnotationShape(IResource resource, string fullName, Exception? cause = null)
     {
-        var version = typeof(Aspire.Hosting.AWS.IAWSResource).Assembly.GetName().Version?.ToString() ?? "unknown";
+        var version = typeof(IAWSResource).Assembly.GetName().Version?.ToString() ?? "unknown";
         return new InvalidOperationException(
-            $"Resource '{resource.Name}' carries '{fullName}', but Aspire.Hosting.AWS {version} does not expose a readable string 'TargetResource' property on it.");
+            $"Resource '{resource.Name}' carries '{fullName}', but Aspire.Hosting.AWS {version} does not expose a readable string 'TargetResource' property on it.",
+            cause);
     }
 }
