@@ -1009,16 +1009,17 @@ Each backend binds its own independent nested section under `Aspire:Hosting`:
 }
 ```
 
-Both entries are enabled by default and always return a non-null builder whose `IsEnabled` property reflects the effective setting. When disabled or in publish mode, no emulator container, wait, adoption annotation, activation parameter, or credential replacement is added to the model.
+Both entries are enabled by default and always return a non-null builder whose `IsEnabled` property reflects the effective setting. When disabled or in publish mode, no emulator container, wait, adoption annotation, activation parameter, or workload identity callback is added to the model.
 
 ### Supported Azure Run-Mode Combinations
 
 - At most one Azure cloud emulator may be enabled per AppHost (`AddLocalStackForAzure`, `AddFlociForAzure`, or the CommunityToolkit Floci Azure emulator).
 - CommunityToolkit AWS and GCP emulators remain allowed alongside an enabled Azure emulator.
 - An Azure Storage account configured with `RunAsEmulator()` (Azurite) is preserved untouched alongside adopted typed Storage accounts.
-- `AddLocalStackForAzure` requires `LOCALSTACK_AUTH_TOKEN` (via `WithAuthToken(secretParameter)`, configuration, or non-blank container environment) for the pinned `localstack/localstack-azure:2026.12.0` image. `AddFlociForAzure` uses `floci/floci-az:0.20.0` and binds no LocalStack activation token.
+- `AddFlociForAzure` uses `floci/floci-az:0.20.0`, binds no LocalStack activation token, and wires workloads referencing adopted Azure resources with local Managed Identity (`/msi/token`), caller-scoped per-run CA trust (`SSL_CERT_FILE`), ambient `AZURE_*` masking, and the read-only identity sentinel.
+- `AddLocalStackForAzure` uses `localstack/localstack-azure:2026.12.0`, requires `LOCALSTACK_AUTH_TOKEN` (via `WithAuthToken(secretParameter)`, configuration, or non-blank container environment), and attaches the read-only identity sentinel. Local ARM provisioning, ARM output address translation, and adopted health check replacement are not yet active (deferred to Plan 3 Task 3).
 
-See [Hosting Model — Azure model classification, caller isolation, and address selection](architecture/hosting-model.md#azure-model-classification-caller-isolation-and-address-selection) for per-vendor TLS, Managed Identity, and dynamic-port routing behavior.
+See [Hosting Model — Azure model classification, caller isolation, and deferred provisioning hooks](architecture/hosting-model.md#azure-model-classification-caller-isolation-and-deferred-provisioning-hooks) for the wired mechanics and deferred Task 3 hooks.
 
 ## Troubleshooting
 
