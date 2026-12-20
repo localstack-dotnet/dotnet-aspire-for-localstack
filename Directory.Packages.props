@@ -26,6 +26,7 @@
     <PackageVersion Include="AWSSDK.SQS" Version="4.1.0.2"/>
     <PackageVersion Include="AWSSDK.SimpleNotificationService" Version="4.1.0.2"/>
     <PackageVersion Include="AWSSDK.S3" Version="4.1.2.1"/>
+    <PackageVersion Include="AWSSDK.SimpleEmail" Version="4.1.0.2"/>
     <PackageVersion Include="AWSSDK.Extensions.NETCore.Setup" Version="4.1.0.3"/>
     <PackageVersion Include="AWS.Messaging" Version="1.6.0"/>
     <PackageVersion Include="AWS.Messaging.Telemetry.OpenTelemetry" Version="1.0.1"/>
