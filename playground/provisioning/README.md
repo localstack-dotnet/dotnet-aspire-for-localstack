@@ -55,7 +55,7 @@ Declaring an enabled LocalStack resource auto-wires the AWS resources. No furthe
 // 1. Add LocalStack container
 var localstack = builder.AddLocalStack("localstack").WithReference(awsConfig)
     .WithLifetime(ContainerLifetime.Session)
-    .WithLogLevel(LocalStackLogLevel.Debug);
+    .WithLogLevel(Microsoft.Extensions.Logging.LogLevel.Debug);
 
 // 2. Add your AWS resources normally; the declaration above auto-wires them
 var awsResources = builder.AddAWSCloudFormationTemplate("resources", "app-resources.template")

@@ -11,7 +11,8 @@ This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting
 | `WithEndpoint("http", …)` | Endpoint options | See [port configuration](#port-configuration) | Host port mapping |
 | `WithImage`, `WithImageRegistry`, `WithImageTag` | Image, registry, tag | Selected runtime preset | Override the selected image |
 | `WithDockerSocket` | — | Not mounted | Mount Docker socket for Lambda support |
-| `WithLogLevel` | `LocalStackLogLevel` | `Error` | LocalStack `LS_LOG` level |
+| `WithLogLevel` | `LogLevel` | `Error` | LocalStack [`LS_LOG` level](#log-level) |
+| `WithDataVolume` | Optional volume name | No data volume | [Enable and mount persistent data](#data-persistence) |
 | `WithEnvironment` | Name and value | No `DEBUG` setting | Set `DEBUG` or other container environment variables |
 | `WithAwsConnectionStyle` (on a workload) | `AwsConnectionStyle` | By workload type | Select the workload's [connection style](#connection-styles) |
 
@@ -118,13 +119,25 @@ Fluent container helpers on `IResourceBuilder<FlociAwsResource>` are no-ops when
 
 - `WithDockerSocket()` bind mounts `/var/run/docker.sock` without injecting `DOCKER_HOST` or forcing `-u root`; set `FLOCI_RUN_AS_ROOT=true` via `WithEnvironment` if the host socket requires root access.
 - `WithLogLevel(LogLevel)` maps all seven defined `Microsoft.Extensions.Logging.LogLevel` values to `QUARKUS_LOG_LEVEL` (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`, `OFF`) and throws `ArgumentOutOfRangeException` on undefined values. Leaving it unset keeps Quarkus `INFO`, which emits the `Ready.` line.
-- `WithDataVolume(string? name = null)` mounts a named or generated volume at `/app/data` and sets `FLOCI_STORAGE_MODE=persistent` without changing container lifetime. On Floci `2.5.0`, S3 object bytes, SQS queues and DynamoDB tables survived container replacement in [`FlociEndpointContractTests`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociEndpointContractTests.cs); legacy LocalStack `4.14.0` did not persist S3 state across replacement, and current LocalStack `2026.11.1` requires an activation token to test.
+- `WithDataVolume(string? name = null)` enables [data persistence](#data-persistence).
 
 The Floci backend intentionally does not write `LOCALSTACK_AUTH_TOKEN`, `SERVICES`,
 `EAGER_SERVICE_LOADING`, `SQS_ENDPOINT_STRATEGY`, `LOCALSTACK_HOST`, `FLOCI_HOSTNAME`,
 `LS_LOG` or `DOCKER_HOST` onto the Floci container. Native overrides such as
 `WithImage`, `WithImageRegistry`, `WithImageTag`, `WithLifetime` and `WithEnvironment`
 remain effective.
+
+### Data Persistence
+
+`WithDataVolume(string? name = null)` enables the backend's persistence setting
+and mounts a named volume. Omit the name to let Aspire generate it. This
+setting is independent of `WithLifetime`; a replacement container can use
+the same volume.
+
+| Backend | Mount and setting | Service coverage for container replacement |
+| --- | --- | --- |
+| LocalStack | `/var/lib/localstack`, `PERSISTENCE=1` | Requires a licensed image with persistence support for the service. Legacy community `4.14.0` is not qualified for persistence. Current-image coverage is pending for S3 object bytes, SQS queues and DynamoDB tables. |
+| Floci | `/app/data`, `FLOCI_STORAGE_MODE=persistent` | S3 object bytes, SQS queues and DynamoDB tables survived replacement on the pinned image in [`FlociEndpointContractTests`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociEndpointContractTests.cs). |
 
 ## Supported Combinations
 
@@ -932,18 +945,14 @@ The package does not set `DEBUG` by default. LocalStack accepts:
 Controls LocalStack's [`LS_LOG`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) environment variable.
 
 ```csharp
-localStack.WithLogLevel(LocalStackLogLevel.Debug);
+localStack.WithLogLevel(Microsoft.Extensions.Logging.LogLevel.Debug);
 ```
 
-**Available Levels:**
-
-- `Trace`: Detailed request/response logging
-- `TraceInternal`: Internal calls logging
-- `Debug`: Debug level logging
-- `Info`: Info level logging
-- `Warn`: Warning level logging
-- `Error` (default): Error level logging
-- `Warning`: Alias for `Warn`
+`WithLogLevel` takes `Microsoft.Extensions.Logging.LogLevel`. LocalStack maps
+`Trace` to `trace`, `Debug` to `debug`, `Information` to `info`, `Warning` to
+`warn` and `Error` (the default) to `error`. `Critical`, `None` and undefined
+values throw `ArgumentOutOfRangeException` on an enabled resource. For
+LocalStack's internal trace level, use `WithEnvironment("LS_LOG", "trace-internal")`.
 
 **Note:** `LS_LOG` currently overrides the `DEBUG` configuration in LocalStack.
 
@@ -952,10 +961,7 @@ For more details on LocalStack logging, see the [official logging documentation]
 On **Floci**, `WithLogLevel` takes `Microsoft.Extensions.Logging.LogLevel` and writes
 `QUARKUS_LOG_LEVEL` (`Trace`→`TRACE`, `Debug`→`DEBUG`, `Information`→`INFO`,
 `Warning`→`WARN`, `Error`→`ERROR`, `Critical`→`FATAL`, `None`→`OFF`). Leaving it
-unset keeps Quarkus `INFO`. LocalStack's `trace-internal` is never forwarded to
-Floci (it fails Floci startup); LocalStack's `LS_LOG` stays on `LocalStackLogLevel`
-(legacy `4.14.0` recognizes `trace-internal`, `trace`, `debug`, `info`, `warn`,
-`error` and `warning`, not `fatal`, `critical`, `off` or `none`).
+unset keeps Quarkus `INFO`.
 
 ## Docker Socket Access
 
@@ -1007,13 +1013,13 @@ for the activation token and [eager loading](#eager-loading) for `SERVICES` and
 ### Development (Fast Iteration)
 
 ```csharp
-builder.AddLocalStack().WithLogLevel(LocalStackLogLevel.Warn);
+builder.AddLocalStack().WithLogLevel(LogLevel.Warning);
 ```
 
 ### Development (Container Reuse)
 
 ```csharp
-builder.AddLocalStack().WithLifetime(ContainerLifetime.Persistent).WithLogLevel(LocalStackLogLevel.Warn);
+builder.AddLocalStack().WithLifetime(ContainerLifetime.Persistent).WithLogLevel(LogLevel.Warning);
 ```
 
 ### CI/CD
@@ -1030,7 +1036,7 @@ builder.AddLocalStack()
     .WithImageRegistry("artifactory.company.com")
     .WithAuthToken(activation)
     .WithLifetime(ContainerLifetime.Persistent)
-    .WithLogLevel(LocalStackLogLevel.Warn)
+    .WithLogLevel(LogLevel.Warning)
     .WithEndpoint("http", endpoint => endpoint.Port = 4566);
 ```
 
@@ -1038,7 +1044,7 @@ builder.AddLocalStack()
 
 ```csharp
 builder.AddLocalStack()
-    .WithLogLevel(LocalStackLogLevel.Debug)
+    .WithLogLevel(LogLevel.Debug)
     .WithEnvironment("DEBUG", "1")
     .WithEndpoint("http", endpoint => endpoint.Port = 4566)
     .WithEagerServices(LocalStackServices.Sqs);
@@ -1223,7 +1229,7 @@ If health checks fail after container starts:
 1. **Enable verbose logging:**
 
    ```csharp
-   localStack.WithEnvironment("DEBUG", "1").WithLogLevel(LocalStackLogLevel.Debug);
+   localStack.WithEnvironment("DEBUG", "1").WithLogLevel(LogLevel.Debug);
    ```
 
 2. **Check Aspire Dashboard:** Health check details name failing services and ready-stage scripts.
