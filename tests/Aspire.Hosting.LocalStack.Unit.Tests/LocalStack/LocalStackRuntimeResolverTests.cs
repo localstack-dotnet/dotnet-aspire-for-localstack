@@ -163,6 +163,19 @@ public class LocalStackRuntimeResolverTests
     }
 
     [Test]
+    public async Task Registry_Only_Override_Keeps_The_Current_Image_And_Tag()
+    {
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var localStack = builder.AddLocalStack().WithImageRegistry("mirror.example");
+
+        var image = localStack.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
+
+        await Assert.That(image.Registry).IsEqualTo("mirror.example");
+        await Assert.That(image.Image).IsEqualTo("localstack/localstack");
+        await Assert.That(image.Tag).IsEqualTo(LocalStackContainerImageTags.Tag);
+    }
+
+    [Test]
     public async Task Production_Catalog_Resolves_Qualified_Legacy_Image()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);

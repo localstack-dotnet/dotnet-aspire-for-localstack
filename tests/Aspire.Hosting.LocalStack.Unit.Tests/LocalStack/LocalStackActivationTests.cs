@@ -632,6 +632,60 @@ public class LocalStackActivationTests
     }
 
     [Test]
+    public async Task Cached_Discovery_Finds_The_Caller_Parameter_After_Explicit_Start_Binding()
+    {
+        var builder = CreateRunBuilder();
+        var reads = 0;
+        var parameter = builder.AddParameter("caller-activation", () =>
+        {
+            reads++;
+            return "synthetic-activation";
+        }, secret: true);
+        var localStack = builder.AddLocalStack("emulator").WithLifetime(ContainerLifetime.Persistent).WithExplicitStart()
+            .WithEnvironment("KEEP", "synthetic-control").WithAuthToken(parameter);
+        await using var app = builder.Build();
+        await PublishBeforeStart(app);
+
+        var before = await DiscoverDependencies(builder, localStack.Resource);
+        await AllocateEndpoints(app, localStack.Resource);
+        var cached = await DiscoverDependencies(builder, localStack.Resource);
+        var uncached = await DiscoverDependencies(builder, localStack.Resource, cacheResults: false);
+
+        await Assert.That(before).DoesNotContain(parameter.Resource);
+        await Assert.That(cached).Contains(parameter.Resource);
+        await Assert.That(uncached).Contains(parameter.Resource);
+        await Assert.That(reads).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments(false, null)]
+    [Arguments(true, null)]
+    [Arguments(true, "")]
+    [Arguments(true, " \t")]
+    public async Task Cached_Discovery_Rejects_A_Null_Or_Blank_Raw_Token_At_Explicit_Start_Creation(bool addRawToken, string? token)
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("emulator").WithLifetime(ContainerLifetime.Persistent).WithExplicitStart()
+            .WithEnvironment("KEEP", "synthetic-control");
+        if (addRawToken)
+        {
+            // The string overload converts null to an empty string. Preserve the raw callback value.
+            localStack.WithEnvironment(context => context.EnvironmentVariables["LOCALSTACK_AUTH_TOKEN"] = token!);
+        }
+
+        await using var app = builder.Build();
+        await PublishBeforeStart(app);
+        await DiscoverDependencies(builder, localStack.Resource);
+        await AllocateEndpoints(app, localStack.Resource);
+
+        var error = await Assert.That(async () => { await DiscoverDependencies(builder, localStack.Resource); })
+            .ThrowsExactly<DistributedApplicationException>();
+        await Assert.That(error!.Message).Contains("LocalStack resource 'emulator' needs an activation token")
+            .And.Contains("LOCALSTACK_AUTH_TOKEN");
+        await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
+    }
+
+    [Test]
     public async Task Late_Legacy_Selection_Does_Not_Require_A_Token_At_Explicit_Start_Creation()
     {
         var builder = CreateRunBuilder();
@@ -735,6 +789,109 @@ public class LocalStackActivationTests
         localStack.WithImageTag(LocalStackContainerImageTags.Tag);
         await StartResource(app, localStack.Resource);
 
+        await Assert.That(await EvaluateEnvironment(builder, localStack.Resource)).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+    }
+
+    [Test]
+    public async Task Deferred_Caller_Token_Is_Discovered_Without_Read_And_Its_Wait_Can_Be_Cancelled()
+    {
+        var builder = CreateRunBuilder();
+        var reads = 0;
+        var parameter = builder.AddParameter("pending-activation", () =>
+        {
+            reads++;
+            return "synthetic-activation";
+        }, secret: true);
+        // Model Aspire's pending parameter before the host's parameter processor resolves its initial value.
+        var waitProperty = typeof(ParameterResource).GetProperty("WaitForValueTcs", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Aspire's pending parameter storage was not found.");
+        var pending = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        waitProperty.SetValue(parameter.Resource, pending);
+        var localStack = builder.AddLocalStack().WithAuthToken(parameter);
+        await using var app = builder.Build();
+
+        await StartNormally(app, localStack.Resource);
+        var dependencies = await DiscoverDependencies(builder, localStack.Resource);
+        await Assert.That(dependencies).Contains(parameter.Resource);
+        await Assert.That(reads).IsEqualTo(0);
+
+        using var cancellation = new CancellationTokenSource();
+        await Assert.That(async () =>
+        {
+            var value = parameter.Resource.GetValueAsync(cancellation.Token);
+            await Assert.That(value.IsCompleted).IsFalse();
+            await cancellation.CancelAsync();
+            await value;
+        }).Throws<OperationCanceledException>();
+        await Assert.That(pending.Task.IsCompleted).IsFalse();
+        await Assert.That(reads).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Rejecting_A_NonSecret_Parameter_Does_Not_Read_Or_Log_Its_Value()
+    {
+        const string marker = "synthetic-public-activation";
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack().WithLegacyRuntime();
+        var reads = 0;
+        var parameter = builder.AddParameter("public-activation", () =>
+        {
+            reads++;
+            return marker;
+        });
+
+        var error = await Assert.That(() => localStack.WithAuthToken(parameter)).ThrowsExactly<ArgumentException>();
+
+        await Assert.That(error!.ParamName).IsEqualTo("authToken");
+        await Assert.That(error.Message).DoesNotContain(marker);
+        await Assert.That(reads).IsEqualTo(0);
+        await using var app = builder.Build();
+        await StartNormally(app, localStack.Resource);
+        await Assert.That(await EvaluateEnvironment(builder, localStack.Resource)).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+    }
+
+    [Test]
+    public async Task Last_Explicit_Activation_Parameter_Wins()
+    {
+        var builder = CreateRunBuilder();
+        var trap = new TokenReadTrapProvider();
+        builder.Configuration.Sources.Add(new TokenReadTrapSource(trap));
+        var firstReads = 0;
+        var lastReads = 0;
+        var first = builder.AddParameter("first-activation", () =>
+        {
+            firstReads++;
+            return "synthetic-first-activation";
+        }, secret: true);
+        var last = builder.AddParameter("last-activation", () =>
+        {
+            lastReads++;
+            return "synthetic-last-activation";
+        }, secret: true);
+        var localStack = builder.AddLocalStack().WithAuthToken(first).WithAuthToken(last);
+        await using var app = builder.Build();
+
+        await StartNormally(app, localStack.Resource);
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+
+        await Assert.That(environment).ContainsKey("LOCALSTACK_AUTH_TOKEN");
+        await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(last.Resource);
+        await Assert.That(firstReads).IsEqualTo(0);
+        await Assert.That(lastReads).IsEqualTo(0);
+        await Assert.That(trap.Reads).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Enabled_Emulator_Rejects_A_Null_Activation_Parameter()
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack().WithLegacyRuntime();
+
+        var error = await Assert.That(() => localStack.WithAuthToken(null!)).ThrowsExactly<ArgumentNullException>();
+
+        await Assert.That(error!.ParamName).IsEqualTo("authToken");
+        await using var app = builder.Build();
+        await StartNormally(app, localStack.Resource);
         await Assert.That(await EvaluateEnvironment(builder, localStack.Resource)).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
     }
 
