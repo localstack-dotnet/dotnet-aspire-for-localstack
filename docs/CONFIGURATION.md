@@ -711,7 +711,7 @@ Choose values from the generated [`AwsEmulatorService`](../src/Aspire.Hosting.Lo
 localStack.WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.Sns, AwsEmulatorService.SecretsManager);
 ```
 
-Inspect the [LocalStack health endpoint](https://docs.localstack.cloud/aws/capabilities/networking/internal-endpoints/#localstack-endpoints) at `/_localstack/health` (or `/_floci/health` on Floci) for this instance's service states. Visible keys can vary by version and entitlement. A missing or disabled (`available`) key cannot satisfy the health check. The response is not an operation coverage list.
+Inspect the [LocalStack health endpoint](https://docs.localstack.cloud/aws/capabilities/networking/internal-endpoints/#localstack-endpoints) at `/_localstack/health` (or `/_floci/health` on Floci) for this instance's service states. Visible keys can vary by version and entitlement. A mapping or a visible key does not guarantee that the active plan can run the service. Only `running` satisfies the explicit health requirement; `available`, `disabled`, and missing keys do not. The response is not an operation coverage list.
 
 ## Container Lifetime
 

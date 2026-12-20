@@ -92,10 +92,10 @@ dotnet tools/localstack-tool.cs -- check-catalog
 
 `check-catalog` verifies `catalog/catalog.lock.json` against `catalog/ledger.json`, verifies the
 vendored Floci visibility chain (`catalog/sources/sources.lock.json` and `catalog/snapshots/floci.json`),
-verifies `catalog/localstack-current.binding.json` and its vendored health capture against the Ledger's
-`localstack-current` coverage revision using the Ledger's `localstack-current` rule (nonempty subset of
-coverage keys plus the documented `pinpoint` exception, zero unexpected keys), checks schema
-compatibility, overrides, and enum identity continuity, and confirms that the checked-in generated files
+verifies that `catalog/localstack-current.binding.json` matches the default image's registry, name,
+and tag and that its hashed health capture matches the Ledger's `localstack-current` coverage
+revision using the Ledger's rule (at least one coverage key, no unexpected keys other than `pinpoint`),
+checks schema compatibility, overrides, and enum identity continuity, and confirms that the generated files
 (`AwsEmulatorService.g.cs`, `LocalStackServiceCatalog.g.cs`, and `FlociServiceCatalog.g.cs`) match fresh
 offline generation byte-for-byte. Maintainers refresh the pinned ledger tag over the network with
 `dotnet tools/localstack-tool.cs -- update-catalog <tag> [<expected-commit>]`, which peels annotated
@@ -104,24 +104,28 @@ replacing the previous pin.
 
 ### Re-binding the current LocalStack image
 
-Run this maintainer re-binding step whenever `LocalStackContainerImageTags.Tag` changes or a Ledger
-update changes the `localstack-current` coverage revision (`check-catalog` and
-`LocalStackContainerTests.Current_Image_Tag_Matches_The_Bound_Service_Catalog` fail until the binding
-is updated):
+Repeat this step when the pinned current image's registry, name, or tag changes, or when a Ledger
+update changes the `localstack-current` coverage revision. `check-catalog` rejects a stale binding.
+`LocalStackContainerTests.Current_Image_Tag_Matches_The_Bound_Service_Catalog` also detects a tag
+change without regeneration.
 
 1. **Prerequisites:** Docker and an ambient `LOCALSTACK_AUTH_TOKEN` to start the licensed pinned
    `docker.io/localstack/localstack:<tag>` image (pass `-e LOCALSTACK_AUTH_TOKEN` by name only;
    never print, log, or commit the token).
-2. **Capture:** start `docker.io/localstack/localstack:<tag>`, wait for `/_localstack/init/ready`
+2. **Capture:** start the exact pinned image, wait for `/_localstack/init/ready`
    (`completed: true`), capture the raw bytes of `GET /_localstack/health`, verify the capture contains
    no license, account, or token material, and save it byte-for-byte to
    `catalog/captures/localstack-current-<tag>-health.json`.
 3. **Update the binding and regenerate:** update `catalog/localstack-current.binding.json` with the new
    `imageRegistry`, `imageName`, `imageTag`, `coverageRevision` (matching `ledger.json` and
    `sources/sources.lock.json`), `captureFile`, `captureSha256`, and `capturedAt` (`YYYY-MM-DD`).
-   Regenerate `src/Aspire.Hosting.LocalStack/LocalStack/LocalStackServiceCatalog.g.cs` (which emits
-   `CurrentImageTag`) and verify offline with `dotnet tools/localstack-tool.cs -- check-catalog` and
-   the unit test suite.
+   Run `update-catalog` with the Ledger release tag for that revision (reuse the pinned Ledger tag
+   if only the image changed). This regenerates `LocalStackServiceCatalog.g.cs`, including
+   `CurrentImageTag`. Run `check-catalog` and the unit test suite.
+
+The capture qualifies the mapping against the exact image using the license available for that
+run. It can omit coverage keys. A reported key, including one listed as Ultimate-only in the
+coverage index, does not prove plan entitlement, eager-loading success, or operation support.
 
 ## Review duplication
 
