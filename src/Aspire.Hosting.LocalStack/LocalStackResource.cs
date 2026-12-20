@@ -3,7 +3,6 @@
 using System.Collections.Immutable;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Aws;
-using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.LocalStack;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -45,10 +44,8 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
     /// <summary>Gets whether this resource is enabled and added to the application model.</summary>
     public bool IsEnabled { get; }
 
-    internal AwsEmulatorIdentity Identity => new(
-        _configuredRegion ?? Annotations.OfType<AwsSdkConfigReferenceAnnotation>().LastOrDefault()?.Config.Region?.SystemName
-            ?? AwsEmulatorIdentity.DefaultRegion,
-        _accessKeyId, _secretAccessKey, _sessionToken);
+    internal AwsEmulatorIdentity Identity => AwsEmulatorIdentityBinding.Resolve(
+        _configuredRegion, _accessKeyId, _secretAccessKey, _sessionToken, Annotations);
 
     bool IAwsEmulatorBackend.IsEnabled => IsEnabled;
 

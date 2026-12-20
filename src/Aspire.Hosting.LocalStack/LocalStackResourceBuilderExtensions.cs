@@ -13,7 +13,6 @@ using Aspire.Hosting.Lifecycle;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Logging;
 
 #pragma warning disable IDE0130
 namespace Aspire.Hosting;
@@ -65,7 +64,8 @@ public static partial class LocalStackResourceBuilderExtensions
         var resource = new LocalStackResource(name, options);
         if (resource.IsEnabled)
         {
-            ValidateHostingOptions(options);
+            AwsEmulatorIdentityBinding.ValidateOptions(
+                "LocalStack", options.Region, options.AccessKeyId, options.SecretAccessKey, options.SessionToken, options.ConnectionStyle);
         }
 
         AwsBridge.EnsureRegistered(builder, resource);
@@ -186,41 +186,6 @@ public static partial class LocalStackResourceBuilderExtensions
             : builder;
     }
 
-    private static void ValidateHostingOptions(LocalStackHostingOptions options)
-    {
-        List<string> invalid = [];
-        if (options.Region is not null && string.IsNullOrWhiteSpace(options.Region))
-        {
-            invalid.Add(nameof(options.Region));
-        }
-
-        if (string.IsNullOrWhiteSpace(options.AccessKeyId))
-        {
-            invalid.Add(nameof(options.AccessKeyId));
-        }
-
-        if (string.IsNullOrWhiteSpace(options.SecretAccessKey))
-        {
-            invalid.Add(nameof(options.SecretAccessKey));
-        }
-
-        if (options.SessionToken is not null && string.IsNullOrWhiteSpace(options.SessionToken))
-        {
-            invalid.Add(nameof(options.SessionToken));
-        }
-
-        if (options.ConnectionStyle is { } style && !Enum.IsDefined(style))
-        {
-            invalid.Add(nameof(options.ConnectionStyle));
-        }
-
-        if (invalid.Count > 0)
-        {
-            throw new DistributedApplicationException(
-                $"LocalStack hosting configuration is enabled but the following properties are missing, empty or invalid: {string.Join(", ", invalid)}.");
-        }
-    }
-
     private static IResourceBuilder<LocalStackResource> ConfigureRuntimeImage(
         this IResourceBuilder<LocalStackResource> builder,
         LocalStackRuntimeImage image)
@@ -239,7 +204,7 @@ public static partial class LocalStackResourceBuilderExtensions
         IDistributedApplicationBuilder builder)
     {
         var healthCheckName = GetHealthCheckName(resourceBuilder.Resource.Name);
-        ConfigureHealthClient(builder.Services);
+        AwsEmulatorHealthClient.EnsureRegistered(builder.Services);
 
         var resource = resourceBuilder.Resource;
         var endpoint = resource.PrimaryEndpoint;
@@ -268,23 +233,4 @@ public static partial class LocalStackResourceBuilderExtensions
     }
 
     internal static string GetHealthCheckName(string resourceName) => Constants.LocalStackHealthCheckName + "_" + resourceName;
-
-    private static void ConfigureHealthClient(IServiceCollection services)
-    {
-        // Each emulator has its own health check; the named client and its log filters are shared.
-        if (services.Any(static descriptor => descriptor.ServiceType == typeof(LocalStackHealthClientRegistration)))
-        {
-            return;
-        }
-
-        services.AddSingleton(new LocalStackHealthClientRegistration());
-        services.AddHttpClient(Constants.LocalStackHealthClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
-        services.AddLogging(logging =>
-        {
-            logging.AddFilter($"System.Net.Http.HttpClient.{Constants.LocalStackHealthClientName}.ClientHandler", LogLevel.Warning);
-            logging.AddFilter($"System.Net.Http.HttpClient.{Constants.LocalStackHealthClientName}.LogicalHandler", LogLevel.Warning);
-        });
-    }
-
-    private sealed class LocalStackHealthClientRegistration;
 }
