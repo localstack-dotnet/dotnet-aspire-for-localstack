@@ -32,6 +32,127 @@ public sealed class RuntimeToolingTests : IDisposable
     }
 
     [Test]
+    [Arguments("ok")]
+    [Arguments("missing-tf")]
+    [Arguments("missing-asset")]
+    [Arguments("client-dep")]
+    [Arguments("azure-dep")]
+    public async Task ConsumerVerification_Validates_Archive_Targets_Assets_And_Dependencies(string defect)
+    {
+        var archive = Path.Combine(_directory.FullName, $"archive-{defect}.nupkg");
+        using (var zip = await ZipFile.OpenAsync(archive, ZipArchiveMode.Create))
+        {
+            byte[] libraryPayload = [1, 2, 3];
+            byte[] assetPayload = [1];
+            foreach (var framework in defect == "missing-tf" ? new[] { "net10.0" } : ["net10.0", "net11.0"])
+            {
+                await using var entry = await zip.CreateEntry($"lib/{framework}/Aspire.Hosting.LocalStack.dll").OpenAsync();
+                await entry.WriteAsync(libraryPayload);
+            }
+
+            foreach (var asset in defect == "missing-asset" ? new[] { "README.md", "LICENSE" } : ["README.md", "LICENSE", "localstack-dotnet-square.png"])
+            {
+                await using var entry = await zip.CreateEntry(asset).OpenAsync();
+                await entry.WriteAsync(assetPayload);
+            }
+
+            var extraDep = defect switch
+            {
+                "client-dep" => """<dependency id="LocalStack.Client" version="3.0.0" />""",
+                "azure-dep" => """<dependency id="Aspire.Hosting.Azure" version="17.0.0" />""",
+                _ => string.Empty,
+            };
+            var nuspec = $$"""
+                <package>
+                  <metadata>
+                    <id>LocalStack.Aspire.Hosting</id>
+                    <version>17.0.0</version>
+                    <dependencies>
+                      <group targetFramework="net10.0">
+                        <dependency id="Aspire.Hosting" version="17.0.0" />
+                        <dependency id="Aspire.Hosting.AWS" version="13.7.4" />
+                        {{extraDep}}
+                      </group>
+                    </dependencies>
+                  </metadata>
+                </package>
+                """;
+            await using var specEntry = await zip.CreateEntry("LocalStack.Aspire.Hosting.nuspec").OpenAsync();
+            await using var writer = new StreamWriter(specEntry);
+            await writer.WriteAsync(nuspec);
+        }
+
+        if (defect == "ok")
+        {
+            await ConsumerVerification.VerifyArchiveAsync(archive, "LocalStack.Aspire.Hosting", "17.0.0", ["net10.0", "net11.0"], CancellationToken.None);
+        }
+        else
+        {
+            await Assert.That(async () =>
+                    await ConsumerVerification.VerifyArchiveAsync(archive, "LocalStack.Aspire.Hosting", "17.0.0", ["net10.0", "net11.0"], CancellationToken.None))
+                .ThrowsExactly<InvalidDataException>();
+        }
+    }
+
+    [Test]
+    [Arguments("ok")]
+    [Arguments("project-type")]
+    [Arguments("wrong-hash")]
+    [Arguments("missing-dependency")]
+    [Arguments("client-dll")]
+    public async Task ConsumerVerification_Validates_Resolved_Assemblies_And_Assets(string defect)
+    {
+        var outputDir = _directory.CreateSubdirectory($"resolved-{defect}").FullName;
+        var libraryBytes = "candidate-library"u8.ToArray();
+        var expectedHash = Convert.ToHexString(SHA256.HashData(libraryBytes));
+        await File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.LocalStack.dll"),
+            defect == "wrong-hash" ? "other-library"u8.ToArray() : libraryBytes);
+        await File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.dll"), [1]);
+        if (defect != "missing-dependency")
+        {
+            await File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.AWS.dll"), [1]);
+        }
+
+        if (defect == "client-dll")
+        {
+            await File.WriteAllBytesAsync(Path.Combine(outputDir, "LocalStack.Client.dll"), [1]);
+        }
+
+        var packageType = defect == "project-type" ? "project" : "package";
+        var assetsPath = Path.Combine(outputDir, "project.assets.json");
+        await File.WriteAllTextAsync(assetsPath, $$"""
+            {
+              "targets": {
+                "net10.0": {
+                  "LocalStack.Aspire.Hosting/17.0.0": {
+                    "runtime": {
+                      "lib/net10.0/Aspire.Hosting.LocalStack.dll": {}
+                    }
+                  }
+                }
+              },
+              "libraries": {
+                "LocalStack.Aspire.Hosting/17.0.0": {
+                  "type": "{{packageType}}"
+                }
+              }
+            }
+            """);
+
+        if (defect == "ok")
+        {
+            await ConsumerVerification.VerifyResolvedAssembliesAsync(
+                assetsPath, outputDir, "LocalStack.Aspire.Hosting", "17.0.0", "net10.0", expectedHash, CancellationToken.None);
+        }
+        else
+        {
+            await Assert.That(async () => await ConsumerVerification.VerifyResolvedAssembliesAsync(
+                    assetsPath, outputDir, "LocalStack.Aspire.Hosting", "17.0.0", "net10.0", expectedHash, CancellationToken.None))
+                .ThrowsExactly<InvalidDataException>();
+        }
+    }
+
+    [Test]
     public async Task Accepts_Complete_Runtime_Evidence()
     {
         await WriteEvidenceAsync();

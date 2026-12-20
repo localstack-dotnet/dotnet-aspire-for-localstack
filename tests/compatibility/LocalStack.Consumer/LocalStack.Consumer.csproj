@@ -7,6 +7,8 @@
     <AssemblyName>LocalStack.Consumer</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost"/>
+    <PackageReference Include="AWSSDK.SQS"/>
     <PackageReference Include="$(ConsumerPackageId)"/>
   </ItemGroup>
 </Project>
