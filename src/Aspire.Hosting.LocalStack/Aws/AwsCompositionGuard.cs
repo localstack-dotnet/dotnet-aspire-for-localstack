@@ -30,7 +30,8 @@ internal static class AwsCompositionGuard
             var names = string.Join(", ", toolkitEmulators.Select(resource => $"'{resource.Name}'"));
             throw new DistributedApplicationException(
                 $"AWS cloud emulator '{emulator.Name}' ({emulator.BackendDisplayName}) cannot run with the CommunityToolkit Floci AWS emulator {names}. " +
-                $"Use one AWS emulator per AppHost: remove one of them, or disable '{emulator.Name}'.");
+                $"Use one AWS emulator per AppHost: remove one of them, disable '{emulator.Name}', " +
+                "or replace AddFlociAws(...) with AddFlociForAws(...) to use Floci with auto-wiring.");
         }
 
         var dynamoDbLocals = model.Resources.OfType<IDynamoDBLocalResource>();

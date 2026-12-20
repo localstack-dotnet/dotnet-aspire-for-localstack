@@ -261,8 +261,13 @@ public class AddFlociForAwsTests
     public async Task Toolkit_And_Floci_Backend_Compile_Together()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var ours = builder.AddFlociForAws("ours");
-        var toolkit = builder.AddFlociAws("toolkit");
+        var ours = builder.AddFlociForAws("ours")
+            .WithDockerSocket()
+            .WithDataVolume("ours-data")
+            .WithLogLevel(LogLevel.Warning);
+        var toolkit = builder.AddFlociAws("toolkit")
+            .WithDockerSocket()
+            .WithDataVolume("toolkit-data");
         var azure = builder.AddFlociAzure("toolkit-azure");
         var worker = builder.AddContainer("worker", "example/app")
             .WithReference(ours)

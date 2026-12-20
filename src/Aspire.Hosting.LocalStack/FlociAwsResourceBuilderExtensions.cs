@@ -58,8 +58,18 @@ public static partial class FlociAwsResourceBuilderExtensions
             return builder.CreateResourceBuilder(resource);
         }
 
+        var hostEndpoint = new EndpointReference(resource, FlociAwsResource.PrimaryEndpointName, KnownNetworkIdentifiers.LocalhostNetwork);
         var resourceBuilder = builder.AddResource(resource)
-            .WithHttpEndpoint(targetPort: Constants.DefaultContainerPort, name: FlociAwsResource.PrimaryEndpointName);
+            .WithImage(FlociAwsContainerImageTags.Image)
+            .WithImageRegistry(FlociAwsContainerImageTags.Registry)
+            .WithImageTag(FlociAwsContainerImageTags.Tag)
+            .WithHttpEndpoint(targetPort: Constants.DefaultContainerPort, name: FlociAwsResource.PrimaryEndpointName)
+            .WithLifetime(ContainerLifetime.Session)
+            .WithEnvironment(context => context.EnvironmentVariables[FlociConfigurationKeys.BaseUrl] = hostEndpoint.Property(EndpointProperty.Url))
+            .WithEnvironment(context => context.EnvironmentVariables[FlociConfigurationKeys.DefaultRegion] = resource.Identity.Region)
+            .WithEnvironment(FlociConfigurationKeys.StorageMode, FlociConfigurationKeys.StorageModeMemory)
+            .WithExternalHttpEndpoints()
+            .ExcludeFromManifest(); // Floci is for local development only
 
         resourceBuilder.ConfigureHealthCheck(builder);
         return resourceBuilder;

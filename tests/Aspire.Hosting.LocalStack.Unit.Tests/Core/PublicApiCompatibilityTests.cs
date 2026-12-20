@@ -178,6 +178,28 @@ public class PublicApiCompatibilityTests
         await Assert.That(parameters[1].IsOptional).IsFalse();
     }
 
+    [Test]
+    public async Task Vendor_Fluent_Methods_Extend_The_Floci_Builder()
+    {
+        var flociBuilder = typeof(IResourceBuilder<FlociAwsResource>);
+        await AssertFlociExtension("WithDockerSocket", flociBuilder);
+        await AssertFlociExtension("WithLogLevel", flociBuilder, typeof(Microsoft.Extensions.Logging.LogLevel));
+        await AssertFlociExtension("WithDataVolume", flociBuilder, typeof(string));
+    }
+
+    private static async Task AssertFlociExtension(string name, Type builder, params Type[] parameters)
+    {
+        var methods = typeof(FlociAwsResourceBuilderExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => string.Equals(method.Name, name, StringComparison.Ordinal)).ToArray();
+        await Assert.That(methods).HasSingleItem();
+        var method = methods.Single();
+        await Assert.That(method.GetParameters().Select(parameter => parameter.ParameterType))
+            .IsEquivalentTo([builder, .. parameters], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(method.ReturnType).IsEqualTo(builder);
+        await Assert.That(method.GetCustomAttribute<ExtensionAttribute>()).IsNotNull();
+        await Assert.That(method.GetCustomAttribute<ObsoleteAttribute>()).IsNull();
+    }
+
     private static IEnumerable<MethodInfo> PublicAddFlociForAwsMethods()
         => typeof(FlociAwsResourceBuilderExtensions)
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
