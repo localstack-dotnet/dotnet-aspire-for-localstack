@@ -84,11 +84,33 @@ supplies only a region, not an AWS profile or credentials.
 
 An explicit session token is used by the SDK clients and passed to the pollers and every auto-wired workload.
 
+### Floci Backend
+
+`AddFlociForAws` declares a Floci AWS emulator behind the same AWS bridge as
+`AddLocalStack`. It is **enabled by default**, always returns a non-null
+`IResourceBuilder<FlociAwsResource>`, and binds the `Aspire:Hosting:Floci:Aws`
+configuration section before running the optional callback:
+
+```csharp
+var floci = builder.AddFlociForAws("floci", options => options
+        .WithRegion("eu-west-1")
+        .WithCredentials("accessKey", "secretKey"))
+    .WithReference(awsConfig);
+```
+
+Set `Aspire:Hosting:Floci:Aws:Enabled=false` or call `options.WithEnabled(false)`
+to turn it off. A disabled declaration has `IsEnabled == false`, adds no
+container or health check, registers no waits, and never retargets references to
+an enabled `AddLocalStack` sibling. Explicit `Region` beats
+`WithReference(awsConfig)`, which beats the default `us-east-1`. Floci uses no
+`LOCALSTACK_AUTH_TOKEN` and never reads or binds that configuration key.
+
 ## Supported Combinations
 
 The composition guard runs before resource startup and provisioning in run
-mode. It does not run in publish mode. LocalStack is the AWS cloud emulator
-backend of this package today. The guard also recognizes the AWS emulator of
+mode. It does not run in publish mode. This package provides two AWS cloud
+emulator backends: LocalStack (`AddLocalStack`) and Floci (`AddFlociForAws`).
+The guard also recognizes the AWS emulator of
 `CommunityToolkit.Aspire.Hosting.Floci` (`AddFlociAws`). It does not detect
 other third-party emulators.
 

@@ -222,17 +222,20 @@ The resource snapshots the values from the hosting callback and uses the
 referenced AWS SDK region only when the snapshot has no region. The
 [upgrade guide](../UPGRADING.md) explains the behavior and signature changes.
 
-## Auto-wire registration runs from AddLocalStack; the composition guard runs first
+## Two backends behind one bridge
 
-`AddLocalStack` calls `AwsBridge.EnsureRegistered` even when the declaration is
-disabled. A builder-local singleton records the declared backends. In run mode,
+`AddLocalStack` and `AddFlociForAws` register their resources with `AwsBridge.EnsureRegistered`,
+even when disabled. A builder-local singleton records the declared backends. In run mode,
 the bridge always registers one builder-phase `BeforeStartEvent` subscription.
 It registers the DI subscriber and hosted sentinel once, at the first enabled
 declaration. Aspire dispatches the builder-phase subscription before the AWS
 provisioner's DI-registered `BeforeStartEvent` handler. The order of ordinary
 resource declarations does not affect the composition check. The guard
-recognizes the resources that implement the bridge's internal backend contract;
-LocalStack is the only such backend today. The bridge does nothing in publish mode.
+recognizes the resources that implement the bridge's internal backend contract
+(`LocalStackResource` and `FlociAwsResource`). Neither backend folder references
+the other; shared health-client registration (`AwsEmulatorHealthClient`) and
+identity binding/validation (`AwsEmulatorIdentityBinding`) live in `Aws/`. The
+bridge does nothing in publish mode.
 
 In run mode, the guard first selects the single enabled backend in the model
 or rejects an unsupported combination. Only after successful validation of
