@@ -137,6 +137,8 @@ public class WorkloadAutoWireTests
                 ["AWS_ACCESS_KEY_ID"] = "synthetic-id",
                 ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
                 ["AWS_SESSION_TOKEN"] = string.Empty,
+                ["AWS_PROFILE"] = string.Empty,
+                ["AWS__Profile"] = string.Empty,
                 ["AWS_REGION"] = "eu-central-1",
                 ["AWS__Region"] = "eu-central-1",
                 ["AWS_EC2_METADATA_DISABLED"] = "true",

@@ -774,6 +774,49 @@ public class AwsConnectionSettingsTests
     }
 
     [Test]
+    public async Task Local_Tools_Mask_Inherited_Profile_Keys()
+    {
+        string[] inheritedKeys = [AwsSdkSettings.Profile, AwsSdkSettings.LegacyProfileConfig];
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.Services.AddSingleton(new AwsProfileEnvironment(() => inheritedKeys));
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var lambda = builder.AddResource(new Aspire.Hosting.AWS.Lambda.LambdaEmulatorResource("lambda-tool"));
+        var gateway = builder.AddResource(new Aspire.Hosting.AWS.Lambda.APIGatewayEmulatorResource(
+            "gateway-tool", Aspire.Hosting.AWS.Lambda.APIGatewayType.HttpV2));
+        await using var app = await StartAsync(builder, localStack);
+
+        foreach (var tool in new IResource[] { lambda.Resource, gateway.Resource })
+        {
+            var variables = await AutoWireTestHost.EvaluateAsync(builder, tool, KnownNetworkIdentifiers.LocalhostNetwork);
+            foreach (var key in inheritedKeys.Concat(ProfileKeys))
+            {
+                await Assert.That(variables).ContainsKey(key).Because($"'{tool.Name}' must mask {key}.");
+                await Assert.That(variables[key]).IsEmpty().Because($"'{tool.Name}' must empty {key}.");
+            }
+        }
+    }
+
+    [Test]
+    public async Task Auto_Wired_Container_Removes_All_Three_Profile_Keys()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var container = builder.AddContainer("consumer", "unused-test-image")
+            .WithReference(localStack)
+            .WithEnvironment(AwsSdkSettings.Profile, "synthetic-profile")
+            .WithEnvironment(AwsSdkSettings.ProfileConfig, "synthetic-profile")
+            .WithEnvironment(AwsSdkSettings.LegacyProfileConfig, "synthetic-profile");
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+
+        foreach (var key in new[] { AwsSdkSettings.Profile, AwsSdkSettings.ProfileConfig, AwsSdkSettings.LegacyProfileConfig })
+        {
+            await Assert.That(variables).DoesNotContainKey(key);
+        }
+    }
+
+    [Test]
     public async Task Callback_Added_After_The_Sweep_Overrides_The_Connection_Settings()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();

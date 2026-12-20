@@ -28,8 +28,9 @@ internal static partial class AwsWorkloadAutoWire
     {
         var tool = (IResourceWithEnvironment)resource;
         var emulator = context.Emulator;
+        var profiles = context.Profiles;
         context.Builder.CreateResourceBuilder(tool).WithEnvironment(environment =>
-            AwsConnectionSettings.ApplyLocalToolAsync(environment, emulator));
+            AwsConnectionSettings.ApplyLocalToolAsync(environment, emulator, profiles));
         if (context.Logs?.GetLogger(tool) is { } logger)
         {
             LogLocalTool(logger, emulator.Name, reason);

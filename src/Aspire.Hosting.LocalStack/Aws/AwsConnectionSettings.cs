@@ -59,10 +59,11 @@ internal static class AwsConnectionSettings
     /// Writes the identity for the Lambda test tool and the API Gateway emulator. They get no endpoint: the tool's
     /// bundled AWS SDK signs for the wrong region when it receives an endpoint setting.
     /// </summary>
-    internal static async Task ApplyLocalToolAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator)
+    internal static async Task ApplyLocalToolAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator,
+        AwsProfileEnvironment profiles)
     {
         await RejectForeignCredentialsAsync(context, emulator, style: null).ConfigureAwait(false);
-        WriteIdentity(context, emulator.Identity, profiles: null);
+        WriteIdentity(context, emulator.Identity, profiles);
     }
 
     private static void WriteLocalStackClient(Dictionary<string, object> variables, IAwsEmulatorBackend emulator)
@@ -93,7 +94,7 @@ internal static class AwsConnectionSettings
     private static void WriteStandardEndpoint(Dictionary<string, object> variables, IAwsEmulatorBackend emulator) =>
         variables[AwsSdkSettings.EndpointUrl] = EndpointUrl(emulator.Edge);
 
-    private static void WriteIdentity(EnvironmentCallbackContext context, AwsEmulatorIdentity identity, AwsProfileEnvironment? profiles)
+    private static void WriteIdentity(EnvironmentCallbackContext context, AwsEmulatorIdentity identity, AwsProfileEnvironment profiles)
     {
         var variables = context.EnvironmentVariables;
         var inheritsAppHostEnvironment = InheritsAppHostEnvironment(context.Resource);
@@ -118,7 +119,7 @@ internal static class AwsConnectionSettings
         variables[AwsSdkSettings.Region] = identity.Region;
         variables[AwsSdkSettings.RegionConfig] = identity.Region;
         variables[AwsSdkSettings.Ec2MetadataDisabled] = bool.TrueString.ToLowerInvariant();
-        if (profiles is not null && inheritsAppHostEnvironment)
+        if (inheritsAppHostEnvironment)
         {
             profiles.Mask(variables);
         }
@@ -126,6 +127,7 @@ internal static class AwsConnectionSettings
         {
             variables.Remove(AwsSdkSettings.Profile);
             variables.Remove(AwsSdkSettings.ProfileConfig);
+            variables.Remove(AwsSdkSettings.LegacyProfileConfig);
         }
     }
 
