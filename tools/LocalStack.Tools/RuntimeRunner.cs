@@ -7,11 +7,21 @@ namespace LocalStack.Tools;
 internal static class RuntimeRunner
 {
     /// <summary>
-    /// Upper bound for one profile's integration test step, including its build. A healthy run takes
-    /// minutes; a step that blocks in native code (for example a keychain prompt nobody can answer)
-    /// ignores the test platform's own timeout, so the runner stops the whole process tree instead.
+    /// Upper bound for one profile's test session. It only stops a hung run; each test keeps its own
+    /// limit. The suite runs one test at a time, and the licensed current image runs it markedly slower
+    /// than legacy, so keep this well above the current profile's measured session length.
     /// </summary>
-    internal static readonly TimeSpan StepLimit = TimeSpan.FromMinutes(30);
+    internal static readonly TimeSpan SessionLimit = TimeSpan.FromMinutes(45);
+
+    /// <summary>
+    /// Upper bound for one profile's integration test step: the test session plus its build. A step that
+    /// blocks in native code (for example a keychain prompt nobody can answer) ignores the test platform's
+    /// own timeout, so the runner stops the whole process tree instead.
+    /// </summary>
+    internal static readonly TimeSpan StepLimit = SessionLimit + TimeSpan.FromMinutes(15);
+
+    internal static string SessionLimitArgument =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(int)SessionLimit.TotalMinutes}m");
 
     internal static Task<int> RunAsync(string root, string runtime, string outputPath, string framework, string? secret, CancellationToken cancellationToken) =>
         RunAsync(root, runtime, outputPath, framework, secret,
@@ -228,13 +238,12 @@ internal static class RuntimeRunner
     private static ProcessStartInfo CreateCommand(string root, string runtime, string framework, string reports,
         string pipes, string credentials, string? secret, int minimumTests, ProcessStartInfo? startInfo)
     {
-        // The session limit only stops a hung run. Each test keeps its own limit.
         var info = ProcessRunner.Create("dotnet", root,
         [
             "test", "--project", ToolApp.RuntimeProject, "--configuration", ToolApp.Configuration, "--framework", framework,
             "--report-trx", "--report-trx-filename", "runtime.trx", "--results-directory", reports,
             "--", "--maximum-parallel-tests", "1", "--minimum-expected-tests",
-            minimumTests.ToString(System.Globalization.CultureInfo.InvariantCulture), "--timeout", "20m",
+            minimumTests.ToString(System.Globalization.CultureInfo.InvariantCulture), "--timeout", SessionLimitArgument,
         ], startInfo);
         info.Environment["LOCALSTACK_TEST_RUNTIME"] = runtime;
         info.Environment["LOCALSTACK_TEST_RESULTS_DIRECTORY"] = reports;
