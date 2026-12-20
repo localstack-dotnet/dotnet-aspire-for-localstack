@@ -21,6 +21,7 @@ internal static class CdkBootstrapManager
     /// <returns>The full path to the valid template file on disk.</returns>
     internal static string GetBootstrapTemplatePath(string? templateDirectory = null) => ExtractBootstrapTemplate(templateDirectory);
 
+    // Sync for CdkBootstrapTemplate.AddIfNeeded's Aspire callback; WriteFileContent holds a thread-affine named Mutex that must be released on its acquiring thread.
 #pragma warning disable MA0045
     private static string ExtractBootstrapTemplate(string? templateDirectory = null)
     {
@@ -87,11 +88,6 @@ internal static class CdkBootstrapManager
             catch (AbandonedMutexException)
             {
                 lockTaken = true;
-            }
-
-            if (!lockTaken)
-            {
-                return;
             }
 
             if (File.Exists(filePath) && IsFileContentValid(filePath, expectedHash))
