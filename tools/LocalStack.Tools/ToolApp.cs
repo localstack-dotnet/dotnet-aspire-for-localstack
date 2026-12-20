@@ -14,6 +14,8 @@ public static class ToolApp
     internal const string RuntimeProject = "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj";
     private const string UnitProject = "tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj";
     private const string AzureUnitProject = "tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests.csproj";
+    private const string AzureIntegrationProject = "tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests.csproj";
+    private const string FlociAzureIntegrationFilter = "/*/*/FlociAzureIdentityAndAddressTests/*";
 
     /// <summary>
     /// Runs the selected repository check, preserving diagnostics and nonzero failures.
@@ -40,6 +42,7 @@ public static class ToolApp
                 ["validate-runtime", var current, var legacy] => await ValidatePairAsync(root, current, legacy, null, cancellation.Token).ConfigureAwait(false),
                 ["validate-runtime", var current, var legacy, var framework] => await ValidatePairAsync(root, current, legacy, framework, cancellation.Token).ConfigureAwait(false),
                 ["run-unit", var output] => await RunUnitAsync(root, output, cancellation.Token).ConfigureAwait(false),
+                ["run-azure-floci", var output] => await RunAzureFlociAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["verify-consumer", var packages, var output] => await ConsumerVerification.RunAsync(root, packages, output, cancellation.Token).ConfigureAwait(false),
                 _ => throw new ArgumentException("""
                     Usage:
@@ -50,6 +53,7 @@ public static class ToolApp
                       run-runtime <current|legacy> <output-root> [<framework>]
                       validate-runtime <current-dir> <legacy-dir> [<framework>]
                       run-unit <results-root>
+                      run-azure-floci <results-root>
                       verify-consumer <package-dir> <output>
                     """, nameof(args)),
             };
@@ -261,6 +265,30 @@ public static class ToolApp
                 {
                     return result.ExitCode;
                 }
+            }
+        }
+
+        return 0;
+    }
+
+    private static async Task<int> RunAzureFlociAsync(string root, string output, CancellationToken cancellationToken)
+    {
+        var results = Path.GetFullPath(output);
+        Directory.CreateDirectory(results);
+        var frameworks = await ReadFrameworksAsync(Path.Combine(root, AzureIntegrationProject), cancellationToken).ConfigureAwait(false);
+        foreach (var framework in frameworks)
+        {
+            await Console.Out.WriteLineAsync($"Floci Azure integration tests ({framework})".AsMemory(), cancellationToken).ConfigureAwait(false);
+            var info = ProcessRunner.Create("dotnet", root,
+            [
+                "test", "--project", AzureIntegrationProject, "--configuration", Configuration, "--framework", framework, "--no-build",
+                "--report-trx", "--report-trx-filename", $"testResults-azure-floci-{framework}.trx", "--results-directory", results,
+                "--", "--treenode-filter", FlociAzureIntegrationFilter, "--timeout", "10m", "--minimum-expected-tests", "1",
+            ]);
+            var result = await ProcessRunner.RunAsync(info, null, null, echo: true, cancellationToken).ConfigureAwait(false);
+            if (result.ExitCode != 0)
+            {
+                return result.ExitCode;
             }
         }
 

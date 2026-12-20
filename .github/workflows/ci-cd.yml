@@ -83,6 +83,10 @@ jobs:
         if: runner.os == 'Linux'
         run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/integration"
 
+      - name: "Run secret-free Floci Azure integration suite"
+        if: runner.os == 'Linux'
+        run: dotnet tools/localstack-tool.cs -- run-azure-floci "$BASE_TEST_RESULTS_DIR/azure-floci"
+
       - name: "Publish Test Results"
         id: test-results
         uses: dorny/test-reporter@v3
