@@ -13,8 +13,14 @@ namespace Aspire.Hosting.ApplicationModel;
 public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBackend
 {
     internal const string PrimaryEndpointName = "http";
+    internal const string ContainerScopedCaMountPath = "/run/aspire-localstack-azure/certs";
+    internal const string ContainerScopedCaBundlePath = ContainerScopedCaMountPath + "/floci-azure-ca-bundle.pem";
 
+    private readonly Lock _caSync = new();
     private EndpointReference? _primaryEndpoint;
+    private string? _scopedCaBundleDirectory;
+    private int _writtenForHostPort;
+    private Task<string>? _inFlightCaWrite;
 
     internal FlociAzureResource(string name, FlociAzureHostingOptions options)
         : base(name)
@@ -36,6 +42,21 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     internal string ManagedIdentityHeaderSecret { get; }
 
+    internal bool CaReadySubscribed { get; set; }
+
+    internal string ScopedCaBundleDirectory
+    {
+        get
+        {
+            lock (_caSync)
+            {
+                return _scopedCaBundleDirectory ??= CreateScopedCaBundleDirectory(Name);
+            }
+        }
+    }
+
+    internal string HostScopedCaBundlePath => Path.Combine(ScopedCaBundleDirectory, "floci-azure-ca-bundle.pem");
+
     bool IAzureEmulatorBackend.IsEnabled => IsEnabled;
 
     EndpointReference IAzureEmulatorBackend.ArmEndpoint => PrimaryEndpoint;
@@ -47,5 +68,71 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     void IAzureEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
     {
         // Floci Azure requires no vendor activation token.
+    }
+
+    internal Task<string> EnsureCaBundleWrittenAsync(CancellationToken cancellationToken)
+    {
+        if (!PrimaryEndpoint.IsAllocated)
+        {
+            throw new InvalidOperationException(
+                $"Floci Azure endpoint '{PrimaryEndpointName}' must be allocated before writing the scoped CA bundle.");
+        }
+
+        var port = PrimaryEndpoint.Port;
+        var directory = ScopedCaBundleDirectory;
+        var expectedPath = Path.Combine(directory, "floci-azure-ca-bundle.pem");
+
+        Task<string> writeTask;
+        lock (_caSync)
+        {
+            if (_writtenForHostPort == port && File.Exists(expectedPath))
+            {
+                return Task.FromResult(expectedPath);
+            }
+
+            if (_inFlightCaWrite is null || _inFlightCaWrite.IsCompleted || _writtenForHostPort != port)
+            {
+                _inFlightCaWrite = WriteBundleForPortAsync(directory, port, cancellationToken);
+            }
+
+            writeTask = _inFlightCaWrite;
+        }
+
+        return writeTask.WaitAsync(cancellationToken);
+    }
+
+    internal void CleanupScopedCaBundleDirectory()
+    {
+        string? directory;
+        lock (_caSync)
+        {
+            directory = _scopedCaBundleDirectory;
+            _scopedCaBundleDirectory = null;
+            _writtenForHostPort = 0;
+            _inFlightCaWrite = null;
+        }
+
+        if (directory is not null && Directory.Exists(directory))
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private async Task<string> WriteBundleForPortAsync(string directory, int port, CancellationToken cancellationToken)
+    {
+        var pem = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port, cancellationToken).ConfigureAwait(false);
+        var bundlePath = await FlociAzureCaTrust.WriteScopedCaBundleAsync(directory, pem, cancellationToken).ConfigureAwait(false);
+        lock (_caSync)
+        {
+            _writtenForHostPort = port;
+        }
+
+        return bundlePath;
+    }
+
+    private static string CreateScopedCaBundleDirectory(string resourceName)
+    {
+        var safePrefix = string.Concat(resourceName.Where(char.IsAsciiLetterOrDigit));
+        return Directory.CreateTempSubdirectory($"floci-az-ca-{safePrefix}-").FullName;
     }
 }

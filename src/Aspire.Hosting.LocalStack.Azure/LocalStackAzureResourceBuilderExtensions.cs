@@ -5,7 +5,6 @@ using Aspire.Hosting.LocalStack.Azure.LocalStack;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Logging;
 
 #pragma warning disable IDE0130
 namespace Aspire.Hosting;
@@ -119,7 +118,7 @@ public static class LocalStackAzureResourceBuilderExtensions
         IDistributedApplicationBuilder builder)
     {
         var healthCheckName = GetHealthCheckName(resourceBuilder.Resource.Name);
-        ConfigureHealthClient(builder.Services);
+        AzureHealthClientRegistration.EnsureRegistered(builder.Services, LocalStackAzureConfigurationKeys.HealthClientName);
 
         var endpoint = resourceBuilder.Resource.PrimaryEndpoint;
         var registration = new HealthCheckRegistration(
@@ -142,22 +141,4 @@ public static class LocalStackAzureResourceBuilderExtensions
         builder.Services.AddHealthChecks().Add(registration);
         resourceBuilder.WithHealthCheck(healthCheckName);
     }
-
-    private static void ConfigureHealthClient(IServiceCollection services)
-    {
-        if (services.Any(static descriptor => descriptor.ServiceType == typeof(LocalStackAzureHealthClientRegistration)))
-        {
-            return;
-        }
-
-        services.AddSingleton(new LocalStackAzureHealthClientRegistration());
-        services.AddHttpClient(LocalStackAzureConfigurationKeys.HealthClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
-        services.AddLogging(logging =>
-        {
-            logging.AddFilter($"System.Net.Http.HttpClient.{LocalStackAzureConfigurationKeys.HealthClientName}.ClientHandler", LogLevel.Warning);
-            logging.AddFilter($"System.Net.Http.HttpClient.{LocalStackAzureConfigurationKeys.HealthClientName}.LogicalHandler", LogLevel.Warning);
-        });
-    }
-
-    private sealed class LocalStackAzureHealthClientRegistration;
 }

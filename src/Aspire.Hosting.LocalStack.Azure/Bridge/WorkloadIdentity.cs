@@ -29,6 +29,36 @@ internal static class WorkloadIdentity
     ];
 
     internal static void ApplyFlociManagedIdentity(
+        EnvironmentCallbackContext context,
+        FlociAzureResource emulator,
+        bool isContainer)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(emulator);
+
+        if (context.ExecutionContext.IsPublishMode)
+        {
+            return;
+        }
+
+        var view = isContainer ? AzureEndpointView.Container : AzureEndpointView.Host;
+        ClearOrMaskAmbientAzureKeys(context.EnvironmentVariables, view);
+
+        var endpointExpression = isContainer
+            ? ReferenceExpression.Create(
+                $"https://{emulator.Name}:{emulator.PrimaryEndpoint.Property(EndpointProperty.TargetPort)}{FlociAzureConfigurationKeys.ManagedIdentityTokenPath}")
+            : ReferenceExpression.Create(
+                $"https://127.0.0.1:{emulator.PrimaryEndpoint.Property(EndpointProperty.Port)}{FlociAzureConfigurationKeys.ManagedIdentityTokenPath}");
+
+        context.EnvironmentVariables[TokenCredentialsKey] = "ManagedIdentityCredential";
+        context.EnvironmentVariables[IdentityEndpointKey] = endpointExpression;
+        context.EnvironmentVariables[IdentityHeaderKey] = emulator.ManagedIdentityHeaderSecret;
+        context.EnvironmentVariables[SslCertFileKey] = isContainer
+            ? FlociAzureResource.ContainerScopedCaBundlePath
+            : emulator.HostScopedCaBundlePath;
+    }
+
+    internal static void ApplyFlociManagedIdentity(
         IDictionary<string, object> environmentVariables,
         FlociAzureResource emulator,
         AzureEndpointView view,
@@ -47,6 +77,22 @@ internal static class WorkloadIdentity
                 $"Floci Azure managed identity endpoint requires a valid port, got {peerPort}.");
         }
 
+        ClearOrMaskAmbientAzureKeys(environmentVariables, view);
+
+        environmentVariables[TokenCredentialsKey] = "ManagedIdentityCredential";
+        environmentVariables[IdentityEndpointKey] = string.Create(
+            CultureInfo.InvariantCulture,
+            $"https://{peerHost}:{peerPort}{FlociAzureConfigurationKeys.ManagedIdentityTokenPath}");
+        environmentVariables[IdentityHeaderKey] = emulator.ManagedIdentityHeaderSecret;
+
+        if (!string.IsNullOrWhiteSpace(scopedCaBundlePath))
+        {
+            environmentVariables[SslCertFileKey] = scopedCaBundlePath;
+        }
+    }
+
+    private static void ClearOrMaskAmbientAzureKeys(IDictionary<string, object> environmentVariables, AzureEndpointView view)
+    {
         // Host processes inherit the AppHost environment; mask ambient Azure identity variables with empty
         // strings so competing developer or service-principal settings cannot leak into the child process.
         // Containers inherit nothing, so remove conflicting model keys without injecting empty placeholders.
@@ -60,17 +106,6 @@ internal static class WorkloadIdentity
             {
                 environmentVariables.Remove(key);
             }
-        }
-
-        environmentVariables[TokenCredentialsKey] = "ManagedIdentityCredential";
-        environmentVariables[IdentityEndpointKey] = string.Create(
-            CultureInfo.InvariantCulture,
-            $"https://{peerHost}:{peerPort}{FlociAzureConfigurationKeys.ManagedIdentityTokenPath}");
-        environmentVariables[IdentityHeaderKey] = emulator.ManagedIdentityHeaderSecret;
-
-        if (!string.IsNullOrWhiteSpace(scopedCaBundlePath))
-        {
-            environmentVariables[SslCertFileKey] = scopedCaBundlePath;
         }
     }
 }

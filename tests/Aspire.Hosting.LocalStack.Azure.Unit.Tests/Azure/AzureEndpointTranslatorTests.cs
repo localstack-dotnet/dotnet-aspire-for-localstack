@@ -131,7 +131,11 @@ public class AzureEndpointTranslatorTests
     [Arguments("http://127.0.0.1:41234/myacct01/blob")]
     [Arguments("https://login.microsoftonline.com/common")]
     [Arguments("https://127.0.0.1:4566/myacct01/blob")]
-    public async Task Redirect_Validator_Rejects_Scheme_Downgrade_And_Cross_Authority_Redirects(string target)
+    [Arguments("https://user:pass@127.0.0.1:41234/myacct01")]
+    [Arguments("https://127.0.0.1:41234/myacct01?sig=1")]
+    [Arguments("https://user:pass@127.0.0.1:41234/myacct01?sig=1")]
+    [Arguments("https://127.0.0.1:41234/myacct01#fragment")]
+    public async Task Redirect_Validator_Rejects_Scheme_Downgrade_Cross_Authority_And_UserInfo_Or_Query_Redirects(string target)
     {
         var current = new Uri("https://127.0.0.1:41234/myacct01");
 

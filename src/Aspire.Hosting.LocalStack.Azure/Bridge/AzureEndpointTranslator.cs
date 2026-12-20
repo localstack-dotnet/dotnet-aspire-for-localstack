@@ -122,6 +122,12 @@ internal static class AzureEndpointTranslator
         ArgumentNullException.ThrowIfNull(redirectLocation);
 
         var resolved = redirectLocation.IsAbsoluteUri ? redirectLocation : new Uri(currentUri, redirectLocation);
+        if (!string.IsNullOrEmpty(resolved.UserInfo) || !string.IsNullOrEmpty(resolved.Query) || !string.IsNullOrEmpty(resolved.Fragment))
+        {
+            throw new DistributedApplicationException(
+                $"{backendName} rejected unsafe redirect containing userinfo, query, or fragment on '{resolved.GetLeftPart(UriPartial.Path)}'.");
+        }
+
         if (string.Equals(currentUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(resolved.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
@@ -179,7 +185,7 @@ internal static class AzureEndpointTranslator
 
             var account = host[..^suffix.Length];
             // Reject lookalike or nested subdomains: account must be a single valid storage label.
-            if (account.Contains('.', StringComparison.Ordinal) || !IsValidStorageAccountName(account))
+            if (!IsValidStorageAccountName(account))
             {
                 throw new DistributedApplicationException(
                     $"{backendName} rejected lookalike or invalid storage authority host '{host}'.");

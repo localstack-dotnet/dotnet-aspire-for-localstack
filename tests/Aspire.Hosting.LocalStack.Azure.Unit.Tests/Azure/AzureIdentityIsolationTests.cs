@@ -104,11 +104,15 @@ public class AzureIdentityIsolationTests
     }
 
     [Test]
-    [Arguments("AzureCliCredential")]
-    [Arguments("InteractiveBrowserCredential")]
-    [Arguments("VisualStudioCredential")]
-    [Arguments("dev")]
-    public async Task Sentinel_Rejects_Developer_Fallback_Credential_Selection(string selector)
+    [Arguments("EnvironmentCredential", false)]
+    [Arguments("EnvironmentCredential", true)]
+    [Arguments("prod", false)]
+    [Arguments("prod", true)]
+    [Arguments("AzureCliCredential", false)]
+    [Arguments("InteractiveBrowserCredential", false)]
+    [Arguments("VisualStudioCredential", false)]
+    [Arguments("dev", false)]
+    public async Task Sentinel_Rejects_Developer_And_EnvironmentCredential_Selection(string selector, bool isContainer)
     {
         var env = new Dictionary<string, object>(StringComparer.Ordinal)
         {
@@ -117,7 +121,7 @@ public class AzureIdentityIsolationTests
 
         var error = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
         {
-            AzureIdentitySentinel.InspectEnvironment("worker", env, isContainer: false);
+            AzureIdentitySentinel.InspectEnvironment("worker", env, isContainer);
             return Task.CompletedTask;
         });
 
@@ -125,7 +129,9 @@ public class AzureIdentityIsolationTests
     }
 
     [Test]
-    public async Task Sentinel_Rejects_Foreign_Azure_Credentials_On_Container_Without_Leaking_Secret()
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Sentinel_Rejects_Foreign_Azure_Client_Secret_On_Host_And_Container_Without_Leaking_Secret(bool isContainer)
     {
         var env = new Dictionary<string, object>(StringComparer.Ordinal)
         {
@@ -134,11 +140,11 @@ public class AzureIdentityIsolationTests
 
         var error = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
         {
-            AzureIdentitySentinel.InspectEnvironment("unsignalled-container", env, isContainer: true);
+            AzureIdentitySentinel.InspectEnvironment("workload", env, isContainer);
             return Task.CompletedTask;
         });
 
-        await Assert.That(error!.Message).Contains("unsignalled-container").And.Contains("AZURE_CLIENT_SECRET");
+        await Assert.That(error!.Message).Contains("workload").And.Contains("AZURE_CLIENT_SECRET");
         await Assert.That(error.Message).DoesNotContain("super-secret-sentinel-probe");
     }
 

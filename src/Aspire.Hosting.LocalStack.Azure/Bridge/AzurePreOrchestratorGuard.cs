@@ -4,10 +4,10 @@ using Microsoft.Extensions.Hosting;
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
 /// <summary>
-/// Verifies Azure emulator composition and resource adoption right before Aspire's orchestrator starts
-/// DCP and Azure provisioning.
+/// Verifies Azure emulator composition, resource adoption, and late workload auto-wiring right before
+/// Aspire's orchestrator starts DCP and Azure provisioning.
 /// </summary>
-internal sealed class AzurePreOrchestratorGuard(DistributedApplicationModel model) : IHostedService
+internal sealed class AzurePreOrchestratorGuard(IDistributedApplicationBuilder builder, DistributedApplicationModel model) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -18,6 +18,7 @@ internal sealed class AzurePreOrchestratorGuard(DistributedApplicationModel mode
         }
 
         AzureCompositionGuard.EnsureAllEligibleResourcesAdoptedOrThrow(model, emulator);
+        AzureWorkloadAutoWire.WireAndInspectModel(builder, model, emulator);
         return Task.CompletedTask;
     }
 

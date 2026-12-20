@@ -29,6 +29,8 @@ internal static class AzureIdentitySentinel
 
     private static readonly string[] ForbiddenFallbackCredentials =
     [
+        "EnvironmentCredential",
+        "prod",
         "AzureCliCredential",
         "AzureDeveloperCliCredential",
         "AzurePowerShellCredential",
@@ -65,10 +67,11 @@ internal static class AzureIdentitySentinel
                 continue;
             }
 
-            if (isContainer && IsAzureIdentityKey(key))
+            if (IsAzureIdentityKey(key))
             {
+                var scope = isContainer ? "container" : "host resource";
                 throw new DistributedApplicationException(
-                    $"Azure identity sentinel rejected foreign Azure credential setting '{key}' on container '{resourceName}'.");
+                    $"Azure identity sentinel rejected foreign Azure credential setting '{key}' on {scope} '{resourceName}'.");
             }
 
             if (IsAzureEndpointBearingKey(key))
