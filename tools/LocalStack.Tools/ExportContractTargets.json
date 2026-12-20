@@ -1,4 +1,13 @@
 {
+  "capabilityIds": [
+    "Aspire.Hosting.ApplicationModel/FlociAwsResource.isEnabled",
+    "Aspire.Hosting.ApplicationModel/FlociAwsResource.primaryEndpoint",
+    "Aspire.Hosting.LocalStack/addFlociForAws",
+    "Aspire.Hosting.LocalStack/withFlociAwsSdkConfigReference",
+    "Aspire.Hosting.LocalStack/withFlociDataVolume",
+    "Aspire.Hosting.LocalStack/withFlociDockerSocket",
+    "Aspire.Hosting.LocalStack/withFlociLogLevel"
+  ],
   "typescript": {
     "withAwsConnectionStyle": [
       "APIGatewayEmulatorResource",
@@ -7,6 +16,7 @@
       "DotnetToolResource",
       "DynamoDBLocalResource",
       "ExecutableResource",
+      "FlociAwsResource",
       "LambdaEmulatorResource",
       "LambdaProjectResource",
       "LocalStackResource",
@@ -26,6 +36,7 @@
       "DotnetToolResource",
       "DynamoDBLocalResource",
       "ExecutableResource",
+      "FlociAwsResource",
       "LambdaEmulatorResource",
       "LambdaProjectResource",
       "LocalStackResource",

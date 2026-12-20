@@ -148,11 +148,12 @@ Do not call a package compatible with a runtime or consumer path that was not ex
 
 Run `dotnet tools/localstack-tool.cs -- check-export <new-output-directory>` to verify
 the packed candidate's `polyglot` tag and its TypeScript and Go API exports.
-The check compares the public C# graph and compares each generic extension's exported
-targets with the [approved snapshot](../../tools/LocalStack.Tools/ExportContractTargets.json).
-When an Aspire upgrade or an export change alters those targets, review the actual
-target list in the failure output, update the snapshot for the affected language and
-extension, and review the snapshot diff in the pull request.
+The check compares the public C# graph with each language's projected API,
+including foreign enum declarations and the options on each entry point. It
+also checks required capability IDs and each generic extension's exported
+targets against the [approved snapshot](../../tools/LocalStack.Tools/ExportContractTargets.json).
+When an Aspire upgrade or an export change alters the snapshot, review the
+actual export and list the snapshot changes in the pull request.
 
 Keep failing diagnostics available through the route's report handling. Review the outcome
 and the case inventory before signing off. Use [workflow](workflow.md#review-delivery-and-release)

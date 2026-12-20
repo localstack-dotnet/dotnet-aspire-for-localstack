@@ -23,8 +23,8 @@ release. Earlier versions did not have every feature shown.
    builder. Check [activation](#activation-token-precedence) separately from AWS credentials.
 3. Replace `AddLocalStack()` followed by `UseLocalStack(localStack)` with just
    `AddLocalStack()`. [Check enablement](#check-isenabled-instead-of-null) only for
-   code that needs a running emulator. For Floci AWS, the planned entry is
-   `AddFlociForAws()`; enable only one AWS backend.
+   code that needs a running emulator. For Floci AWS, use
+   [`AddFlociForAws()`](CONFIGURATION.md#floci-backend); enable only one AWS backend.
 4. Keep the CloudFormation stack, output and CDK construct references that supply
    application values. Remove manual bootstrap wiring. Check Lambda event-source
    pollers separately from application clients. See [existing AWS wiring](#existing-aws-wiring)
@@ -48,10 +48,12 @@ var localStack = builder.AddLocalStack("localstack", awsConfig,
 After:
 
 ```csharp
+using Microsoft.Extensions.Logging;
+
 var localStack = builder.AddLocalStack("localstack",
         options => options.WithCredentials("accessKey", "secretKey", "session-token"))
     .WithReference(awsConfig)
-    .WithLogLevel(LocalStackLogLevel.Debug);
+    .WithLogLevel(LogLevel.Debug);
 ```
 
 Drop Client-shaped options arguments and put their settings in the
@@ -72,7 +74,7 @@ the builder returned by `AddLocalStack`:
 | `ContainerImage = "team/localstack"` | `.WithImage("team/localstack", "my-tag")`; omitting the tag selects Aspire's `latest` |
 | `ContainerImageTag = "my-tag"` | `.WithImageTag("my-tag")` |
 | `DebugLevel = 1` | `.WithEnvironment("DEBUG", "1")`; no `DEBUG` is set by default |
-| `LogLevel = LocalStackLogLevel.Debug` | `.WithLogLevel(LocalStackLogLevel.Debug)` |
+| `LogLevel = LocalStackLogLevel.Debug` | `.WithLogLevel(LogLevel.Debug)` |
 | `AdditionalEnvironmentVariables["PERSISTENCE"] = "1"` | `.WithEnvironment("PERSISTENCE", "1")` |
 | `EagerLoadedServices = [AwsService.Sqs]` | `.WithEagerServices(LocalStackServices.Sqs)` |
 | `EnableDockerSocket = true` | `.WithDockerSocket()` |
@@ -85,6 +87,25 @@ was unset; an explicit `Port` took precedence. The container target port was
 `4566` in either case. In 17.0, let Aspire
 [persist the allocated host port](CONFIGURATION.md#port-configuration), or set
 an explicit host port.
+
+### Migrate LocalStack log levels
+
+`WithLogLevel` now takes `Microsoft.Extensions.Logging.LogLevel` on both AWS
+backends. The `LocalStackLogLevel` enum and overload were removed; rebuild the
+AppHost after updating its calls.
+
+| Before (`LocalStackLogLevel`) | After |
+| --- | --- |
+| `Trace` | `LogLevel.Trace` |
+| `TraceInternal` | `.WithEnvironment("LS_LOG", "trace-internal")` on LocalStack |
+| `Debug` | `LogLevel.Debug` |
+| `Info` | `LogLevel.Information` |
+| `Warn`, `Warning` | `LogLevel.Warning` |
+| `Error` | `LogLevel.Error` |
+
+`LogLevel.Critical` and `LogLevel.None` have no equivalent on LocalStack. Passing
+either to `WithLogLevel` on an enabled LocalStack resource throws
+`ArgumentOutOfRangeException`.
 
 ### Activation token precedence
 

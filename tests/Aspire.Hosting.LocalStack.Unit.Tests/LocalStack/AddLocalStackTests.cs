@@ -262,7 +262,7 @@ public class AddLocalStackTests
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var result = builder.AddLocalStack("localstack", options => options.WithEnabled(true))
-            .WithEnvironment("DEBUG", "1").WithLogLevel(LocalStackLogLevel.Debug);
+            .WithEnvironment("DEBUG", "1").WithLogLevel(LogLevel.Debug);
 
         await Assert.That(result).IsNotNull();
         var env = await EvaluateContainerEnvironment(result);

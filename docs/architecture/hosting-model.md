@@ -170,7 +170,7 @@ creation and restart.
 
 With `Aspire.Hosting.AWS` 13.x, CDK file-asset upload runs before CloudFormation and constructs its own STS and S3 clients, separate from the CloudFormation client this package already routes. Those clients resolved real AWS credentials — an expired SSO profile, typically — and broke provisioning.
 
-The fix sets `AWSConfigs.AWSCredentialsGenerators` so those clients receive the emulator's credentials, and pairs it with a runtime-pipeline customizer for their endpoints (`CdkCredentialsOverride` and `CdkAssetUploadRedirect` in `Aws/Cdk/`). Both hooks are process-global, which is safe because the composition guard allows one AWS cloud emulator per AppHost. They are on the [hack policy](../upstream-watch.md#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) until upstream offers a scoped endpoint seam. The rejected alternative, written down in [issue #29](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/29)'s own proposed direction, was to set `AWS_*` process environment variables for the duration of the upload. That would have worked and was discarded deliberately: process-wide environment mutation from inside a hosting integration leaks into every other client in the AppHost, including ones the user configured on purpose, and it cannot be scoped to the two clients that need it.
+The fix sets `AWSConfigs.AWSCredentialsGenerators` so those clients receive the emulator's credentials, and pairs it with a runtime-pipeline customizer for their endpoints (`CdkCredentialsOverride` and `CdkAssetUploadRedirect` in `Aws/Cdk/`). The [redirect preserves a non-empty service URL that differs from the SDK's ambient endpoint](../upstream-watch.md#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks). Both hooks are process-global, and the customizer stays in `RuntimePipelineCustomizerRegistry.Instance` for the life of the process, beyond the AppHost that registered it. The rejected alternative, written down in [issue #29](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/29)'s own proposed direction, was to set `AWS_*` process environment variables for the duration of the upload. That would have worked and was discarded deliberately: process-wide environment mutation from inside a hosting integration leaks into every other client in the AppHost, including ones the user configured on purpose, and it cannot be scoped to the two clients that need it.
 
 Origin: `8fd8c99`, closing issues #29 and #30.
 
@@ -208,10 +208,11 @@ It was named `WithLocalStack` first. The rename to `WithReference` was declared 
 
 ## One entry, never null
 
-`AddLocalStack` declares the emulator through one named resource entry with an
-optional hosting-options callback. Region references and container settings
-use the returned builder. A single declaration avoids overload-resolution
-differences between C# and polyglot AppHosts.
+`AddLocalStack` and `AddFlociForAws` each declare a named resource. Their C# entry
+points take an optional hosting-options callback. The TypeScript and Go entries
+take an optional options object; omitted properties keep their bound AppHost
+values. Region references and container settings use the returned builder.
+Polyglot workloads use Aspire's `withReference` dispatcher for both resources.
 
 A disabled declaration returns an Aspire builder for a resource that is not
 registered in the application model. The LocalStack builder methods and
@@ -222,17 +223,29 @@ The resource snapshots the values from the hosting callback and uses the
 referenced AWS SDK region only when the snapshot has no region. The
 [upgrade guide](../UPGRADING.md) explains the behavior and signature changes.
 
-## Auto-wire registration runs from AddLocalStack; the composition guard runs first
+## Two backends behind one bridge
 
-`AddLocalStack` calls `AwsBridge.EnsureRegistered` even when the declaration is
-disabled. A builder-local singleton records the declared backends. In run mode,
+`AddLocalStack` and `AddFlociForAws` register their resources with `AwsBridge.EnsureRegistered`,
+even when disabled. A builder-local singleton records the declared backends. In run mode,
 the bridge always registers one builder-phase `BeforeStartEvent` subscription.
 It registers the DI subscriber and hosted sentinel once, at the first enabled
 declaration. Aspire dispatches the builder-phase subscription before the AWS
 provisioner's DI-registered `BeforeStartEvent` handler. The order of ordinary
 resource declarations does not affect the composition check. The guard
-recognizes the resources that implement the bridge's internal backend contract;
-LocalStack is the only such backend today. The bridge does nothing in publish mode.
+recognizes the resources that implement the bridge's internal backend contract
+(`LocalStackResource` and `FlociAwsResource`). Neither backend folder references
+the other; shared health-client registration (`AwsEmulatorHealthClient`) and
+identity binding/validation (`AwsEmulatorIdentityBinding`) live in `Aws/`. The
+bridge does nothing in publish mode.
+
+Each backend keeps its own readiness predicate and advertised-address settings.
+LocalStack probes `/_localstack/health` and sets `SQS_ENDPOINT_STRATEGY=dynamic`.
+Floci probes `/_floci/init` and requires `completed.ready == true` so ready hooks
+finish before dependents start; it binds `FLOCI_BASE_URL` to its own `http`
+endpoint with `KnownNetworkIdentifiers.LocalhostNetwork`, which Aspire 17.0.0
+resolves to the allocated host port even inside the container's own environment
+callback (`EndpointReferenceExpression.GetValueAsync` prefers `ContextNetworkID`
+over the caller's container network).
 
 In run mode, the guard first selects the single enabled backend in the model
 or rejects an unsupported combination. Only after successful validation of

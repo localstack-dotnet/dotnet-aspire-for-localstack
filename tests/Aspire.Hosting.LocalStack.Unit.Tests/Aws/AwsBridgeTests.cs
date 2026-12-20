@@ -3,7 +3,9 @@ using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
@@ -74,6 +76,59 @@ public class AwsBridgeTests
             .Contains("'localstack' is disabled (Aspire:Hosting:LocalStack:Enabled=false)")
             .And.Contains("'alternate' is disabled (Test:Hosting:Alternate:Enabled=false)")
             .And.Contains("AWS resources use the configured AWS account");
+    }
+
+    [Test]
+    public async Task Only_The_Selected_Backend_Contributes_Settings()
+    {
+        var builder = CreateRunBuilder();
+        var selected = builder.AddLocalStack("selected", options => options
+                .WithRegion("eu-central-1")
+                .WithCredentials("selected-key", "selected-secret"))
+            .WithLegacyRuntime();
+        var endpoint = selected.Resource.Annotations.OfType<EndpointAnnotation>().Single(annotation => annotation.Name == "http");
+        endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork,
+            new AllocatedEndpoint(endpoint, "localhost", 4599, EndpointBindingMode.SingleAddress,
+                targetPortExpression: null, networkId: KnownNetworkIdentifiers.LocalhostNetwork));
+        AwsBridge.EnsureRegistered(builder, new DisabledBackend("alternate", "Test:Hosting:Alternate:Enabled"));
+        var workload = builder.AddExecutable("worker", "unused-command", ".");
+        await using var app = builder.Build();
+
+        await PublishBeforeStartAsync(app);
+        await PublishBeforeStartAsync(app);
+
+        var environment = await LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(
+            workload.Resource, builder.ExecutionContext, workload.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+        await Assert.That(environment["AWS_ENDPOINT_URL"]).IsEqualTo("http://localhost:4599");
+        await Assert.That(environment["AWS_REGION"]).IsEqualTo("eu-central-1");
+        await Assert.That(environment["AWS_ACCESS_KEY_ID"]).IsEqualTo("selected-key");
+        await Assert.That(environment["AWS_SECRET_ACCESS_KEY"]).IsEqualTo("selected-secret");
+        await Assert.That(workload.Resource.Annotations.OfType<AwsAutoWiredAnnotation>().Select(annotation => annotation.Emulator.Name))
+            .IsEquivalentTo(["selected"]);
+        await Assert.That(workload.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Count()).IsEqualTo(2);
+        var healthChecks = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+        await Assert.That(healthChecks.Registrations.Select(static registration => registration.Name))
+            .IsEquivalentTo(["localstack_health_selected"]);
+        await Assert.That(app.Services.GetServices<IDistributedApplicationEventingSubscriber>().OfType<AwsWorkloadAutoWireSubscriber>()).HasSingleItem();
+    }
+
+    [Test]
+    public async Task Health_Client_Is_Registered_Once_For_Two_Backends()
+    {
+        var builder = CreateRunBuilder();
+
+        AwsEmulatorHealthClient.EnsureRegistered(builder.Services);
+        AwsEmulatorHealthClient.EnsureRegistered(builder.Services);
+        await using var app = builder.Build();
+
+        var clients = app.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>();
+        await Assert.That(clients.Get(AwsEmulatorHealthClient.ClientName).HttpClientActions).HasSingleItem();
+        var filters = app.Services.GetRequiredService<IOptions<LoggerFilterOptions>>().Value.Rules;
+        foreach (var handler in new[] { "ClientHandler", "LogicalHandler" })
+        {
+            var category = $"System.Net.Http.HttpClient.{AwsEmulatorHealthClient.ClientName}.{handler}";
+            await Assert.That(filters.Single(filter => filter.CategoryName == category).LogLevel).IsEqualTo(LogLevel.Warning);
+        }
     }
 
     [Test]

@@ -128,7 +128,8 @@ internal static partial class LocalStackActivation
         {
             throw new DistributedApplicationException(
                 $"LocalStack resource '{resource.Name}' needs an activation token for image {image.Image}:{image.Tag}. " +
-                $"Configure {LocalStackConfigurationKeys.AuthToken}, pass a secret parameter with WithAuthToken(...), or call WithLegacyRuntime(). " +
+                $"Configure {LocalStackConfigurationKeys.AuthToken}, pass a secret parameter with WithAuthToken(...), " +
+                "call WithLegacyRuntime(), or switch to the token-free Floci backend with AddFlociForAws(). " +
                 $"A blank {LocalStackConfigurationKeys.AuthToken} set with WithEnvironment does not count. " +
                 "Prefer WithAuthToken(...) or configuration; a WithEnvironment value set after the package adds this check does not count.");
         }

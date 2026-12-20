@@ -1,29 +1,21 @@
-﻿using Aspire.Hosting.LocalStack.Container;
+﻿using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.LocalStack.LocalStack;
 
-/// <summary>
-/// Extension methods for LocalStackLogLevel enum.
-/// </summary>
 internal static class LocalStackLogLevelExtensions
 {
-    /// <summary>
-    /// Converts the LocalStackLogLevel enum to its string representation for the LS_LOG environment variable.
-    /// </summary>
-    /// <param name="logLevel">The log level to convert.</param>
-    /// <returns>The string representation of the log level.</returns>
-    public static string ToEnvironmentValue(this LocalStackLogLevel logLevel)
+    internal static string ToEnvironmentValue(this LogLevel level) => level switch
     {
-        return logLevel switch
-        {
-            LocalStackLogLevel.Trace => "trace",
-            LocalStackLogLevel.TraceInternal => "trace-internal",
-            LocalStackLogLevel.Debug => "debug",
-            LocalStackLogLevel.Info => "info",
-            LocalStackLogLevel.Warn => "warn",
-            LocalStackLogLevel.Error => "error",
-            LocalStackLogLevel.Warning => "warning",
-            _ => "info",
-        };
-    }
+        LogLevel.Trace => "trace",
+        LogLevel.Debug => "debug",
+        LogLevel.Information => "info",
+        LogLevel.Warning => "warn",
+        LogLevel.Error => "error",
+        LogLevel.Critical => throw UnsupportedLevel(level),
+        LogLevel.None => throw UnsupportedLevel(level),
+        _ => throw UnsupportedLevel(level),
+    };
+
+    private static ArgumentOutOfRangeException UnsupportedLevel(LogLevel level) =>
+        new(nameof(level), level, $"LocalStack does not support log level '{level}'. Use WithEnvironment(\"LS_LOG\", ...) for vendor-specific levels.");
 }

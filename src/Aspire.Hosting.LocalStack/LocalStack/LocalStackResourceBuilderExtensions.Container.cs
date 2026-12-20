@@ -1,8 +1,8 @@
 // ReSharper disable CheckNamespace
 
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.LocalStack.Container;
 using Aspire.Hosting.LocalStack.LocalStack;
+using Microsoft.Extensions.Logging;
 
 #pragma warning disable IDE0130
 namespace Aspire.Hosting;
@@ -155,14 +155,18 @@ public static partial class LocalStackResourceBuilderExtensions
             : builder;
     }
 
-    /// <summary>Sets the LocalStack container log level.</summary>
+    /// <summary>Sets the LocalStack container log level through <c>LS_LOG</c>.</summary>
     /// <param name="builder">The LocalStack resource builder.</param>
-    /// <param name="level">The level written to <c>LS_LOG</c>; <see cref="LocalStackLogLevel.Error"/> by default.</param>
+    /// <param name="level">The standard .NET log level written to <c>LS_LOG</c>; <see cref="LogLevel.Error"/> by default.</param>
     /// <returns>The LocalStack resource builder.</returns>
-    /// <remarks>The last call wins. On a disabled resource the call does nothing.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is <see cref="LogLevel.Critical"/>, <see cref="LogLevel.None"/>, or not a defined <see cref="LogLevel"/> value on an enabled resource.</exception>
+    /// <remarks>
+    /// Use <c>WithEnvironment("LS_LOG", "trace-internal")</c> for LocalStack-only levels. The last call wins.
+    /// On a disabled resource the call does nothing.
+    /// </remarks>
     [AspireExport]
     public static IResourceBuilder<LocalStackResource> WithLogLevel(
-        this IResourceBuilder<LocalStackResource> builder, LocalStackLogLevel level)
+        this IResourceBuilder<LocalStackResource> builder, LogLevel level)
     {
         ArgumentNullException.ThrowIfNull(builder);
         return builder.Resource.IsEnabled

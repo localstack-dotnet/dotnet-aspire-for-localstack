@@ -11,7 +11,7 @@ This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting
 | `WithEndpoint("http", …)` | Endpoint options | See [port configuration](#port-configuration) | Host port mapping |
 | `WithImage`, `WithImageRegistry`, `WithImageTag` | Image, registry, tag | Selected runtime preset | Override the selected image |
 | `WithDockerSocket` | — | Not mounted | Mount Docker socket for Lambda support |
-| `WithLogLevel` | `LocalStackLogLevel` | `Error` | LocalStack `LS_LOG` level |
+| `WithLogLevel` | `LogLevel` | `Error` | LocalStack [`LS_LOG` level](#log-level) |
 | `WithEnvironment` | Name and value | No `DEBUG` setting | Set `DEBUG` or other container environment variables |
 | `WithAwsConnectionStyle` (on a workload) | `AwsConnectionStyle` | By workload type | Select the workload's [connection style](#connection-styles) |
 
@@ -84,11 +84,62 @@ supplies only a region, not an AWS profile or credentials.
 
 An explicit session token is used by the SDK clients and passed to the pollers and every auto-wired workload.
 
+### Floci Backend
+
+`AddFlociForAws` declares a Floci AWS emulator behind the same AWS bridge as
+`AddLocalStack`. It is **enabled by default**, always returns a non-null
+`IResourceBuilder<FlociAwsResource>`, and binds the `Aspire:Hosting:Floci:Aws`
+configuration section before running the optional callback:
+
+```csharp
+var floci = builder.AddFlociForAws("floci", options => options
+        .WithRegion("eu-west-1")
+        .WithCredentials("accessKey", "secretKey"))
+    .WithReference(awsConfig);
+```
+
+Set `Aspire:Hosting:Floci:Aws:Enabled=false` or call `options.WithEnabled(false)`
+to turn it off. A disabled declaration has `IsEnabled == false`, adds no
+container or health check, registers no waits, and never retargets references to
+an enabled `AddLocalStack` sibling. Explicit `Region` beats
+`WithReference(awsConfig)`, which beats the default `us-east-1`. Floci uses no
+`LOCALSTACK_AUTH_TOKEN` and never reads or binds that configuration key.
+
+The enabled container uses the pinned tag from
+[the Floci image tag declarations](../src/Aspire.Hosting.LocalStack/Floci/FlociAwsContainerImageTags.cs),
+listens on container port `4566` with a dynamic host port, defaults to
+`ContainerLifetime.Session`, and sets:
+
+- `FLOCI_BASE_URL` to the allocated host view of the `http` endpoint (override with `WithEnvironment("FLOCI_BASE_URL", ...)` after `AddFlociForAws`);
+- `FLOCI_DEFAULT_REGION` to the resolved identity region;
+- `FLOCI_STORAGE_MODE` to `memory` (or `persistent` with `WithDataVolume()`).
+
+Fluent container helpers on `IResourceBuilder<FlociAwsResource>` are no-ops when disabled:
+
+- `WithDockerSocket()` bind mounts `/var/run/docker.sock` without injecting `DOCKER_HOST` or forcing `-u root`; set `FLOCI_RUN_AS_ROOT=true` via `WithEnvironment` if the host socket requires root access.
+- `WithLogLevel(LogLevel)` maps all seven defined `Microsoft.Extensions.Logging.LogLevel` values to `QUARKUS_LOG_LEVEL` (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`, `OFF`) and throws `ArgumentOutOfRangeException` on undefined values. Leaving it unset keeps Quarkus `INFO`, which emits the `Ready.` line.
+- `WithDataVolume(string? name = null)` enables [data persistence](#data-persistence).
+
+The Floci backend intentionally does not write `LOCALSTACK_AUTH_TOKEN`, `SERVICES`,
+`EAGER_SERVICE_LOADING`, `SQS_ENDPOINT_STRATEGY`, `LOCALSTACK_HOST`, `FLOCI_HOSTNAME`,
+`LS_LOG` or `DOCKER_HOST` onto the Floci container. Native overrides such as
+`WithImage`, `WithImageRegistry`, `WithImageTag`, `WithLifetime` and `WithEnvironment`
+remain effective.
+
+### Data Persistence
+
+Floci's `WithDataVolume(string? name = null)` mounts a named volume at
+`/app/data` and sets `FLOCI_STORAGE_MODE=persistent`. Omit the name to let Aspire
+generate it. This setting is independent of `WithLifetime`; a replacement
+container can use the same volume. [`FlociEndpointContractTests`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociEndpointContractTests.cs)
+verifies that S3 object bytes, SQS queues and DynamoDB tables survive replacement.
+
 ## Supported Combinations
 
 The composition guard runs before resource startup and provisioning in run
-mode. It does not run in publish mode. LocalStack is the AWS cloud emulator
-backend of this package today. The guard also recognizes the AWS emulator of
+mode. It does not run in publish mode. This package provides two AWS cloud
+emulator backends: LocalStack (`AddLocalStack`) and Floci (`AddFlociForAws`).
+The guard also recognizes the AWS emulator of
 `CommunityToolkit.Aspire.Hosting.Floci` (`AddFlociAws`). It does not detect
 other third-party emulators.
 
@@ -762,6 +813,23 @@ qualified legacy image. Those URLs are not guaranteed to work from workloads
 outside the emulator container. This SQS behavior does not configure the SDK
 endpoint for a workload.
 
+On **Floci**, every returned URL is derived from a single `FLOCI_BASE_URL`
+setting ([Upstream Watch](upstream-watch.md#live-floci-advertises-one-base-url)).
+`AddFlociForAws` binds `FLOCI_BASE_URL` to the allocated host view of its `http`
+endpoint so host workloads and raw URL callers following a returned SQS
+`QueueUrl` reach the emulator. Workloads on the container network still receive
+the container endpoint in `AWS_ENDPOINT_URL`, and SDK calls routed through that
+configured endpoint succeed; however, a container caller that follows the
+returned host-view `QueueUrl` directly cannot reach the host loopback port.
+When every URL-following caller runs on the container network, override the
+setting with the container-view self-reference:
+
+```csharp
+floci.WithEnvironment("FLOCI_BASE_URL", floci.GetEndpoint("http"));
+```
+
+SNS certificate URLs and Lambda function URLs are not separately qualified.
+
 ## Custom Container Registry
 
 Configure LocalStack to pull from private registries or container mirrors.
@@ -872,22 +940,26 @@ The package does not set `DEBUG` by default. LocalStack accepts:
 Controls LocalStack's [`LS_LOG`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) environment variable.
 
 ```csharp
-localStack.WithLogLevel(LocalStackLogLevel.Debug);
+localStack.WithLogLevel(Microsoft.Extensions.Logging.LogLevel.Debug);
 ```
 
-**Available Levels:**
-
-- `Trace`: Detailed request/response logging
-- `TraceInternal`: Internal calls logging
-- `Debug`: Debug level logging
-- `Info`: Info level logging
-- `Warn`: Warning level logging
-- `Error` (default): Error level logging
-- `Warning`: Alias for `Warn`
+`WithLogLevel` takes `Microsoft.Extensions.Logging.LogLevel`. LocalStack maps
+`Trace` to `trace`, `Debug` to `debug`, `Information` to `info`, `Warning` to
+`warn` and `Error` (the default) to `error`. `Critical`, `None` and undefined
+values throw `ArgumentOutOfRangeException` on an enabled resource. For
+LocalStack's internal trace level, use `WithEnvironment("LS_LOG", "trace-internal")`.
 
 **Note:** `LS_LOG` currently overrides the `DEBUG` configuration in LocalStack.
 
 For more details on LocalStack logging, see the [official logging documentation](https://docs.localstack.cloud/aws/capabilities/config/logging/).
+
+On **Floci**, `WithLogLevel` takes `Microsoft.Extensions.Logging.LogLevel` and writes
+`QUARKUS_LOG_LEVEL` (`Trace`→`TRACE`, `Debug`→`DEBUG`, `Information`→`INFO`,
+`Warning`→`WARN`, `Error`→`ERROR`, `Critical`→`FATAL`, `None`→`OFF`). Leaving it
+unset keeps Quarkus `INFO`.
+
+The generated TypeScript and Go APIs expose the same enum: use
+`withLogLevel(LogLevel.Debug)` in TypeScript or `WithLogLevel(LogLevelDebug)` in Go.
 
 ## Docker Socket Access
 
@@ -939,13 +1011,13 @@ for the activation token and [eager loading](#eager-loading) for `SERVICES` and
 ### Development (Fast Iteration)
 
 ```csharp
-builder.AddLocalStack().WithLogLevel(LocalStackLogLevel.Warn);
+builder.AddLocalStack().WithLogLevel(LogLevel.Warning);
 ```
 
 ### Development (Container Reuse)
 
 ```csharp
-builder.AddLocalStack().WithLifetime(ContainerLifetime.Persistent).WithLogLevel(LocalStackLogLevel.Warn);
+builder.AddLocalStack().WithLifetime(ContainerLifetime.Persistent).WithLogLevel(LogLevel.Warning);
 ```
 
 ### CI/CD
@@ -962,7 +1034,7 @@ builder.AddLocalStack()
     .WithImageRegistry("artifactory.company.com")
     .WithAuthToken(activation)
     .WithLifetime(ContainerLifetime.Persistent)
-    .WithLogLevel(LocalStackLogLevel.Warn)
+    .WithLogLevel(LogLevel.Warning)
     .WithEndpoint("http", endpoint => endpoint.Port = 4566);
 ```
 
@@ -970,7 +1042,7 @@ builder.AddLocalStack()
 
 ```csharp
 builder.AddLocalStack()
-    .WithLogLevel(LocalStackLogLevel.Debug)
+    .WithLogLevel(LogLevel.Debug)
     .WithEnvironment("DEBUG", "1")
     .WithEndpoint("http", endpoint => endpoint.Port = 4566)
     .WithEagerServices(LocalStackServices.Sqs);
@@ -1155,7 +1227,7 @@ If health checks fail after container starts:
 1. **Enable verbose logging:**
 
    ```csharp
-   localStack.WithEnvironment("DEBUG", "1").WithLogLevel(LocalStackLogLevel.Debug);
+   localStack.WithEnvironment("DEBUG", "1").WithLogLevel(LogLevel.Debug);
    ```
 
 2. **Check Aspire Dashboard:** Health check details name failing services and ready-stage scripts.

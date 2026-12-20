@@ -1,3 +1,4 @@
+using Amazon;
 using Amazon.Runtime;
 using Amazon.Runtime.Internal;
 using Amazon.S3;
@@ -48,6 +49,65 @@ public class CdkAssetUploadRedirectTests
 
         await Assert.That(request.Endpoint).IsEqualTo(new Uri("http://localhost:4566/my-bucket"));
         innerHandler.Received(1).InvokeSync(executionContext);
+    }
+
+    [Test]
+    public async Task Explicit_S3_Client_Keeps_Its_Resolved_Endpoint_And_Path_Style()
+    {
+        var endpoint = new Uri("http://bucket.localhost:4570/key");
+        var config = new AmazonS3Config { ServiceURL = "http://localhost:4570", ForcePathStyle = false };
+        using var client = new AmazonS3Client(new BasicAWSCredentials("test", "test"), config);
+        var executionContext = CreateRequestContext(client, endpoint);
+        var innerHandler = Substitute.For<IPipelineHandler>();
+        var pathStyle = new CdkAssetUploadForcePathStyleHandler { InnerHandler = innerHandler };
+        var redirect = new CdkAssetUploadEndpointRedirectHandler(new Uri("http://localhost:4566")) { InnerHandler = innerHandler };
+
+        pathStyle.InvokeSync(executionContext);
+        redirect.InvokeSync(executionContext);
+
+        await Assert.That(executionContext.RequestContext.Request.Endpoint).IsEqualTo(endpoint);
+        await Assert.That(config.ForcePathStyle).IsFalse();
+    }
+
+    [Test]
+    public async Task Explicit_Sts_Client_Keeps_Its_Resolved_Endpoint()
+    {
+        var endpoint = new Uri("http://localhost:4571/");
+        using var client = new Amazon.SecurityToken.AmazonSecurityTokenServiceClient(new BasicAWSCredentials("test", "test"),
+            new Amazon.SecurityToken.AmazonSecurityTokenServiceConfig { ServiceURL = endpoint.AbsoluteUri });
+        var executionContext = CreateRequestContext(client, endpoint);
+        var redirect = new CdkAssetUploadEndpointRedirectHandler(new Uri("http://localhost:4566"))
+        {
+            InnerHandler = Substitute.For<IPipelineHandler>(),
+        };
+
+        redirect.InvokeSync(executionContext);
+
+        await Assert.That(executionContext.RequestContext.Request.Endpoint).IsEqualTo(endpoint);
+    }
+
+    [Test]
+    [NotInParallel]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    public async Task Region_Configured_Client_Redirects_Despite_An_Ambient_Endpoint(bool s3, bool fromProfile)
+    {
+        await VerifyAmbientEndpointAsync(s3, fromProfile, assignedUrl: null, expectRedirect: true);
+    }
+
+    [Test]
+    [NotInParallel]
+    [Arguments(true, true)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(false, false)]
+    public async Task Explicit_Service_Url_Redirects_Only_When_It_Equals_The_Ambient_Endpoint(
+        bool s3, bool matchesAmbient)
+    {
+        var assignedUrl = matchesAmbient ? "http://localhost:4572/" : "http://localhost:4573/";
+        await VerifyAmbientEndpointAsync(s3, fromProfile: false, assignedUrl, expectRedirect: matchesAmbient);
     }
 
     [Test]
@@ -110,5 +170,82 @@ public class CdkAssetUploadRedirectTests
 
         return property.GetValue(client) as RuntimePipeline
             ?? throw new InvalidOperationException("AmazonServiceClient.RuntimePipeline value is null.");
+    }
+
+    private static IExecutionContext CreateRequestContext(AmazonServiceClient client, Uri endpoint)
+    {
+        var request = Substitute.For<IRequest>();
+        request.Endpoint = endpoint;
+
+        var requestContext = Substitute.For<IRequestContext>();
+        requestContext.ClientConfig.Returns(client.Config);
+        requestContext.Request.Returns(request);
+
+        var executionContext = Substitute.For<IExecutionContext>();
+        executionContext.RequestContext.Returns(requestContext);
+        return executionContext;
+    }
+
+    private static async Task VerifyAmbientEndpointAsync(bool s3, bool fromProfile, string? assignedUrl, bool expectRedirect)
+    {
+        const string ambientUrl = "http://localhost:4572/";
+        var emulator = new Uri("http://localhost:4566/");
+        const string globalEndpointKey = "AWS_ENDPOINT_URL";
+        const string s3EndpointKey = "AWS_ENDPOINT_URL_S3";
+        const string stsEndpointKey = "AWS_ENDPOINT_URL_STS";
+        var previousGlobalEndpoint = Environment.GetEnvironmentVariable(globalEndpointKey);
+        var previousS3Endpoint = Environment.GetEnvironmentVariable(s3EndpointKey);
+        var previousStsEndpoint = Environment.GetEnvironmentVariable(stsEndpointKey);
+        var directory = Directory.CreateTempSubdirectory("cdk-ambient-");
+        try
+        {
+            Environment.SetEnvironmentVariable(globalEndpointKey, fromProfile ? null : ambientUrl);
+            Environment.SetEnvironmentVariable(s3EndpointKey, null);
+            Environment.SetEnvironmentVariable(stsEndpointKey, null);
+
+            ClientConfig config = s3 ? new AmazonS3Config() : new Amazon.SecurityToken.AmazonSecurityTokenServiceConfig();
+            if (fromProfile)
+            {
+                var profileFile = Path.Combine(directory.FullName, "config");
+                await File.WriteAllTextAsync(profileFile, $"[asset-upload]\nendpoint_url = {ambientUrl}\n");
+                config.Profile = new Profile("asset-upload", profileFile);
+            }
+
+            if (assignedUrl is null)
+            {
+                config.RegionEndpoint = RegionEndpoint.USEast1;
+            }
+            else
+            {
+                config.ServiceURL = assignedUrl;
+            }
+
+            var credentials = new BasicAWSCredentials("test", "test");
+            using AmazonServiceClient client = config is AmazonS3Config s3Config
+                ? new AmazonS3Client(credentials, s3Config)
+                : new Amazon.SecurityToken.AmazonSecurityTokenServiceClient(
+                    credentials, (Amazon.SecurityToken.AmazonSecurityTokenServiceConfig)config);
+            var serviceUrl = assignedUrl ?? ambientUrl;
+            await Assert.That(client.Config.ServiceURL).IsEqualTo(serviceUrl);
+            var executionContext = CreateRequestContext(client, new Uri(serviceUrl));
+            var next = Substitute.For<IPipelineHandler>();
+            if (config is AmazonS3Config s3Settings)
+            {
+                new CdkAssetUploadForcePathStyleHandler { InnerHandler = next }.InvokeSync(executionContext);
+                await Assert.That(s3Settings.ForcePathStyle).IsEqualTo(expectRedirect);
+            }
+
+            var redirect = new CdkAssetUploadEndpointRedirectHandler(emulator) { InnerHandler = next };
+            redirect.InvokeSync(executionContext);
+            await Assert.That(executionContext.RequestContext.Request.Endpoint)
+                .IsEqualTo(expectRedirect ? emulator : new Uri(serviceUrl));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(globalEndpointKey, previousGlobalEndpoint);
+            Environment.SetEnvironmentVariable(s3EndpointKey, previousS3Endpoint);
+            Environment.SetEnvironmentVariable(stsEndpointKey, previousStsEndpoint);
+            directory.Delete(recursive: true);
+        }
     }
 }

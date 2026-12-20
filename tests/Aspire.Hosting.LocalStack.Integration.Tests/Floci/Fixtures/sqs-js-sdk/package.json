@@ -1,0 +1,8 @@
+{
+  "name": "floci-sqs-js-sdk-probe",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@aws-sdk/client-sqs": "3.1194.0"
+  }
+}

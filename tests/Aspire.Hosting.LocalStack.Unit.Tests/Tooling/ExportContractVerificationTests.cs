@@ -15,14 +15,21 @@ public sealed class ExportContractVerificationTests
         var contract = ExportContractVerification.DeriveExpectedContract(typeof(LocalStackResource).Assembly);
 
         await Assert.That(contract.BuilderEntries.Select(static e => e.CapabilityName))
-            .IsEquivalentTo(["addLocalStack"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
-        await Assert.That(contract.BuilderEntries.Single().OptionsPropertyNames)
-            .IsEquivalentTo(["AccessKeyId", "ConnectionStyle", "Enabled", "Region", "SecretAccessKey", "SessionToken"],
-                TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo(["addFlociForAws", "addLocalStack"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        foreach (var entry in contract.BuilderEntries)
+        {
+            await Assert.That(entry.OptionsPropertyNames)
+                .IsEquivalentTo(["AccessKeyId", "ConnectionStyle", "Enabled", "Region", "SecretAccessKey", "SessionToken"],
+                    TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        }
 
         await Assert.That(contract.Resources.Select(static r => r.ResourceName))
-            .IsEquivalentTo(["LocalStackResource"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
-        var resource = contract.Resources.Single();
+            .IsEquivalentTo(["FlociAwsResource", "LocalStackResource"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        var floci = contract.Resources[0];
+        await Assert.That(floci.Methods.Select(static m => m.CapabilityName))
+            .IsEquivalentTo(["withAWSSDKConfigReference", "withDataVolume", "withDockerSocket", "withLogLevel"],
+                TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        var resource = contract.Resources[1];
         await Assert.That(resource.ImplementsEnvironment).IsTrue();
         await Assert.That(resource.PropertyNames)
             .IsEquivalentTo(["IsEnabled", "PrimaryEndpoint"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
@@ -41,11 +48,11 @@ public sealed class ExportContractVerificationTests
             .IsEquivalentTo(["withAwsConnectionStyle"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         await Assert.That(contract.Enums.Select(static e => e.EnumName))
-            .IsEquivalentTo(["AwsConnectionStyle", "LocalStackLogLevel"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo(["AwsConnectionStyle", "LogLevel"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(contract.Enums[0].Members)
             .IsEquivalentTo(["LocalStackClient", "AwsSdk", "Contained"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(contract.Enums[1].Members)
-            .IsEquivalentTo(["Trace", "TraceInternal", "Debug", "Info", "Warn", "Error", "Warning"],
+            .IsEquivalentTo(["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"],
                 TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
@@ -94,7 +101,7 @@ public sealed class ExportContractVerificationTests
         [
             "typescript: resource 'LocalStackResource' is missing expected property 'isEnabled'.",
             "typescript: target 'ContainerResource' is missing expected generic extension 'withAwsConnectionStyle' (from AwsConnectionStyleExtensions.WithAwsConnectionStyle).",
-            """typescript: actual targets for 'withAwsConnectionStyle': ["ExecutableResource","LocalStackResource","ProjectResource"]""",
+            """typescript: actual targets for 'withAwsConnectionStyle': ["ExecutableResource","FlociAwsResource","LocalStackResource","ProjectResource"]""",
         ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         var goPayload = BuildValidGoPayload();
@@ -105,7 +112,7 @@ public sealed class ExportContractVerificationTests
         [
             "go: resource 'LocalStackResource' is missing expected property 'PrimaryEndpoint'.",
             "go: target 'ProjectResource' is missing expected generic extension 'WithAwsConnectionStyle' (from AwsConnectionStyleExtensions.WithAwsConnectionStyle).",
-            """go: actual targets for 'WithAwsConnectionStyle': ["ContainerResource","ExecutableResource","LocalStackResource"]""",
+            """go: actual targets for 'WithAwsConnectionStyle': ["ContainerResource","ExecutableResource","FlociAwsResource","LocalStackResource"]""",
         ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
@@ -123,7 +130,7 @@ public sealed class ExportContractVerificationTests
         await Assert.That(errors).IsEquivalentTo(
         [
             $"{language}: target 'ExecutableResource' is missing expected generic extension '{method}' (from AwsConnectionStyleExtensions.WithAwsConnectionStyle).",
-            $"""{language}: actual targets for '{method}': ["ContainerResource","LocalStackResource","ProjectResource"]""",
+            $"""{language}: actual targets for '{method}': ["ContainerResource","FlociAwsResource","LocalStackResource","ProjectResource"]""",
         ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
@@ -141,7 +148,7 @@ public sealed class ExportContractVerificationTests
         await Assert.That(errors).IsEquivalentTo(
         [
             $"{language}: target 'CSharpAppResource' has unexpected generic extension '{method}' (from AwsConnectionStyleExtensions.WithAwsConnectionStyle).",
-            $"""{language}: actual targets for '{method}': ["CSharpAppResource","ContainerResource","ExecutableResource","LocalStackResource","ProjectResource"]""",
+            $"""{language}: actual targets for '{method}': ["CSharpAppResource","ContainerResource","ExecutableResource","FlociAwsResource","LocalStackResource","ProjectResource"]""",
         ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
@@ -153,6 +160,7 @@ public sealed class ExportContractVerificationTests
         var contract = ExportContractVerification.DeriveExpectedContract(typeof(LocalStackResource).Assembly);
         var payload = BuildValidPayload(language);
         RemoveMember(payload, "interface", "LocalStackResource", method);
+        RemoveMember(payload, "interface", "FlociAwsResource", method);
         RemoveMember(payload, "augmentation", "ContainerResource", method);
         RemoveMember(payload, "augmentation", "ProjectResource", method);
         var snapshot = BuildTargetSnapshot();
@@ -163,6 +171,29 @@ public sealed class ExportContractVerificationTests
         await Assert.That(errors).IsEquivalentTo(
             [$"{language}: snapshot for '{method}' is missing required targets: ContainerResource, ProjectResource, LocalStackResource."],
             TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [Arguments("typescript", "withLogLevel")]
+    [Arguments("go", "WithLogLevel")]
+    public async Task ValidateExport_Rejects_A_Floci_Log_Level_Without_Its_Foreign_Enum_And_Capability(string language, string method)
+    {
+        const string capability = "Aspire.Hosting.LocalStack/withFlociLogLevel";
+        var contract = ExportContractVerification.DeriveExpectedContract(typeof(LocalStackResource).Assembly);
+        var payload = BuildValidPayload(language);
+        payload.Remove("declarations");
+        var member = FindMember(payload, "interface", "FlociAwsResource", method);
+        member.Remove("capabilityId");
+        member["parameters"]![0]!["type"] = "string";
+        var snapshot = BuildTargetSnapshot();
+        snapshot["capabilityIds"] = new JsonArray(JsonValue.Create(capability));
+
+        await Assert.That(ValidateExport(language, payload, contract, snapshot)).IsEquivalentTo(
+        [
+            $"{language}: 'FlociAwsResource.{method}' must take one 'LogLevel' parameter.",
+            $"{language}: missing exported enum declaration 'Microsoft.Extensions.Logging.Abstractions:enum:LogLevel'.",
+            $"{language}: missing snapshot capability '{capability}'.",
+        ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -274,12 +305,12 @@ public sealed class ExportContractVerificationTests
     };
 
     private static JsonArray SnapshotTargets() =>
-        [JsonValue.Create("ProjectResource"), JsonValue.Create("ExecutableResource"), JsonValue.Create("LocalStackResource"), JsonValue.Create("ContainerResource")];
+        ["ProjectResource", "ExecutableResource", "LocalStackResource", "ContainerResource", "FlociAwsResource"];
 
     private static JsonObject BuildValidPayload(string language) =>
         string.Equals(language, "go", StringComparison.Ordinal) ? BuildValidGoPayload() : BuildValidTypeScriptPayload();
 
-    private static JsonObject BuildValidTypeScriptPayload() => new()
+    private static JsonObject BuildValidTypeScriptPayload() => CompleteFlociPayload(new JsonObject
     {
         ["schemaVersion"] = 1,
         ["language"] = "typescript",
@@ -328,19 +359,18 @@ public sealed class ExportContractVerificationTests
                         ["name"] = "LocalStackResource",
                         ["members"] = Members(
                             "isEnabled", "primaryEndpoint", "withAwsConnectionStyle", "withAuthToken",
-                            "withLegacyRuntime", "withEagerServices", "withDockerSocket", "withLogLevel", "withAWSSDKConfigReference"),
+                             "withLegacyRuntime", "withEagerServices", "withDockerSocket", "withLogLevel", "withAWSSDKConfigReference"),
                     },
                     new JsonObject { ["kind"] = "augmentation", ["name"] = "ContainerResource", ["members"] = Members("withAwsConnectionStyle") },
                     new JsonObject { ["kind"] = "augmentation", ["name"] = "ProjectResource", ["members"] = Members("withAwsConnectionStyle") },
                     new JsonObject { ["kind"] = "augmentation", ["name"] = "ExecutableResource", ["members"] = Members("withAwsConnectionStyle") },
                     new JsonObject { ["kind"] = "enum", ["name"] = "AwsConnectionStyle", ["members"] = Members("LocalStackClient", "AwsSdk", "Contained") },
-                    new JsonObject { ["kind"] = "enum", ["name"] = "LocalStackLogLevel", ["members"] = Members("Trace", "TraceInternal", "Debug", "Info", "Warn", "Error", "Warning") },
                 },
             },
         },
-    };
+    }, isGo: false);
 
-    private static JsonObject BuildValidGoPayload() => new()
+    private static JsonObject BuildValidGoPayload() => CompleteFlociPayload(new JsonObject
     {
         ["schemaVersion"] = 1,
         ["language"] = "go",
@@ -391,7 +421,7 @@ public sealed class ExportContractVerificationTests
                         ["name"] = "LocalStackResource",
                         ["members"] = Members(
                             "IsEnabled", "PrimaryEndpoint", "WithAwsConnectionStyle", "WithAuthToken",
-                            "WithLegacyRuntime", "WithEagerServices", "WithDockerSocket", "WithLogLevel", "WithAWSSDKConfigReference"),
+                             "WithLegacyRuntime", "WithEagerServices", "WithDockerSocket", "WithLogLevel", "WithAWSSDKConfigReference"),
                     },
                     new JsonObject { ["kind"] = "augmentation", ["name"] = "ContainerResource", ["members"] = Members("WithAwsConnectionStyle") },
                     new JsonObject { ["kind"] = "augmentation", ["name"] = "ProjectResource", ["members"] = Members("WithAwsConnectionStyle") },
@@ -402,18 +432,54 @@ public sealed class ExportContractVerificationTests
                         ["name"] = "AwsConnectionStyle",
                         ["members"] = Members("AwsConnectionStyleLocalStackClient", "AwsConnectionStyleAwsSdk", "AwsConnectionStyleContained"),
                     },
-                    new JsonObject
-                    {
-                        ["kind"] = "enum",
-                        ["name"] = "LocalStackLogLevel",
-                        ["members"] = Members(
-                            "LocalStackLogLevelTrace", "LocalStackLogLevelTraceInternal", "LocalStackLogLevelDebug",
-                            "LocalStackLogLevelInfo", "LocalStackLogLevelWarn", "LocalStackLogLevelError", "LocalStackLogLevelWarning"),
-                    },
                 },
             },
         },
-    };
+    }, isGo: true);
+
+    private static JsonObject CompleteFlociPayload(JsonObject payload, bool isGo)
+    {
+        var items = GetItems(payload);
+        var builder = items.OfType<JsonObject>().Single(item => item["name"]?.GetValue<string>() == "DistributedApplicationBuilder");
+        var builderMembers = builder["members"]!.AsArray();
+        var flociEntry = builderMembers[0]!.DeepClone();
+        flociEntry["name"] = isGo ? "AddFlociForAws" : "addFlociForAws";
+        if (isGo)
+        {
+            flociEntry["options"]!["fields"]![0]!["type"] = "*FlociAwsOptions";
+        }
+        else
+        {
+            flociEntry["parameters"]![1]!["type"] = "FlociAwsOptions";
+        }
+
+        builderMembers.Add(flociEntry);
+        var flociOptions = items.OfType<JsonObject>()
+            .Single(item => item["name"]?.GetValue<string>() == "LocalStackOptions").DeepClone();
+        flociOptions["name"] = "FlociAwsOptions";
+        items.Add(flociOptions);
+        items.Add(new JsonObject
+        {
+            ["kind"] = "interface",
+            ["name"] = "FlociAwsResource",
+            ["members"] = isGo
+                ? Members("IsEnabled", "PrimaryEndpoint", "WithAwsConnectionStyle", "WithAWSSDKConfigReference", "WithDataVolume", "WithDockerSocket", "WithLogLevel")
+                : Members("isEnabled", "primaryEndpoint", "withAwsConnectionStyle", "withAWSSDKConfigReference", "withDataVolume", "withDockerSocket", "withLogLevel"),
+        });
+        var method = isGo ? "WithLogLevel" : "withLogLevel";
+        var localLevel = FindMember(payload, "interface", "LocalStackResource", method);
+        localLevel["parameters"] = new JsonArray(new JsonObject { ["name"] = "level", ["type"] = "LogLevel" });
+        var flociLevel = FindMember(payload, "interface", "FlociAwsResource", method);
+        flociLevel["parameters"] = localLevel["parameters"]!.DeepClone();
+        flociLevel["capabilityId"] = "Aspire.Hosting.LocalStack/withFlociLogLevel";
+        string[] levels = ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"];
+        payload["declarations"] = new JsonArray(new JsonObject
+        {
+            ["id"] = "Microsoft.Extensions.Logging.Abstractions:enum:LogLevel",
+            ["content"] = string.Join('\n', levels.Select(level => isGo ? $"LogLevel{level} LogLevel = \"{level}\"" : $"{level} = \"{level}\",")),
+        });
+        return payload;
+    }
 
     private static JsonObject TsDtoProp(string name, string type) => new()
     {
