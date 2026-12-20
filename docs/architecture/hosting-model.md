@@ -208,10 +208,11 @@ It was named `WithLocalStack` first. The rename to `WithReference` was declared 
 
 ## One entry, never null
 
-`AddLocalStack` declares the emulator through one named resource entry with an
-optional hosting-options callback. Region references and container settings
-use the returned builder. A single declaration avoids overload-resolution
-differences between C# and polyglot AppHosts.
+`AddLocalStack` and `AddFlociForAws` each declare a named resource. Their C# entry
+points take an optional hosting-options callback. The TypeScript and Go entries
+take an optional options object; omitted properties keep their bound AppHost
+values. Region references and container settings use the returned builder.
+Polyglot workloads use Aspire's `withReference` dispatcher for both resources.
 
 A disabled declaration returns an Aspire builder for a resource that is not
 registered in the application model. The LocalStack builder methods and

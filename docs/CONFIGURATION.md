@@ -12,7 +12,6 @@ This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting
 | `WithImage`, `WithImageRegistry`, `WithImageTag` | Image, registry, tag | Selected runtime preset | Override the selected image |
 | `WithDockerSocket` | — | Not mounted | Mount Docker socket for Lambda support |
 | `WithLogLevel` | `LogLevel` | `Error` | LocalStack [`LS_LOG` level](#log-level) |
-| `WithDataVolume` | Optional volume name | No data volume | [Enable and mount persistent data](#data-persistence) |
 | `WithEnvironment` | Name and value | No `DEBUG` setting | Set `DEBUG` or other container environment variables |
 | `WithAwsConnectionStyle` (on a workload) | `AwsConnectionStyle` | By workload type | Select the workload's [connection style](#connection-styles) |
 
@@ -129,15 +128,11 @@ remain effective.
 
 ### Data Persistence
 
-`WithDataVolume(string? name = null)` enables the backend's persistence setting
-and mounts a named volume. Omit the name to let Aspire generate it. This
-setting is independent of `WithLifetime`; a replacement container can use
-the same volume.
-
-| Backend | Mount and setting | Service coverage for container replacement |
-| --- | --- | --- |
-| LocalStack | `/var/lib/localstack`, `PERSISTENCE=1` | Requires a licensed image with persistence support for the service. Legacy community `4.14.0` is not qualified for persistence. Current-image coverage is pending for S3 object bytes, SQS queues and DynamoDB tables. |
-| Floci | `/app/data`, `FLOCI_STORAGE_MODE=persistent` | S3 object bytes, SQS queues and DynamoDB tables survived replacement on the pinned image in [`FlociEndpointContractTests`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociEndpointContractTests.cs). |
+Floci's `WithDataVolume(string? name = null)` mounts a named volume at
+`/app/data` and sets `FLOCI_STORAGE_MODE=persistent`. Omit the name to let Aspire
+generate it. This setting is independent of `WithLifetime`; a replacement
+container can use the same volume. [`FlociEndpointContractTests`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociEndpointContractTests.cs)
+verifies that S3 object bytes, SQS queues and DynamoDB tables survive replacement.
 
 ## Supported Combinations
 
@@ -962,6 +957,9 @@ On **Floci**, `WithLogLevel` takes `Microsoft.Extensions.Logging.LogLevel` and w
 `QUARKUS_LOG_LEVEL` (`Trace`→`TRACE`, `Debug`→`DEBUG`, `Information`→`INFO`,
 `Warning`→`WARN`, `Error`→`ERROR`, `Critical`→`FATAL`, `None`→`OFF`). Leaving it
 unset keeps Quarkus `INFO`.
+
+The generated TypeScript and Go APIs expose the same enum: use
+`withLogLevel(LogLevel.Debug)` in TypeScript or `WithLogLevel(LogLevelDebug)` in Go.
 
 ## Docker Socket Access
 
