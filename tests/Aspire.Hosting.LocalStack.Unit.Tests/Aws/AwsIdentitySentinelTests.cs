@@ -514,7 +514,9 @@ public class AwsIdentitySentinelTests
         try
         {
             var builder = AwsBridgeTests.CreateRunBuilder();
-            builder.Configuration["AppHost:TerminalHostDirectory"] = directory.FullName;
+            // Aspire creates the terminal socket directory with owner-only access and rejects an existing
+            // directory without it, which a temporary directory on Windows lacks.
+            builder.Configuration["AppHost:TerminalHostDirectory"] = Path.Combine(directory.FullName, "terminal-hosts");
             builder.Configuration["AppHost:FilePath"] = TestDataBuilders.GetTestProjectPath();
             builder.Services.AddSingleton(new AwsIdentitySentinel(() => []));
             var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
