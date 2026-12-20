@@ -565,8 +565,9 @@ dotnet tools/localstack-tool.cs -- validate-runtime artifacts/runtime/current ar
 
 Use new or empty output directories. Each profile stores a separate record under
 its framework subdirectory. To diagnose one target, pass its framework as the final argument to both `run-runtime` and `validate-runtime`; these single-target commands use the supplied profile directories directly. Publication always uses the full set. Current requires `LOCALSTACK_AUTH_TOKEN` in
-the process environment, never in command arguments. Each profile's test step,
-including its build, has a 30-minute limit. A step that exceeds it, for example one
+the process environment, never in command arguments. Each profile's test session
+has a 45-minute limit that only stops a hung run (each test keeps its own limit), and
+its test step, including the build, has a 60-minute limit. A step that exceeds it, for example one
 blocked in native code that the test platform's own timeout cannot interrupt, has its
 whole process tree stopped and fails with a timeout error; its record says `failed`.
 Ctrl+C stops the test process tree and exits 130; the record says `cancelled` and
