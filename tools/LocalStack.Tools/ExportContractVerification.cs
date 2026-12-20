@@ -32,9 +32,13 @@ internal static class ExportContractVerification
 {
     private const string Library = "Aspire.Hosting.LocalStack.dll";
     private static readonly string[] SupportedLanguages = ["typescript", "go"];
+    private static readonly string[] RequiredSnapshotTargets = ["ContainerResource", "ProjectResource", "LocalStackResource"];
 
     internal static async Task<int> RunAsync(string root, string outputPath, CancellationToken cancellationToken)
     {
+        var snapshotPath = Path.Combine(root, "tools", "LocalStack.Tools", "ExportContractTargets.json");
+        var snapshot = JsonNode.Parse(await File.ReadAllTextAsync(snapshotPath, cancellationToken).ConfigureAwait(false))?.AsObject()
+            ?? throw new InvalidDataException($"Expected a JSON object in '{snapshotPath}'.");
         var project = Path.Combine(root, ToolApp.HostingProject);
         var properties = await ReadPackageMetadataAsync(project, cancellationToken).ConfigureAwait(false);
         var frameworks = properties.TargetFrameworks;
@@ -71,7 +75,7 @@ internal static class ExportContractVerification
                 var fileName = $"{language}.json";
                 await File.WriteAllTextAsync(Path.Combine(output, fileName), json, cancellationToken).ConfigureAwait(false);
                 exportedFiles[language] = fileName;
-                failures.AddRange(ValidateExport(language, json, expected, properties.PackageId, candidateVersion));
+                failures.AddRange(ValidateExport(language, json, expected, properties.PackageId, candidateVersion, snapshot));
             }
 
             if (failures.Count > 0)
@@ -200,7 +204,8 @@ internal static class ExportContractVerification
         string exportJson,
         ExpectedExportContract expected,
         string expectedPackageId,
-        string expectedVersion)
+        string expectedVersion,
+        JsonObject snapshot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(language);
         ArgumentException.ThrowIfNullOrWhiteSpace(exportJson);
@@ -229,7 +234,7 @@ internal static class ExportContractVerification
         var isGo = string.Equals(language, "go", StringComparison.Ordinal);
         ValidateBuilderEntries(language, isGo, items, expected.BuilderEntries, errors);
         ValidateResources(language, isGo, items, expected.Resources, errors);
-        ValidateGenericExtensions(language, isGo, items, expected.GenericExtensions, expected.Resources, errors);
+        ValidateGenericExtensions(language, isGo, items, expected.GenericExtensions, snapshot[language]?.AsObject(), errors);
         ValidateEnums(language, isGo, items, expected.Enums, errors);
         return errors;
     }
@@ -490,26 +495,53 @@ internal static class ExportContractVerification
         bool isGo,
         JsonObject[] items,
         IReadOnlyList<ExpectedGenericExtension> extensions,
-        IReadOnlyList<ExpectedResourceSurface> resources,
+        JsonObject? snapshot,
         List<string> errors)
     {
-        var targets = new List<(string Kind, string Name)>
+        snapshot ??= [];
+        if (snapshot.Count == 0 && extensions.Count == 0)
         {
-            ("augmentation", "ContainerResource"),
-            ("augmentation", "ProjectResource"),
-        };
-        targets.AddRange(resources.Where(static r => r.ImplementsEnvironment).Select(static r => ("interface", r.ResourceName)));
+            errors.Add($"{language}: the generic extension snapshot must contain {string.Join(", ", RequiredSnapshotTargets)}.");
+            return;
+        }
 
-        foreach (var extension in extensions)
+        var sourceMembers = extensions.ToDictionary(
+            extension => FormatName(extension.CapabilityName, isGo), static extension => extension.SourceMember, StringComparer.Ordinal);
+        var projectedMethods = sourceMembers.Keys.Union(snapshot.Select(static entry => entry.Key), StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
+        foreach (var projectedMethod in projectedMethods)
         {
-            var projectedMethod = FormatName(extension.CapabilityName, isGo);
-            foreach (var (kind, targetName) in targets)
+            var approvedTargets = (snapshot[projectedMethod]?.AsArray().OfType<JsonValue>()
+                    .Select(static target => target.GetValue<string>()) ?? [])
+                .ToHashSet(StringComparer.Ordinal);
+            var missingAnchors = RequiredSnapshotTargets.Except(approvedTargets, StringComparer.Ordinal).ToArray();
+            if (missingAnchors.Length > 0)
             {
-                var target = FindItem(items, kind, targetName);
-                if (target is null || FindMember(target, projectedMethod) is null)
-                {
-                    errors.Add($"{language}: target '{targetName}' is missing expected generic extension '{projectedMethod}' (from {extension.SourceMember}).");
-                }
+                errors.Add($"{language}: snapshot for '{projectedMethod}' is missing required targets: {string.Join(", ", missingAnchors)}.");
+            }
+
+            var actualTargets = items
+                .Where(item => item["kind"]?.GetValue<string>() is "augmentation" or "interface" && FindMember(item, projectedMethod) is not null)
+                .Select(static item => item["name"]?.GetValue<string>())
+                .OfType<string>()
+                .ToHashSet(StringComparer.Ordinal);
+            var missingTargets = approvedTargets.Except(actualTargets, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            var unexpectedTargets = actualTargets.Except(approvedTargets, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            var source = sourceMembers.TryGetValue(projectedMethod, out var sourceMember) ? $" (from {sourceMember})" : string.Empty;
+            foreach (var target in missingTargets)
+            {
+                errors.Add($"{language}: target '{target}' is missing expected generic extension '{projectedMethod}'{source}.");
+            }
+
+            foreach (var target in unexpectedTargets)
+            {
+                errors.Add($"{language}: target '{target}' has unexpected generic extension '{projectedMethod}'{source}.");
+            }
+
+            if (missingTargets.Length > 0 || unexpectedTargets.Length > 0)
+            {
+                JsonArray actualList = [.. actualTargets.Order(StringComparer.Ordinal).Select(static target => JsonValue.Create(target))];
+                errors.Add($"{language}: actual targets for '{projectedMethod}': {actualList.ToJsonString()}");
             }
         }
     }
@@ -609,7 +641,7 @@ internal static class ExportContractVerification
         return File.Exists(archive) ? archive : throw new InvalidDataException($"Expected packed archive '{archive}' was not created.");
     }
 
-    private static async Task VerifyPackedAssetsAsync(string archive, string[] frameworks, CancellationToken cancellationToken)
+    internal static async Task VerifyPackedAssetsAsync(string archive, string[] frameworks, CancellationToken cancellationToken)
     {
         var package = await ZipFile.OpenReadAsync(archive, cancellationToken).ConfigureAwait(false);
         await using var lifetime = package.ConfigureAwait(false);
@@ -620,6 +652,18 @@ internal static class ExportContractVerification
             {
                 throw new InvalidDataException($"Packed archive '{Path.GetFileName(archive)}' is missing '{expectedEntry}'.");
             }
+        }
+
+        var spec = package.Entries.SingleOrDefault(static entry => entry.FullName.EndsWith(".nuspec", StringComparison.Ordinal))
+            ?? throw new InvalidDataException($"Packed archive '{Path.GetFileName(archive)}' is missing its nuspec.");
+        var stream = await spec.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var streamLifetime = stream.ConfigureAwait(false);
+        var document = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
+        var ns = document.Root?.Name.Namespace ?? XNamespace.None;
+        var tags = document.Root?.Element(ns + "metadata")?.Element(ns + "tags")?.Value;
+        if (tags?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains("polyglot", StringComparer.Ordinal) != true)
+        {
+            throw new InvalidDataException($"Packed archive '{Path.GetFileName(archive)}' is missing the 'polyglot' package tag.");
         }
     }
 
@@ -633,15 +677,6 @@ internal static class ExportContractVerification
         string output,
         CancellationToken cancellationToken)
     {
-        var configPath = Path.Combine(stage, "NuGet.Config");
-        var nugetConfig = new XDocument(
-            new XElement("configuration",
-                new XElement("packageSources",
-                    new XElement("clear"),
-                    new XElement("add", new XAttribute("key", "candidate"), new XAttribute("value", feed)),
-                    new XElement("add", new XAttribute("key", "nuget.org"), new XAttribute("value", "https://api.nuget.org/v3/index.json")))));
-        await File.WriteAllTextAsync(configPath, nugetConfig.ToString(), cancellationToken).ConfigureAwait(false);
-
         var projectPath = Path.Combine(stage, "Stage.csproj");
         var stageProject = new XDocument(
             new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
@@ -653,10 +688,10 @@ internal static class ExportContractVerification
                     new XElement("PackageReference", new XAttribute("Include", packageId), new XAttribute("Version", version)))));
         await File.WriteAllTextAsync(projectPath, stageProject.ToString(), cancellationToken).ConfigureAwait(false);
 
+        var info = await ConsumerVerification.CreateCandidateRestoreAsync(stage, feed, packages, [projectPath, "-nodeReuse:false"], cancellationToken)
+            .ConfigureAwait(false);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
-        var info = ProcessRunner.Create("dotnet", stage, ["restore", projectPath, "--configfile", configPath, "-nodeReuse:false"]);
-        info.Environment["NUGET_PACKAGES"] = packages;
         var result = await ProcessRunner.RunAsync(info, null, Path.Combine(output, "restore.log"), echo: true, timeout.Token).ConfigureAwait(false);
         if (result.ExitCode != 0)
         {

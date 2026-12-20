@@ -1,0 +1,39 @@
+{
+  "typescript": {
+    "withAwsConnectionStyle": [
+      "APIGatewayEmulatorResource",
+      "CSharpAppResource",
+      "ContainerResource",
+      "DotnetToolResource",
+      "DynamoDBLocalResource",
+      "ExecutableResource",
+      "LambdaEmulatorResource",
+      "LambdaProjectResource",
+      "LocalStackResource",
+      "ProjectResource",
+      "RedisCommanderResource",
+      "RedisInsightResource",
+      "RedisResource",
+      "ResourceWithEnvironment",
+      "ValkeyResource"
+    ]
+  },
+  "go": {
+    "WithAwsConnectionStyle": [
+      "APIGatewayEmulatorResource",
+      "CSharpAppResource",
+      "ContainerResource",
+      "DotnetToolResource",
+      "DynamoDBLocalResource",
+      "ExecutableResource",
+      "LambdaEmulatorResource",
+      "LambdaProjectResource",
+      "LocalStackResource",
+      "ProjectResource",
+      "RedisCommanderResource",
+      "RedisInsightResource",
+      "RedisResource",
+      "ValkeyResource"
+    ]
+  }
+}

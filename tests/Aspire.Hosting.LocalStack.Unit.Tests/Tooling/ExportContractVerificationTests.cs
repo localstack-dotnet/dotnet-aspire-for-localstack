@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json.Nodes;
 using global::LocalStack.Tools;
 
@@ -53,8 +54,8 @@ public sealed class ExportContractVerificationTests
     {
         var contract = ExportContractVerification.DeriveExpectedContract(typeof(LocalStackResource).Assembly);
 
-        var tsErrors = ExportContractVerification.ValidateExport("typescript", BuildValidTypeScriptPayload().ToJsonString(), contract, PackageId, PackageVersion);
-        var goErrors = ExportContractVerification.ValidateExport("go", BuildValidGoPayload().ToJsonString(), contract, PackageId, PackageVersion);
+        var tsErrors = ValidateExport("typescript", BuildValidTypeScriptPayload(), contract);
+        var goErrors = ValidateExport("go", BuildValidGoPayload(), contract);
 
         await Assert.That(tsErrors).IsEmpty();
         await Assert.That(goErrors).IsEmpty();
@@ -67,14 +68,14 @@ public sealed class ExportContractVerificationTests
 
         var tsPayload = BuildValidTypeScriptPayload();
         RemoveMember(tsPayload, "interface", "LocalStackResource", "withDockerSocket");
-        var tsErrors = ExportContractVerification.ValidateExport("typescript", tsPayload.ToJsonString(), contract, PackageId, PackageVersion);
+        var tsErrors = ValidateExport("typescript", tsPayload, contract);
         await Assert.That(tsErrors).IsEquivalentTo(
             ["typescript: resource 'LocalStackResource' is missing expected member 'withDockerSocket' (from LocalStackResourceBuilderExtensions.WithDockerSocket)."],
             TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         var goPayload = BuildValidGoPayload();
         RemoveMember(goPayload, "interface", "LocalStackResource", "WithDockerSocket");
-        var goErrors = ExportContractVerification.ValidateExport("go", goPayload.ToJsonString(), contract, PackageId, PackageVersion);
+        var goErrors = ValidateExport("go", goPayload, contract);
         await Assert.That(goErrors).IsEquivalentTo(
             ["go: resource 'LocalStackResource' is missing expected member 'WithDockerSocket' (from LocalStackResourceBuilderExtensions.WithDockerSocket)."],
             TUnit.Assertions.Enums.CollectionOrdering.Matching);
@@ -88,22 +89,109 @@ public sealed class ExportContractVerificationTests
         var tsPayload = BuildValidTypeScriptPayload();
         RemoveMember(tsPayload, "interface", "LocalStackResource", "isEnabled");
         RemoveMember(tsPayload, "augmentation", "ContainerResource", "withAwsConnectionStyle");
-        var tsErrors = ExportContractVerification.ValidateExport("typescript", tsPayload.ToJsonString(), contract, PackageId, PackageVersion);
+        var tsErrors = ValidateExport("typescript", tsPayload, contract);
         await Assert.That(tsErrors).IsEquivalentTo(
         [
             "typescript: resource 'LocalStackResource' is missing expected property 'isEnabled'.",
             "typescript: target 'ContainerResource' is missing expected generic extension 'withAwsConnectionStyle' (from AwsConnectionStyleExtensions.WithAwsConnectionStyle).",
+            """typescript: actual targets for 'withAwsConnectionStyle': ["ExecutableResource","LocalStackResource","ProjectResource"]""",
         ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         var goPayload = BuildValidGoPayload();
         RemoveMember(goPayload, "interface", "LocalStackResource", "PrimaryEndpoint");
         RemoveMember(goPayload, "augmentation", "ProjectResource", "WithAwsConnectionStyle");
-        var goErrors = ExportContractVerification.ValidateExport("go", goPayload.ToJsonString(), contract, PackageId, PackageVersion);
+        var goErrors = ValidateExport("go", goPayload, contract);
         await Assert.That(goErrors).IsEquivalentTo(
         [
             "go: resource 'LocalStackResource' is missing expected property 'PrimaryEndpoint'.",
             "go: target 'ProjectResource' is missing expected generic extension 'WithAwsConnectionStyle' (from AwsConnectionStyleExtensions.WithAwsConnectionStyle).",
+            """go: actual targets for 'WithAwsConnectionStyle': ["ContainerResource","ExecutableResource","LocalStackResource"]""",
         ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [Arguments("typescript", "withAwsConnectionStyle")]
+    [Arguments("go", "WithAwsConnectionStyle")]
+    public async Task ValidateExport_Rejects_A_Partial_Drop_On_An_Expanded_Target(string language, string method)
+    {
+        var contract = ExportContractVerification.DeriveExpectedContract(typeof(LocalStackResource).Assembly);
+        var payload = BuildValidPayload(language);
+        RemoveMember(payload, "augmentation", "ExecutableResource", method);
+
+        var errors = ValidateExport(language, payload, contract);
+
+        await Assert.That(errors).IsEquivalentTo(
+        [
+            $"{language}: target 'ExecutableResource' is missing expected generic extension '{method}' (from AwsConnectionStyleExtensions.WithAwsConnectionStyle).",
+            $"""{language}: actual targets for '{method}': ["ContainerResource","LocalStackResource","ProjectResource"]""",
+        ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [Arguments("typescript", "withAwsConnectionStyle")]
+    [Arguments("go", "WithAwsConnectionStyle")]
+    public async Task ValidateExport_Rejects_An_Unexpected_Expanded_Target(string language, string method)
+    {
+        var contract = ExportContractVerification.DeriveExpectedContract(typeof(LocalStackResource).Assembly);
+        var payload = BuildValidPayload(language);
+        GetItems(payload).Add(new JsonObject { ["kind"] = "augmentation", ["name"] = "CSharpAppResource", ["members"] = Members(method) });
+
+        var errors = ValidateExport(language, payload, contract);
+
+        await Assert.That(errors).IsEquivalentTo(
+        [
+            $"{language}: target 'CSharpAppResource' has unexpected generic extension '{method}' (from AwsConnectionStyleExtensions.WithAwsConnectionStyle).",
+            $"""{language}: actual targets for '{method}': ["CSharpAppResource","ContainerResource","ExecutableResource","LocalStackResource","ProjectResource"]""",
+        ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [Arguments("typescript", "withAwsConnectionStyle")]
+    [Arguments("go", "WithAwsConnectionStyle")]
+    public async Task ValidateExport_Rejects_A_Matching_Snapshot_Without_The_Required_Targets(string language, string method)
+    {
+        var contract = ExportContractVerification.DeriveExpectedContract(typeof(LocalStackResource).Assembly);
+        var payload = BuildValidPayload(language);
+        RemoveMember(payload, "interface", "LocalStackResource", method);
+        RemoveMember(payload, "augmentation", "ContainerResource", method);
+        RemoveMember(payload, "augmentation", "ProjectResource", method);
+        var snapshot = BuildTargetSnapshot();
+        snapshot[language]![method] = new JsonArray(JsonValue.Create("ExecutableResource"));
+
+        var errors = ValidateExport(language, payload, contract, snapshot);
+
+        await Assert.That(errors).IsEquivalentTo(
+            [$"{language}: snapshot for '{method}' is missing required targets: ContainerResource, ProjectResource, LocalStackResource."],
+            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task VerifyPackedAssets_Rejects_A_Nuspec_Without_The_Polyglot_Tag(CancellationToken cancellationToken)
+    {
+        var directory = Directory.CreateTempSubdirectory("export-tag-");
+        try
+        {
+            var archive = Path.Combine(directory.FullName, "candidate.nupkg");
+            var package = await ZipFile.OpenAsync(archive, ZipArchiveMode.Create, cancellationToken);
+            await using (package)
+            {
+                package.CreateEntry("lib/fixture-framework/Aspire.Hosting.LocalStack.dll");
+                var spec = package.CreateEntry("candidate.nuspec");
+                await using var stream = await spec.OpenAsync(cancellationToken);
+                await using var writer = new StreamWriter(stream);
+                await writer.WriteAsync(
+                    """<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><tags>aspire nonpolyglot</tags></metadata></package>""".AsMemory(),
+                    cancellationToken);
+            }
+
+            var error = await Assert.ThrowsAsync<InvalidDataException>(
+                () => ExportContractVerification.VerifyPackedAssetsAsync(archive, ["fixture-framework"], cancellationToken));
+            await Assert.That(error?.Message).IsEqualTo("Packed archive 'candidate.nupkg' is missing the 'polyglot' package tag.");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Test]
@@ -114,7 +202,7 @@ public sealed class ExportContractVerificationTests
         var tsPayload = BuildValidTypeScriptPayload();
         RemoveMember(tsPayload, "dto", "LocalStackOptions", "sessionToken");
         FindMember(tsPayload, "dto", "LocalStackOptions", "enabled")["declaration"] = "enabled: boolean";
-        var tsErrors = ExportContractVerification.ValidateExport("typescript", tsPayload.ToJsonString(), contract, PackageId, PackageVersion);
+        var tsErrors = ValidateExport("typescript", tsPayload, contract);
         await Assert.That(tsErrors).IsEquivalentTo(
         [
             "typescript: DTO 'LocalStackOptions.enabled' must be optional, got 'enabled: boolean'.",
@@ -126,7 +214,7 @@ public sealed class ExportContractVerificationTests
         var goEnabled = FindMember(goPayload, "dto", "LocalStackOptions", "Enabled");
         goEnabled["type"] = "bool";
         goEnabled["optional"] = false;
-        var goErrors = ExportContractVerification.ValidateExport("go", goPayload.ToJsonString(), contract, PackageId, PackageVersion);
+        var goErrors = ValidateExport("go", goPayload, contract);
         await Assert.That(goErrors).IsEquivalentTo(
         [
             "go: DTO 'LocalStackOptions.Enabled' must be an optional pointer field, got 'bool'.",
@@ -148,7 +236,7 @@ public sealed class ExportContractVerificationTests
         });
         RemoveMember(tsPayload, "enum", "AwsConnectionStyle", "Contained");
 
-        var errors = ExportContractVerification.ValidateExport("typescript", tsPayload.ToJsonString(), contract, PackageId, PackageVersion);
+        var errors = ValidateExport("typescript", tsPayload, contract);
 
         await Assert.That(errors).IsEquivalentTo(
         [
@@ -166,7 +254,7 @@ public sealed class ExportContractVerificationTests
         tsPayload["language"] = "go";
         tsPayload["package"]!["version"] = "0.0.0";
 
-        var errors = ExportContractVerification.ValidateExport("typescript", tsPayload.ToJsonString(), contract, PackageId, PackageVersion);
+        var errors = ValidateExport("typescript", tsPayload, contract);
 
         await Assert.That(errors).IsEquivalentTo(
         [
@@ -175,6 +263,21 @@ public sealed class ExportContractVerificationTests
             "typescript: exported package version '0.0.0' does not match '17.0.0-export.0'.",
         ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
+
+    private static IReadOnlyList<string> ValidateExport(string language, JsonObject payload, ExpectedExportContract contract, JsonObject? snapshot = null) =>
+        ExportContractVerification.ValidateExport(language, payload.ToJsonString(), contract, PackageId, PackageVersion, snapshot ?? BuildTargetSnapshot());
+
+    private static JsonObject BuildTargetSnapshot() => new()
+    {
+        ["typescript"] = new JsonObject { ["withAwsConnectionStyle"] = SnapshotTargets() },
+        ["go"] = new JsonObject { ["WithAwsConnectionStyle"] = SnapshotTargets() },
+    };
+
+    private static JsonArray SnapshotTargets() =>
+        [JsonValue.Create("ProjectResource"), JsonValue.Create("ExecutableResource"), JsonValue.Create("LocalStackResource"), JsonValue.Create("ContainerResource")];
+
+    private static JsonObject BuildValidPayload(string language) =>
+        string.Equals(language, "go", StringComparison.Ordinal) ? BuildValidGoPayload() : BuildValidTypeScriptPayload();
 
     private static JsonObject BuildValidTypeScriptPayload() => new()
     {
@@ -229,6 +332,7 @@ public sealed class ExportContractVerificationTests
                     },
                     new JsonObject { ["kind"] = "augmentation", ["name"] = "ContainerResource", ["members"] = Members("withAwsConnectionStyle") },
                     new JsonObject { ["kind"] = "augmentation", ["name"] = "ProjectResource", ["members"] = Members("withAwsConnectionStyle") },
+                    new JsonObject { ["kind"] = "augmentation", ["name"] = "ExecutableResource", ["members"] = Members("withAwsConnectionStyle") },
                     new JsonObject { ["kind"] = "enum", ["name"] = "AwsConnectionStyle", ["members"] = Members("LocalStackClient", "AwsSdk", "Contained") },
                     new JsonObject { ["kind"] = "enum", ["name"] = "LocalStackLogLevel", ["members"] = Members("Trace", "TraceInternal", "Debug", "Info", "Warn", "Error", "Warning") },
                 },
@@ -291,6 +395,7 @@ public sealed class ExportContractVerificationTests
                     },
                     new JsonObject { ["kind"] = "augmentation", ["name"] = "ContainerResource", ["members"] = Members("WithAwsConnectionStyle") },
                     new JsonObject { ["kind"] = "augmentation", ["name"] = "ProjectResource", ["members"] = Members("WithAwsConnectionStyle") },
+                    new JsonObject { ["kind"] = "augmentation", ["name"] = "ExecutableResource", ["members"] = Members("WithAwsConnectionStyle") },
                     new JsonObject
                     {
                         ["kind"] = "enum",

@@ -6,7 +6,7 @@
     <VersionPrefix>17.0.0</VersionPrefix>
     <IsPackable>true</IsPackable>
     <EnableAspireIntegrationAnalyzers>true</EnableAspireIntegrationAnalyzers>
-    <PackageTags>aspire hosting,aspire,localstack,aws,integration,docker,cloud</PackageTags>
+    <PackageTags>aspire hosting,aspire,localstack,aws,integration,docker,cloud polyglot</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Description>
       .NET Aspire integration for LocalStack - enables local AWS service development and testing with auto-configuration,
