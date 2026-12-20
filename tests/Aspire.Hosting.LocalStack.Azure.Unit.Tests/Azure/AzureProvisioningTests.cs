@@ -119,6 +119,19 @@ public class AzureProvisioningTests
     }
 
     [Test]
+    [Arguments(typeof(DllNotFoundException))]
+    [Arguments(typeof(EntryPointNotFoundException))]
+    [Arguments(typeof(MissingMethodException))]
+    public async Task FormatSanitizedCause_Q44_Does_Not_Report_Unrelated_Load_Failures_As_Seam_Drift(Type failureType)
+    {
+        var failure = (Exception)Activator.CreateInstance(failureType, "provider-load-canary")!;
+
+        var cause = AzureProvisioningObserver.FormatSanitizedCause(new InvalidOperationException("Unable to provision.", failure));
+
+        await Assert.That(cause).IsEqualTo("InvalidOperationException");
+    }
+
+    [Test]
     public async Task LocalDeploymentState_Isolates_Azure_Sections_In_Memory_And_Delegates_Parameters()
     {
         var inner = new RecordingDeploymentStateManager();

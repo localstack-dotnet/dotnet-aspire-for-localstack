@@ -94,7 +94,10 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
                 case DistributedApplicationException guardFailure
                     when ArmTargetGuard.GetSanitizedReason(guardFailure) is { } reason:
                     return reason;
-                case MissingMemberException or TypeLoadException:
+                // The field accessor reports a renamed or retyped field as MissingFieldException and an unresolvable
+                // provider type as TypeLoadException; native-load failures derive from TypeLoadException but are not seam drift.
+                case MissingFieldException:
+                case TypeLoadException when current is not (DllNotFoundException or EntryPointNotFoundException):
                     return ArmTargetGuard.SeamUnavailableReason;
                 case RequestFailedException requestFailed:
                     // Never emit untrusted ErrorCode, Message, Content, or Headers in the package's own log entry (Q50/Q53).
