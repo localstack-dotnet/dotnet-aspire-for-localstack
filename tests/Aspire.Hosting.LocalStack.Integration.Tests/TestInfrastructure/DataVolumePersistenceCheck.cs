@@ -166,7 +166,7 @@ internal static class DataVolumePersistenceCheck
         var queues = await sqs.ListQueuesAsync(new ListQueuesRequest { QueueNamePrefix = marker.QueueName }, cancellationToken);
         await Assert.That(queues.QueueUrls).IsEmpty();
         var tables = await ddb.ListTablesAsync(cancellationToken);
-        await Assert.That(tables.TableNames).DoesNotContain(marker.TableName);
+        await Assert.That(tables.TableNames).IsEmpty();
     }
 
     internal static AmazonS3Client CreateS3Client(Uri endpoint) => new(
