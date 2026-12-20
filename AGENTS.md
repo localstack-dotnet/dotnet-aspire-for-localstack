@@ -10,17 +10,25 @@ Compatibility is this project's core behavior, in four directions: Aspire hostin
 
 ## Autonomy And Approval
 
-Work toward the goal of the request and carry it through to verified completion. Make the code, test, build, CI, and documentation changes the goal needs without stopping to ask, and call out anything beyond the obvious scope in your summary. Answer a question or review request without editing unless it asks for the fix. Diagnose a bug before changing production code for it.
+Work toward the goal of the request and carry it through to verified completion. When the roadmap names the goal and the spec or plan says how it is verified, go at full speed: make the code, test, build, CI, and documentation changes the goal needs, commit them on a feature branch, push, open and update pull requests, and dispatch CI workflows, without stopping to ask. Call out anything beyond the obvious scope in the pull request. Answer a question or review request without editing unless it asks for the fix. Diagnose a bug before changing production code for it.
 
-Ask first only before destructive or outward-facing actions. A request that names the action is the approval. When you reach one, finish the rest of the work first and ask once at the end. A plan, handoff, or tool's presence is not that approval.
+The maintainer decides only the actions below. When you reach one, keep working on everything it does not block, then ask once, with your recommendation. A request that names the action is the approval; a plan, handoff, or tool's presence is not.
 
-- Publishing a package or release, running a release or deploy command, or any command against real AWS rather than LocalStack.
-- Pushing or opening a PR.
-- Amending or rewriting Git history, discarding uncommitted changes you did not make, or deleting files unrelated to the task.
-- Deleting, skipping, or weakening a test, or changing what an existing test asserts, unless the request asked for the behavior change that test covers.
-- Loosening a rule in this section.
+- Publishing a stable release: a stable version tag, a GitHub release, or a push to nuget.org.
+- Merging, pushing, or resetting anything on `master`, or force-pushing a branch that others build on, such as `release/17.0`.
+- Any command against real AWS or Azure, or with real cloud credentials.
+- Repository or organization settings, secrets, workflow permissions, and publication trust.
+- Posting outside the `localstack-dotnet` organization: upstream issues, pull requests, and comments.
+- A public API or user-visible behavior that the accepted specification does not cover, a consumer dependency floor, or dropping scope from a release.
+- Changing this section.
 
-Commit only when the request asks for it; otherwise end with a concise change summary and a proposed Conventional Commit message. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci`, `chore`. No AI attribution trailers.
+Everything else proceeds without asking, including:
+
+- Merging a pull request into `release/17.0` once CI is green and an independent review found nothing blocking. Each push there publishes a preview to GitHub Packages; that is the branch's purpose.
+- Deleting, skipping, or changing an existing test, recorded in the pull request as the [workflow](docs/engineering/workflow.md#scope-and-review-a-change) requires.
+- Rewriting history on your own feature branch, and discarding your own uncommitted changes. Preserve changes you did not make.
+
+Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci`, `chore`. No AI attribution trailers.
 
 ## Working Agreements
 

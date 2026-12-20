@@ -55,7 +55,7 @@ that [the root rules](../../AGENTS.md#autonomy-and-approval) reserve.
 | --- | --- | --- |
 | 0 — Implementation detail | The choice is below the scope of current guidance and the agreed change; the contract and trust boundaries stay the same. | Choose the small, conventional implementation. Note it in the PR if a reviewer would reasonably ask why. |
 | 1 — Recorded fallback | The documented path fails and the owning decision already names a fallback for this exact trigger. | Verify the trigger and use the recorded fallback. Record what fired in the PR and update any affected current documentation in the same change. |
-| 2 — Incorrect guidance or blocking assumption | Source, runtime behavior, or build evidence contradicts a current fact or an approved implementation constraint; no fallback applies. | Stop the affected work, capture source or reproduction evidence, and bring a correction and recommendation to the maintainer. Resume after agreement; correct the owner in the same change. |
+| 2 — Incorrect guidance or blocking assumption | Source, runtime behavior, or build evidence contradicts a current fact or an approved implementation constraint; no fallback applies. | Capture source or reproduction evidence, correct the owner in the same change, and continue. Record the correction and its evidence in the pull request. When the correction would change a maintainer decision, treat it as level 3. |
 | 3 — Accepted decision at risk | Proceeding would change an accepted architecture, compatibility contract, engineering requirement, or publication boundary. | Stop that slice. Bring impact, evidence, and options to the maintainer. Continue only after the decision is explicitly confirmed or replaced in its owner. |
 | 4 — Pragmatic hack at an upstream boundary | A required behavior has no supported public extension point. | Keep the exception narrow and meet **all four** conditions below. |
 
@@ -74,8 +74,8 @@ is involved.
 
 ## Commits and CI
 
-Commit, push, and open a PR only with the authorization in
-[`AGENTS.md`](../../AGENTS.md#autonomy-and-approval). Use its Conventional Commit types
+Commit, push, and open a PR as [`AGENTS.md`](../../AGENTS.md#autonomy-and-approval)
+allows. Use its Conventional Commit types
 and no AI attribution trailers. Before requesting review, run the applicable
 [local checks](quality-gates.md#complete-the-applicable-gates). Read the CI result for
 the revision reviewed. If the revision changes, check the new diff and refresh
