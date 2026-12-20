@@ -1,3 +1,4 @@
+using System.Globalization;
 using Amazon;
 using Amazon.Runtime;
 using Amazon.S3;
@@ -109,6 +110,28 @@ public class CloudFormationAutoWireRuleTests
     }
 
     [Test]
+    public async Task Imported_CloudFormation_Client_Uses_Host_Port_While_Client_Container_Uses_Target_Port()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack", options => options.WithRegion("eu-central-1")).WithLegacyRuntime();
+        var imported = builder.AddAWSCloudFormationStack("imported", "existing-stack");
+        var container = builder.AddContainer("consumer", "unused-test-image").WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
+        await using var app = builder.Build();
+
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+
+        await Assert.That(imported.Resource.CloudFormationClient).IsNotNull();
+        var config = imported.Resource.CloudFormationClient!.Config;
+        await Assert.That(new Uri(config.ServiceURL))
+            .IsEqualTo(new Uri($"http://{AutoWireTestHost.HostName}:{AutoWireTestHost.HostPort}"));
+        await Assert.That(config.AuthenticationRegion).IsEqualTo("eu-central-1");
+        await Assert.That(variables["LocalStack__Config__LocalStackHost"]).IsEqualTo(AutoWireTestHost.ContainerAlias);
+        await Assert.That(variables["LocalStack__Config__EdgePort"]).IsEqualTo(AutoWireTestHost.ContainerPort.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [Test]
     public async Task Repeated_BeforeStart_AutoWires_Once()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
@@ -149,6 +172,34 @@ public class CloudFormationAutoWireRuleTests
             var credentials = await AWSConfigs.AWSCredentialsGenerators![0]().GetCredentialsAsync();
             await Assert.That(credentials.AccessKey).IsEqualTo("synthetic-id");
             await Assert.That(RedirectHandlers()).IsEqualTo(1);
+        }
+        finally
+        {
+            AWSConfigs.AWSCredentialsGenerators = previousGenerators;
+            CdkAssetUploadRedirect.Deregister();
+        }
+    }
+
+    [Test]
+    public async Task Cdk_Config_Falls_Back_To_The_Default_Emulator_Region()
+    {
+        var previousGenerators = AWSConfigs.AWSCredentialsGenerators;
+        try
+        {
+            var builder = AwsBridgeTests.CreateRunBuilder();
+            var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+            var stack = builder.AddResource(TestResourceFactory.CreateStackResource("cdk"));
+            // NSubstitute auto-creates a non-null proxy unless explicitly cleared; model a stack with no SDK config.
+            stack.Resource.AWSSDKConfig = null;
+            await using var app = builder.Build();
+
+            await AwsBridgeTests.PublishBeforeStartAsync(app);
+            await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+
+            var config = stack.Resource.AWSSDKConfig;
+            await Assert.That(config).IsNotNull();
+            await Assert.That(config!.Region?.SystemName).IsEqualTo("us-east-1");
+            await Assert.That(config.Profile).IsNull();
         }
         finally
         {

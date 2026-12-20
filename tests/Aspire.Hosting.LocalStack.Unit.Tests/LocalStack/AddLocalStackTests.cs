@@ -105,6 +105,42 @@ public class AddLocalStackTests
     }
 
     [Test]
+    [Arguments("Region")]
+    [Arguments("SessionToken")]
+    public async Task Blank_Region_Or_Session_Token_Does_Not_Expose_Valid_Credentials(string property)
+    {
+        const string accessKey = "synthetic-valid-access";
+        const string secretKey = "synthetic-valid-secret";
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        builder.Configuration["Aspire:Hosting:LocalStack:AccessKeyId"] = accessKey;
+        builder.Configuration["Aspire:Hosting:LocalStack:SecretAccessKey"] = secretKey;
+        builder.Configuration[$"Aspire:Hosting:LocalStack:{property}"] = " ";
+
+        var error = await Assert.That(() => builder.AddLocalStack()).ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message).DoesNotContain(accessKey).And.DoesNotContain(secretKey);
+        await Assert.That(error.Message).IsEqualTo(
+            $"LocalStack hosting configuration is enabled but the following properties are missing, empty or invalid: {property}.");
+    }
+
+    [Test]
+    public async Task Blank_Region_Access_Key_And_Session_Token_Are_Aggregated()
+    {
+        const string secretKey = "synthetic-valid-secret";
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        builder.Configuration["Aspire:Hosting:LocalStack:Region"] = "";
+        builder.Configuration["Aspire:Hosting:LocalStack:AccessKeyId"] = " ";
+        builder.Configuration["Aspire:Hosting:LocalStack:SecretAccessKey"] = secretKey;
+        builder.Configuration["Aspire:Hosting:LocalStack:SessionToken"] = "\t";
+
+        var error = await Assert.That(() => builder.AddLocalStack()).ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message).IsEqualTo(
+            "LocalStack hosting configuration is enabled but the following properties are missing, empty or invalid: Region, AccessKeyId, SessionToken.");
+        await Assert.That(error.Message).DoesNotContain("SecretAccessKey").And.DoesNotContain(secretKey);
+    }
+
+    [Test]
     public async Task Legacy_Section_Is_Ignored_With_A_Warning_Naming_The_Canonical_Key()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);

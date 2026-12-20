@@ -624,6 +624,23 @@ public class AwsConnectionSettingsTests
     }
 
     [Test]
+    public async Task Contained_Keeps_Custom_Global_Endpoint_With_An_Explicitly_Disabled_Client_Proxy()
+    {
+        const string customEndpoint = "http://user-endpoint.test:9000";
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var worker = builder.AddExecutable("worker", "not-run", ".").WithAwsConnectionStyle(AwsConnectionStyle.Contained)
+            .WithEnvironment("AWS_ENDPOINT_URL", customEndpoint)
+            .WithEnvironment("LocalStack__UseLocalStack", "false");
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(customEndpoint);
+        await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("False");
+    }
+
+    [Test]
     public async Task Local_Tool_Conflict_Suggests_Only_Removing_The_Setting()
     {
         const string userKey = "AKIAUSERSYNTHETIC0001";
@@ -769,6 +786,22 @@ public class AwsConnectionSettingsTests
 
         // Pinned blind spot: the writer sees what was set before the sweep, not what is appended after it.
         await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo("http://late.test:1");
+    }
+
+    [Test]
+    public async Task Late_Client_Region_Override_Leaves_The_Allocated_Port()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var project = builder.AddResource(new ProjectResource("api"));
+        await using var app = await StartAsync(builder, localStack);
+
+        project.WithEnvironment("LocalStack__Session__RegionName", "eu-west-1");
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["LocalStack__Session__RegionName"]).IsEqualTo("eu-west-1");
+        await Assert.That(variables).ContainsKey("LocalStack__Config__EdgePort");
+        await Assert.That(variables["LocalStack__Config__EdgePort"]).IsEqualTo(HostPort);
     }
 
     private static IResourceBuilder<LocalStackResource> AddEmulator(IDistributedApplicationBuilder builder, string? sessionToken) =>

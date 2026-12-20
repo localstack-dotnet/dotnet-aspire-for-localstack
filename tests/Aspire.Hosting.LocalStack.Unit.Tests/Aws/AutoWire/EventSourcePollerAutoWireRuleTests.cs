@@ -99,6 +99,70 @@ public class EventSourcePollerAutoWireRuleTests
     }
 
     [Test]
+    public async Task CloudFormation_And_Sqs_Poller_Keep_Independent_Routing_In_One_Model()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack", options =>
+            options.WithRegion("eu-central-1").WithCredentials("synthetic-sqs-id", "synthetic-sqs-key", "synthetic-sqs-session"))
+            .WithLegacyRuntime();
+        var template = builder.AddAWSCloudFormationTemplate("template", "template.json");
+        var poller = AddPoller(builder, AwsUpstreamTypes.SqsEventSourceResource, "sqs-poller");
+        await using var app = builder.Build();
+
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(template.Resource.CloudFormationClient).IsNotNull();
+        await Assert.That(new Uri(template.Resource.CloudFormationClient!.Config.ServiceURL)).IsEqualTo(new Uri(HostUrl));
+        await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(HostUrl);
+        await Assert.That(variables["AWS_ACCESS_KEY_ID"]).IsEqualTo("synthetic-sqs-id");
+        await Assert.That(variables["AWS_SECRET_ACCESS_KEY"]).IsEqualTo("synthetic-sqs-key");
+        await Assert.That(variables["AWS_SESSION_TOKEN"]).IsEqualTo("synthetic-sqs-session");
+        await Assert.That(variables["AWS_DEFAULT_REGION"]).IsEqualTo("eu-central-1");
+        await Assert.That(variables.Keys.Where(static key => key.StartsWith("LocalStack__", StringComparison.Ordinal))).IsEmpty();
+    }
+
+    [Test]
+    public async Task Streams_Poller_Receives_The_Exact_Emulator_Session_Identity()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack", options =>
+            options.WithRegion("eu-central-1").WithCredentials("synthetic-streams-id", "synthetic-streams-key", "synthetic-streams-session"))
+            .WithLegacyRuntime();
+        var poller = AddPoller(builder, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "streams-poller");
+        await using var app = builder.Build();
+
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(HostUrl);
+        await Assert.That(variables["AWS_ENDPOINT_URL_DYNAMODB"]).IsEqualTo(HostUrl);
+        await Assert.That(variables["AWS_ENDPOINT_URL_DYNAMODB_STREAMS"]).IsEqualTo(HostUrl);
+        await Assert.That(variables["AWS_ACCESS_KEY_ID"]).IsEqualTo("synthetic-streams-id");
+        await Assert.That(variables["AWS_SECRET_ACCESS_KEY"]).IsEqualTo("synthetic-streams-key");
+        await Assert.That(variables["AWS_SESSION_TOKEN"]).IsEqualTo("synthetic-streams-session");
+        await Assert.That(variables["AWS_DEFAULT_REGION"]).IsEqualTo("eu-central-1");
+    }
+
+    [Test]
+    public async Task Streams_Poller_Has_One_Wait_And_Marker_For_The_Selected_Emulator()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        var poller = AddPoller(builder, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "streams-poller");
+        await using var app = builder.Build();
+
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+
+        var wait = await Assert.That(poller.Annotations.OfType<WaitAnnotation>()).HasSingleItem();
+        var marker = await Assert.That(poller.Annotations.OfType<AwsAutoWiredAnnotation>()).HasSingleItem();
+        await Assert.That(wait.Resource).IsSameReferenceAs(localStack.Resource);
+        await Assert.That(marker.Emulator).IsSameReferenceAs(localStack.Resource);
+    }
+
+    [Test]
     public async Task Poller_Without_A_Session_Token_Overrides_An_Inherited_Token()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
@@ -112,6 +176,25 @@ public class EventSourcePollerAutoWireRuleTests
         var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
 
         await Assert.That(variables["AWS_SESSION_TOKEN"]).IsEmpty();
+    }
+
+    [Test]
+    public async Task Sqs_Poller_Replaces_An_Earlier_Token_And_Keeps_The_Emulator_Keys()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack", options => options.WithCredentials("synthetic-sqs-id", "synthetic-sqs-key"))
+            .WithLegacyRuntime();
+        var poller = AddPoller(builder, AwsUpstreamTypes.SqsEventSourceResource, "sqs-poller");
+        builder.CreateResourceBuilder(poller).WithEnvironment("AWS_SESSION_TOKEN", "synthetic-earlier-session");
+        await using var app = builder.Build();
+
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["AWS_SESSION_TOKEN"]).IsEmpty();
+        await Assert.That(variables["AWS_ACCESS_KEY_ID"]).IsEqualTo("synthetic-sqs-id");
+        await Assert.That(variables["AWS_SECRET_ACCESS_KEY"]).IsEqualTo("synthetic-sqs-key");
     }
 
     [Test]

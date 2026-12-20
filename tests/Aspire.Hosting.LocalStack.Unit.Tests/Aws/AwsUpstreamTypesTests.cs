@@ -21,6 +21,15 @@ public class AwsUpstreamTypesTests
     }
 
     [Test]
+    [Arguments(AwsUpstreamTypes.CloudFormationReferenceAnnotation, "Aspire.Hosting.AWS.CloudFormation.CloudFormationReferenceAnnotation")]
+    [Arguments(AwsUpstreamTypes.SqsEventSourceResource, "Aspire.Hosting.AWS.Lambda.SQSEventSourceResource")]
+    [Arguments(AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "Aspire.Hosting.AWS.Lambda.DynamoDBStreamsEventSourceResource")]
+    public async Task Pinned_Aws_Internal_Types_Have_The_Expected_Full_Names(string configuredName, string expectedFullName)
+    {
+        await Assert.That(configuredName).IsEqualTo(expectedFullName);
+    }
+
+    [Test]
     public async Task Orchestrator_Type_Name_Matches_A_Real_Aspire_Run_Mode_Hosted_Service()
     {
         // Do not register LocalStack: Aspire itself must supply the service independently of our lookup.

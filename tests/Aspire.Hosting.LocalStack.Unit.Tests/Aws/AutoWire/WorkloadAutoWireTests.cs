@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aspire.Hosting.AWS.Lambda;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 
@@ -23,6 +24,46 @@ public class WorkloadAutoWireTests
         await Assert.That(variables["LocalStack__Config__LocalStackHost"]).IsEqualTo(AutoWireTestHost.HostName);
         await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(HostUrl);
         await Assert.That(project.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsTrue();
+    }
+
+    [Test]
+    public async Task Tokenless_Client_Project_Still_Gets_The_Default_Region()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        var project = builder.AddResource(new ProjectResource("api"));
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("True");
+        await Assert.That(variables["LocalStack__Session__RegionName"]).IsEqualTo("us-east-1");
+        await Assert.That(variables).DoesNotContainKey("LocalStack__Session__AwsSessionToken");
+    }
+
+    [Test]
+    public async Task Project_Referencing_A_Stack_Keeps_Its_Output_And_Receives_Client_Settings()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack", options => options.WithRegion("eu-central-1")).WithLegacyRuntime();
+        var stack = Substitute.For<ICloudFormationTemplateResource>();
+        ResourceAnnotationCollection annotations = [];
+        stack.Name.Returns("template");
+        stack.Annotations.Returns(annotations);
+        stack.Outputs.Returns([new() { OutputKey = "QueueName", OutputValue = "synthetic-stack-queue" }]);
+        var template = builder.AddResource(stack);
+        var project = builder.AddResource(new ProjectResource("api")).WithReference(template);
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["AWS__Resources__QueueName"]).IsEqualTo("synthetic-stack-queue");
+        await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("True");
+        await Assert.That(variables["LocalStack__Config__LocalStackHost"]).IsEqualTo(AutoWireTestHost.HostName);
+        await Assert.That(variables["LocalStack__Config__EdgePort"]).IsEqualTo(AutoWireTestHost.HostPort.ToString(CultureInfo.InvariantCulture));
+        await Assert.That(variables["LocalStack__Session__RegionName"]).IsEqualTo("eu-central-1");
+        var wait = await Assert.That(project.Resource.Annotations.OfType<WaitAnnotation>()).HasSingleItem();
+        await Assert.That(wait.Resource).IsSameReferenceAs(template.Resource);
     }
 
     [Test]
@@ -116,6 +157,25 @@ public class WorkloadAutoWireTests
 
         await Assert.That(variables.Keys).IsEquivalentTo(["REDIS_ARGS"]);
         await Assert.That(redis.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
+    }
+
+    [Test]
+    public async Task Unsignalled_Container_Preserves_Its_NonAws_Connection_String()
+    {
+        const string connectionString = "redis.test:6379";
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.Configuration["ConnectionStrings:other"] = connectionString;
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        var other = builder.AddConnectionString("other");
+        var container = builder.AddContainer("consumer", "unused-test-image").WithReference(other);
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+
+        await Assert.That(variables).IsEquivalentTo(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["ConnectionStrings__other"] = connectionString,
+        });
     }
 
     [Test]
