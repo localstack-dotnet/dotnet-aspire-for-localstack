@@ -134,7 +134,8 @@ internal static class DataVolumePersistenceCheck
         using var reader = new StreamReader(obj.ResponseStream);
         await Assert.That(await reader.ReadToEndAsync(cancellationToken)).IsEqualTo(marker.Body);
         var queues = await sqs.ListQueuesAsync(new ListQueuesRequest { QueueNamePrefix = marker.QueueName }, cancellationToken);
-        await Assert.That(queues.QueueUrls.Any(url => url.EndsWith("/" + marker.QueueName, StringComparison.Ordinal))).IsTrue();
+        var queueNames = queues.QueueUrls.Select(url => new Uri(url).Segments[^1]);
+        await Assert.That(queueNames).Contains(marker.QueueName);
         var tables = await ddb.ListTablesAsync(cancellationToken);
         await Assert.That(tables.TableNames).Contains(marker.TableName);
         return containerId;

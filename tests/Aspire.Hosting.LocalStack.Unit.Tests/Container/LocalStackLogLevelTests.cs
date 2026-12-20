@@ -22,50 +22,33 @@ public class LocalStackLogLevelTests
     [Arguments(LogLevel.Information, "info")]
     [Arguments(LogLevel.Warning, "warn")]
     [Arguments(LogLevel.Error, "error")]
-    public async Task ToEnvironmentValue_Should_Map_Supported_LogLevels_Correctly(LogLevel logLevel, string expectedValue)
+    public async Task WithLogLevel_Emits_The_Expected_Native_Level_Accepted_By_LocalStack_4_14(
+        LogLevel logLevel, string expectedValue)
     {
-        var result = logLevel.ToEnvironmentValue();
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var localStack = builder.AddLocalStack()
+            .WithEnvironment("LS_LOG", "trace-internal")
+            .WithLogLevel(logLevel);
+        var variables = await LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(
+            localStack.Resource, builder.ExecutionContext, localStack.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
 
-        await Assert.That(result).IsEqualTo(expectedValue);
-        await Assert.That(LocalStack414LogLevels).Contains(result);
+        await Assert.That(variables["LS_LOG"]).IsEqualTo(expectedValue);
+        await Assert.That(LocalStack414LogLevels).Contains(variables["LS_LOG"]);
     }
 
     [Test]
     [Arguments(LogLevel.Critical)]
     [Arguments(LogLevel.None)]
-    public async Task ToEnvironmentValue_Should_Reject_Unsupported_LogLevels(LogLevel unsupported)
-    {
-        var error = await Assert.That(() => unsupported.ToEnvironmentValue()).ThrowsExactly<ArgumentOutOfRangeException>();
-
-        await Assert.That(error!.ParamName).IsEqualTo("level");
-        await Assert.That(error.Message).Contains(unsupported.ToString());
-    }
-
-    [Test]
     [Arguments((LogLevel)999)]
     [Arguments((LogLevel)(-1))]
-    public async Task ToEnvironmentValue_Should_Reject_Undefined_LogLevels(LogLevel invalidLogLevel)
-    {
-        var error = await Assert.That(() => invalidLogLevel.ToEnvironmentValue()).ThrowsExactly<ArgumentOutOfRangeException>();
-
-        await Assert.That(error!.ParamName).IsEqualTo("level");
-    }
-
-    [Test]
-    public async Task WithLogLevel_Emits_Only_Values_Accepted_By_LocalStack_4_14()
+    public async Task WithLogLevel_Rejects_Unsupported_And_Undefined_LogLevels(LogLevel unsupported)
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        foreach (var level in new[] { LogLevel.Trace, LogLevel.Debug, LogLevel.Information, LogLevel.Warning, LogLevel.Error })
-        {
-            var localStack = builder.AddLocalStack($"ls-{level.ToString().ToLowerInvariant()}").WithLogLevel(level);
-            var context = new EnvironmentCallbackContext(builder.ExecutionContext, localStack.Resource);
-            foreach (var annotation in localStack.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
-            {
-                await annotation.Callback(context);
-            }
+        var localStack = builder.AddLocalStack();
 
-            var value = (string)context.EnvironmentVariables["LS_LOG"];
-            await Assert.That(LocalStack414LogLevels).Contains(value);
-        }
+        var error = await Assert.That(() => localStack.WithLogLevel(unsupported)).ThrowsExactly<ArgumentOutOfRangeException>();
+        await Assert.That(error!.ParamName).IsEqualTo("level");
+        await Assert.That(error.ActualValue).IsEqualTo(unsupported);
+        await Assert.That(error.Message).Contains($"'{unsupported}'");
     }
 }

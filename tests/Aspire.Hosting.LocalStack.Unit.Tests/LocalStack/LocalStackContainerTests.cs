@@ -225,11 +225,17 @@ public class LocalStackContainerTests
     public async Task WithDataVolume_Configures_Mount_And_Persistence_Without_Changing_Lifetime(string? customName)
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var localStack = builder.AddLocalStack("localstack").WithDataVolume(customName);
+        var localStack = builder.AddLocalStack("localstack")
+            .WithLifetime(ContainerLifetime.Persistent)
+            .WithDataVolume(customName);
 
         var variables = await EvaluateEnvironment(localStack);
-        var mount = localStack.Resource.Annotations.OfType<ContainerMountAnnotation>().Single();
+        await Assert.That(variables).ContainsKey("PERSISTENCE");
+        await Assert.That(variables["PERSISTENCE"]).IsEqualTo("1");
 
+        var mounts = localStack.Resource.Annotations.OfType<ContainerMountAnnotation>().ToArray();
+        await Assert.That(mounts).HasSingleItem();
+        var mount = mounts[0];
         await Assert.That(mount.Type).IsEqualTo(ContainerMountType.Volume);
         await Assert.That(mount.Target).IsEqualTo("/var/lib/localstack");
         if (customName is not null)
@@ -238,12 +244,11 @@ public class LocalStackContainerTests
         }
         else
         {
-            await Assert.That(mount.Source).IsNotNull().And.IsNotEmpty();
+            await Assert.That(mount.Source).IsNotNull().And.EndsWith("-localstack-data");
         }
 
-        await Assert.That(variables["PERSISTENCE"]).IsEqualTo("1");
         await Assert.That(localStack.Resource.Annotations.OfType<ContainerLifetimeAnnotation>().Last().Lifetime)
-            .IsEqualTo(ContainerLifetime.Session);
+            .IsEqualTo(ContainerLifetime.Persistent);
     }
 
     [Test]
