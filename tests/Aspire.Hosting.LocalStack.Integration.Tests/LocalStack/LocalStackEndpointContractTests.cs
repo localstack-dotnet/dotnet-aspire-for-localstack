@@ -155,8 +155,7 @@ public class LocalStackEndpointContractTests
     private static IResource AddQueueProbe(IDistributedApplicationBuilder builder, IResourceBuilder<LocalStackResource> localStack,
         IResourceBuilder<ICloudFormationTemplateResource> seed, string directory, int? hostPort)
     {
-        // Neither probe sets an endpoint: the host executable is auto-wired as a host process and the container by its
-        // wait on the CloudFormation template, both with the AWS SDK connection style.
+        // The host executable is auto-wired as a host process; the container needs an actual stack reference (not WaitFor alone).
         var marker = Guid.NewGuid().ToString("N");
         if (hostPort is int port)
         {
@@ -175,7 +174,7 @@ public class LocalStackEndpointContractTests
             .GetLeftPart(UriPartial.Authority);
         return builder.AddContainer("container-queue-probe", ConsumerImage, ConsumerTag).WithImageSHA256(ConsumerDigest)
             .WithEntrypoint("/bin/sh").WithArgs("-c", QueueProbe, "--", containerEndpoint, marker)
-            .WaitFor(seed).Resource;
+            .WithReference(seed).Resource;
     }
 
     private static async Task AssertQueueProbeAsync(DistributedApplication app, IResource probe, CancellationToken cancellationToken)

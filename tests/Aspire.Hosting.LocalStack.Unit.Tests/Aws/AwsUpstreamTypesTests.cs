@@ -7,6 +7,7 @@ public class AwsUpstreamTypesTests
 {
     [Test]
     [Arguments(AwsUpstreamTypes.CloudFormationReferenceAnnotation, "CloudFormationReferenceAnnotation")]
+    [Arguments(AwsUpstreamTypes.ConstructReferenceAnnotation, "ConstructReferenceAnnotation")]
     [Arguments(AwsUpstreamTypes.SdkResourceAnnotation, "SDKResourceAnnotation")]
     [Arguments(AwsUpstreamTypes.SqsEventSourceResource, "SQSEventSourceResource")]
     [Arguments(AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "DynamoDBStreamsEventSourceResource")]
@@ -22,6 +23,7 @@ public class AwsUpstreamTypesTests
 
     [Test]
     [Arguments(AwsUpstreamTypes.CloudFormationReferenceAnnotation, "Aspire.Hosting.AWS.CloudFormation.CloudFormationReferenceAnnotation")]
+    [Arguments(AwsUpstreamTypes.ConstructReferenceAnnotation, "Aspire.Hosting.AWS.CDK.ConstructReferenceAnnotation")]
     [Arguments(AwsUpstreamTypes.SqsEventSourceResource, "Aspire.Hosting.AWS.Lambda.SQSEventSourceResource")]
     [Arguments(AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "Aspire.Hosting.AWS.Lambda.DynamoDBStreamsEventSourceResource")]
     public async Task Pinned_Aws_Internal_Types_Have_The_Expected_Full_Names(string configuredName, string expectedFullName)
@@ -102,5 +104,133 @@ public class AwsUpstreamTypesTests
         await Assert.That(AwsUpstreamTypes.HasAnnotation(resource, AwsUpstreamTypes.CloudFormationReferenceAnnotation)).IsTrue();
         await Assert.That(AwsUpstreamTypes.HasAnnotation(resource, "aspire.Hosting.AWS.CloudFormation.CloudFormationReferenceAnnotation")).IsFalse();
         await Assert.That(AwsUpstreamTypes.HasAnnotation(resource, "CloudFormationReferenceAnnotation")).IsFalse();
+    }
+
+    [Test]
+    [Arguments(AwsUpstreamTypes.CloudFormationReferenceAnnotation)]
+    [Arguments(AwsUpstreamTypes.ConstructReferenceAnnotation)]
+    public async Task Reference_Annotations_Expose_A_NonPublic_String_TargetResource(string fullName)
+    {
+        var type = typeof(IAWSResource).Assembly.GetType(fullName, throwOnError: true)!;
+        var property = type.GetProperty("TargetResource", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        object[] constructorArgs = fullName == AwsUpstreamTypes.ConstructReferenceAnnotation
+            ? ["consumer", "QueueUrl"]
+            : ["consumer"];
+        var annotation = Activator.CreateInstance(
+            type,
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            binder: null,
+            args: constructorArgs,
+            culture: null)!;
+
+        await Assert.That(typeof(IResourceAnnotation).IsAssignableFrom(type)).IsTrue();
+        await Assert.That(property).IsNotNull();
+        await Assert.That(property!.PropertyType).IsEqualTo(typeof(string));
+        await Assert.That(property.GetMethod?.IsPublic).IsFalse();
+        await Assert.That(property.GetValue(annotation)).IsEqualTo("consumer");
+    }
+
+    [Test]
+    public async Task ReferencesAwsResource_Matches_Only_The_Exact_Ordinal_Target_Name()
+    {
+        var stack = Substitute.For<ICloudFormationTemplateResource>();
+        ResourceAnnotationCollection stackAnnotations = [];
+        stack.Name.Returns("stack");
+        stack.Annotations.Returns(stackAnnotations);
+        var cfAnnotationType = typeof(IAWSResource).Assembly.GetType(AwsUpstreamTypes.CloudFormationReferenceAnnotation, throwOnError: true)!;
+        stackAnnotations.Add((IResourceAnnotation)Activator.CreateInstance(
+            cfAnnotationType,
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            binder: null,
+            args: ["consumer"],
+            culture: null)!);
+
+        var construct = Substitute.For<Aspire.Hosting.AWS.CDK.IConstructResource>();
+        ResourceAnnotationCollection constructAnnotations = [];
+        construct.Name.Returns("construct");
+        construct.Annotations.Returns(constructAnnotations);
+        var constructAnnotationType = typeof(IAWSResource).Assembly.GetType(AwsUpstreamTypes.ConstructReferenceAnnotation, throwOnError: true)!;
+        constructAnnotations.Add((IResourceAnnotation)Activator.CreateInstance(
+            constructAnnotationType,
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            binder: null,
+            args: ["cdk-consumer", "QueueUrl"],
+            culture: null)!);
+
+        IResource[] model = [stack, construct];
+
+        await Assert.That(AwsUpstreamTypes.ReferencesAwsResource(new ContainerResource("consumer", "img"), model)).IsTrue();
+        await Assert.That(AwsUpstreamTypes.ReferencesAwsResource(new ContainerResource("cdk-consumer", "img"), model)).IsTrue();
+        await Assert.That(AwsUpstreamTypes.ReferencesAwsResource(new ContainerResource("Consumer", "img"), model)).IsFalse();
+        await Assert.That(AwsUpstreamTypes.ReferencesAwsResource(new ContainerResource("consumer2", "img"), model)).IsFalse();
+        await Assert.That(AwsUpstreamTypes.ReferencesAwsResource(new ContainerResource("cdk", "img"), model)).IsFalse();
+        await Assert.That(AwsUpstreamTypes.ReferencesAwsResource(new ContainerResource("waiter", "img"), model)).IsFalse();
+    }
+
+    [Test]
+    [Arguments(AwsUpstreamTypes.CloudFormationReferenceAnnotation, "missing")]
+    [Arguments(AwsUpstreamTypes.CloudFormationReferenceAnnotation, "wrong-type")]
+    [Arguments(AwsUpstreamTypes.CloudFormationReferenceAnnotation, "null-value")]
+    [Arguments(AwsUpstreamTypes.ConstructReferenceAnnotation, "missing")]
+    public async Task ReferencesAwsResource_Fails_Closed_When_TargetResource_Shape_Changes(string fullName, string defect)
+    {
+        var annotation = CreateDynamicAnnotation(fullName, defect);
+        IResource resource;
+        if (fullName == AwsUpstreamTypes.CloudFormationReferenceAnnotation)
+        {
+            var stack = Substitute.For<ICloudFormationTemplateResource>();
+            ResourceAnnotationCollection annotations = [annotation];
+            stack.Name.Returns("broken-stack");
+            stack.Annotations.Returns(annotations);
+            resource = stack;
+        }
+        else
+        {
+            var construct = Substitute.For<Aspire.Hosting.AWS.CDK.IConstructResource>();
+            ResourceAnnotationCollection annotations = [annotation];
+            construct.Name.Returns("broken-stack");
+            construct.Annotations.Returns(annotations);
+            resource = construct;
+        }
+
+        var expectedVersion = typeof(IAWSResource).Assembly.GetName().Version!.ToString();
+        var error = await Assert.That(() => AwsUpstreamTypes.ReferencesAwsResource(new ContainerResource("consumer", "img"), [resource]))
+            .ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(error!.Message).Contains("'broken-stack'").And.Contains(fullName).And.Contains(expectedVersion);
+    }
+
+    private static IResourceAnnotation CreateDynamicAnnotation(string fullName, string defect)
+    {
+        var assemblyName = new AssemblyName("DynamicAwsAnnotationProbe_" + Guid.NewGuid().ToString("N"));
+        var module = System.Reflection.Emit.AssemblyBuilder
+            .DefineDynamicAssembly(assemblyName, System.Reflection.Emit.AssemblyBuilderAccess.Run)
+            .DefineDynamicModule("Main");
+        var typeBuilder = module.DefineType(fullName, TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class);
+        typeBuilder.AddInterfaceImplementation(typeof(IResourceAnnotation));
+        if (defect == "wrong-type")
+        {
+            var field = typeBuilder.DefineField("_target", typeof(int), FieldAttributes.Private);
+            var property = typeBuilder.DefineProperty("TargetResource", PropertyAttributes.None, typeof(int), null);
+            var getter = typeBuilder.DefineMethod("get_TargetResource", MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.HideBySig,
+                typeof(int), Type.EmptyTypes);
+            var il = getter.GetILGenerator();
+            il.Emit(System.Reflection.Emit.OpCodes.Ldarg_0);
+            il.Emit(System.Reflection.Emit.OpCodes.Ldfld, field);
+            il.Emit(System.Reflection.Emit.OpCodes.Ret);
+            property.SetGetMethod(getter);
+        }
+        else if (defect == "null-value")
+        {
+            var property = typeBuilder.DefineProperty("TargetResource", PropertyAttributes.None, typeof(string), null);
+            var getter = typeBuilder.DefineMethod("get_TargetResource", MethodAttributes.Public | MethodAttributes.SpecialName | MethodAttributes.HideBySig,
+                typeof(string), Type.EmptyTypes);
+            var il = getter.GetILGenerator();
+            il.Emit(System.Reflection.Emit.OpCodes.Ldnull);
+            il.Emit(System.Reflection.Emit.OpCodes.Ret);
+            property.SetGetMethod(getter);
+        }
+
+        return (IResourceAnnotation)Activator.CreateInstance(typeBuilder.CreateType())!;
     }
 }
