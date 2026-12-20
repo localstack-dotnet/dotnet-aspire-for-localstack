@@ -38,8 +38,9 @@ public static partial class LocalStackResourceBuilderExtensions
     /// application model, whichever order they are declared in. It also auto-wires every project and executable,
     /// every container that references an AWS resource, an AWS SDK configuration or the emulator, and every container
     /// built from a Dockerfile, each with one connection style. Startup rejects a second AWS cloud emulator or
-    /// DynamoDB Local alongside an enabled LocalStack resource, and the qualified current image when no activation
-    /// token is configured.
+    /// DynamoDB Local alongside an enabled LocalStack resource before starting resources. When the qualified current
+    /// image has no configured activation token, that resource reaches <c>FailedToStart</c> and <c>StartAsync</c> does
+    /// not throw.
     /// </remarks>
     public static IResourceBuilder<LocalStackResource> AddLocalStack(
         this IDistributedApplicationBuilder builder,

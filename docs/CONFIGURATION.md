@@ -123,7 +123,8 @@ they are declared in. No call on the resource is needed:
 | Imported CloudFormation stack (`AddAWSCloudFormationStack`) | The same client; the stack is read, not changed. |
 | CDK stack (`AddAWSCDKStack`) | The same client, a profileless AWS SDK configuration pinned to the emulator region, and the CDK bootstrap stack described below. |
 | Lambda SQS and DynamoDB Streams event-source pollers | Wait for the emulator and receive `AWS_ENDPOINT_URL` (plus the DynamoDB and DynamoDB Streams service endpoints for the Streams poller), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and `AWS_DEFAULT_REGION` for the emulator. |
-| Every project and executable, the Lambda test tool and the API Gateway emulator, and containers with a signal | One [connection style](#connection-styles) each, chosen by [reach](#auto-wire-by-reach). |
+| Every project and executable, and containers with a signal | One [connection style](#connection-styles) each, chosen by [reach](#auto-wire-by-reach). |
+| The Lambda test tool and the API Gateway emulator | Credentials, region, `AWS_EC2_METADATA_DISABLED=true`, empty profile masks, and an empty `AWS_SESSION_TOKEN` when none is configured; no endpoint and no `LocalStack__` settings. They ignore `WithAwsConnectionStyle`. |
 | A workload with `WithReference(localStack)` | Waits for the emulator and shows the reference on the dashboard. A container is auto-wired by the reference. No connection string is added. |
 
 Because the CloudFormation client targets the emulator's own address, the
@@ -192,7 +193,7 @@ gets the emulator's container-network address and container port.
 | `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
 | `AWS_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
 | `AWS_EC2_METADATA_DISABLED` | `true` | `true` | `true` | `true` |
-| `AWS_PROFILE`, `AWS__Profile` | empty on host processes; removed on containers | the same | the same | removed from the model |
+| `AWS_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName` | `AWS_PROFILE` and `AWS__Profile` set empty, plus any present spelling of `AWS:Profile` or `AWS:AWSProfileName` (and `AWS_PROFILE` case variants on Windows), on host processes; all three removed on containers | the same | the same | masked like host processes |
 
 Every region setting the package writes, `AWS_REGION`, `AWS__Region` and
 `LocalStack__Session__RegionName`, has the same value: the emulator region. The
@@ -317,11 +318,11 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
   in case, because native environment lookup there is case-insensitive. The AWS
   SDK and `AWSSDK.Extensions.NETCore.Setup` treat empty selections as unset and
   resolve the emulator's environment credentials. Containers do not inherit the
-  AppHost environment, so the package removes the two canonical model keys
-  without adding empty values. The SQS and DynamoDB Streams event-source pollers
-  apply the same profile overrides as host workloads. The Lambda test tool and
-  API Gateway emulator keep their separate rules. A profile selected by name in
-  application code remains outside the package's reach.
+  AppHost environment, so the package removes `AWS_PROFILE`, `AWS__Profile` and
+  `AWS__AWSProfileName` from the model without adding empty values. The Lambda
+  test tool, API Gateway emulator, and SQS and DynamoDB Streams event-source
+  pollers apply the same profile overrides as host workloads. A profile selected
+  by name in application code remains outside the package's reach.
 - **Service-specific endpoints.** The package relies on the global
   `AWS_ENDPOINT_URL`. The only service-specific keys it writes are
   `AWS_ENDPOINT_URL_DYNAMODB` and `AWS_ENDPOINT_URL_DYNAMODB_STREAMS`, for the
@@ -911,7 +912,7 @@ package sets neither by default.
 
 - Grants the LocalStack container access to Docker on the host
 - Only enable when specifically needed for Lambda or other container-based features
-- Default is `false` for security best practices
+- Not mounted unless the AppHost calls `WithDockerSocket()`
 
 **Note:** The [playground Lambda examples](../playground/lambda) use the AWS Lambda test tool and do not require this setting.
 

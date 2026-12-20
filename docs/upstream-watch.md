@@ -84,9 +84,9 @@ and [`DynamoDBStreamsEventSourceResource`](https://github.com/aws/integrations-o
 as internal types. Their concrete types cannot be referenced directly; the pollers'
 public `ExecutableResource` base also describes unrelated executables.
 
-The package recognizes the CloudFormation annotation and pollers by exact ordinal
-full name. Its table also pins the SDK annotation name; it does not currently use
-that name for auto-wiring. [`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs)
+The package recognizes `SDKResourceAnnotation` and the pollers by exact ordinal
+full name for auto-wiring. Its table also pins `CloudFormationReferenceAnnotation`
+for the contract test; production does not read that name. [`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs)
 checks all four names against the pinned AWS assembly, the annotation and executable
 shapes, and matching behavior. Run it when updating the AWS hosting dependency.
 The missing public seam is tracked as a draft under

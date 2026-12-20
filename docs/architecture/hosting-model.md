@@ -303,15 +303,15 @@ SDK receives the emulator's `AWS_REGION` alongside any explicit endpoint.
 A host process inherits the AppHost's environment. Without a session token in the
 identity, the callback writes an empty `AWS_SESSION_TOKEN` to host processes, so
 that an inherited token is not paired with the emulator's keys; the AWS SDK
-treats an empty token as no token. Likewise, a connection style writes empty
-`AWS_PROFILE` and `AWS__Profile` on host processes to mask inherited selections.
+treats an empty token as no token. Likewise, auto-wiring writes empty
+`AWS_PROFILE` and `AWS__Profile` on host processes and AWS local tools to mask
+inherited selections.
 Deleting a key from the model alone cannot mask an AppHost environment value.
 `AwsProfileEnvironment` inspects names only and applies the same
-[profile overrides](../CONFIGURATION.md#aws-sdk-style-notes) to both kinds of
-poller.
+[profile overrides](../CONFIGURATION.md#aws-sdk-style-notes) to host processes,
+AWS local tools and both kinds of poller.
 Containers inherit nothing: without a session token they get no token key, and
-only the two canonical model keys for profile selection are removed. AWS local tools
-keep their separate rules.
+`AWS_PROFILE`, `AWS__Profile` and `AWS__AWSProfileName` are removed from the model.
 
 ## Auto-wire by reach
 
