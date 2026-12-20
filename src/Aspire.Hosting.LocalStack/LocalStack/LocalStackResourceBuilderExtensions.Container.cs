@@ -22,6 +22,7 @@ public static partial class LocalStackResourceBuilderExtensions
     /// that does not include the value.
     /// On a disabled resource the call does nothing.
     /// </remarks>
+    [AspireExport]
     public static IResourceBuilder<LocalStackResource> WithAuthToken(
         this IResourceBuilder<LocalStackResource> builder, IResourceBuilder<ParameterResource> authToken)
     {
@@ -50,6 +51,7 @@ public static partial class LocalStackResourceBuilderExtensions
     /// Registry, image, tag and digest set with Aspire's <c>WithImage*</c> methods win in either call order.
     /// On a disabled resource the call does nothing.
     /// </remarks>
+    [AspireExport]
     public static IResourceBuilder<LocalStackResource> WithLegacyRuntime(this IResourceBuilder<LocalStackResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -88,6 +90,7 @@ public static partial class LocalStackResourceBuilderExtensions
     /// <c>WithEnvironment</c> as well fails environment evaluation, whichever call came first.
     /// On a disabled resource the call does nothing.
     /// </remarks>
+    [AspireExport]
     public static IResourceBuilder<LocalStackResource> WithEagerServices(
         this IResourceBuilder<LocalStackResource> builder, params string[] services)
     {
@@ -142,6 +145,7 @@ public static partial class LocalStackResourceBuilderExtensions
     /// Bind mounts the socket and sets <c>DOCKER_HOST</c>; neither is set without this call.
     /// On a disabled resource the call does nothing.
     /// </remarks>
+    [AspireExport]
     public static IResourceBuilder<LocalStackResource> WithDockerSocket(this IResourceBuilder<LocalStackResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -156,6 +160,7 @@ public static partial class LocalStackResourceBuilderExtensions
     /// <param name="level">The level written to <c>LS_LOG</c>; <see cref="LocalStackLogLevel.Error"/> by default.</param>
     /// <returns>The LocalStack resource builder.</returns>
     /// <remarks>The last call wins. On a disabled resource the call does nothing.</remarks>
+    [AspireExport]
     public static IResourceBuilder<LocalStackResource> WithLogLevel(
         this IResourceBuilder<LocalStackResource> builder, LocalStackLogLevel level)
     {

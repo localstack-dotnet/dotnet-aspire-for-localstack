@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
@@ -163,6 +164,23 @@ internal static class ConsumerVerification
         return buffer.ToArray();
     }
 
+    internal static async Task<ProcessStartInfo> CreateCandidateRestoreAsync(
+        string directory, string feed, string packages, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    {
+        var configPath = Path.Combine(directory, "NuGet.Config");
+        var config = new XDocument(
+            new XElement("configuration",
+                new XElement("packageSources",
+                    new XElement("clear"),
+                    new XElement("add", new XAttribute("key", "candidate"), new XAttribute("value", feed)),
+                    new XElement("add", new XAttribute("key", "nuget.org"), new XAttribute("value", "https://api.nuget.org/v3/index.json")))));
+        await File.WriteAllTextAsync(configPath, config.ToString(), cancellationToken).ConfigureAwait(false);
+
+        var info = ProcessRunner.Create("dotnet", directory, ["restore", .. arguments, "--configfile", configPath]);
+        info.Environment["NUGET_PACKAGES"] = packages;
+        return info;
+    }
+
     private static async Task<(string TargetPath, string LanguageVersion)> BuildAsync(string root, string scratch, string output,
         string version, string framework, string feed, string candidateId, CancellationToken cancellationToken)
     {
@@ -174,20 +192,17 @@ internal static class ConsumerVerification
             File.Copy(Path.Combine(root, Fixture, file), Path.Combine(directory, file));
         }
 
-        var sources = new XElement("packageSources", new XElement("clear"),
-            new XElement("add", new XAttribute("key", "candidate"), new XAttribute("value", feed)));
-        sources.Add(new XElement("add", new XAttribute("key", "nuget.org"), new XAttribute("value", "https://api.nuget.org/v3/index.json")));
-        var configuration = Path.Combine(directory, "NuGet.Config");
-        await File.WriteAllTextAsync(configuration, new XDocument(new XElement("configuration", sources)).ToString(), cancellationToken).ConfigureAwait(false);
+        var packages = Path.Combine(scratch, name + "-packages");
         List<string> properties =
         [
             $"-p:Configuration={ToolApp.Configuration}", $"-p:TargetFramework={framework}", $"-p:ConsumerPackageVersion={version}",
             $"-p:ConsumerPackageId={candidateId}", "-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false",
         ];
 
-        await ExecuteAsync(["restore", "--configfile", configuration, .. properties], "restore").ConfigureAwait(false);
-        await ExecuteAsync(["build", "--no-restore", .. properties], "build").ConfigureAwait(false);
-        var evaluation = await ExecuteAsync(["msbuild", "-nologo", "-verbosity:quiet", "-getProperty:TargetPath,LangVersion", .. properties],
+        var restore = await CreateCandidateRestoreAsync(directory, feed, packages, properties, cancellationToken).ConfigureAwait(false);
+        await ExecuteAsync(restore, "restore").ConfigureAwait(false);
+        await ExecuteAsync(CreateBuildProcess(["build", "--no-restore", .. properties]), "build").ConfigureAwait(false);
+        var evaluation = await ExecuteAsync(CreateBuildProcess(["msbuild", "-nologo", "-verbosity:quiet", "-getProperty:TargetPath,LangVersion", .. properties]),
             "output-path").ConfigureAwait(false);
         var evaluated = JsonNode.Parse(evaluation)?["Properties"];
         var target = evaluated?["TargetPath"]?.GetValue<string>();
@@ -199,12 +214,17 @@ internal static class ConsumerVerification
 
         return (target, language);
 
-        async Task<string> ExecuteAsync(IEnumerable<string> arguments, string step)
+        ProcessStartInfo CreateBuildProcess(IEnumerable<string> arguments)
+        {
+            var info = ProcessRunner.Create("dotnet", directory, arguments);
+            info.Environment["NUGET_PACKAGES"] = packages;
+            return info;
+        }
+
+        async Task<string> ExecuteAsync(ProcessStartInfo info, string step)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromMinutes(5));
-            var info = ProcessRunner.Create("dotnet", directory, arguments);
-            info.Environment["NUGET_PACKAGES"] = Path.Combine(scratch, name + "-packages");
             var result = await ProcessRunner.RunAsync(info, null, Path.Combine(output, name + "-" + step + ".log"), echo: true, timeout.Token).ConfigureAwait(false);
             return result.ExitCode == 0 ? result.Output : throw new InvalidOperationException($"Consumer {name}/{step} failed; native diagnostics were retained.");
         }

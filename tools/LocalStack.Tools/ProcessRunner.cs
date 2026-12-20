@@ -37,16 +37,33 @@ internal static class ProcessRunner
     internal static async Task<(int ExitCode, string Output)> RunAsync(
         ProcessStartInfo info, string? secret, string? logPath, bool echo, CancellationToken cancellationToken)
     {
+        var result = await RunWithStreamsAsync(info, secret, logPath, echo, cancellationToken).ConfigureAwait(false);
+        return (result.ExitCode, result.StandardOutput + result.StandardError);
+    }
+
+    internal static async Task<(int ExitCode, string Output)> RunAsync(
+        Action start, Func<CancellationToken, Task> wait, Action kill, Func<bool> hasExited, Func<int> exitCode,
+        Func<Task<string?>> readOutput, Func<Task<string?>> readError, TextWriter writer,
+        string? secret, bool echo, CancellationToken cancellationToken)
+    {
+        var result = await RunWithStreamsAsync(start, wait, kill, hasExited, exitCode, readOutput, readError, writer, secret, echo, cancellationToken)
+            .ConfigureAwait(false);
+        return (result.ExitCode, result.StandardOutput + result.StandardError);
+    }
+
+    internal static async Task<(int ExitCode, string StandardOutput, string StandardError)> RunWithStreamsAsync(
+        ProcessStartInfo info, string? secret, string? logPath, bool echo, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         using var process = new Process { StartInfo = info };
         ExceptionDispatchInfo? failure = null;
-        (int ExitCode, string Output) result = default;
+        (int ExitCode, string StandardOutput, string StandardError) result = default;
         try
         {
             await using var writer = logPath is null ? TextWriter.Null : new StreamWriter(logPath);
             try
             {
-                result = await RunAsync(() => process.Start(), process.WaitForExitAsync,
+                result = await RunWithStreamsAsync(() => process.Start(), process.WaitForExitAsync,
                     () => process.Kill(entireProcessTree: true), () => process.HasExited, () => process.ExitCode,
                     () => process.StandardOutput.ReadLineAsync(CancellationToken.None).AsTask(),
                     () => process.StandardError.ReadLineAsync(CancellationToken.None).AsTask(),
@@ -67,7 +84,7 @@ internal static class ProcessRunner
         return result;
     }
 
-    internal static async Task<(int ExitCode, string Output)> RunAsync(
+    internal static async Task<(int ExitCode, string StandardOutput, string StandardError)> RunWithStreamsAsync(
         Action start, Func<CancellationToken, Task> wait, Action kill, Func<bool> hasExited, Func<int> exitCode,
         Func<Task<string?>> readOutput, Func<Task<string?>> readError, TextWriter writer,
         string? secret, bool echo, CancellationToken cancellationToken)
@@ -78,7 +95,7 @@ internal static class ProcessRunner
         var output = Task.CompletedTask;
         var error = Task.CompletedTask;
         var exited = Task.CompletedTask;
-        (int ExitCode, string Output) result;
+        (int ExitCode, string StandardOutput, string StandardError) result;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -95,7 +112,7 @@ internal static class ProcessRunner
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            result = (exitCode(), stdout.ToString() + stderr);
+            result = (exitCode(), stdout.ToString(), stderr.ToString());
         }
         catch (Exception)
         {

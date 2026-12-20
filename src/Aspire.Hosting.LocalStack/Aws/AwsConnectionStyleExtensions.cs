@@ -23,6 +23,7 @@ public static class AwsConnectionStyleExtensions
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="style"/> is not a defined value.</exception>
+    [AspireExport]
     public static IResourceBuilder<T> WithAwsConnectionStyle<T>(this IResourceBuilder<T> builder, AwsConnectionStyle style)
         where T : IResourceWithEnvironment
     {

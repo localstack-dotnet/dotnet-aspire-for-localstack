@@ -95,6 +95,7 @@ public class PublicApiCompatibilityTests
 
         await Assert.That(typeof(LocalStackResource).IsAssignableTo(typeof(IResourceWithConnectionString))).IsFalse();
         await Assert.That(typeof(LocalStackResource).IsAssignableTo(typeof(IResourceWithEndpoints))).IsTrue();
+        await Assert.That(typeof(LocalStackResource).IsAssignableTo(typeof(IResourceWithCustomWithReference<LocalStackResource>))).IsTrue();
         await Assert.That(typeof(LocalStackResource).GetProperty("ConnectionStringExpression")).IsNull();
         await Assert.That(assembly.GetType("Aspire.Hosting.ApplicationModel.ILocalStackResource")).IsNull();
         await Assert.That(assembly.GetType("Aspire.Hosting.LocalStackCloudFormationResourceExtensions")).IsNull();

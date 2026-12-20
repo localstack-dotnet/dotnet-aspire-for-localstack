@@ -79,6 +79,10 @@ jobs:
       - name: "Run Unit Tests"
         run: dotnet tools/localstack-tool.cs -- run-unit "${{ env.BASE_TEST_RESULTS_DIR }}/unit"
 
+      - name: "Verify polyglot SDK export contract"
+        if: runner.os == 'Linux'
+        run: dotnet tools/localstack-tool.cs -- check-export "$BASE_TEST_RESULTS_DIR/export-contract"
+
       - name: "Run secret-free legacy integration suite"
         if: runner.os == 'Linux'
         run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/integration"
