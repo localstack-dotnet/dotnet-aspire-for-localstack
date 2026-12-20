@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.Azure"/>
     <PackageReference Include="Aspire.Hosting.Azure.Storage"/>
+    <PackageReference Include="Aspire.Hosting.Dotnet"/>
   </ItemGroup>
 
   <ItemGroup>
@@ -17,6 +18,11 @@
     <ProjectReference Include="..\Aspire.Hosting.LocalStack.Azure.Integration.AppHost\Aspire.Hosting.LocalStack.Azure.Integration.AppHost.csproj"/>
     <ProjectReference Include="..\Aspire.Hosting.LocalStack.Azure.Integration.Workload\Aspire.Hosting.LocalStack.Azure.Integration.Workload.csproj"
                       ReferenceOutputAssembly="false"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="WorkloadProjectPath"
+                      Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Aspire.Hosting.LocalStack.Azure.Integration.Workload/Aspire.Hosting.LocalStack.Azure.Integration.Workload.csproj'))"/>
   </ItemGroup>
 
 </Project>

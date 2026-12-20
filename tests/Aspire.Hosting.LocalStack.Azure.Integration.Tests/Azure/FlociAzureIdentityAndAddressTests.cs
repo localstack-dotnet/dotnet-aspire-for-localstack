@@ -1,3 +1,4 @@
+using System.Reflection;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
@@ -12,13 +13,17 @@ public class FlociAzureIdentityAndAddressTests
     private const string ResourceGroupName = "rg-floci-az-test";
 
     [Test]
-    public async Task Floci_DistributedApplication_Start_Runs_Unchanged_AddProject_Workload_Over_Tls()
+    public async Task Floci_DistributedApplication_Start_Runs_Unchanged_AddDotnetProject_Workload_Over_Tls()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var ct = timeout.Token;
 
         var flociName = $"floci-p3-{Guid.NewGuid():N}"[..16];
         var accountName = $"flocip3{Guid.NewGuid():N}"[..16];
+        var workloadProjectPath = typeof(FlociAzureIdentityAndAddressTests).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Single(static attr => string.Equals(attr.Key, "WorkloadProjectPath", StringComparison.Ordinal))
+            .Value!;
 
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Azure_Integration_AppHost>(
             new DistributedApplicationTestingBuilderOptions { EnableDashboard = false },
@@ -48,12 +53,7 @@ public class FlociAzureIdentityAndAddressTests
             storage.Resource.ProvisioningTaskCompletionSource?.TrySetResult();
         });
 
-        // Ordinary ProjectResource consumer pattern (AddProject<TProject>).
-#pragma warning disable CS0618
-        builder.AddProject<Projects.Aspire_Hosting_LocalStack_Azure_Integration_Workload>(
-                "blob-workload",
-                static options => options.ExcludeLaunchProfile = true)
-#pragma warning restore CS0618
+        builder.AddDotnetProject("blob-workload", workloadProjectPath, static options => options.ExcludeLaunchProfile = true)
             .WithArgs(
                 "--container", "p3-box",
                 "--write-blob", "from-project.bin",
@@ -288,6 +288,8 @@ public class FlociAzureIdentityAndAddressTests
             validLine + "\n2026-12-20 INFO ACCESS host=127.0.0.1:10000 method=GET uri=/x status=200 status=200",
             validLine + "\n2026-12-20 INFO ACCESS host=127.0.0.1:10000 method=GET uri=/x status=ok",
             validLine + "\n2026-12-20 INFO ACCESS host=127.0.0.1:10000 method=GET uri=/x",
+            validLine + "\n2026-12-20 INFO ACCESS",
+            validLine + "\nACCESS",
         ];
 
         foreach (var malformed in malformedInputs)
@@ -579,13 +581,14 @@ public class FlociAzureIdentityAndAddressTests
         List<AccessLogEntry> parsed = [];
         foreach (var line in logs.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var markerIndex = line.IndexOf("ACCESS ", StringComparison.Ordinal);
+            var tokens = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var markerIndex = Array.IndexOf(tokens, "ACCESS");
             if (markerIndex < 0)
             {
                 continue;
             }
 
-            var fields = line[(markerIndex + "ACCESS ".Length)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var fields = tokens[(markerIndex + 1)..];
             if (fields.Length != 4
                 || !TryExtractField(fields[0], "host=", out var host)
                 || !TryExtractField(fields[1], "method=", out var method)

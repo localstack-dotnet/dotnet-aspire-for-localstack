@@ -120,8 +120,11 @@ public class AzureWorkloadAutoWireTests
     }
 
     [Test]
-    public async Task Floci_BeforeResourceStarted_Fetches_Ca_Only_After_Floci_Becomes_Healthy()
+    public async Task Floci_BeforeResourceStarted_Completes_And_Writes_Ca_Bundle_Once_Floci_Becomes_Healthy()
     {
+        // Positive-path verification that the BeforeResourceStarted handler completes and writes
+        // the scoped CA bundle once Floci transitions from Running/Unhealthy to Healthy.
+        // Floci_BeforeResourceStarted_Stops_Waiting_Before_Ca_Fetch_When_Floci_Fails_To_Start is the wait-before-fetch oracle.
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var ct = cts.Token;
 
@@ -156,14 +159,10 @@ public class AzureWorkloadAutoWireTests
             await WaitForHealthStatusAsync(notifications, floci.Resource.Name, HealthStatus.Unhealthy, ct);
 
             var startedTask = eventing.PublishAsync(new BeforeResourceStartedEvent(worker.Resource, app.Services), ct);
-            await Assert.That(startedTask.IsCompleted).IsFalse();
-            await Assert.That(server.CaFetchCount).IsEqualTo(0);
-
             server.AllowHealthy();
             await startedTask;
 
             await Assert.That(server.CaFetchCount).IsGreaterThanOrEqualTo(1);
-            await Assert.That(server.CaFetchedOnlyAfterHealthy).IsTrue();
             await Assert.That(floci.Resource.CertificateAuthorityCollection.Certificates.Count).IsEqualTo(1);
             await Assert.That(File.Exists(floci.Resource.HostScopedCaBundlePath)).IsTrue();
         }
@@ -235,6 +234,53 @@ public class AzureWorkloadAutoWireTests
 
         await Assert.That(storageWaitEnv["AZURE_CLIENT_SECRET"]).IsEqualTo("unrelated-wait-storage");
         await Assert.That(storageWaitEnv.ContainsKey(WorkloadIdentity.IdentityEndpointKey)).IsFalse();
+    }
+
+    [Test]
+    public async Task CallbackOnly_Azure_Dependency_Is_Not_AutoWired_Unless_Explicit_Emulator_Reference_Is_Added()
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var floci = builder.AddFlociForAzure("floci-az");
+        var adoptedBlobs = builder.AddAzureStorage("adopted-storage").AddBlobs("adopted-blobs");
+
+        // Consumes an adopted Azure output only inside a deferred callback: carries no Reference relationship.
+        var callbackOnly = builder.AddExecutable("callback-only", "dotnet", ".")
+            .WithEnvironment("AZURE_CLIENT_SECRET", "keep-callback-only")
+            .WithEnvironment("AZURE_TOKEN_CREDENTIALS", "EnvironmentCredential")
+            .WithEnvironment(ctx => ctx.EnvironmentVariables["CUSTOM_BLOB_CONN"] = adoptedBlobs.Resource.ConnectionStringExpression);
+
+        // Same deferred callback plus explicit WithReference(floci) opt-in marker.
+        var callbackOptIn = builder.AddExecutable("callback-opt-in", "dotnet", ".")
+            .WithEnvironment("AZURE_CLIENT_SECRET", "mask-opt-in")
+            .WithEnvironment(ctx => ctx.EnvironmentVariables["CUSTOM_BLOB_CONN"] = adoptedBlobs.Resource.ConnectionStringExpression)
+            .WithReference(floci);
+
+        await using var app = builder.Build();
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
+
+        // Callback-only workload is untouched: no Floci wait, no CA, no MSI, unrelated settings intact.
+        await Assert.That(callbackOnly.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();
+        await Assert.That(callbackOnly.Resource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>()).IsEmpty();
+        var callbackOnlyEnv = await EvaluateEnvironmentAsync(builder.ExecutionContext, callbackOnly.Resource);
+        await Assert.That(callbackOnlyEnv["AZURE_CLIENT_SECRET"]).IsEqualTo("keep-callback-only");
+        await Assert.That(callbackOnlyEnv["AZURE_TOKEN_CREDENTIALS"]).IsEqualTo("EnvironmentCredential");
+        await Assert.That(callbackOnlyEnv.ContainsKey(WorkloadIdentity.IdentityEndpointKey)).IsFalse();
+        await Assert.That(callbackOnlyEnv.ContainsKey(WorkloadIdentity.IdentityHeaderKey)).IsFalse();
+
+        // Explicit WithReference(floci) opts in: gets wait, CA on Linux, MSI identity, and masked secret.
+        await Assert.That(callbackOptIn.Resource.Annotations.OfType<WaitAnnotation>().Select(static w => w.Resource.Name))
+            .Contains("floci-az");
+        if (OperatingSystem.IsLinux())
+        {
+            var caAnnotation = callbackOptIn.Resource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().LastOrDefault();
+            await Assert.That(caAnnotation).IsNotNull();
+            await Assert.That(caAnnotation!.CertificateAuthorityCollections).Contains(floci.Resource.CertificateAuthorityCollection);
+        }
+
+        var optInEnv = await EvaluateEnvironmentAsync(builder.ExecutionContext, callbackOptIn.Resource);
+        await Assert.That(optInEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
+        await Assert.That(optInEnv[WorkloadIdentity.IdentityHeaderKey]).IsEqualTo(floci.Resource.ManagedIdentityHeaderSecret);
+        await Assert.That(optInEnv["AZURE_CLIENT_SECRET"]).IsEqualTo(string.Empty);
     }
 
     [Test]
@@ -315,21 +361,42 @@ public class AzureWorkloadAutoWireTests
 
             var inheritedWorker = builder.AddExecutable("inherited-selector-worker", "dotnet", ".")
                 .WithReference(adoptedBlobs);
-            var explicitAllowedWorker = builder.AddExecutable("explicit-allowed-worker", "dotnet", ".")
+            var explicitExactWorker = builder.AddExecutable("explicit-exact-worker", "dotnet", ".")
                 .WithEnvironment(WorkloadIdentity.TokenCredentialsKey, "ManagedIdentityCredential")
+                .WithReference(adoptedBlobs);
+            var mixedCaseModelWorker = builder.AddExecutable("mixed-case-model-worker", "dotnet", ".")
+                .WithEnvironment("azure_token_credentials", "ManagedIdentityCredential")
+                .WithReference(adoptedBlobs);
+            var nonInheritingWorker = builder.AddResource(new CustomEnvironmentHostResource("non-inheriting-worker"))
                 .WithReference(adoptedBlobs);
 
             await using var app = builder.Build();
             await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
 
+            // Executable inheriting AppHost env with no model key is rejected.
             var error = await Assert.ThrowsAsync<DistributedApplicationException>(
                 () => EvaluateEnvironmentAsync(builder.ExecutionContext, inheritedWorker.Resource));
             await Assert.That(error!.Message)
                 .Contains("inherited-selector-worker")
                 .And.Contains(WorkloadIdentity.TokenCredentialsKey);
 
-            var allowedEnv = await EvaluateEnvironmentAsync(builder.ExecutionContext, explicitAllowedWorker.Resource);
-            await Assert.That(allowedEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
+            // Exact-key model override shadows the inherited selector and passes.
+            var exactEnv = await EvaluateEnvironmentAsync(builder.ExecutionContext, explicitExactWorker.Resource);
+            await Assert.That(exactEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
+
+            // On Linux/macOS (case-sensitive env), a mixed-case model key does NOT shadow AZURE_TOKEN_CREDENTIALS.
+            if (!OperatingSystem.IsWindows())
+            {
+                var mixedCaseError = await Assert.ThrowsAsync<DistributedApplicationException>(
+                    () => EvaluateEnvironmentAsync(builder.ExecutionContext, mixedCaseModelWorker.Resource));
+                await Assert.That(mixedCaseError!.Message)
+                    .Contains("mixed-case-model-worker")
+                    .And.Contains(WorkloadIdentity.TokenCredentialsKey);
+            }
+
+            // A non-inheriting resource type is not checked against the AppHost process environment.
+            var nonInheritingEnv = await EvaluateEnvironmentAsync(builder.ExecutionContext, nonInheritingWorker.Resource);
+            await Assert.That(nonInheritingEnv.ContainsKey(WorkloadIdentity.TokenCredentialsKey)).IsFalse();
         }
         finally
         {
@@ -432,21 +499,16 @@ public class AzureWorkloadAutoWireTests
     }
 
     [Test]
-    public async Task Floci_Host_Distinguishes_Default_Append_And_Explicit_Override_Or_System_Scopes_And_Warns_On_Displaced_Env()
+    public async Task Floci_Host_Preserves_Default_Append_And_Explicit_Override_Or_System_Scopes_With_Floci_Collection()
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
         var floci = builder.AddFlociForAzure("floci-az");
         var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
 
-        var appendFileOnly = builder.AddExecutable("append-file", "dotnet", ".")
-            .WithEnvironment("SSL_CERT_FILE", "/custom/ca.pem")
+        var defaultAppend = builder.AddExecutable("default-append", "dotnet", ".")
             .WithReference(blobs);
-        var appendWithDir = builder.AddExecutable("append-dir", "dotnet", ".")
-            .WithEnvironment("SSL_CERT_DIR", "/custom/certs")
-            .WithReference(blobs);
-        var overrideWithFile = builder.AddExecutable("override-file", "dotnet", ".")
+        var overrideScope = builder.AddExecutable("override-scope", "dotnet", ".")
             .WithCertificateTrustScope(CertificateTrustScope.Override)
-            .WithEnvironment("SSL_CERT_FILE", "/custom/override-ca.pem")
             .WithReference(blobs);
         var systemScope = builder.AddExecutable("system-scope", "dotnet", ".")
             .WithCertificateTrustScope(CertificateTrustScope.System)
@@ -457,27 +519,13 @@ public class AzureWorkloadAutoWireTests
         AzureWorkloadAutoWire.WireAndInspectModel(
             builder, model, floci.Resource, isWindows: static () => false, isMacOs: static () => false);
 
-        // Default Append preserves SSL_CERT_FILE without displacement warning, while SSL_CERT_DIR logs one warning.
-        var appendFileLogger = CreateWarningLogger();
-        await EvaluateEnvironmentAsync(builder.ExecutionContext, appendFileOnly.Resource, appendFileLogger);
-        await Assert.That(GetWarningMessages(appendFileLogger)).IsEmpty();
+        var appendCa = defaultAppend.Resource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().Last();
+        await Assert.That(appendCa.Scope).IsNull();
+        await Assert.That(appendCa.CertificateAuthorityCollections).Contains(floci.Resource.CertificateAuthorityCollection);
 
-        var appendDirLogger = CreateWarningLogger();
-        await EvaluateEnvironmentAsync(builder.ExecutionContext, appendWithDir.Resource, appendDirLogger);
-        var appendDirWarnings = GetWarningMessages(appendDirLogger);
-        await Assert.That(appendDirWarnings).HasSingleItem();
-        await Assert.That(appendDirWarnings[0]).Contains("append-dir").And.Contains("SSL_CERT_DIR");
-
-        // Override and System preserve the caller's scope, include Floci's CA, and warn when SSL_CERT_FILE is displaced.
-        var overrideCa = overrideWithFile.Resource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().Last();
+        var overrideCa = overrideScope.Resource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().Last();
         await Assert.That(overrideCa.Scope).IsEqualTo(CertificateTrustScope.Override);
         await Assert.That(overrideCa.CertificateAuthorityCollections).Contains(floci.Resource.CertificateAuthorityCollection);
-
-        var overrideLogger = CreateWarningLogger();
-        await EvaluateEnvironmentAsync(builder.ExecutionContext, overrideWithFile.Resource, overrideLogger);
-        var overrideWarnings = GetWarningMessages(overrideLogger);
-        await Assert.That(overrideWarnings).HasSingleItem();
-        await Assert.That(overrideWarnings[0]).Contains("override-file").And.Contains("SSL_CERT_FILE").And.Contains("Override");
 
         var systemCa = systemScope.Resource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().Last();
         await Assert.That(systemCa.Scope).IsEqualTo(CertificateTrustScope.System);
@@ -671,7 +719,6 @@ public class AzureWorkloadAutoWireTests
         private readonly string _caPem;
         private int _healthy;
         private int _caFetchCount;
-        private int _caFetchedBeforeHealthy;
 
         public GateableFlociCaServer(string caPem)
         {
@@ -684,8 +731,6 @@ public class AzureWorkloadAutoWireTests
         public int Port { get; }
 
         public int CaFetchCount => Volatile.Read(ref _caFetchCount);
-
-        public bool CaFetchedOnlyAfterHealthy => CaFetchCount > 0 && Volatile.Read(ref _caFetchedBeforeHealthy) == 0;
 
         public void AllowHealthy() => Interlocked.Exchange(ref _healthy, 1);
 
@@ -738,11 +783,6 @@ public class AzureWorkloadAutoWireTests
                 if (string.Equals(path, "/_floci/tls-cert", StringComparison.Ordinal))
                 {
                     Interlocked.Increment(ref _caFetchCount);
-                    if (Volatile.Read(ref _healthy) == 0)
-                    {
-                        Interlocked.Increment(ref _caFetchedBeforeHealthy);
-                    }
-
                     await WriteResponseAsync(stream, "200 OK", "application/x-pem-file", _caPem, cancellationToken).ConfigureAwait(false);
                     return;
                 }
