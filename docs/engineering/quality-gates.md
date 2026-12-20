@@ -93,7 +93,7 @@ dotnet tools/localstack-tool.cs -- check-catalog
 `check-catalog` verifies `catalog/catalog.lock.json` against `catalog/ledger.json`, verifies the
 vendored Floci visibility chain (`catalog/sources/sources.lock.json` and `catalog/snapshots/floci.json`),
 verifies that `catalog/localstack-current.binding.json` matches the default image's registry, name,
-and tag and that its hashed health capture matches the Ledger's `localstack-current` coverage
+and tag, that its hashed health capture reports that same tag as its `version`, and that the capture matches the Ledger's `localstack-current` coverage
 revision using the Ledger's rule (at least one coverage key, no unexpected keys other than `pinpoint`),
 checks schema compatibility, overrides, and enum identity continuity, and confirms that the generated files
 (`AwsEmulatorService.g.cs`, `LocalStackServiceCatalog.g.cs`, and `FlociServiceCatalog.g.cs`) match fresh
