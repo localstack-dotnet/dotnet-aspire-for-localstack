@@ -49,6 +49,9 @@
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Round_Trips_Refuse_To_Send_To_An_Endpoint_The_Scenario_Did_Not_Name","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupInitScriptTests","method":"Ready_Stage_Script_Runs_Before_Dependents_Start","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupInitScriptTests","method":"Failed_Ready_Script_Is_Observable","case":null},
-    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupSeederTests","method":"Seeder_Completes_Before_Its_Consumers","case":null}
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupSeederTests","method":"Seeder_Completes_Before_Its_Consumers","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupInitDisabledTests","method":"Unguarded_Seeder_With_Emulator_Disabled_Receives_Ordinary_Configuration_And_Hits_Recording_Boundary","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupInitDisabledTests","method":"Guarded_Seeder_Is_Absent_From_Model_When_Disabled","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.LocalStack.StartupInitDisabledTests","method":"Guarded_Seeder_Is_Absent_From_Published_Manifest","case":null}
   ]
 }
