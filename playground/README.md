@@ -26,6 +26,10 @@ Shows how LocalStack integrates with AWS Lambda and API Gateway emulators for se
 - **Configuration**: Auto-configure approach (recommended)
 - **Demo**: Complete URL shortener with QR codes and event-driven analytics
 
+### Startup Initialization Examples
+
+See [startup-init/](startup-init/) for creating emulator-only resources (SES v1 email identities) using LocalStack ready-stage init scripts (`WithContainerFiles` into `/etc/localstack/init/ready.d`) and a guarded one-shot .NET seeder workload with `WaitForCompletion`.
+
 ## Choose Your Path
 
 | If you want to learn... | Go to... |
