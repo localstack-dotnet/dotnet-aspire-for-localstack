@@ -43,6 +43,11 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     /// </summary>
     public EndpointReference PrimaryEndpoint => _primaryEndpoint ??= new EndpointReference(this, PrimaryEndpointName);
 
+    /// <summary>
+    /// Gets the per-run, per-resource random Managed Identity header secret. This package never logs it;
+    /// like every Aspire resource environment secret, it is included in the participating resources'
+    /// environment snapshot delivered to the dashboard, where environment values are masked by default.
+    /// </summary>
     internal string ManagedIdentityHeaderSecret { get; }
 
     internal CertificateAuthorityCollection CertificateAuthorityCollection { get; }

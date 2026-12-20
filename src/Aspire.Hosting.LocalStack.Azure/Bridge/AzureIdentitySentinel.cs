@@ -44,11 +44,13 @@ internal static class AzureIdentitySentinel
     internal static void InspectEnvironment(
         string resourceName,
         IReadOnlyDictionary<string, object> environmentVariables,
-        bool isContainer)
+        bool isContainer,
+        Func<string, string?>? inheritedEnvironmentLookup = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
         ArgumentNullException.ThrowIfNull(environmentVariables);
 
+        var hasExplicitTokenCredentials = false;
         foreach (var (key, value) in environmentVariables)
         {
             if (IsAwsOrUnrelatedKey(key))
@@ -56,14 +58,19 @@ internal static class AzureIdentitySentinel
                 continue;
             }
 
-            if (value is not string text || string.IsNullOrWhiteSpace(text))
+            if (string.Equals(key, WorkloadIdentity.TokenCredentialsKey, StringComparison.OrdinalIgnoreCase))
             {
+                hasExplicitTokenCredentials = true;
+                if (value is string selectorText && !string.IsNullOrWhiteSpace(selectorText))
+                {
+                    ValidateTokenCredentialsSelector(resourceName, key, selectorText);
+                }
+
                 continue;
             }
 
-            if (string.Equals(key, WorkloadIdentity.TokenCredentialsKey, StringComparison.OrdinalIgnoreCase))
+            if (value is not string text || string.IsNullOrWhiteSpace(text))
             {
-                ValidateTokenCredentialsSelector(resourceName, key, text);
                 continue;
             }
 
@@ -77,6 +84,17 @@ internal static class AzureIdentitySentinel
             if (IsAzureEndpointBearingKey(key))
             {
                 ValidateNoPublicAzureDestination(resourceName, key, text);
+            }
+        }
+
+        // Host workloads inherit AppHost environment variables when the model does not override them.
+        // Inspect the effective inherited selector so disallowed selectors cannot bypass the sentinel.
+        if (!isContainer && !hasExplicitTokenCredentials)
+        {
+            var inheritedSelector = (inheritedEnvironmentLookup ?? Environment.GetEnvironmentVariable)(WorkloadIdentity.TokenCredentialsKey);
+            if (!string.IsNullOrWhiteSpace(inheritedSelector))
+            {
+                ValidateTokenCredentialsSelector(resourceName, WorkloadIdentity.TokenCredentialsKey, inheritedSelector);
             }
         }
     }
