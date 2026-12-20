@@ -132,7 +132,8 @@ var localStack = builder.AddLocalStack()
 
 - `AwsEmulatorService` is generated from the pinned AWS Service Ledger with explicit ordinals matching `LocalStack.Client`.
 - Undefined enum values throw `ArgumentOutOfRangeException` at the call site on an enabled resource.
-- Services not mapped for the selected runtime, services hidden from Floci's `/_floci/health` status (such as `AwsEmulatorService.Sts`, `AwsEmulatorService.Signin`, and `AwsEmulatorService.Ec2InstanceConnect`), and unmatched custom images fail before startup instead of hanging at runtime.
+- Services not mapped for the selected runtime and services hidden from Floci's `/_floci/health` status (such as `AwsEmulatorService.Sts`, `AwsEmulatorService.Signin`, and `AwsEmulatorService.Ec2InstanceConnect`) fail before startup instead of hanging at runtime.
+- Explicit requirements fail closed unless the container uses a cataloged official image (registry omitted, `docker.io`, or `index.docker.io`; exact image name and cataloged tag; no SHA-256 digest): a registry mirror (`WithImageRegistry`), a digest-pinned reference (`WithImageSHA256`), another tag, or a custom image fails before startup. Without `WithEagerServices`, all of those image overrides keep working with default health.
 - On Floci, `WithEagerServices` writes no service-loading switches and verifies that the mapped external keys report `running` after `/_floci/init` completes. Ordinary SDK calls to hidden services such as STS remain unaffected.
 
 ### Activation token precedence

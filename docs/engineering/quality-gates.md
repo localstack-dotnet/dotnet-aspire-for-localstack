@@ -92,12 +92,36 @@ dotnet tools/localstack-tool.cs -- check-catalog
 
 `check-catalog` verifies `catalog/catalog.lock.json` against `catalog/ledger.json`, verifies the
 vendored Floci visibility chain (`catalog/sources/sources.lock.json` and `catalog/snapshots/floci.json`),
-checks schema compatibility, overrides, and enum identity continuity, and confirms that the checked-in
-generated files (`AwsEmulatorService.g.cs`, `LocalStackServiceCatalog.g.cs`, and `FlociServiceCatalog.g.cs`)
-match fresh offline generation byte-for-byte. Maintainers refresh the pinned ledger tag over the network
-with `dotnet tools/localstack-tool.cs -- update-catalog <tag> [<expected-commit>]`, which peels annotated
+verifies `catalog/localstack-current.binding.json` and its vendored health capture against the Ledger's
+`localstack-current` coverage revision using the Ledger's `localstack-current` rule (nonempty subset of
+coverage keys plus the documented `pinpoint` exception, zero unexpected keys), checks schema
+compatibility, overrides, and enum identity continuity, and confirms that the checked-in generated files
+(`AwsEmulatorService.g.cs`, `LocalStackServiceCatalog.g.cs`, and `FlociServiceCatalog.g.cs`) match fresh
+offline generation byte-for-byte. Maintainers refresh the pinned ledger tag over the network with
+`dotnet tools/localstack-tool.cs -- update-catalog <tag> [<expected-commit>]`, which peels annotated
 tags, verifies `SHA256SUMS` against the commit-addressed blob, stages and validates offline before
 replacing the previous pin.
+
+### Re-binding the current LocalStack image
+
+Run this maintainer re-binding step whenever `LocalStackContainerImageTags.Tag` changes or a Ledger
+update changes the `localstack-current` coverage revision (`check-catalog` and
+`LocalStackContainerTests.Current_Image_Tag_Matches_The_Bound_Service_Catalog` fail until the binding
+is updated):
+
+1. **Prerequisites:** Docker and an ambient `LOCALSTACK_AUTH_TOKEN` to start the licensed pinned
+   `docker.io/localstack/localstack:<tag>` image (pass `-e LOCALSTACK_AUTH_TOKEN` by name only;
+   never print, log, or commit the token).
+2. **Capture:** start `docker.io/localstack/localstack:<tag>`, wait for `/_localstack/init/ready`
+   (`completed: true`), capture the raw bytes of `GET /_localstack/health`, verify the capture contains
+   no license, account, or token material, and save it byte-for-byte to
+   `catalog/captures/localstack-current-<tag>-health.json`.
+3. **Update the binding and regenerate:** update `catalog/localstack-current.binding.json` with the new
+   `imageRegistry`, `imageName`, `imageTag`, `coverageRevision` (matching `ledger.json` and
+   `sources/sources.lock.json`), `captureFile`, `captureSha256`, and `capturedAt` (`YYYY-MM-DD`).
+   Regenerate `src/Aspire.Hosting.LocalStack/LocalStack/LocalStackServiceCatalog.g.cs` (which emits
+   `CurrentImageTag`) and verify offline with `dotnet tools/localstack-tool.cs -- check-catalog` and
+   the unit test suite.
 
 ## Review duplication
 
