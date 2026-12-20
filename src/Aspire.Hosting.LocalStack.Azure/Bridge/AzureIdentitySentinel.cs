@@ -45,12 +45,15 @@ internal static class AzureIdentitySentinel
         string resourceName,
         IReadOnlyDictionary<string, object> environmentVariables,
         bool isContainer,
-        Func<string, string?>? inheritedEnvironmentLookup = null)
+        bool inheritsAppHostEnvironment = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
         ArgumentNullException.ThrowIfNull(environmentVariables);
 
-        var hasExplicitTokenCredentials = false;
+        var platformKeyComparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        var hasShadowingTokenCredentials = false;
         foreach (var (key, value) in environmentVariables)
         {
             if (IsAwsOrUnrelatedKey(key))
@@ -60,7 +63,11 @@ internal static class AzureIdentitySentinel
 
             if (string.Equals(key, WorkloadIdentity.TokenCredentialsKey, StringComparison.OrdinalIgnoreCase))
             {
-                hasExplicitTokenCredentials = true;
+                if (string.Equals(key, WorkloadIdentity.TokenCredentialsKey, platformKeyComparison))
+                {
+                    hasShadowingTokenCredentials = true;
+                }
+
                 if (value is string selectorText && !string.IsNullOrWhiteSpace(selectorText))
                 {
                     ValidateTokenCredentialsSelector(resourceName, key, selectorText);
@@ -87,11 +94,11 @@ internal static class AzureIdentitySentinel
             }
         }
 
-        // Host workloads inherit AppHost environment variables when the model does not override them.
-        // Inspect the effective inherited selector so disallowed selectors cannot bypass the sentinel.
-        if (!isContainer && !hasExplicitTokenCredentials)
+        // Only resources launched by DCP as host executables inherit AppHost environment variables.
+        // Check the effective inherited selector when no platform-matching model key shadows it.
+        if (inheritsAppHostEnvironment && !hasShadowingTokenCredentials)
         {
-            var inheritedSelector = (inheritedEnvironmentLookup ?? Environment.GetEnvironmentVariable)(WorkloadIdentity.TokenCredentialsKey);
+            var inheritedSelector = Environment.GetEnvironmentVariable(WorkloadIdentity.TokenCredentialsKey);
             if (!string.IsNullOrWhiteSpace(inheritedSelector))
             {
                 ValidateTokenCredentialsSelector(resourceName, WorkloadIdentity.TokenCredentialsKey, inheritedSelector);

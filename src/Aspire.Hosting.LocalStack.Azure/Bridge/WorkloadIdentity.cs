@@ -14,7 +14,6 @@ internal static partial class WorkloadIdentity
     internal const string TokenCredentialsKey = "AZURE_TOKEN_CREDENTIALS";
     internal const string IdentityEndpointKey = "IDENTITY_ENDPOINT";
     internal const string IdentityHeaderKey = "IDENTITY_HEADER";
-    internal const string SslCertDirKey = "SSL_CERT_DIR";
     internal const string SslCertFileKey = "SSL_CERT_FILE";
 
     internal static readonly string[] AmbientAzureCredentialKeys =
@@ -34,8 +33,7 @@ internal static partial class WorkloadIdentity
         EnvironmentCallbackContext context,
         FlociAzureResource emulator,
         bool isContainer,
-        ILogger? logger = null,
-        bool hostCaCollectionAttached = false)
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(emulator);
@@ -59,8 +57,7 @@ internal static partial class WorkloadIdentity
         context.EnvironmentVariables[IdentityHeaderKey] = emulator.ManagedIdentityHeaderSecret;
 
         // Containers read the read-only bind-mounted CA bundle via SSL_CERT_FILE; log if a user-configured
-        // SSL_CERT_FILE is replaced. Supported hosts use Aspire's CertificateAuthorityCollection; warn once if
-        // Aspire's certificate trust gatherer will displace an explicit model SSL_CERT_DIR or SSL_CERT_FILE.
+        // SSL_CERT_FILE is replaced. Supported hosts use Aspire's CertificateAuthorityCollection.
         if (isContainer)
         {
             SetSslCertFileWithOverrideLog(
@@ -68,10 +65,6 @@ internal static partial class WorkloadIdentity
                 FlociAzureResource.ContainerScopedCaBundlePath,
                 context.Resource?.Name ?? "workload",
                 logger);
-        }
-        else if (hostCaCollectionAttached)
-        {
-            WarnIfHostCertificateEnvDisplaced(context, logger);
         }
     }
 
@@ -151,45 +144,7 @@ internal static partial class WorkloadIdentity
         environmentVariables[SslCertFileKey] = bundlePath;
     }
 
-    private static void WarnIfHostCertificateEnvDisplaced(EnvironmentCallbackContext context, ILogger? logger)
-    {
-        if (logger is null || !logger.IsEnabled(LogLevel.Warning))
-        {
-            return;
-        }
-
-        var scope = context.Resource is not null
-                    && context.Resource.TryGetLastAnnotation<CertificateAuthorityCollectionAnnotation>(out var caAnnotation)
-            ? caAnnotation.Scope ?? CertificateTrustScope.Append
-            : CertificateTrustScope.Append;
-
-        if (scope == CertificateTrustScope.None)
-        {
-            return;
-        }
-
-        var dirDisplaced = context.EnvironmentVariables.ContainsKey(SslCertDirKey);
-        var fileDisplaced = scope != CertificateTrustScope.Append && context.EnvironmentVariables.ContainsKey(SslCertFileKey);
-        if (!dirDisplaced && !fileDisplaced)
-        {
-            return;
-        }
-
-        var variables = (dirDisplaced, fileDisplaced) switch
-        {
-            (true, true) => $"{SslCertDirKey} and {SslCertFileKey}",
-            (true, false) => SslCertDirKey,
-            _ => SslCertFileKey,
-        };
-
-        LogHostCertificateEnvDisplaced(logger, context.Resource?.Name ?? "workload", variables, scope.ToString());
-    }
-
     [LoggerMessage(Level = LogLevel.Warning, SkipEnabledCheck = true,
         Message = "Floci Azure workload '{ResourceName}' replaces the existing {Variable} setting with the caller-scoped Floci CA bundle.")]
     private static partial void LogSslCertFileReplaced(ILogger logger, string resourceName, string variable);
-
-    [LoggerMessage(Level = LogLevel.Warning, SkipEnabledCheck = true,
-        Message = "Aspire certificate trust (scope '{Scope}') on Floci Azure host workload '{ResourceName}' replaces explicit model {Variables}. Configure additional trust with WithCertificateAuthorityCollection or WithCertificateTrustScope.")]
-    private static partial void LogHostCertificateEnvDisplaced(ILogger logger, string resourceName, string variables, string scope);
 }

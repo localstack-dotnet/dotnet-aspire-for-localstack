@@ -82,13 +82,14 @@ internal static partial class AzureWorkloadAutoWire
         bool isMacOs)
     {
         var isContainer = resource.IsContainer();
+        var inheritsAppHostEnvironment = InheritsAppHostEnvironment(resource);
         if (emulator is FlociAzureResource flociEmulator)
         {
             WireFlociWorkload(builder, resource, flociEmulator, isContainer, startupLogger, isWindows, isMacOs);
         }
-        else if (!isContainer)
+        else if (inheritsAppHostEnvironment)
         {
-            // Mask inherited host ambient Azure identity keys on Azure-path host workloads
+            // Mask inherited host ambient Azure identity keys on Azure-path host executables
             // while leaving explicit non-empty model values visible to the sentinel below.
             resource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
             {
@@ -106,7 +107,11 @@ internal static partial class AzureWorkloadAutoWire
         {
             if (!context.ExecutionContext.IsPublishMode)
             {
-                AzureIdentitySentinel.InspectEnvironment(resource.Name, context.EnvironmentVariables, isContainer);
+                AzureIdentitySentinel.InspectEnvironment(
+                    resource.Name,
+                    context.EnvironmentVariables,
+                    isContainer,
+                    inheritsAppHostEnvironment);
             }
 
             return Task.CompletedTask;
@@ -129,26 +134,27 @@ internal static partial class AzureWorkloadAutoWire
                 && IsOrHasAdoptedAncestor(relationship.Resource, emulator));
     }
 
+    private static bool InheritsAppHostEnvironment(IResource resource) =>
+        resource is ExecutableResource or ProjectResource;
+
     private static bool TryGetUnsupportedHostTrustReason(
         IResource workload,
         bool isWindows,
         bool isMacOs,
         out string reason)
     {
-        if (workload.TryGetLastAnnotation<CertificateAuthorityCollectionAnnotation>(out var caAnnotation)
-            && caAnnotation.Scope == CertificateTrustScope.None)
-        {
-            reason = isWindows && workload is ProjectResource
-                ? "Aspire disables custom certificate trust (CertificateTrustScope.None) for .NET projects on Windows (Schannel)"
-                : "the resource configured CertificateTrustScope.None, so Floci's per-run CA will not be trusted by this workload";
-            return true;
-        }
-
         if (isWindows && IsDotnetHostResource(workload))
         {
             reason = workload is ProjectResource
                 ? "Aspire disables custom certificate trust (CertificateTrustScope.None) for .NET projects on Windows (Schannel)"
                 : "this package skips OpenSSL certificate trust injection for .NET host executables on Windows because .NET uses Schannel rather than SSL_CERT_DIR/SSL_CERT_FILE";
+            return true;
+        }
+
+        if (workload.TryGetLastAnnotation<CertificateAuthorityCollectionAnnotation>(out var caAnnotation)
+            && caAnnotation.Scope == CertificateTrustScope.None)
+        {
+            reason = "the resource configured CertificateTrustScope.None, so Floci's per-run CA will not be trusted by this workload";
             return true;
         }
 
@@ -205,7 +211,6 @@ internal static partial class AzureWorkloadAutoWire
             workload.Annotations.Add(new WaitAnnotation(floci, WaitType.WaitUntilHealthy));
         }
 
-        var hostCaCollectionAttached = false;
         if (isContainer)
         {
             if (!workload.Annotations.OfType<ContainerMountAnnotation>()
@@ -222,11 +227,7 @@ internal static partial class AzureWorkloadAutoWire
         {
             LogHostTrustWarning(startupLogger, workload.Name, floci.Name, unsupportedReason);
         }
-        else if (TryAttachCertificateAuthorityCollection(builder, workload, floci.CertificateAuthorityCollection))
-        {
-            hostCaCollectionAttached = true;
-        }
-        else
+        else if (!TryAttachCertificateAuthorityCollection(builder, workload, floci.CertificateAuthorityCollection))
         {
             LogHostTrustWarning(
                 startupLogger,
@@ -249,7 +250,7 @@ internal static partial class AzureWorkloadAutoWire
 
         workload.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
         {
-            WorkloadIdentity.ApplyFlociManagedIdentity(context, floci, isContainer, context.Logger, hostCaCollectionAttached);
+            WorkloadIdentity.ApplyFlociManagedIdentity(context, floci, isContainer, context.Logger);
             return Task.CompletedTask;
         }));
     }
