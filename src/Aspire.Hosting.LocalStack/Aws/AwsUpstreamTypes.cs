@@ -74,7 +74,10 @@ internal static class AwsUpstreamTypes
             {
                 target = readTarget(annotation) ?? throw InvalidAnnotationShape(resource, fullName);
             }
-            catch (Exception error) when (error is MissingMemberException or TypeLoadException)
+            // The getter accessor reports a removed or retyped TargetResource as MissingMethodException and an unresolvable
+            // annotation type as TypeLoadException; native-load failures derive from TypeLoadException but are not seam drift.
+            catch (Exception error) when (error is MissingMethodException
+                || (error is TypeLoadException && error is not (DllNotFoundException or EntryPointNotFoundException)))
             {
                 throw InvalidAnnotationShape(resource, fullName, error);
             }

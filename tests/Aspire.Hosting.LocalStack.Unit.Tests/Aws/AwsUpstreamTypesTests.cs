@@ -210,6 +210,23 @@ public class AwsUpstreamTypesTests
         await Assert.That(error?.InnerException).IsEqualTo(cause);
     }
 
+    [Test]
+    [Arguments(typeof(DllNotFoundException))]
+    [Arguments(typeof(EntryPointNotFoundException))]
+    public async Task HasTargetAnnotation_Propagates_Native_Load_Failures_Unchanged(Type failureType)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var stack = builder.AddAWSCloudFormationStack("broken-stack", "existing-stack");
+        var consumer = builder.AddContainer("consumer", "unused-test-image").WithReference(stack);
+        var failure = (Exception)Activator.CreateInstance(failureType, "native-load-canary")!;
+
+        var error = await Assert.That(() => AwsUpstreamTypes.HasTargetAnnotation(stack.Resource,
+                AwsUpstreamTypes.CloudFormationReferenceAnnotation, consumer.Resource.Name,
+                typeof(IAWSResource).Assembly, _ => throw failure))
+            .Throws<Exception>();
+        await Assert.That(error).IsSameReferenceAs(failure);
+    }
+
     private static async Task AssertFailureMessageAsync(InvalidOperationException? error)
     {
         var version = typeof(IAWSResource).Assembly.GetName().Version;
