@@ -664,8 +664,8 @@ profile files. The consumer calls the 17.0 shape: config- and option-disabled
 `AddLocalStack` handles, native container APIs, `WithAwsConnectionStyle` overrides
 (`AwsSdk` and `Contained`), `WithReference` on enabled and disabled handles, and a
 live SQS create/send/receive round trip (`ROUNDTRIP_OK` and `ABI_OK`).
-Typed service requirements (`LocalStackServices.Sqs`) stay in the fixture until
-the typed-services replacement lands. Two negative controls must fail: a changed
+The fixture also declares a typed service requirement (`AwsEmulatorService.Sqs`)
+on both an enabled and an option-disabled handle. Two negative controls must fail: a changed
 package checksum, and the same consumer run without the candidate assembly. There
 is no binary baseline: callers of the removed 13.x APIs must migrate and recompile,
 and a 17.0 binary baseline returns with the first stable 17.0.0. Restore caches

@@ -197,8 +197,8 @@ in `project.assets.json` and the output directory, and runs the consumer against
 legacy emulator for config- and option-disabled handles, native container APIs,
 `WithAwsConnectionStyle` overrides, and an SQS create/send/receive round trip
 (`ROUNDTRIP_OK` and `ABI_OK`); its package-checksum and missing-assembly negative controls
-must fail. Typed service requirements (`LocalStackServices.Sqs`) remain in the fixture
-pending replacement. There is no
+must fail. The fixture also declares a typed service requirement (`AwsEmulatorService.Sqs`).
+There is no
 binary baseline until 17.0.0 is stable, so no check runs a caller compiled against an
 earlier release. Neither check sweeps the entire previous-release surface or exercises
 both assets at runtime. Review enforces the extra comparisons needed for broader claims.
