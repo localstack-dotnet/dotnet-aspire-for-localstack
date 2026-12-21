@@ -1,6 +1,10 @@
 using System.Globalization;
+using Amazon.CDK.AWS.SQS;
+using Amazon.CloudFormation.Model;
 using Aspire.Hosting.AWS.Lambda;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
+using Constructs;
+using CdkStack = Amazon.CDK.Stack;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
@@ -427,6 +431,225 @@ public class WorkloadAutoWireTests
         }
     }
 
+    [Test]
+    [NotInParallel("Jsii")]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Prebuilt_Containers_Sharing_A_Cdk_Stack_AutoWire_Only_Actual_Consumers(bool containersBeforeStack)
+    {
+        const string resolvedOutput = "http://localstack.dev.internal:4566/000000000000/synthetic-queue";
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        IResourceBuilder<LocalStackResource> localStack;
+        IResourceBuilder<ContainerResource> waiter;
+        IResourceBuilder<ContainerResource> wholeStack;
+        IResourceBuilder<ContainerResource> outputConsumer;
+        IResourceBuilder<ContainerResource> constructConsumer;
+        IResourceBuilder<ContainerResource> literal;
+        IResourceBuilder<IStackResource<TestQueueStack>> stack;
+        IResourceBuilder<IConstructResource<Queue>> construct;
+
+        if (containersBeforeStack)
+        {
+            waiter = builder.AddContainer("waiter", "unused-test-image");
+            wholeStack = builder.AddContainer("whole-stack", "unused-test-image");
+            outputConsumer = builder.AddContainer("output-consumer", "unused-test-image");
+            constructConsumer = builder.AddContainer("construct-consumer", "unused-test-image");
+            literal = builder.AddContainer("literal", "unused-test-image");
+            stack = builder.AddAWSCDKStack("shared-stack", scope => new TestQueueStack(scope, "SharedStack"));
+            construct = stack.AddConstruct("queue-construct", scope => new Queue(scope, "ConstructQueue"));
+            localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        }
+        else
+        {
+            localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+            stack = builder.AddAWSCDKStack("shared-stack", scope => new TestQueueStack(scope, "SharedStack"));
+            construct = stack.AddConstruct("queue-construct", scope => new Queue(scope, "ConstructQueue"));
+            waiter = builder.AddContainer("waiter", "unused-test-image");
+            wholeStack = builder.AddContainer("whole-stack", "unused-test-image");
+            outputConsumer = builder.AddContainer("output-consumer", "unused-test-image");
+            constructConsumer = builder.AddContainer("construct-consumer", "unused-test-image");
+            literal = builder.AddContainer("literal", "unused-test-image");
+        }
+
+        stack.AddOutput("QueueUrl", s => s.Queue.QueueUrl);
+        waiter.WaitFor(stack);
+        wholeStack.WithReference(stack);
+        var stackOutput = stack.GetOutput("QueueUrl");
+        outputConsumer.WithEnvironment("QUEUE_URL", stackOutput);
+        constructConsumer.WithReference(construct, q => q.QueueUrl, "ConstructQueueUrl");
+        literal.WithEnvironment("QUEUE_URL", resolvedOutput);
+
+        var constructOutputKey = construct.GetOutput("ConstructQueueUrl", q => q.QueueUrl).Name;
+        SetOutputs(stack.Resource, ("QueueUrl", resolvedOutput), (constructOutputKey, resolvedOutput));
+
+        await using var app = await StartAsync(builder, localStack);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        foreach (var consumer in new[] { wholeStack.Resource, outputConsumer.Resource, constructConsumer.Resource })
+        {
+            var variables = await AutoWireTestHost.EvaluateAsync(builder, consumer, KnownNetworkIdentifiers.DefaultAspireContainerNetwork, timeout.Token);
+            await Assert.That(consumer.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsTrue()
+                .Because($"'{consumer.Name}' consumes AWS resources from the shared stack.");
+            await Assert.That(StyleOf(variables)).IsEqualTo(AwsConnectionStyle.AwsSdk);
+            await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(ContainerUrl);
+        }
+
+        foreach (var bystander in new[] { waiter.Resource, literal.Resource })
+        {
+            var variables = await AutoWireTestHost.EvaluateAsync(builder, bystander, KnownNetworkIdentifiers.DefaultAspireContainerNetwork, timeout.Token);
+            await Assert.That(bystander.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse()
+                .Because($"'{bystander.Name}' does not reference the stack or its outputs.");
+            var expectedCallbacks = ReferenceEquals(bystander, literal.Resource) ? 2 : 1;
+            await Assert.That(bystander.Annotations.OfType<EnvironmentCallbackAnnotation>().Count()).IsEqualTo(expectedCallbacks);
+            await Assert.That(variables.Keys.Where(key => key.StartsWith("AWS_", StringComparison.Ordinal)
+                || key.StartsWith("AWS__", StringComparison.Ordinal)
+                || key.StartsWith("LocalStack__", StringComparison.Ordinal))).IsEmpty();
+        }
+
+        var waiterWaits = waiter.Resource.Annotations.OfType<WaitAnnotation>().ToArray();
+        await Assert.That(waiterWaits).HasSingleItem();
+        await Assert.That(waiterWaits[0].Resource).IsSameReferenceAs(stack.Resource);
+        var literalVariables = await AutoWireTestHost.EvaluateAsync(builder, literal.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork, timeout.Token);
+        await Assert.That(literalVariables["QUEUE_URL"]).IsEqualTo(resolvedOutput);
+        await Assert.That(outputConsumer.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();
+        await Assert.That(constructConsumer.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();
+    }
+
+    [Test]
+    public async Task Construct_Reference_Alone_AutoWires_Only_The_Targeted_Container()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        var construct = Substitute.For<Aspire.Hosting.AWS.CDK.IConstructResource>();
+        ResourceAnnotationCollection constructAnnotations = [];
+        construct.Name.Returns("queue-construct");
+        construct.Annotations.Returns(constructAnnotations);
+        var annotationType = typeof(IAWSResource).Assembly.GetType(AwsUpstreamTypes.ConstructReferenceAnnotation, throwOnError: true)!;
+        constructAnnotations.Add((IResourceAnnotation)Activator.CreateInstance(
+            annotationType,
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            binder: null,
+            args: ["construct-consumer", "QueueUrl"],
+            culture: null)!);
+        var constructBuilder = builder.AddResource(construct);
+        var targeted = builder.AddContainer("construct-consumer", "unused-test-image");
+        var prefixSibling = builder.AddContainer("construct", "unused-test-image");
+        var waiter = builder.AddContainer("waiter", "unused-test-image").WaitFor(constructBuilder);
+
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, targeted.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        await Assert.That(targeted.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsTrue();
+        await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(ContainerUrl);
+        await Assert.That(prefixSibling.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
+        await Assert.That(waiter.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
+    }
+
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Prebuilt_Containers_Sharing_An_Imported_Stack_AutoWire_Only_Actual_Consumers(bool containersBeforeStack)
+    {
+        const string resolvedOutput = "http://localstack.dev.internal:4566/000000000000/imported-queue";
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        IResourceBuilder<LocalStackResource> localStack;
+        IResourceBuilder<ICloudFormationStackResource> imported;
+        IResourceBuilder<ContainerResource> waiter;
+        IResourceBuilder<ContainerResource> wholeStack;
+        IResourceBuilder<ContainerResource> outputConsumer;
+        IResourceBuilder<ContainerResource> literal;
+
+        if (containersBeforeStack)
+        {
+            waiter = builder.AddContainer("waiter", "unused-test-image");
+            wholeStack = builder.AddContainer("whole-stack", "unused-test-image");
+            outputConsumer = builder.AddContainer("output-consumer", "unused-test-image");
+            literal = builder.AddContainer("literal", "unused-test-image");
+            imported = builder.AddAWSCloudFormationStack("imported-stack", "existing-stack");
+            localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        }
+        else
+        {
+            localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+            imported = builder.AddAWSCloudFormationStack("imported-stack", "existing-stack");
+            waiter = builder.AddContainer("waiter", "unused-test-image");
+            wholeStack = builder.AddContainer("whole-stack", "unused-test-image");
+            outputConsumer = builder.AddContainer("output-consumer", "unused-test-image");
+            literal = builder.AddContainer("literal", "unused-test-image");
+        }
+
+        waiter.WaitFor(imported);
+        wholeStack.WithReference(imported);
+        outputConsumer.WithEnvironment("QUEUE_URL", imported.GetOutput("QueueUrl"));
+        literal.WithEnvironment("QUEUE_URL", resolvedOutput);
+        SetOutputs(imported.Resource, ("QueueUrl", resolvedOutput));
+
+        await using var app = await StartAsync(builder, localStack);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        foreach (var consumer in new[] { wholeStack.Resource, outputConsumer.Resource })
+        {
+            var variables = await AutoWireTestHost.EvaluateAsync(builder, consumer, KnownNetworkIdentifiers.DefaultAspireContainerNetwork, timeout.Token);
+            await Assert.That(consumer.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsTrue()
+                .Because($"'{consumer.Name}' consumes the imported stack.");
+            await Assert.That(StyleOf(variables)).IsEqualTo(AwsConnectionStyle.AwsSdk);
+            await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(ContainerUrl);
+        }
+
+        foreach (var bystander in new[] { waiter.Resource, literal.Resource })
+        {
+            var variables = await AutoWireTestHost.EvaluateAsync(builder, bystander, KnownNetworkIdentifiers.DefaultAspireContainerNetwork, timeout.Token);
+            await Assert.That(bystander.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse()
+                .Because($"'{bystander.Name}' does not consume the imported stack.");
+            var expectedCallbacks = ReferenceEquals(bystander, literal.Resource) ? 2 : 1;
+            await Assert.That(bystander.Annotations.OfType<EnvironmentCallbackAnnotation>().Count()).IsEqualTo(expectedCallbacks);
+            await Assert.That(variables.Keys.Where(key => key.StartsWith("AWS_", StringComparison.Ordinal)
+                || key.StartsWith("AWS__", StringComparison.Ordinal)
+                || key.StartsWith("LocalStack__", StringComparison.Ordinal))).IsEmpty();
+        }
+    }
+
+    [Test]
+    public async Task Repeated_Enabled_Emulator_Reference_On_Container_Adds_One_Wait_And_One_Edge()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        var container = builder.AddContainer("consumer", "unused-test-image")
+            .WithReference(localStack)
+            .WithReference(localStack)
+            .WithReference(localStack);
+        await using var app = await StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(ContainerUrl);
+        await Assert.That(container.Resource.Annotations.OfType<CloudEmulatorReferenceAnnotation>()).HasSingleItem();
+        await Assert.That(container.Resource.Annotations.OfType<WaitAnnotation>()
+            .Count(wait => ReferenceEquals(wait.Resource, localStack.Resource))).IsEqualTo(1);
+        await Assert.That(container.Resource.Annotations.OfType<ResourceRelationshipAnnotation>()
+            .Count(relationship => ReferenceEquals(relationship.Resource, localStack.Resource)
+                && string.Equals(relationship.Type, "Reference", StringComparison.Ordinal))).IsEqualTo(1);
+        await Assert.That(container.Resource.Annotations.OfType<ResourceRelationshipAnnotation>()
+            .Count(relationship => ReferenceEquals(relationship.Resource, localStack.Resource)
+                && string.Equals(relationship.Type, "WaitFor", StringComparison.Ordinal))).IsEqualTo(1);
+    }
+
+    [Test]
+    public async Task Disabled_Emulator_Reference_On_Container_Adds_No_Wait_Edge_Or_Settings()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var disabled = builder.AddLocalStack("disabled", options => options.WithEnabled(false));
+        var container = builder.AddContainer("consumer", "unused-test-image").WithReference(disabled);
+        await using var app = builder.Build();
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        await Assert.That(variables).IsEmpty();
+        await Assert.That(container.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
+        await Assert.That(container.Resource.Annotations.OfType<CloudEmulatorReferenceAnnotation>()).IsEmpty();
+        await Assert.That(container.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();
+        await Assert.That(container.Resource.Annotations.OfType<ResourceRelationshipAnnotation>()).IsEmpty();
+    }
+
     private static AwsConnectionStyle StyleOf(IReadOnlyDictionary<string, string> variables)
     {
         if (variables["LocalStack__UseLocalStack"] == "True")
@@ -447,4 +670,23 @@ public class WorkloadAutoWireTests
 
     /// <summary>Stands in for a .NET program that Aspire runs as an executable, such as a file-based C# app.</summary>
     private sealed class DotnetProgramExecutable(string name) : ExecutableResource(name, "dotnet", "."), IDotnetProgramResource;
+
+    private static void SetOutputs(ICloudFormationResource resource, params (string Key, string Value)[] entries)
+    {
+        var outputs = entries.Select(entry => new Output { OutputKey = entry.Key, OutputValue = entry.Value }).ToList();
+        var property = resource.GetType().GetProperty(nameof(ICloudFormationResource.Outputs))
+            ?? throw new System.InvalidOperationException($"Resource '{resource.Name}' has no Outputs property.");
+        property.SetValue(resource, outputs);
+    }
+
+    private sealed class TestQueueStack : CdkStack
+    {
+        internal TestQueueStack(Construct scope, string id)
+            : base(scope, id)
+        {
+            Queue = new Queue(this, "Queue");
+        }
+
+        internal Queue Queue { get; }
+    }
 }

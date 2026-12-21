@@ -50,17 +50,31 @@ internal static class RuntimeEvidence
         }
 
         var required = manifest["scenarios"]?.AsArray()
-            .Select(row => (Text(row, "class"), Text(row, "method"), row?["case"]?.GetValue<string>())).ToHashSet()
+            .Select(ScenarioIdentity).ToHashSet()
             ?? throw new InvalidDataException("The required scenario manifest is missing.");
         if (required.Count == 0 || required.Count != manifest["scenarios"]!.AsArray().Count)
         {
             throw new InvalidDataException("The required scenario list must be nonempty and unique.");
         }
 
-        var observed = await ReadReportAsync(Path.Combine(directory, "runtime.trx")).ConfigureAwait(false);
-        if (!required.IsSubsetOf(observed))
+        var exclusions = new HashSet<(string Class, string Method, string? Case)>();
+        foreach (var row in manifest["exclusions"]?.AsArray() ?? [])
         {
-            throw new InvalidDataException("Required common scenarios are missing from the native test report.");
+            var identity = ScenarioIdentity(row);
+            if (string.IsNullOrWhiteSpace(row?["reason"]?.GetValue<string>()) || required.Contains(identity) || !exclusions.Add(identity))
+            {
+                throw new InvalidDataException($"Native test exclusion must have a reason, be unique, and not be required: {identity}.");
+            }
+        }
+
+        var observed = await ReadReportAsync(Path.Combine(directory, "runtime.trx")).ConfigureAwait(false);
+        var observedCommon = observed.Except(exclusions).ToHashSet();
+        if (!required.SetEquals(observedCommon))
+        {
+            var differences = required.Except(observedCommon).Select(identity => $"Missing required native test identity: {identity}.")
+                .Concat(observedCommon.Except(required).Select(identity => $"Unexpected native test identity: {identity}."))
+                .Order(StringComparer.Ordinal);
+            throw new InvalidDataException(string.Join(Environment.NewLine, differences));
         }
 
         await ValidateImagesAsync(directory, runtime, manifest, images, executionId).ConfigureAwait(false);
@@ -218,6 +232,9 @@ internal static class RuntimeEvidence
 
     private static string Text(JsonNode? node, string key)
         => node?[key]?.GetValue<string>() ?? throw new InvalidDataException($"Required metadata is missing: {key}");
+
+    private static (string Class, string Method, string? Case) ScenarioIdentity(JsonNode? row)
+        => (Text(row, "class"), Text(row, "method"), row?["case"]?.GetValue<string>());
 
     private static string Attribute(XElement element, string name)
         => element.Attribute(name)?.Value ?? throw new InvalidDataException($"Required native metadata is missing: {name}");

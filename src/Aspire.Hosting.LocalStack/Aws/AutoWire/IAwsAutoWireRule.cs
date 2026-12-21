@@ -7,6 +7,8 @@ internal interface IAwsAutoWireRule
 {
     public bool Applies(IResource resource);
 
+    public bool Applies(IResource resource, IReadOnlyCollection<IResource> modelResources) => Applies(resource);
+
     /// <summary>Registers deferred callbacks only; nothing reads the emulator's endpoint here.</summary>
     public void AutoWire(IResource resource, AwsAutoWireContext context);
 }
