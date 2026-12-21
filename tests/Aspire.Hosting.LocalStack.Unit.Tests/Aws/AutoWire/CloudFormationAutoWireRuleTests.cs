@@ -149,61 +149,45 @@ public class CloudFormationAutoWireRuleTests
     [Test]
     public async Task Cdk_Stack_Gets_A_Profileless_Region_Pinned_Config_And_The_Process_Hooks()
     {
-        var previousGenerators = AWSConfigs.AWSCredentialsGenerators;
+        using var processHooks = new CdkProcessHooksScope();
         CdkAssetUploadRedirect.Deregister();
-        try
-        {
-            var builder = AwsBridgeTests.CreateRunBuilder();
-            var awsConfig = builder.AddAWSSDKConfig().WithProfile("real-profile").WithRegion(RegionEndpoint.USWest2);
-            var localStack = builder.AddLocalStack("localstack",
-                options => options.WithRegion("eu-central-1").WithCredentials("synthetic-id", "synthetic-key")).WithLegacyRuntime();
-            var stack = builder.AddResource(TestResourceFactory.CreateStackResource("cdk"));
-            stack.Resource.AWSSDKConfig = awsConfig;
-            await using var app = builder.Build();
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var awsConfig = builder.AddAWSSDKConfig().WithProfile("real-profile").WithRegion(RegionEndpoint.USWest2);
+        var localStack = builder.AddLocalStack("localstack",
+            options => options.WithRegion("eu-central-1").WithCredentials("synthetic-id", "synthetic-key")).WithLegacyRuntime();
+        var stack = builder.AddResource(TestResourceFactory.CreateStackResource("cdk"));
+        stack.Resource.AWSSDKConfig = awsConfig;
+        await using var app = builder.Build();
 
-            await AwsBridgeTests.PublishBeforeStartAsync(app);
-            await Assert.That(RedirectHandlers()).IsEqualTo(0);
-            await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+        await Assert.That(RedirectHandlers()).IsEqualTo(0);
+        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
 
-            var config = stack.Resource.AWSSDKConfig;
-            await Assert.That(config.Profile).IsNull();
-            await Assert.That(config.Region).IsEqualTo(RegionEndpoint.EUCentral1);
-            await Assert.That(config.SDKValidationEnabled).IsEqualTo(awsConfig.SDKValidationEnabled);
-            var credentials = await AWSConfigs.AWSCredentialsGenerators![0]().GetCredentialsAsync();
-            await Assert.That(credentials.AccessKey).IsEqualTo("synthetic-id");
-            await Assert.That(RedirectHandlers()).IsEqualTo(1);
-        }
-        finally
-        {
-            AWSConfigs.AWSCredentialsGenerators = previousGenerators;
-            CdkAssetUploadRedirect.Deregister();
-        }
+        var config = stack.Resource.AWSSDKConfig;
+        await Assert.That(config.Profile).IsNull();
+        await Assert.That(config.Region).IsEqualTo(RegionEndpoint.EUCentral1);
+        await Assert.That(config.SDKValidationEnabled).IsEqualTo(awsConfig.SDKValidationEnabled);
+        var credentials = await AWSConfigs.AWSCredentialsGenerators![0]().GetCredentialsAsync();
+        await Assert.That(credentials.AccessKey).IsEqualTo("synthetic-id");
+        await Assert.That(RedirectHandlers()).IsEqualTo(1);
     }
 
     [Test]
     public async Task Cdk_Config_Falls_Back_To_The_Default_Emulator_Region()
     {
-        var previousGenerators = AWSConfigs.AWSCredentialsGenerators;
-        try
-        {
-            var builder = AwsBridgeTests.CreateRunBuilder();
-            var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
-            var stack = builder.AddResource(TestResourceFactory.CreateStackResource("cdk"));
-            await using var app = builder.Build();
+        using var processHooks = new CdkProcessHooksScope();
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
+        var stack = builder.AddResource(TestResourceFactory.CreateStackResource("cdk"));
+        await using var app = builder.Build();
 
-            await AwsBridgeTests.PublishBeforeStartAsync(app);
-            await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
 
-            var config = stack.Resource.AWSSDKConfig;
-            await Assert.That(config).IsNotNull();
-            await Assert.That(config!.Region?.SystemName).IsEqualTo("us-east-1");
-            await Assert.That(config.Profile).IsNull();
-        }
-        finally
-        {
-            AWSConfigs.AWSCredentialsGenerators = previousGenerators;
-            CdkAssetUploadRedirect.Deregister();
-        }
+        var config = stack.Resource.AWSSDKConfig;
+        await Assert.That(config).IsNotNull();
+        await Assert.That(config!.Region?.SystemName).IsEqualTo("us-east-1");
+        await Assert.That(config.Profile).IsNull();
     }
 
     private static int RedirectHandlers()
