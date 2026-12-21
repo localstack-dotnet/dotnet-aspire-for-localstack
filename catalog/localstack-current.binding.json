@@ -1,0 +1,9 @@
+{
+  "imageRegistry": "docker.io",
+  "imageName": "localstack/localstack",
+  "imageTag": "2026.11.1",
+  "coverageRevision": "b80c165f1e991aed008b06b59ab83eb409f46f9f",
+  "captureFile": "captures/localstack-current-2026.11.1-health.json",
+  "captureSha256": "1dbdb03ceeeedc94f458e403b06fadb959130a0c5fd730b3ca3efa673cf4009c",
+  "capturedAt": "2026-12-20"
+}

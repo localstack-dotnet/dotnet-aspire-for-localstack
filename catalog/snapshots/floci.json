@@ -1,0 +1,949 @@
+{
+  "source": "floci",
+  "ref": "2.5.0",
+  "integrity": "53ebf2a18cc384337d4c7762c3bf1fc0faa3e5fd",
+  "capturedAt": "2026-11-30",
+  "vendor": {
+    "product": "Floci",
+    "sourceKind": "registry-source",
+    "version": "2.5.0",
+    "imageReference": "floci/floci:2.5.0",
+    "sourceUrl": "https://raw.githubusercontent.com/floci-io/floci/53ebf2a18cc384337d4c7762c3bf1fc0faa3e5fd/src/main/java/io/floci/aws/core/common/ResolvedServiceCatalog.java",
+    "gitTag": "2.5.0",
+    "gitCommit": "53ebf2a18cc384337d4c7762c3bf1fc0faa3e5fd",
+    "capturedAt": "2026-11-30",
+    "membershipSource": true
+  },
+  "entries": [
+    {
+      "key": "access-analyzer",
+      "configKey": "accessanalyzer",
+      "includeInStatus": true
+    },
+    {
+      "key": "account",
+      "configKey": "account",
+      "includeInStatus": true
+    },
+    {
+      "key": "acm",
+      "configKey": "acm",
+      "targetPrefixes": [
+        "CertificateManager"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "apigateway",
+      "configKey": "apigateway",
+      "includeInStatus": true
+    },
+    {
+      "key": "apigatewayv2",
+      "configKey": "apigatewayv2",
+      "targetPrefixes": [
+        "AmazonApiGatewayV2"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "app-integrations",
+      "configKey": "appintegrations",
+      "includeInStatus": true
+    },
+    {
+      "key": "appconfig",
+      "configKey": "appconfig",
+      "includeInStatus": true
+    },
+    {
+      "key": "appconfigdata",
+      "configKey": "appconfigdata",
+      "includeInStatus": true
+    },
+    {
+      "key": "application-autoscaling",
+      "configKey": "applicationautoscaling",
+      "targetPrefixes": [
+        "AnyScaleFrontendService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "appsync",
+      "configKey": "appsync",
+      "includeInStatus": true
+    },
+    {
+      "key": "aps",
+      "configKey": "aps",
+      "includeInStatus": true
+    },
+    {
+      "key": "athena",
+      "configKey": "athena",
+      "targetPrefixes": [
+        "AmazonAthena"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "autoscaling",
+      "configKey": "autoscaling",
+      "includeInStatus": true
+    },
+    {
+      "key": "backup",
+      "configKey": "backup",
+      "includeInStatus": true
+    },
+    {
+      "key": "batch",
+      "configKey": "batch",
+      "includeInStatus": true
+    },
+    {
+      "key": "bcm-data-exports",
+      "configKey": "bcmdataexports",
+      "targetPrefixes": [
+        "AWSBillingAndCostManagementDataExports"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "bcm-pricing-calculator",
+      "configKey": "bcmpricingcalculator",
+      "targetPrefixes": [
+        "AWSBCMPricingCalculator"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "bedrock",
+      "configKey": "bedrock",
+      "includeInStatus": true
+    },
+    {
+      "key": "bedrock-agentcore",
+      "configKey": "bedrock-agentcore",
+      "includeInStatus": true
+    },
+    {
+      "key": "bedrock-agentcore-control",
+      "configKey": "bedrock-agentcore-control",
+      "includeInStatus": true
+    },
+    {
+      "key": "bedrock-runtime",
+      "configKey": "bedrock-runtime",
+      "includeInStatus": true
+    },
+    {
+      "key": "budgets",
+      "configKey": "budgets",
+      "targetPrefixes": [
+        "AWSBudgetServiceGateway"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "ce",
+      "configKey": "ce",
+      "targetPrefixes": [
+        "AWSInsightsIndexService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "cloudcontrol",
+      "configKey": "cloudcontrol",
+      "targetPrefixes": [
+        "CloudApiService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "cloudformation",
+      "configKey": "cloudformation",
+      "includeInStatus": true
+    },
+    {
+      "key": "cloudfront",
+      "configKey": "cloudfront",
+      "includeInStatus": true
+    },
+    {
+      "key": "cloudfront-keyvaluestore",
+      "configKey": "cloudfront-keyvaluestore",
+      "includeInStatus": true
+    },
+    {
+      "key": "cloudhsmv2",
+      "configKey": "cloudhsmv2",
+      "targetPrefixes": [
+        "BaldrApiService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "cloudtrail",
+      "configKey": "cloudtrail",
+      "targetPrefixes": [
+        "CloudTrail_20131101",
+        "com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "codeartifact",
+      "configKey": "codeartifact",
+      "includeInStatus": true
+    },
+    {
+      "key": "codebuild",
+      "configKey": "codebuild",
+      "targetPrefixes": [
+        "CodeBuild_20161006"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "codedeploy",
+      "configKey": "codedeploy",
+      "targetPrefixes": [
+        "CodeDeploy_20141006"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "codeguru-reviewer",
+      "configKey": "codegurureviewer",
+      "includeInStatus": true
+    },
+    {
+      "key": "codepipeline",
+      "configKey": "codepipeline",
+      "targetPrefixes": [
+        "CodePipeline_20150709"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "cognito-identity",
+      "configKey": "cognitoidentity",
+      "targetPrefixes": [
+        "AWSCognitoIdentityService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "cognito-idp",
+      "configKey": "cognito",
+      "targetPrefixes": [
+        "AWSCognitoIdentityProviderService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "comprehend",
+      "configKey": "comprehend",
+      "targetPrefixes": [
+        "Comprehend_20171127"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "config",
+      "configKey": "configservice",
+      "targetPrefixes": [
+        "StarlingDoveService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "connect",
+      "configKey": "connect",
+      "includeInStatus": true
+    },
+    {
+      "key": "controlcatalog",
+      "configKey": "controlcatalog",
+      "includeInStatus": true
+    },
+    {
+      "key": "controltower",
+      "configKey": "controltower",
+      "includeInStatus": true
+    },
+    {
+      "key": "cur",
+      "configKey": "cur",
+      "targetPrefixes": [
+        "AWSOrigamiServiceGatewayService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "datasync",
+      "configKey": "datasync",
+      "targetPrefixes": [
+        "FmrsService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "detective",
+      "configKey": "detective",
+      "includeInStatus": true
+    },
+    {
+      "key": "dlm",
+      "configKey": "dlm",
+      "includeInStatus": true
+    },
+    {
+      "key": "dms",
+      "configKey": "dms",
+      "targetPrefixes": [
+        "AmazonDMSv20160101"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "docdb",
+      "configKey": "docdb",
+      "includeInStatus": true
+    },
+    {
+      "key": "dsql",
+      "configKey": "dsql",
+      "includeInStatus": true
+    },
+    {
+      "key": "dynamodb",
+      "configKey": "dynamodb",
+      "cborSdkServiceIds": [
+        "DynamoDB",
+        "DynamoDB Streams"
+      ],
+      "targetPrefixes": [
+        "DynamoDBStreams_20120810",
+        "DynamoDB_20111205",
+        "DynamoDB_20120810"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "ec2",
+      "configKey": "ec2",
+      "includeInStatus": true
+    },
+    {
+      "key": "ec2-instance-connect",
+      "configKey": "ec2-instance-connect",
+      "targetPrefixes": [
+        "AWSEC2InstanceConnectService"
+      ],
+      "includeInStatus": false
+    },
+    {
+      "key": "ec2messages",
+      "configKey": "ec2messages",
+      "targetPrefixes": [
+        "AmazonSSMMessageDeliveryService"
+      ],
+      "includeInStatus": false
+    },
+    {
+      "key": "ecr",
+      "configKey": "ecr",
+      "targetPrefixes": [
+        "AmazonEC2ContainerRegistry_V20150921"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "ecs",
+      "configKey": "ecs",
+      "targetPrefixes": [
+        "AmazonEC2ContainerServiceV20141113"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "efs",
+      "configKey": "efs",
+      "includeInStatus": true
+    },
+    {
+      "key": "eks",
+      "configKey": "eks",
+      "includeInStatus": true
+    },
+    {
+      "key": "elasticache",
+      "configKey": "elasticache",
+      "includeInStatus": true
+    },
+    {
+      "key": "elasticbeanstalk",
+      "configKey": "elasticbeanstalk",
+      "includeInStatus": true
+    },
+    {
+      "key": "elasticloadbalancing",
+      "configKey": "elbv2",
+      "includeInStatus": true
+    },
+    {
+      "key": "elasticmapreduce",
+      "configKey": "emr",
+      "targetPrefixes": [
+        "ElasticMapReduce"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "elb",
+      "configKey": "elb",
+      "includeInStatus": true
+    },
+    {
+      "key": "email",
+      "configKey": "ses",
+      "includeInStatus": true
+    },
+    {
+      "key": "emr-serverless",
+      "configKey": "emrserverless",
+      "includeInStatus": true
+    },
+    {
+      "key": "es",
+      "configKey": "opensearch",
+      "includeInStatus": true
+    },
+    {
+      "key": "events",
+      "configKey": "eventbridge",
+      "targetPrefixes": [
+        "AWSEvents"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "eventsv2",
+      "configKey": "eventbridgev2",
+      "cborSdkServiceIds": [
+        "AWSEventsV2"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "firehose",
+      "configKey": "firehose",
+      "targetPrefixes": [
+        "Firehose_20150804"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "fis",
+      "configKey": "fis",
+      "includeInStatus": true
+    },
+    {
+      "key": "globalaccelerator",
+      "configKey": "globalaccelerator",
+      "targetPrefixes": [
+        "GlobalAccelerator_V20180706"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "glue",
+      "configKey": "glue",
+      "targetPrefixes": [
+        "AWSGlue"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "guardduty",
+      "configKey": "guardduty",
+      "includeInStatus": true
+    },
+    {
+      "key": "iam",
+      "configKey": "iam",
+      "includeInStatus": true
+    },
+    {
+      "key": "identitystore",
+      "configKey": "identitystore",
+      "targetPrefixes": [
+        "AWSIdentityStore"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "inspector2",
+      "configKey": "inspector2",
+      "includeInStatus": true
+    },
+    {
+      "key": "iot",
+      "configKey": "iot",
+      "includeInStatus": true
+    },
+    {
+      "key": "iotdata",
+      "configKey": "iotdata",
+      "includeInStatus": true
+    },
+    {
+      "key": "kafka",
+      "configKey": "msk",
+      "includeInStatus": true
+    },
+    {
+      "key": "kinesis",
+      "configKey": "kinesis",
+      "targetPrefixes": [
+        "Kinesis_20131202"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "kinesisanalytics",
+      "configKey": "kinesisanalytics",
+      "targetPrefixes": [
+        "KinesisAnalytics_20180523"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "kms",
+      "configKey": "kms",
+      "targetPrefixes": [
+        "TrentService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "lakeformation",
+      "configKey": "lakeformation",
+      "includeInStatus": true
+    },
+    {
+      "key": "lambda",
+      "configKey": "lambda",
+      "includeInStatus": true
+    },
+    {
+      "key": "lightsail",
+      "configKey": "lightsail",
+      "targetPrefixes": [
+        "Lightsail_20161128"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "logs",
+      "configKey": "cloudwatchlogs",
+      "targetPrefixes": [
+        "Logs_20140328"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "macie2",
+      "configKey": "macie2",
+      "includeInStatus": true
+    },
+    {
+      "key": "marketplace",
+      "configKey": "marketplace",
+      "cborSdkServiceIds": [
+        "AWS Marketplace Entitlement Service"
+      ],
+      "targetPrefixes": [
+        "AWSMPCommerceService_v20200301",
+        "AWSMPEntitlementService",
+        "AWSMPMeteringService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "memorydb",
+      "configKey": "memorydb",
+      "targetPrefixes": [
+        "AmazonMemoryDB"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "monitoring",
+      "configKey": "cloudwatchmetrics",
+      "cborSdkServiceIds": [
+        "GraniteServiceVersion20100801"
+      ],
+      "targetPrefixes": [
+        "CloudWatchVersion20130116",
+        "GraniteServiceVersion20100801"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "mq",
+      "configKey": "amazonmq",
+      "includeInStatus": true
+    },
+    {
+      "key": "mwaa",
+      "configKey": "mwaa",
+      "includeInStatus": true
+    },
+    {
+      "key": "neptune",
+      "configKey": "neptune",
+      "includeInStatus": true
+    },
+    {
+      "key": "network-firewall",
+      "configKey": "networkfirewall",
+      "targetPrefixes": [
+        "NetworkFirewall_20201112"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "oam",
+      "configKey": "oam",
+      "includeInStatus": true
+    },
+    {
+      "key": "organizations",
+      "configKey": "organizations",
+      "targetPrefixes": [
+        "AWSOrganizationsV20161128"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "payment-cryptography-data",
+      "configKey": "paymentcryptography",
+      "includeInStatus": true
+    },
+    {
+      "key": "paymentcryptography",
+      "configKey": "paymentcryptography",
+      "targetPrefixes": [
+        "PaymentCryptographyControlPlane"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "pipes",
+      "configKey": "pipes",
+      "includeInStatus": true
+    },
+    {
+      "key": "pricing",
+      "configKey": "pricing",
+      "targetPrefixes": [
+        "AWSPriceListService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "quicksight",
+      "configKey": "quicksight",
+      "includeInStatus": true
+    },
+    {
+      "key": "ram",
+      "configKey": "ram",
+      "includeInStatus": true
+    },
+    {
+      "key": "rds",
+      "configKey": "rds",
+      "includeInStatus": true
+    },
+    {
+      "key": "rds-data",
+      "configKey": "rds-data",
+      "includeInStatus": true
+    },
+    {
+      "key": "redshift",
+      "configKey": "redshift",
+      "includeInStatus": true
+    },
+    {
+      "key": "redshift-data",
+      "configKey": "redshift-data",
+      "targetPrefixes": [
+        "RedshiftData"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "redshift-serverless",
+      "configKey": "redshift-serverless",
+      "targetPrefixes": [
+        "RedshiftServerless"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "rekognition",
+      "configKey": "rekognition",
+      "targetPrefixes": [
+        "RekognitionService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "resource-explorer-2",
+      "configKey": "resourceexplorer2",
+      "includeInStatus": true
+    },
+    {
+      "key": "resource-groups",
+      "configKey": "resource-groups",
+      "includeInStatus": true
+    },
+    {
+      "key": "route53",
+      "configKey": "route53",
+      "includeInStatus": true
+    },
+    {
+      "key": "route53resolver",
+      "configKey": "route53resolver",
+      "targetPrefixes": [
+        "Route53Resolver"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "rum",
+      "configKey": "rum",
+      "includeInStatus": true
+    },
+    {
+      "key": "s3",
+      "configKey": "s3",
+      "includeInStatus": true
+    },
+    {
+      "key": "s3tables",
+      "configKey": "s3tables",
+      "includeInStatus": true
+    },
+    {
+      "key": "s3vectors",
+      "configKey": "s3vectors",
+      "includeInStatus": true
+    },
+    {
+      "key": "sagemaker",
+      "configKey": "sagemaker",
+      "targetPrefixes": [
+        "SageMaker"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "scheduler",
+      "configKey": "scheduler",
+      "includeInStatus": true
+    },
+    {
+      "key": "secretsmanager",
+      "configKey": "secretsmanager",
+      "targetPrefixes": [
+        "secretsmanager"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "securityhub",
+      "configKey": "securityhub",
+      "includeInStatus": true
+    },
+    {
+      "key": "servicecatalog",
+      "configKey": "servicecatalog",
+      "targetPrefixes": [
+        "AWS242ServiceCatalogService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "servicediscovery",
+      "configKey": "cloudmap",
+      "targetPrefixes": [
+        "Route53AutoNaming_v20170314"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "servicequotas",
+      "configKey": "servicequotas",
+      "targetPrefixes": [
+        "ServiceQuotasV20190624"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "signer",
+      "configKey": "signer",
+      "includeInStatus": true
+    },
+    {
+      "key": "signin",
+      "configKey": "iam",
+      "includeInStatus": false
+    },
+    {
+      "key": "sns",
+      "configKey": "sns",
+      "cborSdkServiceIds": [
+        "SNS"
+      ],
+      "targetPrefixes": [
+        "SNS_20100331"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "sqs",
+      "configKey": "sqs",
+      "cborSdkServiceIds": [
+        "SQS"
+      ],
+      "targetPrefixes": [
+        "AmazonSQS"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "ssm",
+      "configKey": "ssm",
+      "targetPrefixes": [
+        "AmazonSSM"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "sso",
+      "configKey": "ssoadmin",
+      "targetPrefixes": [
+        "SWBExternalService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "sso-oidc",
+      "configKey": "ssooidc",
+      "includeInStatus": true
+    },
+    {
+      "key": "states",
+      "configKey": "stepfunctions",
+      "cborSdkServiceIds": [
+        "SFN"
+      ],
+      "targetPrefixes": [
+        "AWSStepFunctions"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "sts",
+      "configKey": "iam",
+      "includeInStatus": false
+    },
+    {
+      "key": "swf",
+      "configKey": "swf",
+      "targetPrefixes": [
+        "SimpleWorkflowService",
+        "com.amazonaws.swf.service.model.SimpleWorkflowService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "tagging",
+      "configKey": "tagging",
+      "targetPrefixes": [
+        "ResourceGroupsTaggingAPI_20170126"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "textract",
+      "configKey": "textract",
+      "targetPrefixes": [
+        "Textract"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "timestream-influxdb",
+      "configKey": "timestreaminfluxdb",
+      "targetPrefixes": [
+        "AmazonTimestreamInfluxDB"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "transcribe",
+      "configKey": "transcribe",
+      "targetPrefixes": [
+        "Transcribe"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "transfer",
+      "configKey": "transfer",
+      "targetPrefixes": [
+        "TransferService"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "translate",
+      "configKey": "translate",
+      "targetPrefixes": [
+        "AWSShineFrontendService_20170701"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "verifiedpermissions",
+      "configKey": "verifiedpermissions",
+      "targetPrefixes": [
+        "VerifiedPermissions"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "wafv2",
+      "configKey": "wafv2",
+      "targetPrefixes": [
+        "AWSWAF_20190729"
+      ],
+      "includeInStatus": true
+    },
+    {
+      "key": "xray",
+      "configKey": "xray",
+      "includeInStatus": true
+    }
+  ]
+}

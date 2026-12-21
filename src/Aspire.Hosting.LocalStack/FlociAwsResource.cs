@@ -1,5 +1,6 @@
 // ReSharper disable CheckNamespace
 
+using System.Collections.Immutable;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Floci;
@@ -54,9 +55,14 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
 
     string IAwsEmulatorBackend.EnabledConfigurationKey => FlociConfigurationKeys.Enabled;
 
-    void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
-    {
-    }
+    void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent) =>
+        FlociServiceRequirements.ValidateBeforeStart(this);
+
+    internal ImmutableArray<AwsEmulatorService> RequiredServices { get; private set; } = [];
+
+    internal ImmutableArray<string> ResolveRequiredServiceKeys() => FlociServiceRequirements.ResolveExternalKeys(this);
+
+    internal void SetRequiredServices(ImmutableArray<AwsEmulatorService> services) => RequiredServices = services;
 
     /// <summary>
     /// Gets the primary endpoint for the Floci AWS edge port.

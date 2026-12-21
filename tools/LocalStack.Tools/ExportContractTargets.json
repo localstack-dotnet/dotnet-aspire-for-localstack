@@ -6,6 +6,7 @@
     "Aspire.Hosting.LocalStack/withFlociAwsSdkConfigReference",
     "Aspire.Hosting.LocalStack/withFlociDataVolume",
     "Aspire.Hosting.LocalStack/withFlociDockerSocket",
+    "Aspire.Hosting.LocalStack/withFlociEagerServices",
     "Aspire.Hosting.LocalStack/withFlociLogLevel"
   ],
   "typescript": {

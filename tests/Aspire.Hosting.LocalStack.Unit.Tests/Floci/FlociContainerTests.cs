@@ -231,6 +231,9 @@ public class FlociContainerTests
             static b => b.WithLogLevel(LogLevel.Debug),
             static b => b.WithLogLevel((LogLevel)999),
             static b => b.WithDataVolume("unused-volume"),
+            static b => b.WithEagerServices(null!),
+            static b => b.WithEagerServices((AwsEmulatorService)999, AwsEmulatorService.Sts),
+            static b => b.WithEagerServices(AwsEmulatorService.Sqs),
         };
 
         foreach (var call in calls)
@@ -241,7 +244,143 @@ public class FlociContainerTests
         await using var app = builder.Build();
         await AwsBridgeTests.PublishBeforeStartAsync(app);
         await Assert.That(floci.Resource.Annotations).IsEmpty();
+        await Assert.That(floci.Resource.RequiredServices).IsEmpty();
         await Assert.That(builder.Resources).DoesNotContain(floci.Resource);
+    }
+
+    [Test]
+    [Arguments(AwsEmulatorService.Sts, "Sts", "sts")]
+    [Arguments(AwsEmulatorService.Signin, "Signin", "signin")]
+    [Arguments(AwsEmulatorService.Ec2InstanceConnect, "Ec2InstanceConnect", "ec2-instance-connect")]
+    public async Task Explicit_Hidden_Service_Fails_Before_Start(AwsEmulatorService hiddenService, string serviceName, string statusKey)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.AddFlociForAws("floci-hidden").WithEagerServices(hiddenService);
+        var template = builder.AddAWSCloudFormationTemplate("template", "not-read.template");
+        await using var app = builder.Build();
+
+        var error = await Assert.That(() => AwsBridgeTests.PublishBeforeStartAsync(app))
+            .ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message)
+            .Contains("floci-hidden")
+            .And.Contains("Floci")
+            .And.Contains(serviceName)
+            .And.Contains(statusKey);
+        await Assert.That(template.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();
+        await Assert.That(template.Resource.CloudFormationClient).IsNull();
+
+        // Without an explicit requirement on a hidden service, Floci starts cleanly and an ordinary SDK client still constructs.
+        var ordinaryBuilder = AwsBridgeTests.CreateRunBuilder();
+        ordinaryBuilder.AddFlociForAws("floci-ordinary");
+        await using var ordinaryApp = ordinaryBuilder.Build();
+        await AwsBridgeTests.PublishBeforeStartAsync(ordinaryApp);
+        using var stsClient = new Amazon.SecurityToken.AmazonSecurityTokenServiceClient(
+            new Amazon.Runtime.BasicAWSCredentials("accessKey", "secretKey"),
+            new Amazon.SecurityToken.AmazonSecurityTokenServiceConfig
+            {
+                ServiceURL = "http://localhost:4566",
+                AuthenticationRegion = "us-east-1",
+            });
+        await Assert.That(stsClient.Config.ServiceURL).IsEqualTo("http://localhost:4566/");
+    }
+
+    [Test]
+    [Arguments(AwsEmulatorService.Pinpoint, "Pinpoint")]
+    [Arguments(AwsEmulatorService.Es, "Es")]
+    public async Task Explicit_Unlisted_Service_Fails_Before_Start(AwsEmulatorService unlistedService, string serviceName)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.AddFlociForAws("floci-unlisted").WithEagerServices(unlistedService);
+        await using var app = builder.Build();
+
+        var error = await Assert.That(() => AwsBridgeTests.PublishBeforeStartAsync(app))
+            .ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message).Contains("floci-unlisted").And.Contains("Floci").And.Contains(serviceName);
+    }
+
+    [Test]
+    public async Task Unmatched_Floci_Image_With_Eager_Services_Fails_Before_Start()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.AddFlociForAws("floci-custom")
+            .WithImageTag("9.9.9")
+            .WithEagerServices(AwsEmulatorService.Sqs);
+        await using var app = builder.Build();
+
+        var error = await Assert.That(() => AwsBridgeTests.PublishBeforeStartAsync(app))
+            .ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message).Contains("floci-custom").And.Contains("Floci").And.Contains("9.9.9");
+    }
+
+    [Test]
+    public async Task Shared_Status_Key_Is_Required_Once()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var floci = builder.AddFlociForAws("floci-shared")
+            .WithEagerServices(
+                AwsEmulatorService.Sqs,
+                AwsEmulatorService.Sqs,
+                AwsEmulatorService.DynamoDb,
+                AwsEmulatorService.DynamoDbStreams,
+                AwsEmulatorService.StepFunctions);
+        AllocateEndpoints(floci.Resource, hostPort: 4597);
+        await using var app = builder.Build();
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+
+        var resolvedKeys = floci.Resource.ResolveRequiredServiceKeys();
+        var variables = await LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(
+            floci.Resource, builder.ExecutionContext, floci.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+
+        // DynamoDb and DynamoDbStreams share 'dynamodb'; StepFunctions maps to external status key 'states' (not configKey 'stepfunctions').
+        await Assert.That(resolvedKeys)
+            .IsEquivalentTo(["sqs", "dynamodb", "states"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        // No LocalStack switches or Floci service-disabling env vars are emitted; unrelated services stay enabled.
+        await Assert.That(variables).DoesNotContainKey("SERVICES").And.DoesNotContainKey("EAGER_SERVICE_LOADING");
+        await Assert.That(variables.Keys.Where(static k => k.StartsWith("FLOCI_SERVICES_", StringComparison.Ordinal))).IsEmpty();
+    }
+
+    [Test]
+    public async Task Replacing_Requirements_Updates_The_Effective_Set()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var floci = builder.AddFlociForAws("floci-replace")
+            .WithEagerServices(AwsEmulatorService.Sqs)
+            .WithEagerServices(AwsEmulatorService.S3)
+            .WithEagerServices();
+        await using var app = builder.Build();
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+
+        await Assert.That(floci.Resource.ResolveRequiredServiceKeys())
+            .IsEquivalentTo(["s3"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+
+        var disabledBuilder = AwsBridgeTests.CreateRunBuilder();
+        var disabled = disabledBuilder.AddFlociForAws("floci-disabled", options => options.WithEnabled(false))
+            .WithEagerServices(AwsEmulatorService.Sts)
+            .WithEagerServices((AwsEmulatorService)999);
+        await using var disabledApp = disabledBuilder.Build();
+        await AwsBridgeTests.PublishBeforeStartAsync(disabledApp);
+
+        await Assert.That(disabled.Resource.RequiredServices).IsEmpty();
+        var healthOptions = disabledApp.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<HealthCheckServiceOptions>>().Value;
+        await Assert.That(healthOptions.Registrations.Any(r => r.Name == FlociHealthCheck.RegistrationName("floci-disabled"))).IsFalse();
+    }
+
+    [Test]
+    [Arguments((AwsEmulatorService)999)]
+    [Arguments((AwsEmulatorService)(-1))]
+    public async Task WithEagerServices_Rejects_Undefined_Enum_Values_At_Call_Site(AwsEmulatorService invalid)
+    {
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var floci = builder.AddFlociForAws();
+
+        var error = await Assert.That(() => floci.WithEagerServices(AwsEmulatorService.Sqs, invalid))
+            .ThrowsExactly<ArgumentOutOfRangeException>();
+
+        await Assert.That(error!.ParamName).IsEqualTo("services");
+        await Assert.That(floci.Resource.RequiredServices).IsEmpty();
     }
 
     [Test]

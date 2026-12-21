@@ -6,7 +6,7 @@ This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `WithEagerServices` | Service names | None | AWS services to pre-load at container startup |
+| `WithEagerServices` | `AwsEmulatorService[]` | None | Typed AWS services to pre-load on LocalStack or require enabled on Floci |
 | `WithLifetime` | `ContainerLifetime` | `Session` | Container lifecycle behavior |
 | `WithEndpoint("http", …)` | Endpoint options | See [port configuration](#port-configuration) | Host port mapping |
 | `WithImage`, `WithImageRegistry`, `WithImageTag` | Image, registry, tag | Selected runtime preset | Override the selected image |
@@ -119,6 +119,7 @@ Fluent container helpers on `IResourceBuilder<FlociAwsResource>` are no-ops when
 - `WithDockerSocket()` bind mounts `/var/run/docker.sock` without injecting `DOCKER_HOST` or forcing `-u root`; set `FLOCI_RUN_AS_ROOT=true` via `WithEnvironment` if the host socket requires root access.
 - `WithLogLevel(LogLevel)` maps all seven defined `Microsoft.Extensions.Logging.LogLevel` values to `QUARKUS_LOG_LEVEL` (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`, `OFF`) and throws `ArgumentOutOfRangeException` on undefined values. Leaving it unset keeps Quarkus `INFO`, which emits the `Ready.` line.
 - `WithDataVolume(string? name = null)` enables [data persistence](#data-persistence).
+- `WithEagerServices(params AwsEmulatorService[])` requires the listed services to report `running` (enabled) in `/_floci/health` after `/_floci/init` reports `completed.ready == true` with no failed hooks. It writes no service-loading environment variables and keeps unrelated services enabled. External status keys are deduplicated (for example `AwsEmulatorService.DynamoDb` and `AwsEmulatorService.DynamoDbStreams` share `dynamodb`; `AwsEmulatorService.StepFunctions` maps to `states`, even though its Floci disable switch is `FLOCI_SERVICES_STEPFUNCTIONS_ENABLED`). Services that Floci does not list and services hidden from `/_floci/health` (`AwsEmulatorService.Sts`, `AwsEmulatorService.Signin`, `AwsEmulatorService.Ec2InstanceConnect`) are rejected before startup; ordinary AWS SDK calls to hidden services such as STS remain unaffected. Explicit requirements fail closed unless the container uses the cataloged official image (registry omitted, `docker.io`, or `index.docker.io`; exact image name and cataloged tag; no SHA-256 digest): a registry mirror (`WithImageRegistry`), a digest-pinned reference (`WithImageSHA256`), another tag, or a custom image fails before startup. Without `WithEagerServices`, all of those image overrides keep working with default health. A nonempty call replaces the previous list; an empty call leaves it unchanged.
 
 The Floci backend intentionally does not write `LOCALSTACK_AUTH_TOKEN`, `SERVICES`,
 `EAGER_SERVICE_LOADING`, `SQS_ENDPOINT_STRATEGY`, `LOCALSTACK_HOST`, `FLOCI_HOSTNAME`,
@@ -564,8 +565,9 @@ dotnet tools/localstack-tool.cs -- validate-runtime artifacts/runtime/current ar
 
 Use new or empty output directories. Each profile stores a separate record under
 its framework subdirectory. To diagnose one target, pass its framework as the final argument to both `run-runtime` and `validate-runtime`; these single-target commands use the supplied profile directories directly. Publication always uses the full set. Current requires `LOCALSTACK_AUTH_TOKEN` in
-the process environment, never in command arguments. Each profile's test step,
-including its build, has a 30-minute limit. A step that exceeds it, for example one
+the process environment, never in command arguments. Each profile's test session
+has a 45-minute limit that only stops a hung run (each test keeps its own limit), and
+its test step, including the build, has a 60-minute limit. A step that exceeds it, for example one
 blocked in native code that the test platform's own timeout cannot interrupt, has its
 whole process tree stopped and fails with a timeout error; its record says `failed`.
 Ctrl+C stops the test process tree and exits 130; the record says `cancelled` and
@@ -679,21 +681,22 @@ var localstack = builder.AddLocalStack(); // No eager loading - uses lazy loadin
 
 ### Eager Loading
 
-Requests that LocalStack load specific AWS services during container startup. The health check waits for each requested service to report `running`. This is a startup condition, not a guarantee that a particular operation will succeed.
+Requests that LocalStack load specific AWS services during container startup (or, on Floci, verifies that those services report `running` after `/_floci/init` completes). The health check waits for each requested service to report `running`. This is a startup condition, not a guarantee that a particular operation will succeed.
 
 ```csharp
-builder.AddLocalStack().WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
+builder.AddLocalStack().WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3);
 ```
 
-This sets the [`EAGER_SERVICE_LOADING=1`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) and [`SERVICES`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) environment variables automatically.
+On LocalStack, this sets the [`EAGER_SERVICE_LOADING=1`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) and [`SERVICES`](https://docs.localstack.cloud/aws/capabilities/config/configuration/#core) environment variables automatically from the pinned AWS Service Ledger mapping for the selected cataloged LocalStack runtime (`localstack-current` at its bound tag or `localstack-legacy`), deduplicating external keys. Services not listed for the selected runtime (for example `AwsEmulatorService.ApiGatewayV2` on the legacy `4.14.0` runtime) are rejected before startup. Explicit requirements fail closed unless the container uses a cataloged official image (registry omitted, `docker.io`, or `index.docker.io`; exact image name and cataloged tag; no SHA-256 digest): a registry mirror (`WithImageRegistry`), a digest-pinned reference (`WithImageSHA256`), another tag, or a custom image fails before startup. Without `WithEagerServices`, all of those image overrides keep working with default health. Undefined `AwsEmulatorService` values are rejected immediately at the call site on an enabled resource.
 
 Each nonempty `WithEagerServices` call replaces the previous list; it does not
 append to it. Calling it with no arguments leaves the existing list unchanged.
-Do not also set `SERVICES` or `EAGER_SERVICE_LOADING` with `WithEnvironment`.
+On a disabled emulator handle, the call does nothing.
+On LocalStack, do not also set `SERVICES` or `EAGER_SERVICE_LOADING` with `WithEnvironment`.
 If both were configured during model construction, Aspire's environment
 evaluation rejects the conflicting key regardless of declaration order.
 
-> **Enabled, preloaded and health-required sets differ.** The package emits `SERVICES` and requests eager loading, but the selected backend applies its available-provider filtering, mandatory dependencies and strict-loading policy. Do not assume the list is an exact final allow-list across images. Package health still requires every requested service to report `running`; relaxing backend restrictions does not preload or health-check everything.
+> **Enabled, preloaded and health-required sets differ.** On LocalStack, the package emits `SERVICES` and requests eager loading, but the selected backend applies its available-provider filtering, mandatory dependencies and strict-loading policy. Do not assume the list is an exact final allow-list across images. Package health still requires every requested service to report `running`; missing or disabled status never reports healthy. On Floci, `WithEagerServices` writes no service switches and leaves unrelated services enabled.
 
 **When to use:**
 
@@ -703,13 +706,13 @@ evaluation rejects the conflicting key regardless of declaration order.
 
 **Available Services:**
 
-Choose service keys reported by the selected LocalStack runtime. Common examples:
+Choose values from the generated [`AwsEmulatorService`](../src/Aspire.Hosting.LocalStack/AwsEmulatorService.g.cs) enum (generated from the pinned AWS Service Ledger). Common examples:
 
 ```csharp
-localStack.WithEagerServices(LocalStackServices.Sqs, LocalStackServices.Sns, "secretsmanager");
+localStack.WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.Sns, AwsEmulatorService.SecretsManager);
 ```
 
-Inspect the [LocalStack health endpoint](https://docs.localstack.cloud/aws/capabilities/networking/internal-endpoints/#localstack-endpoints) at `/_localstack/health` for this instance's service states. Visible keys can vary by version and entitlement. A missing key cannot satisfy the health check. The response is not an operation coverage list.
+Inspect the [LocalStack health endpoint](https://docs.localstack.cloud/aws/capabilities/networking/internal-endpoints/#localstack-endpoints) at `/_localstack/health` (or `/_floci/health` on Floci) for this instance's service states. Visible keys can vary by version and entitlement. A mapping or a visible key does not guarantee that the active plan can run the service. Only `running` satisfies the explicit health requirement; `available`, `disabled`, and missing keys do not. The response is not an operation coverage list.
 
 ## Container Lifetime
 
@@ -1023,7 +1026,7 @@ builder.AddLocalStack().WithLifetime(ContainerLifetime.Persistent).WithLogLevel(
 ### CI/CD
 
 ```csharp
-builder.AddLocalStack().WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
+builder.AddLocalStack().WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3);
 ```
 
 ### Enterprise with Private Registry
@@ -1045,13 +1048,13 @@ builder.AddLocalStack()
     .WithLogLevel(LogLevel.Debug)
     .WithEnvironment("DEBUG", "1")
     .WithEndpoint("http", endpoint => endpoint.Port = 4566)
-    .WithEagerServices(LocalStackServices.Sqs);
+    .WithEagerServices(AwsEmulatorService.Sqs);
 ```
 
 ### Integration Testing
 
 ```csharp
-builder.AddLocalStack().WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb);
+builder.AddLocalStack().WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb);
 ```
 
 ## Azure Emulators (Preview)
@@ -1187,10 +1190,10 @@ InvalidOperationException: Cannot set 'SERVICES' when using WithEagerServices. T
 The message names `SERVICES` or `EAGER_SERVICE_LOADING`, whichever was set with
 `WithEnvironment`.
 
-**Solution:** Pass the service names to `WithEagerServices` instead of setting those variables:
+**Solution:** Pass `AwsEmulatorService` values to `WithEagerServices` instead of setting those variables:
 
 ```csharp
-localStack.WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
+localStack.WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3);
 ```
 
 ### A Workload Fails With a Connection Style Conflict

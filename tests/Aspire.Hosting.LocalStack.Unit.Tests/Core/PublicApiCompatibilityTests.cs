@@ -76,10 +76,14 @@ public class PublicApiCompatibilityTests
         var localStackBuilder = typeof(IResourceBuilder<LocalStackResource>);
         await AssertVendorExtension("WithAuthToken", localStackBuilder, typeof(IResourceBuilder<ParameterResource>));
         await AssertVendorExtension("WithLegacyRuntime", localStackBuilder);
-        await AssertVendorExtension("WithEagerServices", localStackBuilder, typeof(string[]));
+        await AssertVendorExtension("WithEagerServices", localStackBuilder, typeof(AwsEmulatorService[]));
         await AssertVendorExtension("WithDockerSocket", localStackBuilder);
         await AssertVendorExtension("WithLogLevel", localStackBuilder, typeof(Microsoft.Extensions.Logging.LogLevel));
         var assembly = typeof(LocalStackResource).Assembly;
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStack.LocalStackServices")).IsNull();
+        await Assert.That(typeof(AwsEmulatorService).IsEnum).IsTrue();
+        await Assert.That(typeof(AwsEmulatorService).IsPublic).IsTrue();
+        await Assert.That(typeof(AwsEmulatorService).Namespace).IsEqualTo("Aspire.Hosting.LocalStack");
         await Assert.That(assembly.GetType("Aspire.Hosting.LocalStack.Container.LocalStackLogLevel")).IsNull();
         await Assert.That(assembly.GetType("Aspire.Hosting.LocalStack.LocalStackContainerOptions")).IsNull();
         await Assert.That(assembly.GetType("Aspire.Hosting.LocalStackContainerOptionsExtensions")).IsNull();
@@ -186,6 +190,7 @@ public class PublicApiCompatibilityTests
         await AssertFlociExtension("WithDockerSocket", flociBuilder);
         await AssertFlociExtension("WithLogLevel", flociBuilder, typeof(Microsoft.Extensions.Logging.LogLevel));
         await AssertFlociExtension("WithDataVolume", flociBuilder, typeof(string));
+        await AssertFlociExtension("WithEagerServices", flociBuilder, typeof(AwsEmulatorService[]));
     }
 
     private static async Task AssertFlociExtension(string name, Type builder, params Type[] parameters)

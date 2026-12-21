@@ -346,6 +346,7 @@ public sealed class LocalStackAtsExportTests
             "FlociAwsResourceBuilderExtensions.AddFlociForAwsForPolyglot:addFlociForAws",
             "FlociAwsResourceBuilderExtensions.WithDataVolume:withFlociDataVolume",
             "FlociAwsResourceBuilderExtensions.WithDockerSocket:withFlociDockerSocket",
+            "FlociAwsResourceBuilderExtensions.WithEagerServices:withFlociEagerServices",
             "FlociAwsResourceBuilderExtensions.WithLogLevel:withFlociLogLevel",
             "FlociAwsResourceBuilderExtensions.WithReference:withFlociAwsSdkConfigReference",
             "LocalStackResourceBuilderExtensions.AddLocalStackForPolyglot:addLocalStack",

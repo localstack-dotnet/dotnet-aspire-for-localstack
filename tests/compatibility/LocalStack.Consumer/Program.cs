@@ -30,7 +30,7 @@ var enabled = builder.AddLocalStack("enabled", options => options.WithEnabled(tr
     .WithLegacyRuntime()
     .WithAuthToken(parameter)
     .WithDockerSocket();
-enabled.WithEagerServices(LocalStackServices.Sqs);
+enabled.WithEagerServices(AwsEmulatorService.Sqs);
 if (!enabled.Resource.IsEnabled)
 {
     return 5;

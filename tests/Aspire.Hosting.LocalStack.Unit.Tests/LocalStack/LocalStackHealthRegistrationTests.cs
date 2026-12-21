@@ -90,7 +90,7 @@ public class LocalStackHealthRegistrationTests
     public async Task Eager_Services_Are_Required_By_The_Existing_Health_Check()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var eager = builder.AddLocalStack("eager").WithEagerServices(LocalStackServices.Sqs);
+        var eager = builder.AddLocalStack("eager").WithEagerServices(AwsEmulatorService.Sqs);
         var lazy = builder.AddLocalStack("lazy");
         Allocate(eager.Resource, 12346);
         Allocate(lazy.Resource, 12346);

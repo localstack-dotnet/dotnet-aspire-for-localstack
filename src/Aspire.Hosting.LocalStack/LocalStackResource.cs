@@ -59,8 +59,11 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
 
     string IAwsEmulatorBackend.EnabledConfigurationKey => LocalStackConfigurationKeys.Enabled;
 
-    void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent) =>
+    void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
+    {
+        LocalStackServiceRequirements.ValidateBeforeStart(this);
         LocalStackActivation.ValidateBeforeStart(this, builder, startEvent);
+    }
 
     internal IResourceBuilder<ParameterResource>? ActivationParameter { get; set; }
 
@@ -76,13 +79,19 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
 
     internal void ResetActivationOverrideWarning() => Volatile.Write(ref _activationOverrideWarned, 0);
 
-    internal ImmutableArray<string> EagerServices { get; private set; } = [];
+    internal ImmutableArray<AwsEmulatorService> RequiredServices { get; private set; } = [];
+
+    internal bool EagerServicesCallbackRegistered { get; set; }
 
     internal HealthCheckRegistration? HealthCheckRegistration { get; set; }
 
-    internal void SetEagerServices(ImmutableArray<string> services)
+    internal ImmutableArray<string> ResolveEagerLoadingNames() => LocalStackServiceRequirements.Resolve(this).EagerLoadingNames;
+
+    internal ImmutableArray<string> ResolveRequiredServiceKeys() => LocalStackServiceRequirements.Resolve(this).StatusKeys;
+
+    internal void SetRequiredServices(ImmutableArray<AwsEmulatorService> services)
     {
-        EagerServices = services;
+        RequiredServices = services;
         if (HealthCheckRegistration is { } healthCheck)
         {
             healthCheck.Tags.Remove("lazy");

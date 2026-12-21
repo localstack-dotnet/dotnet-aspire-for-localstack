@@ -112,8 +112,10 @@ public class ConnectionStyleScenarioTests
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
         var (builder, localStack) = await CreateAppHostAsync(cancellationToken);
-        // The emulator is never healthy: its health check waits for a service that never runs.
-        localStack.WithEagerServices("connection-style-service-that-never-runs");
+        // The emulator is never healthy: an attached health check keeps it unhealthy.
+        builder.Services.AddHealthChecks().AddCheck("always-unhealthy",
+            () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Unhealthy("forced unhealthy for test"));
+        localStack.WithHealthCheck("always-unhealthy");
         var probe = builder.AddProbeProject("probe");
         await using var app = await builder.BuildAsync(cancellationToken);
         await StartAndRecordImageAsync(app, "connection-style-unhealthy-emulator", cancellationToken);

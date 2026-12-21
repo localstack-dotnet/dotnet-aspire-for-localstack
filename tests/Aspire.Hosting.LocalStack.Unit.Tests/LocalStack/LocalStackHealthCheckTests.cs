@@ -352,6 +352,39 @@ public sealed class LocalStackHealthCheckTests : IDisposable
     }
 
     [Test]
+    [Arguments("available")]
+    [Arguments("disabled")]
+    [Arguments("error")]
+    public async Task CheckHealthAsync_Returns_Unhealthy_When_Service_Is_Not_Running_State(string state)
+    {
+        var healthCheckUri = new Uri("http://localhost:4566/_localstack/health");
+        var services = ImmutableArray.Create("sqs");
+        var healthCheck = new LocalStackHealthCheck(_httpClientFactory, healthCheckUri, services);
+
+        _messageHandler.SetupResponse(HttpStatusCode.OK, new { services = new { sqs = state } });
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Unhealthy);
+        await Assert.That(result.Description).Contains("sqs");
+    }
+
+    [Test]
+    public async Task CheckHealthAsync_Returns_Unhealthy_When_Health_Json_Is_Malformed()
+    {
+        var healthCheckUri = new Uri("http://localhost:4566/_localstack/health");
+        var services = ImmutableArray.Create("sqs");
+        var healthCheck = new LocalStackHealthCheck(_httpClientFactory, healthCheckUri, services);
+
+        _messageHandler.SetupRawHealthResponse(HttpStatusCode.OK, "{not-valid-json");
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
+
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Unhealthy);
+        await Assert.That(result.Description).Contains("valid JSON");
+    }
+
+    [Test]
     public async Task CheckHealthAsync_Prefers_Eager_Service_Failure_Over_Ready_Init_Failure()
     {
         var healthCheckUri = new Uri("http://localhost:4566/_localstack/health");
@@ -380,6 +413,12 @@ public sealed class LocalStackHealthCheckTests : IDisposable
         public void SetupResponse(HttpStatusCode statusCode, object content)
         {
             _healthResponse = (statusCode, JsonSerializer.Serialize(content));
+            _exception = null;
+        }
+
+        public void SetupRawHealthResponse(HttpStatusCode statusCode, string json)
+        {
+            _healthResponse = (statusCode, json);
             _exception = null;
         }
 

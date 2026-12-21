@@ -27,7 +27,7 @@ public sealed class ExportContractVerificationTests
             .IsEquivalentTo(["FlociAwsResource", "LocalStackResource"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var floci = contract.Resources[0];
         await Assert.That(floci.Methods.Select(static m => m.CapabilityName))
-            .IsEquivalentTo(["withAWSSDKConfigReference", "withDataVolume", "withDockerSocket", "withLogLevel"],
+            .IsEquivalentTo(["withAWSSDKConfigReference", "withDataVolume", "withDockerSocket", "withEagerServices", "withLogLevel"],
                 TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var resource = contract.Resources[1];
         await Assert.That(resource.ImplementsEnvironment).IsTrue();
@@ -48,10 +48,12 @@ public sealed class ExportContractVerificationTests
             .IsEquivalentTo(["withAwsConnectionStyle"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         await Assert.That(contract.Enums.Select(static e => e.EnumName))
-            .IsEquivalentTo(["AwsConnectionStyle", "LogLevel"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo(["AwsConnectionStyle", "AwsEmulatorService", "LogLevel"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(contract.Enums[0].Members)
             .IsEquivalentTo(["LocalStackClient", "AwsSdk", "Contained"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(contract.Enums[1].Members)
+            .IsEquivalentTo(Enum.GetNames<AwsEmulatorService>(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(contract.Enums[2].Members)
             .IsEquivalentTo(["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"],
                 TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
@@ -463,8 +465,14 @@ public sealed class ExportContractVerificationTests
             ["kind"] = "interface",
             ["name"] = "FlociAwsResource",
             ["members"] = isGo
-                ? Members("IsEnabled", "PrimaryEndpoint", "WithAwsConnectionStyle", "WithAWSSDKConfigReference", "WithDataVolume", "WithDockerSocket", "WithLogLevel")
-                : Members("isEnabled", "primaryEndpoint", "withAwsConnectionStyle", "withAWSSDKConfigReference", "withDataVolume", "withDockerSocket", "withLogLevel"),
+                ? Members("IsEnabled", "PrimaryEndpoint", "WithAwsConnectionStyle", "WithAWSSDKConfigReference", "WithDataVolume", "WithDockerSocket", "WithEagerServices", "WithLogLevel")
+                : Members("isEnabled", "primaryEndpoint", "withAwsConnectionStyle", "withAWSSDKConfigReference", "withDataVolume", "withDockerSocket", "withEagerServices", "withLogLevel"),
+        });
+        items.Add(new JsonObject
+        {
+            ["kind"] = "enum",
+            ["name"] = "AwsEmulatorService",
+            ["members"] = Members([.. Enum.GetNames<AwsEmulatorService>().Select(name => isGo ? "AwsEmulatorService" + name : name)]),
         });
         var method = isGo ? "WithLogLevel" : "withLogLevel";
         var localLevel = FindMember(payload, "interface", "LocalStackResource", method);
