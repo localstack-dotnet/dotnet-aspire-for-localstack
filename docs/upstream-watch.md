@@ -522,11 +522,23 @@ lifetime and/or a caller-selected build directory. Verify pass, failure and
 cancellation cleanup before removing this mitigation. No upstream fix or package
 upgrade is claimed here.
 
+## Live: Aspire's Azure ARM client options are internal to DefaultArmClientProvider
+
+In `Aspire.Hosting.Azure` 17.0.0 (`2d325b13`), the ARM client factory contract
+[`IArmClientProvider`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure/Provisioning/Internal/IProvisioningServices.cs#L21)
+and its implementation
+[`DefaultArmClientProvider`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure/Provisioning/Internal/DefaultArmClientProvider.cs#L21-L56)
+are `internal`. [`AzureProvisionerExtensions.AddAzureProvisioning`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure/Provisioning/AzureProvisionerExtensions.cs#L55-L56)
+registers `DefaultArmClientProvider` with a newly constructed `ArmClientOptions` stored in the private field `_options`, with no public `IOptions<ArmClientOptions>` or `ArmEnvironment` configuration hook. Without configuring `ArmClientOptions.Environment` and `ArmClientOptions.Transport`, `ArmClient` defaults to public Azure ARM (`https://management.azure.com`).
+
+**Current handling:** [`ArmTargetGuard`](../src/Aspire.Hosting.LocalStack.Azure/Bridge/ArmTargetGuard.cs) resolves the registered `DefaultArmClientProvider` singleton and reads its `_options` field through .NET 10 `[UnsafeAccessor]` / `[UnsafeAccessorType]`, sets `Environment` and `Transport` (`LocalArmDelegatingHandler`) to the selected local HTTPS emulator, and verifies fail-closed that `options.Environment.Value.Endpoint` equals the local emulator endpoint before any ARM request leaves the host. [`Upstream_Aspire_ArmClientProvider_Seam_Contract_Matches_Pinned_Assembly`](../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureProvisioningTests.cs) pins the interface, implementation type, and `_options` field against the pinned `Aspire.Hosting.Azure` assembly before any network call. Run it on every Aspire upgrade. The missing public seam is tracked as a draft under [roadmap W9](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#w9--upstream); filing it needs owner approval.
+
+**Removal condition:** `Aspire.Hosting.Azure` exposes a public API to configure `ArmClientOptions` (`Environment` and `Transport`) for run-mode provisioning. Switch `ArmTargetGuard` to that public API, update the contract test, and close this entry.
+
 ## Live: stopping the AppHost does not cancel Aspire's in-flight Azure deployment
 
-**Effect.** This affects the planned reuse of Aspire's Azure provisioner for local
-deployments ([ADR 0004](adr/0004-adopt-azure-resources.md)). No shipped code
-depends on it yet. If the AppHost stops while a deployment is running, the host
+**Effect.** This affects `LocalStack.Aspire.Hosting.Azure`'s reuse of Aspire's Azure provisioner for local
+deployments ([ADR 0004](adr/0004-adopt-azure-resources.md)). If the AppHost stops while a deployment is running, the host
 stops and publishes no outputs, but the deployment keeps running in the emulator.
 Aspire keeps polling it until the deployment ends or the process exits.
 

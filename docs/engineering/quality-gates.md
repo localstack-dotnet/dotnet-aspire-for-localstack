@@ -61,6 +61,11 @@ rendering check. For code changes, inspect the build and test jobs and the Linux
 source check. The Linux secret-free integration route and the trusted runtime pair are
 not interchangeable. Inspect their evidence when the contract calls for it.
 
+The [shared build setup](../../.github/actions/setup-build/action.yml) pins and installs
+standalone Bicep on Linux when integration prerequisites are enabled. It adds the
+install directory ahead of runner-provided tools on `PATH`, so the secret-free Floci
+Azure integration suite exercises the pinned standalone compiler.
+
 Record the revision, commands or lanes, targets, executed cases, and material omissions
 in the PR. A failed, skipped, unrun, or unrelated check is not passing evidence.
 Review enforces selection and acceptance, including the full diff review in
@@ -68,7 +73,7 @@ Review enforces selection and acceptance, including the full diff review in
 
 ## Run Slopwatch for code changes
 
-For changes to code, project files, or tests, restore the tools from the repository
+For changes to code, project files, catalog inputs, or tests, restore the tools from the repository
 manifest and run the required scan from the repository root:
 
 ```sh
@@ -76,10 +81,56 @@ dotnet tool restore
 dotnet tools/localstack-tool.cs -- check-source
 ```
 
-Review any findings using the [slop review rubric](slop-review.md#rubric).
+`check-source` runs the manifest-pinned Slopwatch scan followed by the offline catalog verification
+(`check-catalog`). Review any findings using the [slop review rubric](slop-review.md#rubric).
 The [tool entry point](../../tools/localstack-tool.cs) gives local runs and the CI source
 step one command. The reviewed baseline covers Slopwatch findings, not every rule in
 the rubric.
+
+## Verify the pinned AWS service catalog
+
+Run the offline catalog check directly without network access:
+
+```sh
+dotnet tools/localstack-tool.cs -- check-catalog
+```
+
+`check-catalog` verifies `catalog/catalog.lock.json` against `catalog/ledger.json`, verifies the
+vendored Floci visibility chain (`catalog/sources/sources.lock.json` and `catalog/snapshots/floci.json`),
+verifies that `catalog/localstack-current.binding.json` matches the default image's registry, name,
+and tag, that its hashed health capture reports that same tag as its `version`, and that the capture matches the Ledger's `localstack-current` coverage
+revision using the Ledger's rule (at least one coverage key, no unexpected keys other than `pinpoint`),
+checks schema compatibility, overrides, and enum identity continuity, and confirms that the generated files
+(`AwsEmulatorService.g.cs`, `LocalStackServiceCatalog.g.cs`, and `FlociServiceCatalog.g.cs`) match fresh
+offline generation byte-for-byte. Maintainers refresh the pinned ledger tag over the network with
+`dotnet tools/localstack-tool.cs -- update-catalog <tag> [<expected-commit>]`, which peels annotated
+tags, verifies `SHA256SUMS` against the commit-addressed blob, stages and validates offline before
+replacing the previous pin.
+
+### Re-binding the current LocalStack image
+
+Repeat this step when the pinned current image's registry, name, or tag changes, or when a Ledger
+update changes the `localstack-current` coverage revision. `check-catalog` rejects a stale binding.
+`LocalStackContainerTests.Current_Image_Tag_Matches_The_Bound_Service_Catalog` also detects a tag
+change without regeneration.
+
+1. **Prerequisites:** Docker and an ambient `LOCALSTACK_AUTH_TOKEN` to start the licensed pinned
+   `docker.io/localstack/localstack:<tag>` image (pass `-e LOCALSTACK_AUTH_TOKEN` by name only;
+   never print, log, or commit the token).
+2. **Capture:** start the exact pinned image, wait for `/_localstack/init/ready`
+   (`completed: true`), capture the raw bytes of `GET /_localstack/health`, verify the capture contains
+   no license, account, or token material, and save it byte-for-byte to
+   `catalog/captures/localstack-current-<tag>-health.json`.
+3. **Update the binding and regenerate:** update `catalog/localstack-current.binding.json` with the new
+   `imageRegistry`, `imageName`, `imageTag`, `coverageRevision` (matching `ledger.json` and
+   `sources/sources.lock.json`), `captureFile`, `captureSha256`, and `capturedAt` (`YYYY-MM-DD`).
+   Run `update-catalog` with the Ledger release tag for that revision (reuse the pinned Ledger tag
+   if only the image changed). This regenerates `LocalStackServiceCatalog.g.cs`, including
+   `CurrentImageTag`. Run `check-catalog` and the unit test suite.
+
+The capture qualifies the mapping against the exact image using the license available for that
+run. It can omit coverage keys. A reported key, including one listed as Ultimate-only in the
+coverage index, does not prove plan entitlement, eager-loading success, or operation support.
 
 ## Review duplication
 

@@ -2,7 +2,7 @@ name: Setup build environment
 description: Install the repository and consumer SDKs, restore local tools, and optionally install the integration-test prerequisites.
 inputs:
   integration:
-    description: Install Node.js and the AWS CDK CLI for the playground integration tests.
+    description: Install Node.js and the AWS CDK CLI for playground integration tests, plus standalone Bicep on Linux.
     default: 'false'
   check-source:
     description: Run the repository's Slopwatch gate before building.
@@ -42,4 +42,30 @@ runs:
         npm ci --prefix tools/cdk
         dotnet tools/localstack-tool.cs -- check-cdk-template
         echo "$GITHUB_WORKSPACE/tools/cdk/node_modules/.bin" >> "$GITHUB_PATH"
+      shell: bash
+    - name: Install pinned standalone Bicep CLI
+      if: inputs.integration == 'true' && runner.os == 'Linux'
+      env:
+        BICEP_VERSION: '0.50.24'
+      run: |
+        # SHA-256 digests GitHub publishes for the v$BICEP_VERSION release assets; update them with the version.
+        case "$RUNNER_ARCH" in
+          X64) asset=bicep-linux-x64; sha256=34ed5bae619f0f3ed2a131ea8b297a4a7236ca848ff31118a36732b52885a01f ;;
+          ARM64) asset=bicep-linux-arm64; sha256=d14c0eca310fba0e57215b8b36c00f8e7bdd08cff82ed7ab30a749effc971f7d ;;
+          *) echo "Unsupported Linux runner architecture for Bicep: $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        bicep_dir="$RUNNER_TEMP/localstack-bicep"
+        mkdir -p "$bicep_dir"
+        curl --fail --silent --show-error --location \
+          "https://github.com/Azure/bicep/releases/download/v$BICEP_VERSION/$asset" \
+          --output "$bicep_dir/bicep"
+        echo "$sha256  $bicep_dir/bicep" | sha256sum --check --strict
+        chmod +x "$bicep_dir/bicep"
+        version_output="$("$bicep_dir/bicep" --version)"
+        echo "$version_output"
+        case "$version_output" in
+          "Bicep CLI version $BICEP_VERSION "*) ;;
+          *) echo "Installed Bicep does not report version $BICEP_VERSION" >&2; exit 1 ;;
+        esac
+        echo "$bicep_dir" >> "$GITHUB_PATH"
       shell: bash

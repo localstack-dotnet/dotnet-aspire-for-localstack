@@ -21,6 +21,7 @@ internal sealed class AzurePreOrchestratorGuard(
             return Task.CompletedTask;
         }
 
+        AzureBridge.AdoptGeneratedChildrenOfAdoptedResources(model, emulator);
         AzureCompositionGuard.EnsureAllEligibleResourcesAdoptedOrThrow(model, emulator);
         AzureWorkloadAutoWire.WireAndInspectModel(builder, model, emulator, logger);
         return Task.CompletedTask;

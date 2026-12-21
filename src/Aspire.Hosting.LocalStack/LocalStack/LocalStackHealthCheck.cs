@@ -57,10 +57,17 @@ internal sealed class LocalStackHealthCheck(IHttpClientFactory httpClientFactory
 
     private async Task<HealthCheckResult?> CheckEagerServicesAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        var responseJson = await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken: cancellationToken).ConfigureAwait(false);
-        var servicesNode = responseJson?["services"]?.AsObject();
+        JsonNode? responseJson;
+        try
+        {
+            responseJson = await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (JsonException ex)
+        {
+            return HealthCheckResult.Unhealthy("LocalStack health response was not valid JSON.", ex);
+        }
 
-        if (servicesNode is null)
+        if (responseJson?["services"] is not JsonObject servicesNode)
         {
             return HealthCheckResult.Unhealthy("LocalStack health response did not contain a 'services' object.");
         }
@@ -72,8 +79,10 @@ internal sealed class LocalStackHealthCheck(IHttpClientFactory httpClientFactory
                     .FirstOrDefault(kvp => string.Equals(kvp.Key, s, StringComparison.OrdinalIgnoreCase))
                     .Key;
 
-                return matchingKey == null ||
-                       !string.Equals(servicesNode[matchingKey]?.ToString(), "running", StringComparison.OrdinalIgnoreCase);
+                return matchingKey is null
+                    || servicesNode[matchingKey] is not JsonValue stateValue
+                    || !stateValue.TryGetValue<string>(out var state)
+                    || !string.Equals(state, "running", StringComparison.OrdinalIgnoreCase);
             })
             .ToList();
 

@@ -122,7 +122,7 @@ public class LocalStackContainerTests
         {
             localStack.WithEnvironment(key, value);
         }
-        localStack.WithEagerServices(LocalStackServices.Sqs);
+        localStack.WithEagerServices(AwsEmulatorService.Sqs);
         if (!environmentFirst)
         {
             localStack.WithEnvironment(key, value);
@@ -144,8 +144,8 @@ public class LocalStackContainerTests
         await PublishBeforeStart(lazyApp);
         var eagerBuilder = CreateRunBuilder();
         var eager = eagerBuilder.AddLocalStack("eager").WithLegacyRuntime()
-            .WithEagerServices(LocalStackServices.Lambda)
-            .WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3)
+            .WithEagerServices(AwsEmulatorService.Lambda)
+            .WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3)
             .WithEagerServices();
         await using var eagerApp = eagerBuilder.Build();
         await PublishBeforeStart(eagerApp);
@@ -154,29 +154,144 @@ public class LocalStackContainerTests
         var eagerVariables = await EvaluateEnvironment(eager);
 
         await Assert.That(lazyVariables).DoesNotContainKey("SERVICES").And.DoesNotContainKey("EAGER_SERVICE_LOADING");
-        await Assert.That(lazy.Resource.EagerServices).IsEmpty();
+        await Assert.That(lazy.Resource.RequiredServices).IsEmpty();
         await Assert.That(lazy.Resource.HealthCheckRegistration!.Tags).Contains("lazy").And.DoesNotContain("eager");
         // A nonempty call replaces the earlier list; the empty call leaves it unchanged.
         await Assert.That(eagerVariables["SERVICES"]).IsEqualTo("sqs,dynamodb,s3");
         await Assert.That(eagerVariables["EAGER_SERVICE_LOADING"]).IsEqualTo("1");
-        await Assert.That(eager.Resource.EagerServices).IsEquivalentTo(["sqs", "dynamodb", "s3"], CollectionOrdering.Matching);
+        await Assert.That(eager.Resource.ResolveRequiredServiceKeys()).IsEquivalentTo(["sqs", "dynamodb", "s3"], CollectionOrdering.Matching);
         await Assert.That(eager.Resource.HealthCheckRegistration!.Tags).Contains("eager").And.DoesNotContain("lazy");
     }
 
     [Test]
-    [Arguments("")]
-    [Arguments(" ")]
-    [Arguments("sqs,sns")]
-    public async Task Eager_Services_Reject_Blank_Or_Comma_Names(string service)
+    [Arguments((AwsEmulatorService)999)]
+    [Arguments((AwsEmulatorService)(-1))]
+    public async Task Eager_Services_Reject_Undefined_Enum_Values(AwsEmulatorService invalid)
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var localStack = builder.AddLocalStack();
 
-        var exception = await Assert.That(() => localStack.WithEagerServices(LocalStackServices.Sqs, service))
-            .ThrowsExactly<ArgumentException>();
+        var exception = await Assert.That(() => localStack.WithEagerServices(AwsEmulatorService.Sqs, invalid))
+            .ThrowsExactly<ArgumentOutOfRangeException>();
 
         await Assert.That(exception!.ParamName).IsEqualTo("services");
-        await Assert.That(localStack.Resource.EagerServices).IsEmpty();
+        await Assert.That(localStack.Resource.RequiredServices).IsEmpty();
+    }
+
+    [Test]
+    public async Task Shared_Status_Key_Is_Required_Once()
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime()
+            .WithEagerServices(
+                AwsEmulatorService.Sqs,
+                AwsEmulatorService.Sqs,
+                AwsEmulatorService.Events,
+                AwsEmulatorService.EventBridge,
+                AwsEmulatorService.DynamoDb,
+                AwsEmulatorService.DynamoDbStreams);
+        await using var app = builder.Build();
+        await PublishBeforeStart(app);
+
+        var variables = await EvaluateEnvironment(localStack);
+
+        await Assert.That(variables["SERVICES"]).IsEqualTo("sqs,events,dynamodb,dynamodbstreams");
+        await Assert.That(variables["EAGER_SERVICE_LOADING"]).IsEqualTo("1");
+        await Assert.That(localStack.Resource.ResolveRequiredServiceKeys())
+            .IsEquivalentTo(["sqs", "events", "dynamodb", "dynamodbstreams"], CollectionOrdering.Matching);
+    }
+
+    [Test]
+    public async Task Replacing_Requirements_Updates_The_Effective_Set()
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime()
+            .WithEagerServices(AwsEmulatorService.Sqs)
+            .WithEagerServices(AwsEmulatorService.S3)
+            .WithEagerServices();
+        await using var app = builder.Build();
+        await PublishBeforeStart(app);
+
+        var variables = await EvaluateEnvironment(localStack);
+
+        await Assert.That(variables["SERVICES"]).IsEqualTo("s3");
+        await Assert.That(localStack.Resource.ResolveRequiredServiceKeys()).IsEquivalentTo(["s3"], CollectionOrdering.Matching);
+
+        var disabledBuilder = CreateRunBuilder();
+        var disabled = disabledBuilder.AddLocalStack("disabled", options => options.WithEnabled(false))
+            .WithEagerServices(AwsEmulatorService.Pinpoint)
+            .WithEagerServices((AwsEmulatorService)999);
+        await using var disabledApp = disabledBuilder.Build();
+        await PublishBeforeStart(disabledApp);
+
+        await Assert.That(disabled.Resource.RequiredServices).IsEmpty();
+        await Assert.That(disabled.Resource.HealthCheckRegistration).IsNull();
+    }
+
+    [Test]
+    [Arguments(false, AwsEmulatorService.Pinpoint, "Pinpoint")]
+    [Arguments(true, AwsEmulatorService.ApiGatewayV2, "ApiGatewayV2")]
+    public async Task Unmapped_Service_Fails_Before_Start_With_Zero_Provisioning(
+        bool legacy, AwsEmulatorService unmappedService, string expectedName)
+    {
+        var builder = CreateRunBuilder();
+        var localStack = builder.AddLocalStack("ls-unmapped").WithEagerServices(unmappedService);
+        if (legacy)
+        {
+            localStack.WithLegacyRuntime();
+        }
+
+        var template = builder.AddAWSCloudFormationTemplate("template", "not-read.template");
+        await using var app = builder.Build();
+
+        var error = await Assert.That(() => PublishBeforeStart(app)).ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message).Contains("ls-unmapped").And.Contains("LocalStack").And.Contains(expectedName);
+        await Assert.That(template.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();
+        await Assert.That(template.Resource.CloudFormationClient).IsNull();
+    }
+
+    [Test]
+    public async Task Current_Image_Tag_Matches_The_Bound_Service_Catalog()
+    {
+        var currentTag = (string?)typeof(LocalStackContainerImageTags)
+            .GetField(nameof(LocalStackContainerImageTags.Tag), BindingFlags.NonPublic | BindingFlags.Static)
+            ?.GetRawConstantValue();
+        var boundTag = (string?)typeof(LocalStackServiceCatalog)
+            .GetField(nameof(LocalStackServiceCatalog.CurrentImageTag), BindingFlags.NonPublic | BindingFlags.Static)
+            ?.GetRawConstantValue();
+
+        await Assert.That(currentTag).IsEqualTo(boundTag);
+    }
+
+    [Test]
+    public async Task Unmatched_Custom_Image_With_Eager_Services_Fails_Before_Start()
+    {
+        var builder = CreateRunBuilder();
+        builder.AddLocalStack("ls-custom")
+            .WithImageTag("custom-tag")
+            .WithEagerServices(AwsEmulatorService.Sqs);
+        await using var app = builder.Build();
+
+        var error = await Assert.That(() => PublishBeforeStart(app)).ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message).Contains("ls-custom").And.Contains("LocalStack").And.Contains("custom-tag");
+
+        var mirrorBuilder = CreateRunBuilder();
+        mirrorBuilder.AddLocalStack("ls-mirror")
+            .WithImageRegistry("mirror.example")
+            .WithEagerServices(AwsEmulatorService.Sqs);
+        await using var mirrorApp = mirrorBuilder.Build();
+        var mirrorError = await Assert.That(() => PublishBeforeStart(mirrorApp)).ThrowsExactly<DistributedApplicationException>();
+        await Assert.That(mirrorError!.Message).Contains("ls-mirror").And.Contains("mirror.example");
+
+        var digestBuilder = CreateRunBuilder();
+        digestBuilder.AddLocalStack("ls-digest")
+            .WithImageSHA256(new string('a', 64))
+            .WithEagerServices(AwsEmulatorService.Sqs);
+        await using var digestApp = digestBuilder.Build();
+        var digestError = await Assert.That(() => PublishBeforeStart(digestApp)).ThrowsExactly<DistributedApplicationException>();
+        await Assert.That(digestError!.Message).Contains("ls-digest").And.Contains("sha256:");
     }
 
     [Test]
@@ -229,8 +344,8 @@ public class LocalStackContainerTests
             static b => b.WithAuthToken(null!),
             static b => b.WithLegacyRuntime(),
             static b => b.WithEagerServices(null!),
-            static b => b.WithEagerServices(" ", "sqs,sns"),
-            static b => b.WithEagerServices(LocalStackServices.Sqs),
+            static b => b.WithEagerServices((AwsEmulatorService)999, AwsEmulatorService.Pinpoint),
+            static b => b.WithEagerServices(AwsEmulatorService.Sqs),
             static b => b.WithDockerSocket(),
             static b => b.WithLogLevel(LogLevel.Debug),
             static b => b.WithLogLevel(LogLevel.Critical),
@@ -244,7 +359,7 @@ public class LocalStackContainerTests
         await using var app = builder.Build();
         await PublishBeforeStart(app);
         await Assert.That(localStack.Resource.Annotations).IsEmpty();
-        await Assert.That(localStack.Resource.EagerServices).IsEmpty();
+        await Assert.That(localStack.Resource.RequiredServices).IsEmpty();
         await Assert.That(builder.Resources).DoesNotContain(localStack.Resource);
         await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
     }

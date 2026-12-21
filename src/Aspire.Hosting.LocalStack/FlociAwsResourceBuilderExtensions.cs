@@ -146,7 +146,8 @@ public static partial class FlociAwsResourceBuilderExtensions
         var healthCheckName = FlociHealthCheck.RegistrationName(resourceBuilder.Resource.Name);
         AwsEmulatorHealthClient.EnsureRegistered(builder.Services);
 
-        var endpoint = resourceBuilder.Resource.PrimaryEndpoint;
+        var resource = resourceBuilder.Resource;
+        var endpoint = resource.PrimaryEndpoint;
         var registration = new HealthCheckRegistration(
             healthCheckName,
             sp =>
@@ -160,7 +161,7 @@ public static partial class FlociAwsResourceBuilderExtensions
                 var baseUrl = endpoint.Url.TrimEnd('/');
                 var healthCheckUrl = new Uri($"{baseUrl}/_floci/init");
 
-                return new FlociHealthCheck(httpClientFactory, healthCheckUrl);
+                return new FlociHealthCheck(httpClientFactory, healthCheckUrl, resource.ResolveRequiredServiceKeys());
             },
             failureStatus: null,
             tags: ["floci"]);

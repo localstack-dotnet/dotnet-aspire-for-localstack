@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml;
+using LocalStack.Tools.Catalog;
 
 namespace LocalStack.Tools;
 
@@ -15,7 +16,7 @@ public static class ToolApp
     private const string UnitProject = "tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj";
     private const string AzureUnitProject = "tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests.csproj";
     private const string AzureIntegrationProject = "tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests.csproj";
-    private const string FlociAzureIntegrationFilter = "/*/*/FlociAzureIdentityAndAddressTests/*";
+    private const string FlociAzureIntegrationFilter = "/*/*/FlociAzure*/*";
 
     /// <summary>
     /// Runs the selected repository check, preserving diagnostics and nonzero failures.
@@ -33,6 +34,9 @@ public static class ToolApp
             var exitCode = args switch
             {
                 ["check-source"] => await CheckSourceAsync(root, cancellation.Token).ConfigureAwait(false),
+                ["check-catalog"] => await CheckCatalogAsync(root, cancellation.Token).ConfigureAwait(false),
+                ["update-catalog", var tag] => await UpdateCatalogAsync(root, tag, null, cancellation.Token).ConfigureAwait(false),
+                ["update-catalog", var tag, var expectedCommit] => await UpdateCatalogAsync(root, tag, expectedCommit, cancellation.Token).ConfigureAwait(false),
                 ["check-cdk-template"] => await CheckCdkTemplateAsync(root, cancellation.Token).ConfigureAwait(false),
                 ["check-export", var output] => await ExportContractVerification.RunAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["check-image-drift"] => await CheckImageDriftAsync(cancellation.Token).ConfigureAwait(false),
@@ -48,6 +52,8 @@ public static class ToolApp
                 _ => throw new ArgumentException("""
                     Usage:
                       check-source
+                      check-catalog
+                      update-catalog <tag> [<expected-commit>]
                       check-cdk-template
                       check-export <output>
                       check-image-drift
@@ -93,6 +99,23 @@ public static class ToolApp
         return await DockerHubReleaseDrift.CheckAsync(client, Console.Out, cancellationToken).ConfigureAwait(false);
     }
 
+    private static async Task<int> CheckCatalogAsync(string root, CancellationToken cancellationToken)
+    {
+        var exitCode = await CatalogTool.CheckAsync(root, cancellationToken).ConfigureAwait(false);
+        await Console.Out.WriteLineAsync("Verified catalog pin, Floci visibility inputs, and generated service files offline.".AsMemory(), cancellationToken).ConfigureAwait(false);
+        return exitCode;
+    }
+
+    private static async Task<int> UpdateCatalogAsync(string root, string tag, string? expectedCommit, CancellationToken cancellationToken)
+    {
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true };
+        using var client = new HttpClient(handler);
+        CatalogTool.ConfigureDefaultHttpClient(client);
+        var exitCode = await CatalogTool.UpdateAsync(root, tag, client, cancellationToken, expectedCommit).ConfigureAwait(false);
+        await Console.Out.WriteLineAsync($"Updated catalog pin and generated service files to {tag}.".AsMemory(), cancellationToken).ConfigureAwait(false);
+        return exitCode;
+    }
+
     private static async Task<int> CheckSourceAsync(string root, CancellationToken cancellationToken)
     {
         // Slopwatch 0.5.0 ignores failOn, exclude and excludePatterns in config. Remove this wrapper
@@ -101,7 +124,12 @@ public static class ToolApp
         var info = ProcessRunner.Create("dotnet", root,
             ["slopwatch", "analyze", "--fail-on", "warning", "--exclude", "external/**,artifacts/**,**/bin/**,**/obj/**,**/node_modules/**"]);
         var result = await ProcessRunner.RunAsync(info, null, null, echo: true, cancellationToken).ConfigureAwait(false);
-        return result.ExitCode;
+        if (result.ExitCode != 0)
+        {
+            return result.ExitCode;
+        }
+
+        return await CheckCatalogAsync(root, cancellationToken).ConfigureAwait(false);
     }
 
     private static bool IsCheckFailure(Exception error) =>

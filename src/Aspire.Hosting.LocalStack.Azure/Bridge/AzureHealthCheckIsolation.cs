@@ -19,21 +19,32 @@ internal static class AzureHealthCheckIsolation
         ArgumentNullException.ThrowIfNull(replacementFactory);
 
         services.PostConfigure<HealthCheckServiceOptions>(options =>
-        {
-            var existing = options.Registrations.FirstOrDefault(
-                registration => string.Equals(registration.Name, healthCheckName, StringComparison.Ordinal));
-            if (existing is null)
-            {
-                return;
-            }
+            ReplaceRegistration(options, healthCheckName, replacementFactory));
+    }
 
-            options.Registrations.Remove(existing);
-            options.Registrations.Add(new HealthCheckRegistration(
-                existing.Name,
-                replacementFactory,
-                existing.FailureStatus,
-                existing.Tags,
-                existing.Timeout));
-        });
+    internal static bool ReplaceRegistration(
+        HealthCheckServiceOptions options,
+        string healthCheckName,
+        Func<IServiceProvider, IHealthCheck> replacementFactory)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(healthCheckName);
+        ArgumentNullException.ThrowIfNull(replacementFactory);
+
+        var existing = options.Registrations.FirstOrDefault(
+            registration => string.Equals(registration.Name, healthCheckName, StringComparison.Ordinal));
+        if (existing is null)
+        {
+            return false;
+        }
+
+        options.Registrations.Remove(existing);
+        options.Registrations.Add(new HealthCheckRegistration(
+            existing.Name,
+            replacementFactory,
+            existing.FailureStatus,
+            existing.Tags,
+            existing.Timeout));
+        return true;
     }
 }

@@ -265,13 +265,19 @@ public sealed class RuntimeToolingTests : IDisposable
     }
 
     [Test]
+    public async Task Step_Limit_Leaves_Room_For_The_Build_After_The_Session_Limit()
+    {
+        await Assert.That(RuntimeRunner.StepLimit - RuntimeRunner.SessionLimit).IsGreaterThanOrEqualTo(TimeSpan.FromMinutes(10));
+    }
+
+    [Test]
     public async Task Runs_Dotnet_Test_Directly_With_The_Standard_Session_Timeout()
     {
         var exitCode = await RunFixtureAsync(async (info, _) =>
         {
             await Assert.That(info.FileName).IsEqualTo("dotnet");
             await Assert.That(info.ArgumentList[0]).IsEqualTo("test");
-            await Assert.That(info.ArgumentList[info.ArgumentList.IndexOf("--timeout") + 1]).IsEqualTo("20m");
+            await Assert.That(info.ArgumentList[info.ArgumentList.IndexOf("--timeout") + 1]).IsEqualTo("45m");
             await EmitReportsAsync(info);
             return (0, string.Empty);
         });

@@ -1,6 +1,7 @@
 // ReSharper disable CheckNamespace
 
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Floci;
 using Microsoft.Extensions.Logging;
 
@@ -71,5 +72,39 @@ public static partial class FlociAwsResourceBuilderExtensions
         return builder
             .WithVolume(name ?? VolumeNameGenerator.Generate(builder, "data"), FlociConfigurationKeys.DataDirectory)
             .WithEnvironment(FlociConfigurationKeys.StorageMode, FlociConfigurationKeys.StorageModePersistent);
+    }
+
+    /// <summary>Requires the named AWS services to be enabled on Floci before the resource reports healthy.</summary>
+    /// <param name="builder">The Floci resource builder.</param>
+    /// <param name="services">AWS services from <see cref="AwsEmulatorService"/> to verify as enabled in Floci's status endpoint.</param>
+    /// <returns>The Floci resource builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/> on an enabled resource.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An element of <paramref name="services"/> is not a defined <see cref="AwsEmulatorService"/> value on an enabled resource.</exception>
+    /// <remarks>
+    /// Floci enables services at boot rather than lazy-loading them, so this method writes no service-loading environment
+    /// variables and keeps unrelated services enabled. After <c>/_floci/init</c> reports ready, the health check also
+    /// verifies that every mapped external status key in <c>/_floci/health</c> reports <c>running</c> (enabled).
+    /// Services that Floci does not list, services hidden from <c>/_floci/health</c> (such as <see cref="AwsEmulatorService.Sts"/>),
+    /// and unmatched Floci images are rejected before startup. A nonempty call replaces the previous list; an empty call
+    /// leaves it unchanged. On a disabled resource the call does nothing.
+    /// </remarks>
+    [AspireExport("withFlociEagerServices", MethodName = "withEagerServices")]
+    public static IResourceBuilder<FlociAwsResource> WithEagerServices(
+        this IResourceBuilder<FlociAwsResource> builder, params AwsEmulatorService[] services)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (!builder.Resource.IsEnabled)
+        {
+            return builder;
+        }
+
+        FlociServiceRequirements.ValidateArguments(services);
+
+        if (services.Length > 0)
+        {
+            builder.Resource.SetRequiredServices([.. services]);
+        }
+
+        return builder;
     }
 }

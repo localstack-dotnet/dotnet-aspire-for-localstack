@@ -221,7 +221,7 @@ public static partial class LocalStackResourceBuilderExtensions
                 var baseUrl = endpoint.Url.TrimEnd('/');
                 var healthCheckUrl = new Uri($"{baseUrl}{Constants.LocalStackHealthPath}");
 
-                return new LocalStackHealthCheck(httpClientFactory, healthCheckUrl, resource.EagerServices);
+                return new LocalStackHealthCheck(httpClientFactory, healthCheckUrl, resource.ResolveRequiredServiceKeys());
             },
             failureStatus: null,
             tags: ["localstack", "lazy"]);

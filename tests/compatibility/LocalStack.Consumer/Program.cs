@@ -40,7 +40,7 @@ if (disabledByOption is null || disabledByOption.Resource.IsEnabled
     return 4;
 }
 
-disabledByOption.WithEagerServices(LocalStackServices.Sqs);
+disabledByOption.WithEagerServices(AwsEmulatorService.Sqs);
 
 var parameter = builder.AddParameter("activation", () => "synthetic-consumer-probe", secret: true);
 var enabled = builder.AddLocalStack("enabled", options => options.WithEnabled(true).WithRegion("us-east-1").WithCredentials("test", "test"))
@@ -50,7 +50,7 @@ var enabled = builder.AddLocalStack("enabled", options => options.WithEnabled(tr
     .WithLifetime(ContainerLifetime.Session)
     .WithLogLevel(LogLevel.Information)
     .WithEnvironment("CONSUMER_PROBE", "1");
-enabled.WithEagerServices(LocalStackServices.Sqs);
+enabled.WithEagerServices(AwsEmulatorService.Sqs);
 if (!enabled.Resource.IsEnabled)
 {
     return 5;
