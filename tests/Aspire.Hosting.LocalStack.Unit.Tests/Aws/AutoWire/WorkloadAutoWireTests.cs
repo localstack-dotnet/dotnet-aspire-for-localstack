@@ -432,7 +432,7 @@ public class WorkloadAutoWireTests
     }
 
     [Test]
-    [NotInParallel("Jsii")]
+    [NotInParallel(["Jsii", "AwsSdkPipelineCustomizer", "AwsSdkCredentialsGenerators"])]
     [Arguments(false)]
     [Arguments(true)]
     public async Task Prebuilt_Containers_Sharing_A_Cdk_Stack_AutoWire_Only_Actual_Consumers(bool containersBeforeStack)
@@ -482,6 +482,7 @@ public class WorkloadAutoWireTests
         var constructOutputKey = construct.GetOutput("ConstructQueueUrl", q => q.QueueUrl).Name;
         SetOutputs(stack.Resource, ("QueueUrl", resolvedOutput), (constructOutputKey, resolvedOutput));
 
+        using var processHooks = new CdkProcessHooksScope();
         await using var app = await StartAsync(builder, localStack);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
