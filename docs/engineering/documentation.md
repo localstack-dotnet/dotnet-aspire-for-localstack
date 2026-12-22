@@ -1,6 +1,6 @@
 # Documentation ownership
 
-Date: 2026-11-05
+Date: 2026-12-22
 
 This repository must explain current behavior and accepted decisions without access to a private archive. Each current fact has one owner. Other documents may summarize a fact for their own reader and link to that owner; they must not become a second place to maintain the rule.
 
@@ -8,6 +8,8 @@ This repository must explain current behavior and accepted decisions without acc
 
 | Question | Current owner |
 | --- | --- |
+| What is the product, and when is it done? | [Vision](../VISION.md); only the maintainer changes it |
+| Which capability works on which backend, and what proves it? | [Feature table](../feature-table.md) |
 | How do agents work here, and where do they look first? | [`AGENTS.md`](../../AGENTS.md); `CLAUDE.md` and native skill relays only point to it |
 | How do we write hosting and build code or evolve the public API? | [Coding style](coding-style.md) |
 | What should a test prove, including backend and composition scenarios? | [Testing style](testing-style.md) |
@@ -49,6 +51,7 @@ Canon here cites private evidence by date and title, for example: internal evide
 - Prefer the existing natural owner to a new document.
 - Moving documentation is relocation, not summarization: keep unique claims, dates, commits, measurements, and rejected alternatives in their new owner or in dated evidence before deleting the old text.
 - Code comments and XML docs stand on their own, without reaching for a spec, plan, phase, or file path.
+- Write short, plain sentences. Describe the current state, not its history. Keep a table cell to a phrase; a paragraph belongs below the table.
 - Write for the reader who needs the fact. Explain consumer-visible behavior and
   migration in the README, configuration guide, or changelog as appropriate. Do not
   ask consumers to read upstream source to know how this package behaves.

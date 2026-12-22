@@ -15,6 +15,8 @@ closing condition; an unnecessary or unproven hunk is not debt just because it p
 | A hand-written Aspire CLI setup step alongside a supported manifest or SDK mechanism | Use the declared tool and standard setup path. Show a cold build reaches the supported install or discovery path. If it fails, reproduce the failure before proposing a workaround. |
 | A test project declared as an AppHost through `IsAspireHost`, then using `ASPIRE_SUPPRESS_CLI_RUN_HOOK` to silence the resulting hook | Use a fixture whose role matches its purpose. Verify MSBuild's evaluated role, the affected build, and the lifecycle behavior the test exercises. |
 | A block of the same attributes repeated on every `ProjectReference` | Determine which metadata is required. Apply common defaults at the owning scope and compare evaluated items and affected build outputs. |
+| A test repeats what another test, the compiler, or an API baseline already checks | Break the behavior once and name the check that fails. If another one fails too, delete the repeated test. |
+| A plan, task, or question code in a comment or test name | Say the reason itself, in words a reader without the plan understands. |
 | Tests disappear with no explanation or an assertion stops checking the outcome | Account for each test by name, show the surviving assertion or replacement execution, and follow the review and approval rules in [workflow](workflow.md#scope-and-review-a-change). |
 | An error is swallowed, a fallback hides failed routing, or cancellation is discarded | Show a failure or cancellation reaching its caller and verify that the disallowed side effect never occurs. |
 | A new abstraction or public claim has no caller, observable contract, or evidence | Trace it to a real use case and show the exercised behavior. Remove it if it adds no behavior or information. |
@@ -41,6 +43,27 @@ if it meets all four [level 4 deviation conditions](workflow.md#handle-deviation
 4. **Evidence.** Identify the assertion, evaluated setting, or consumer run that would
    fail if the change were wrong. Look for disappearing tests, missing case totals, and
    diagnostics hidden by catch blocks, skips, or suppressions.
+5. **Deletion.** Ask what this diff makes unnecessary, and what in it could go. A finding
+   that asks for one more guard or test names the realistic failure it prevents.
+
+## Gardening
+
+Slop grows back from the instruction that asks for it. After each wave of work, and after
+every release, make one pass over the commits, the review findings, and the tests added:
+
+1. A mistake that happened twice is a class. Fix the class, not the instance.
+2. Use the strongest means that works: remove the second way of doing it; then a type or an
+   analyzer; then a repository check whose message names the fix; then a test. Prose comes
+   last, because nothing fails when somebody skips it.
+3. Show that a new check fails on the real mistake.
+4. Delete the prose that a check now enforces.
+5. Find the instruction that asked for the slop (a template, a brief, a rule here) and change it.
+
+The project lead owns this pass and reports how much the tests grew and why.
+
+Before tests are deleted in bulk, two independent readers judge each one. Only a test that
+both would delete is a candidate. With all deletions applied, break the behavior each group
+protected: when no other check fails at its assertion, the best test of the group stays.
 
 ## Suppression policy
 

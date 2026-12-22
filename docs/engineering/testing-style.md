@@ -1,6 +1,35 @@
 # Testing style
 
-## 1. Treat test infrastructure as code
+## 1. A test protects the product
+
+A test protects product behavior or a failure that happened. If nobody can name the defect
+that would go unnoticed without it, do not write it, and delete it where it exists.
+
+Prove every change, but do not keep every proof as a test. A new test stays only when it
+catches a real defect that nothing else catches: not the compiler, an analyzer, a recorded
+API baseline, or another test. "No new test" is a valid result when the pull request says
+how the change was proven. When a test is needed:
+
+- extend an existing test, or add a case to it, before writing a new one;
+- test a behavior at one layer, the cheapest one that shows the defect;
+- test a rule that both backends share once, and repeat it per backend only where the
+  product code or the emulator differs.
+
+The last check for one of these always stays:
+
+- the public API, the TypeScript and Go exports, and the package contents;
+- the environment variables and connection strings a workload receives;
+- that nothing silently reaches the real cloud;
+- secrets and their redaction;
+- cancellation and the release of what we start;
+- a refusal with a message for the user.
+
+Do not test Aspire, the AWS SDK, or an emulator for their own sake. Do not pin a known
+limitation: a test that fails only when behavior improves protects nothing. Test a test
+helper only if it could silently give a wrong result, such as a guard that passes without
+checking anything.
+
+### Treat test infrastructure as code
 
 Use TUnit on Microsoft.Testing.Platform. Name a scenario for the consumer behavior it
 protects. Derive expected endpoints, identities, errors, and side effects from the contract.
@@ -129,6 +158,8 @@ which runs on every supported operating system.
 
 ## 7. Never accept false evidence
 
+- No test that repeats, one key or one argument at a time, what an exact comparison
+  already checks.
 - No bulk inline fixture dumps, expected values harvested from the code under test,
   or assertions that only report `false` when the actual value would explain the failure.
 - No test that depends on another test's state, a developer's environment, fixed sleeps
@@ -142,6 +173,9 @@ which runs on every supported operating system.
 
 ## 8. Show that a test detects the wrong behavior
 
+This is how you prove a change. The proof belongs in the pull request; only a test that
+section 1 justifies stays in the repository.
+
 For a critical rule that changes, run a named test against the pre-fix implementation
 or a small intentional mutation, then against the real change. Alter the behavior
 the assertion is meant to detect, such as reversing configuration precedence or
@@ -154,8 +188,3 @@ Repeat on each shipped target the rule affects. A mutant that fails to compile, 
 fixture that cannot start, or a zero-test run is not a behavioral proof. Verify the
 unmodified change passes and no mutation remains in the diff. Review enforces proof
 quality; the repository does not require a mutation runner or score.
-
-The [analyzer policy](quality-gates.md#analyzer-policy) and
-[package and runtime evidence](quality-gates.md#package-and-runtime-evidence) explain
-which checks are automated. Review enforces fixture design, layout, isolation and
-cleanup, test data, appropriate doubles, and assertion strength.
