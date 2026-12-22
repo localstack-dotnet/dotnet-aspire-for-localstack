@@ -50,9 +50,10 @@ Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `ref
 - Define target frameworks, tool/package versions and release conventions once, in the file that owns them. Read evaluated MSBuild values rather than duplicating them in tests or CI.
 - Keep repository build, test and evidence logic in `tools/LocalStack.Tools`. Workflows select events and permissions, call the tool and publish its results; shared runner setup belongs in one composite action.
 - Prefer documented .NET and Aspire mechanisms. Add a workaround only after reproducing the root cause; cite the upstream source/issue and state when it can be removed.
-- A test protects product behavior or a failure that happened. If nobody can name the defect that would go unnoticed without it, do not write it, and delete it where it exists ([testing style](docs/engineering/testing-style.md#1-a-test-protects-the-product)).
-- For each removed test, name it in the PR with the defect it caught and what catches that defect now. Restore coverage for surviving contracts.
-- Every review also answers "what can be deleted?".
+- A test protects product behavior or a failure that happened. If nobody can name the defect that would go unnoticed without it, do not write it ([testing style](docs/engineering/testing-style.md#1-a-test-protects-the-product)).
+- Never delete, merge, shorten, skip or weaken an existing test, or test infrastructure, unless the maintainer approved that test by name. That another test also catches the defect is no reason. Tell the maintainer which tests you would remove, who wrote them and when, and what each one catches.
+- For each removed test, name it in the PR with the approval, the defect it caught, and what catches that defect now.
+- Every review also asks which code, prose, or configuration in the diff is unnecessary, and whether the diff removes or weakens a test.
 - Use declared release conventions instead of hard-coding branch names in workflow logic. Do not change an existing publication or trust boundary without an explicit owner decision.
 - A green CI run is not acceptance. Review every diff against these standards before merging.
 
