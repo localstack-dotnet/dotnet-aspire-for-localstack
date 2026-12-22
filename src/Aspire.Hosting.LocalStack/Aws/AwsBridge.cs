@@ -49,7 +49,7 @@ internal static partial class AwsBridge
         // The subscriber rejects a stack added after the sweep. It must run before Aspire.Hosting.AWS starts to provision
         // the model, and Aspire calls subscribers in registration order.
         var provisioning = services.FirstOrDefault(service =>
-            service.ServiceType == typeof(IDistributedApplicationEventingSubscriber) && !service.IsKeyedService
+            service.ServiceType == typeof(IDistributedApplicationEventingSubscriber)
             && service.ImplementationType?.Assembly == typeof(IAWSResource).Assembly);
         services.Insert(provisioning is null ? services.Count : services.IndexOf(provisioning),
             ServiceDescriptor.Singleton<IDistributedApplicationEventingSubscriber, AwsWorkloadAutoWireSubscriber>());

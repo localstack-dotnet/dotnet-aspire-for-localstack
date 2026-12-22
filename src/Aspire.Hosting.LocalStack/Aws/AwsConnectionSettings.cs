@@ -136,8 +136,7 @@ internal static class AwsConnectionSettings
         variables[AwsSdkSettings.Ec2MetadataDisabled] = bool.TrueString.ToLowerInvariant();
 
         // A workload without the emulator endpoint may have its own. Its explicit choice to ignore endpoints stays.
-        if (Spellings(variables, AwsSdkSettings.IgnoreConfiguredEndpointUrls, IgnoresKeyCase(context, profiles))
-            .All(key => variables.GetValueOrDefault(key) is null))
+        if (IgnoreEndpointSpellings(variables, IgnoresKeyCase(context, profiles)).All(key => variables.GetValueOrDefault(key) is null))
         {
             KeepEndpointsInForce(variables);
         }
@@ -194,7 +193,7 @@ internal static class AwsConnectionSettings
     private static async Task RejectIgnoredEndpointsAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator,
         AwsConnectionStyle style, bool ignoresKeyCase)
     {
-        foreach (var key in Spellings(context.EnvironmentVariables, AwsSdkSettings.IgnoreConfiguredEndpointUrls, ignoresKeyCase))
+        foreach (var key in IgnoreEndpointSpellings(context.EnvironmentVariables, ignoresKeyCase))
         {
             await RejectEnabledAsync(context, key, emulator, style,
                 "makes AWS SDKs ignore the emulator endpoint and call real AWS").ConfigureAwait(false);
@@ -216,6 +215,13 @@ internal static class AwsConnectionSettings
     private static string[] Spellings(Dictionary<string, object> variables, string key, bool ignoresKeyCase) => ignoresKeyCase
         ? [.. variables.Keys.Where(candidate => string.Equals(candidate, key, StringComparison.OrdinalIgnoreCase))]
         : [key];
+
+    /// <summary>The names under which the workload tells an AWS SDK to ignore endpoints, for the environment and .NET configuration.</summary>
+    private static string[] IgnoreEndpointSpellings(Dictionary<string, object> variables, bool ignoresKeyCase) =>
+    [
+        .. Spellings(variables, AwsSdkSettings.IgnoreConfiguredEndpointUrls, ignoresKeyCase),
+        .. variables.Keys.Where(static key => AwsSdkSettings.IsSameConfigurationKey(key, AwsSdkSettings.IgnoreConfiguredEndpointUrlsConfig)),
+    ];
 
     private static async Task ValidateAndCanonicalizeGlobalEndpointAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator,
         bool ignoresKeyCase)

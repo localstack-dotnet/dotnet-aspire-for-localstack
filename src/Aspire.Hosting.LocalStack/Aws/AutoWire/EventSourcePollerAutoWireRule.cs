@@ -36,7 +36,7 @@ internal sealed class EventSourcePollerAutoWireRule : IAwsAutoWireRule
             // An explicit empty value stops the poller from reusing a session token inherited from the AppHost.
             variables[AwsSdkSettings.SessionToken] = identity.SessionToken ?? string.Empty;
 
-            // The poller's AWS SDK reads only AWS_REGION, so an inherited value would select the signing region.
+            // The poller's AWS SDK reads AWS_REGION and not AWS_DEFAULT_REGION, so an inherited value would select the signing region.
             variables[AwsSdkSettings.Region] = identity.Region;
             variables[AwsSdkSettings.DefaultRegion] = identity.Region;
             profiles.Mask(variables);

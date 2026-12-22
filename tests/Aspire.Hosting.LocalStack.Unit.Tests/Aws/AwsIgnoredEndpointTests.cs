@@ -7,6 +7,8 @@ public class AwsIgnoredEndpointTests
     [Arguments(AwsConnectionStyle.LocalStackClient, "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", false)]
     [Arguments(AwsConnectionStyle.AwsSdk, "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", false)]
     [Arguments(AwsConnectionStyle.AwsSdk, "Aws_Ignore_Configured_Endpoint_Urls", true)]
+    [Arguments(AwsConnectionStyle.AwsSdk, "AWS__IgnoreConfiguredEndpointUrls", false)]
+    [Arguments(AwsConnectionStyle.LocalStackClient, "aws:ignoreConfiguredEndpointUrls", false)]
     public async Task Style_With_The_Emulator_Endpoint_Rejects_The_Setting(AwsConnectionStyle style, string key, bool ignoresNativeKeyCase)
     {
         var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => EvaluateWorkerAsync(style, key, ignoresNativeKeyCase));
@@ -21,6 +23,37 @@ public class AwsIgnoredEndpointTests
         var variables = await EvaluateWorkerAsync(AwsConnectionStyle.Contained, "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", ignoresNativeKeyCase: false);
 
         await Assert.That(variables["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"]).IsEqualTo("true");
+    }
+
+    [Test]
+    public async Task Setting_Without_A_Value_Does_Not_Let_An_Inherited_One_Through()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AwsConnectionSettingsTests.AddEmulator(builder, sessionToken: null);
+        var worker = builder.AddExecutable("worker", "not-run", ".")
+            .WithEnvironment("AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", builder.AddParameter("unset").AsOptional());
+        await using var app = await AutoWiredAppHost.StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"]).IsEqualTo("false");
+    }
+
+    [Test]
+    [Arguments(AwsConnectionStyle.AwsSdk)]
+    [Arguments(AwsConnectionStyle.Contained)]
+    public async Task Inherited_Configuration_Setting_Is_Switched_Off_On_A_Host_Process(AwsConnectionStyle style)
+    {
+        const string inheritedKey = "AWS__IgnoreConfiguredEndpointUrls";
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.Services.AddSingleton(new AwsProfileEnvironment(static () => [inheritedKey]));
+        var localStack = AwsConnectionSettingsTests.AddEmulator(builder, sessionToken: null);
+        var worker = builder.AddExecutable("worker", "not-run", ".").WithAwsConnectionStyle(style);
+        await using var app = await AutoWiredAppHost.StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables[inheritedKey]).IsEqualTo("false");
     }
 
     private static async Task<IReadOnlyDictionary<string, string>> EvaluateWorkerAsync(AwsConnectionStyle style, string key, bool ignoresNativeKeyCase)

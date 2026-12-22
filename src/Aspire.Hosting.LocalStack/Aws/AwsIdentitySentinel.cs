@@ -51,7 +51,7 @@ internal sealed class AwsIdentitySentinel(Func<ImmutableArray<AwsIdentitySentine
         {
             throw new DistributedApplicationException(
                 $"CloudFormation or CDK stack '{stack.Name}' was added after the AWS cloud emulator '{emulator.Name}' wired the AppHost model, " +
-                "so Aspire.Hosting.AWS would provision it in the configured AWS account instead of the emulator. " +
+                "so Aspire.Hosting.AWS could provision it in the configured AWS account instead of the emulator. " +
                 "Declare the stack before the AppHost is built.");
         }
     }
@@ -147,13 +147,17 @@ internal sealed class AwsIdentitySentinel(Func<ImmutableArray<AwsIdentitySentine
         return false;
     }
 
+    private static bool IsEndpointKey(string key) =>
+        AwsConnectionSettings.IsEndpointKey(key, NativeEnvironmentComparison)
+        || AwsSdkSettings.IsSameConfigurationKey(key, AwsSdkSettings.ServiceUrlConfig);
+
     private static ImmutableArray<AppHostEndpoint> ReadAppHostEndpoints()
     {
         var endpoints = ImmutableArray.CreateBuilder<AppHostEndpoint>();
         var environment = Environment.GetEnvironmentVariables();
         foreach (string key in environment.Keys)
         {
-            if (AwsConnectionSettings.IsEndpointKey(key, NativeEnvironmentComparison) && environment[key] is string endpoint)
+            if (IsEndpointKey(key) && environment[key] is string endpoint)
             {
                 endpoints.Add(new(key, IsRealAwsHost(ParseEndpoint(endpoint))));
             }
@@ -181,7 +185,7 @@ internal sealed class AwsIdentitySentinel(Func<ImmutableArray<AwsIdentitySentine
 
             foreach (var (key, value) in variables)
             {
-                if (AwsConnectionSettings.IsEndpointKey(key, NativeEnvironmentComparison) && IsRealAwsHost(LiteralEndpoint(value)))
+                if (IsEndpointKey(key) && IsRealAwsHost(LiteralEndpoint(value)))
                 {
                     throw new DistributedApplicationException(
                         $"Resource '{resource.Name}' sets '{key}' to a real AWS endpoint while the emulator is enabled. " +

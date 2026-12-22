@@ -1,11 +1,10 @@
 namespace Aspire.Hosting.LocalStack.Aws;
 
-/// <summary>Masks profile selections in a model and in the AppHost environment that its host processes inherit.</summary>
+/// <summary>
+/// Masks profile selections in a model, and the settings in the AppHost environment that would take its host processes to real AWS.
+/// </summary>
 internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheritedNames, bool? ignoresNativeKeyCase = null)
 {
-    private static readonly string ProfileConfigurationKey = NormalizeConfigurationKey(AwsSdkSettings.ProfileConfig);
-    private static readonly string LegacyProfileConfigurationKey = NormalizeConfigurationKey(AwsSdkSettings.LegacyProfileConfig);
-
     internal static AwsProfileEnvironment Process { get; } = new(static () => Environment.GetEnvironmentVariables().Keys.Cast<string>());
 
     /// <summary>Whether native environment variable names are case-insensitive, as on Windows.</summary>
@@ -16,9 +15,17 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
     {
         // The configuration provider folds case and maps "__" to ":", but the process may inherit distinct spellings.
         // Empty each spelling so provider precedence does not depend on environment enumeration order.
-        foreach (var key in variables.Keys.Concat(readInheritedNames()).Where(IsProfileKey).ToArray())
+        string[] inheritedNames = [.. readInheritedNames()];
+        foreach (var key in variables.Keys.Concat(inheritedNames).Where(IsProfileKey).ToArray())
         {
             variables[key] = string.Empty;
+        }
+
+        // A value in the model is the workload's own choice.
+        foreach (var key in inheritedNames.Where(name =>
+            AwsSdkSettings.IsSameConfigurationKey(name, AwsSdkSettings.IgnoreConfiguredEndpointUrlsConfig)))
+        {
+            variables.TryAdd(key, bool.FalseString.ToLowerInvariant());
         }
 
         variables[AwsSdkSettings.Profile] = string.Empty;
@@ -39,14 +46,9 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
     private bool IsProfileKey(string key) =>
         (IgnoresNativeKeyCase && string.Equals(key, AwsSdkSettings.Profile, StringComparison.OrdinalIgnoreCase)) || IsConfigurationKey(key);
 
-    /// <summary>Whether .NET configuration, which ignores case and reads "__" as ":", takes a profile from the key.</summary>
-    internal static bool IsConfigurationKey(string key)
-    {
-        // NETCore.Setup binds both the current and legacy configuration keys to AWSOptions.Profile.
-        var configurationKey = NormalizeConfigurationKey(key);
-        return string.Equals(configurationKey, ProfileConfigurationKey, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(configurationKey, LegacyProfileConfigurationKey, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string NormalizeConfigurationKey(string key) => key.Replace("__", ":", StringComparison.Ordinal);
+    /// <summary>Whether .NET configuration takes a profile from the key.</summary>
+    /// <remarks>NETCore.Setup binds both the current and legacy configuration keys to AWSOptions.Profile.</remarks>
+    internal static bool IsConfigurationKey(string key) =>
+        AwsSdkSettings.IsSameConfigurationKey(key, AwsSdkSettings.ProfileConfig)
+        || AwsSdkSettings.IsSameConfigurationKey(key, AwsSdkSettings.LegacyProfileConfig);
 }
