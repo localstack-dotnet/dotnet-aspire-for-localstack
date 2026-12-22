@@ -12,11 +12,11 @@ enforces that the selected checks match the risk and the claim.
 ## Analyzer policy
 
 The shared [build properties](../../Directory.Build.props) turn on nullable analysis,
-the SDK analyzer set and build-enforceable code style, and escalate compiler warnings
-and code-analysis warnings. `AnalysisLevel` follows the selected SDK; read
-[`global.json`](../../global.json) for SDK selection rather than assuming a separate
-numeric analysis-level pin. The project imports bring in .NET analyzers, Visual Studio
-Threading, Banned API, Roslynator (including formatting), Sonar, and Meziantou analyzers;
+the SDK analyzer set and build-enforceable code style, and escalate compiler,
+code-analysis and MSBuild warnings. `AnalysisLevel` is a number, so an SDK roll-forward
+does not turn on new rules; raise it in its own change. The project imports bring in .NET
+analyzers, Visual Studio Threading, Banned API, Roslynator (including formatting), Sonar,
+and Meziantou analyzers;
 [central package management](../../Directory.Packages.props) owns their versions.
 [`.editorconfig`](../../.editorconfig) owns rule severity, style, and path overrides.
 [`BannedSymbols.txt`](../../BannedSymbols.txt) supplies the configured banned APIs.
@@ -186,12 +186,22 @@ CloudFormation, CDK, Lambda and the Floci alternative. Verify the legacy AppHost
 section warns once without applying its values. This breaking release does not
 require removed 13.x signatures to keep working.
 
-The [public API contract tests](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Core/PublicApiCompatibilityTests.cs)
-check selected signatures and metadata, including that the 13.x APIs removed in 17.0
-stay removed. The
-[packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) verifies
-the packed archive (`AllTargetFrameworks` assets, required files, and `.nuspec`
-dependencies excluding `LocalStack.Client` and `Aspire.Hosting.Azure`), builds the
+The complete public API of each package is a reviewed text file:
+[AWS](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Core/PublicApi.approved.txt) and
+[Azure](../../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Core/PublicApi.approved.txt).
+`PublicApiBaselineTests` compares it with the built assembly on both target frameworks and
+prints the difference. For an intended change, copy the received file that the failure
+names over the approved file and review the diff. `dotnet pack` also runs package
+validation, which rejects an API that one target framework has and a later one lacks.
+
+The [archive check](../../tools/LocalStack.Tools/PackageVerification.cs) verifies the packed
+archive: `AllTargetFrameworks` assets, required files, tags and the exact set of dependencies.
+CI runs it for the AWS package in `check-export` and on the archive it publishes. It runs it
+for the Azure package with `check-azure-package`, which packs into a temporary directory and
+publishes nothing.
+
+The [packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) runs the
+archive check, builds the
 [17.0 consumer fixture](../../tests/compatibility/LocalStack.Consumer/Program.cs) against the
 packed candidate with the fixture's own SDK and C# version, checks the resolved assemblies
 in `project.assets.json` and the output directory, and runs the consumer against a running
@@ -201,16 +211,16 @@ legacy emulator for config- and option-disabled handles, native container APIs,
 must fail. The fixture also declares a typed service requirement (`AwsEmulatorService.Sqs`).
 There is no
 binary baseline until 17.0.0 is stable, so no check runs a caller compiled against an
-earlier release. Neither check sweeps the entire previous-release surface or exercises
+earlier release. No check sweeps the entire previous-release surface or exercises
 both assets at runtime. Review enforces the extra comparisons needed for broader claims.
 Do not call a package compatible with a runtime or consumer path that was not exercised.
 
 Run `dotnet tools/localstack-tool.cs -- check-export <new-output-directory>` to verify
-the packed candidate's `polyglot` tag and its TypeScript and Go API exports.
+the packed candidate's archive and its TypeScript and Go API exports.
 The check compares the public C# graph with each language's projected API,
 including foreign enum declarations and the options on each entry point. It
-also checks required capability IDs and each generic extension's exported
-targets against the [approved snapshot](../../tools/LocalStack.Tools/ExportContractTargets.json).
+also compares the exact set of capability IDs and each generic extension's exported
+targets with the [approved snapshot](../../tools/LocalStack.Tools/ExportContractTargets.json).
 When an Aspire upgrade or an export change alters the snapshot, review the
 actual export and list the snapshot changes in the pull request.
 
