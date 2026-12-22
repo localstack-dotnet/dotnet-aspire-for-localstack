@@ -59,11 +59,8 @@ public class EventSourcePollerAutoWireRuleTests
         var localStack = builder.AddLocalStack("localstack",
             options => options.WithRegion("eu-central-1").WithCredentials("synthetic-id", "synthetic-key", sessionToken)).WithLegacyRuntime();
         var poller = AddPoller(builder, AwsUpstreamTypes.SqsEventSourceResource, "sqs-poller");
-        await using var app = builder.Build();
 
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
-        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+        var variables = await StartAndEvaluateAsync(builder, localStack, poller);
 
         await Assert.That(variables).IsEquivalentTo(new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -87,11 +84,8 @@ public class EventSourcePollerAutoWireRuleTests
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = builder.AddLocalStack("localstack", options => options.WithRegion("eu-central-1")).WithLegacyRuntime();
         var poller = AddPoller(builder, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "ddb-poller");
-        await using var app = builder.Build();
 
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
-        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+        var variables = await StartAndEvaluateAsync(builder, localStack, poller);
 
         await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(HostUrl);
         await Assert.That(variables["AWS_ENDPOINT_URL_DYNAMODB"]).IsEqualTo(HostUrl);
@@ -133,11 +127,8 @@ public class EventSourcePollerAutoWireRuleTests
             options.WithRegion("eu-central-1").WithCredentials("synthetic-streams-id", "synthetic-streams-key", "synthetic-streams-session"))
             .WithLegacyRuntime();
         var poller = AddPoller(builder, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "streams-poller");
-        await using var app = builder.Build();
 
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
-        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+        var variables = await StartAndEvaluateAsync(builder, localStack, poller);
 
         await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(HostUrl);
         await Assert.That(variables["AWS_ENDPOINT_URL_DYNAMODB"]).IsEqualTo(HostUrl);
@@ -171,11 +162,8 @@ public class EventSourcePollerAutoWireRuleTests
         var localStack = builder.AddLocalStack("localstack", options => options.WithCredentials("synthetic-id", "synthetic-key")).WithLegacyRuntime();
         var poller = AddPoller(builder, AwsUpstreamTypes.SqsEventSourceResource, "sqs-poller");
         builder.CreateResourceBuilder(poller).WithEnvironment("AWS_SESSION_TOKEN", "inherited-token");
-        await using var app = builder.Build();
 
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
-        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+        var variables = await StartAndEvaluateAsync(builder, localStack, poller);
 
         await Assert.That(variables["AWS_SESSION_TOKEN"]).IsEmpty();
     }
@@ -188,11 +176,8 @@ public class EventSourcePollerAutoWireRuleTests
             .WithLegacyRuntime();
         var poller = AddPoller(builder, AwsUpstreamTypes.SqsEventSourceResource, "sqs-poller");
         builder.CreateResourceBuilder(poller).WithEnvironment("AWS_SESSION_TOKEN", "synthetic-earlier-session");
-        await using var app = builder.Build();
 
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
-        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+        var variables = await StartAndEvaluateAsync(builder, localStack, poller);
 
         await Assert.That(variables["AWS_SESSION_TOKEN"]).IsEmpty();
         await Assert.That(variables["AWS_ACCESS_KEY_ID"]).IsEqualTo("synthetic-sqs-id");
@@ -207,11 +192,8 @@ public class EventSourcePollerAutoWireRuleTests
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
         var poller = AddPoller(builder, pollerType, "poller");
-        await using var app = builder.Build();
 
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
-        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+        var variables = await StartAndEvaluateAsync(builder, localStack, poller);
 
         foreach (var profileKey in new[] { "AWS_PROFILE", "AWS__Profile" })
         {
@@ -233,11 +215,8 @@ public class EventSourcePollerAutoWireRuleTests
         builder.CreateResourceBuilder(poller)
             .WithEnvironment("aws:Profile", "marker")
             .WithEnvironment("aws:AWSProfileName", "marker");
-        await using var app = builder.Build();
 
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
-        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+        var variables = await StartAndEvaluateAsync(builder, localStack, poller);
 
         await Assert.That(variables["AWS__PROFILE"]).IsEmpty();
         await Assert.That(variables["aws:Profile"]).IsEmpty();
@@ -269,11 +248,8 @@ public class EventSourcePollerAutoWireRuleTests
         awsConfig.WithProfile("synthetic-profile");
         var withProfile = WriteUpstreamConfig();
         builder.CreateResourceBuilder(poller).WithEnvironment(configKey, withProfile);
-        await using var app = builder.Build();
 
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
-        var variables = await AutoWireTestHost.EvaluateAsync(builder, poller, KnownNetworkIdentifiers.LocalhostNetwork);
+        var variables = await StartAndEvaluateAsync(builder, localStack, poller);
 
         await Assert.That(withProfile).Contains("synthetic-profile");
         await Assert.That(variables[configKey]).IsEqualTo(withoutProfile);
@@ -289,11 +265,8 @@ public class EventSourcePollerAutoWireRuleTests
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
         var worker = builder.AddExecutable("worker", "not-run", ".");
-        await using var app = builder.Build();
 
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
-        var variables = await AutoWireTestHost.EvaluateAsync(builder, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+        var variables = await StartAndEvaluateAsync(builder, localStack, worker.Resource);
 
         // The executable is auto-wired as a host process, never with the poller's settings.
         await Assert.That(new EventSourcePollerAutoWireRule().Applies(worker.Resource)).IsFalse();
@@ -301,6 +274,13 @@ public class EventSourcePollerAutoWireRuleTests
         await Assert.That(variables).DoesNotContainKey("AWS_ENDPOINT_URL_DYNAMODB");
         await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("False");
         await Assert.That(worker.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();
+    }
+
+    private static async Task<IReadOnlyDictionary<string, string>> StartAndEvaluateAsync(
+        IDistributedApplicationBuilder builder, IResourceBuilder<LocalStackResource> localStack, IResource resource)
+    {
+        await using var app = await AutoWiredAppHost.StartAsync(builder, localStack);
+        return await AutoWireTestHost.EvaluateAsync(builder, resource, KnownNetworkIdentifiers.LocalhostNetwork);
     }
 
     private static ExecutableResource AddPoller(IDistributedApplicationBuilder builder, string typeName, string name)

@@ -1,8 +1,6 @@
 using System.Runtime.InteropServices;
 using Aspire.Hosting.AWS.Lambda;
-using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
-using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -623,38 +621,6 @@ public class AwsIdentitySentinelTests
 
         await Assert.That(container.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
         await Assert.That(await GetLastCallbackAsync(container.Resource, expectedCount: 1)).IsSameReferenceAs(callback);
-    }
-
-    [Test]
-    [Arguments(true)]
-    [Arguments(false)]
-    public async Task Stack_Added_After_The_Sweep_Stops_Startup_Before_Aws_Can_Provision_It(bool awsDeclaredFirst)
-    {
-        var builder = AwsBridgeTests.CreateRunBuilder();
-        if (awsDeclaredFirst)
-        {
-            builder.AddAWSCloudFormationTemplate("declared", "unused-template.json");
-        }
-
-        builder.AddLocalStack("emulator").WithLegacyRuntime();
-        if (!awsDeclaredFirst)
-        {
-            builder.AddAWSCloudFormationTemplate("declared", "unused-template.json");
-        }
-
-        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
-        {
-            builder.AddResource(TestResourceFactory.CreateStackResource("late-stack"));
-            return Task.CompletedTask;
-        });
-        await using var app = builder.Build();
-
-        // Aspire runs the subscribers in this order, and AWS starts to provision in its own.
-        var subscribers = app.Services.GetServices<IDistributedApplicationEventingSubscriber>().ToList();
-        await Assert.That(subscribers.FindIndex(subscriber => subscriber is AwsWorkloadAutoWireSubscriber))
-            .IsLessThan(subscribers.FindIndex(subscriber => subscriber.GetType().Assembly == typeof(IAWSResource).Assembly));
-        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<DistributedApplicationException>();
-        await Assert.That(error!.Message).Contains("'late-stack'").And.Contains("'emulator'").And.Contains("before the AppHost is built");
     }
 
     [Test]

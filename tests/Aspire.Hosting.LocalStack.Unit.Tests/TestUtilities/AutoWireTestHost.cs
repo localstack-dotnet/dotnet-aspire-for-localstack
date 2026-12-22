@@ -32,6 +32,23 @@ internal static class AutoWireTestHost
         IDistributedApplicationBuilder builder, IResource resource, NetworkIdentifier network, CancellationToken cancellationToken = default) =>
         LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(resource, builder.ExecutionContext, resource, network, cancellationToken);
 
+    /// <summary>
+    /// The identity settings of a host process beside an emulator declared with <c>eu-central-1</c>, <c>synthetic-id</c> and
+    /// <c>synthetic-key</c>. They are the same for every connection style.
+    /// </summary>
+    internal static Dictionary<string, string> HostIdentity(string sessionToken) => new(StringComparer.Ordinal)
+    {
+        ["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] = "false",
+        ["AWS_ACCESS_KEY_ID"] = "synthetic-id",
+        ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
+        ["AWS_SESSION_TOKEN"] = sessionToken,
+        ["AWS_REGION"] = "eu-central-1",
+        ["AWS__Region"] = "eu-central-1",
+        ["AWS_EC2_METADATA_DISABLED"] = "true",
+        ["AWS_PROFILE"] = string.Empty,
+        ["AWS__Profile"] = string.Empty,
+    };
+
     /// <summary>Reads the lines already written to a resource's own log.</summary>
     internal static async Task<List<string>> ReadLogsAsync(DistributedApplication app, IResource resource)
     {
