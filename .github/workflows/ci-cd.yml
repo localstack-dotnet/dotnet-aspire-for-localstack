@@ -62,6 +62,9 @@ jobs:
       - name: "Build with analyzers"
         run: dotnet build --configuration Release --no-restore
 
+      - name: "Check the repository"
+        run: dotnet tools/localstack-tool.cs -- check-repository
+
       - name: "Verify the AWS package archive and its polyglot SDK export contract"
         run: dotnet tools/localstack-tool.cs -- check-export "$LINT_RESULTS_DIR/export-contract"
 
