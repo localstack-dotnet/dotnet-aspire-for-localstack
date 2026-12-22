@@ -36,9 +36,9 @@ internal static class CdkBootstrapProvisioningProcess
     }
 
     /// <summary>
-    /// Extracting the CDK packages takes more than a minute on a Windows runner. Every process of the test run, for each
-    /// target framework, uses this one cache in the build output. The tests that start jsii share the <c>Jsii</c>
-    /// <see cref="NotInParallelAttribute"/> key, so only one process fills it.
+    /// Extracting the CDK packages is slow on a Windows runner, and two extractions at once take minutes. Every process of
+    /// the test run uses this one cache in the build output, for each target framework. The tests that start jsii share the
+    /// <c>Jsii</c> <see cref="NotInParallelAttribute"/> key, and the frameworks run one after the other, so one process fills it.
     /// </summary>
     private static string JsiiPackageCachePath { get; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "jsii-package-cache"));
 
