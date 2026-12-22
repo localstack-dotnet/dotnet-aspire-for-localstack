@@ -16,7 +16,6 @@ global using Aspire.Hosting.LocalStack.Aws.Cdk;
 global using Aspire.Hosting.LocalStack.Internal;
 global using Aspire.Hosting.LocalStack.LocalStack;
 global using Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
-global using LocalStack.Client.Contracts;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.Diagnostics.HealthChecks;
 global using NSubstitute;

@@ -1,0 +1,50 @@
+namespace Aspire.Hosting.ApplicationModel
+{
+    public sealed class FlociAzureResource : Aspire.Hosting.ApplicationModel.ContainerResource, Aspire.Hosting.ApplicationModel.IResource
+    {
+        public bool IsEnabled { get; }
+        public Aspire.Hosting.ApplicationModel.EndpointReference PrimaryEndpoint { get; }
+    }
+    public sealed class LocalStackAzureResource : Aspire.Hosting.ApplicationModel.ContainerResource, Aspire.Hosting.ApplicationModel.IResource
+    {
+        public bool IsEnabled { get; }
+        public Aspire.Hosting.ApplicationModel.EndpointReference PrimaryEndpoint { get; }
+    }
+}
+namespace Aspire.Hosting
+{
+    public static class FlociAzureHostingOptionsExtensions
+    {
+        public static Aspire.Hosting.LocalStack.Azure.FlociAzureHostingOptions WithEnabled(this Aspire.Hosting.LocalStack.Azure.FlociAzureHostingOptions options, bool enabled) { }
+    }
+    public static class FlociAzureResourceBuilderExtensions
+    {
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAzureResource> AddFlociForAzure(this Aspire.Hosting.IDistributedApplicationBuilder builder, [Aspire.Hosting.ApplicationModel.ResourceName] string name = "floci-azure", System.Action<Aspire.Hosting.LocalStack.Azure.FlociAzureHostingOptions>? configure = null) { }
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> builder, Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAzureResource> emulator)
+            where TDestination : Aspire.Hosting.ApplicationModel.IResourceWithEnvironment, Aspire.Hosting.ApplicationModel.IResourceWithWaitSupport { }
+    }
+    public static class LocalStackAzureHostingOptionsExtensions
+    {
+        public static Aspire.Hosting.LocalStack.Azure.LocalStackAzureHostingOptions WithEnabled(this Aspire.Hosting.LocalStack.Azure.LocalStackAzureHostingOptions options, bool enabled) { }
+    }
+    public static class LocalStackAzureResourceBuilderExtensions
+    {
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackAzureResource> AddLocalStackForAzure(this Aspire.Hosting.IDistributedApplicationBuilder builder, [Aspire.Hosting.ApplicationModel.ResourceName] string name = "localstack-azure", System.Action<Aspire.Hosting.LocalStack.Azure.LocalStackAzureHostingOptions>? configure = null) { }
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackAzureResource> WithAuthToken(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackAzureResource> builder, Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.ParameterResource> authToken) { }
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> builder, Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackAzureResource> emulator)
+            where TDestination : Aspire.Hosting.ApplicationModel.IResourceWithEnvironment, Aspire.Hosting.ApplicationModel.IResourceWithWaitSupport { }
+    }
+}
+namespace Aspire.Hosting.LocalStack.Azure
+{
+    public sealed class FlociAzureHostingOptions
+    {
+        public FlociAzureHostingOptions() { }
+        public bool Enabled { get; set; }
+    }
+    public sealed class LocalStackAzureHostingOptions
+    {
+        public LocalStackAzureHostingOptions() { }
+        public bool Enabled { get; set; }
+    }
+}
