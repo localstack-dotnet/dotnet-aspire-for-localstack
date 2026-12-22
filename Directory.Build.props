@@ -35,7 +35,7 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
     <ReportAnalyzer>true</ReportAnalyzer>
-    <!-- A number, because global.json rolls forward: with "latest", a newer SDK could turn on new rules and fail the build. -->
+    <!-- A number, so that moving to a new major SDK and taking its new analysis level are two separate changes. -->
     <AnalysisLevel>11.0</AnalysisLevel>
     <AnalysisMode>All</AnalysisMode>
     <Features>strict</Features>

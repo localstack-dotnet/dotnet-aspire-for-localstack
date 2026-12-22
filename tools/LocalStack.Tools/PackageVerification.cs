@@ -68,8 +68,8 @@ internal static class PackageVerification
             throw new InvalidDataException($"The packed nuspec is missing the '{missingTag}' tag.");
         }
 
-        // The Aspire CLI uses this tag to decide whether to offer the package to a TypeScript or Go AppHost. Unlike
-        // nuget.org, it splits the tags only at spaces.
+        // With its polyglot filter on, the Aspire CLI offers only packages with this tag to a TypeScript or Go AppHost. For a
+        // local package source it splits the tags only at spaces.
         if (tags.Split(' ').Contains("polyglot", StringComparer.Ordinal) != contract.IsPolyglot)
         {
             throw new InvalidDataException($"The packed nuspec must {(contract.IsPolyglot ? "carry" : "not carry")} the 'polyglot' tag: '{tags}'.");
@@ -81,6 +81,13 @@ internal static class PackageVerification
     private static void VerifyDependencies(XElement metadata, IReadOnlyList<string> expected, IReadOnlyList<string> frameworks)
     {
         var groups = metadata.Elements().Where(static element => element.Name.LocalName == "dependencies").Elements().ToArray();
+        var groupFrameworks = groups.Select(static group => group.Attribute("targetFramework")?.Value ?? "any").ToArray();
+        if (!groupFrameworks.ToHashSet(StringComparer.Ordinal).SetEquals(frameworks))
+        {
+            throw new InvalidDataException(
+                $"The packed nuspec must have dependency groups for exactly {string.Join(", ", frameworks)}, but it lists: {string.Join(", ", groupFrameworks)}.");
+        }
+
         foreach (var framework in frameworks)
         {
             var actual = groups.SingleOrDefault(group => string.Equals(group.Attribute("targetFramework")?.Value, framework, StringComparison.Ordinal))?

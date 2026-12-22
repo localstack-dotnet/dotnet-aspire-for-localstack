@@ -37,6 +37,7 @@ public sealed class RuntimeToolingTests : IDisposable
     [Arguments("missing-asset", "The packed archive is missing 'localstack-dotnet-square.png'.")]
     [Arguments("extra-dependency", "The packed nuspec must depend on exactly Aspire.Hosting, Aspire.Hosting.AWS for net11.0, but it lists: Aspire.Hosting, Aspire.Hosting.AWS, LocalStack.Client.")]
     [Arguments("missing-dependency", "The packed nuspec must depend on exactly Aspire.Hosting, Aspire.Hosting.AWS for net11.0, but it lists: Aspire.Hosting.")]
+    [Arguments("extra-group", "The packed nuspec must have dependency groups for exactly net10.0, net11.0, but it lists: net10.0, net11.0, net9.0.")]
     [Arguments("missing-tag", "The packed nuspec is missing the 'aws' tag.")]
     [Arguments("comma-joined-polyglot", "The packed nuspec must carry the 'polyglot' tag: 'aspire hosting,localstack,aws,polyglot'.")]
     public async Task PackageVerification_Validates_Archive_Targets_Assets_Dependencies_And_Tags(string defect, string? expectedError)
@@ -64,6 +65,7 @@ public sealed class RuntimeToolingTests : IDisposable
                 "missing-dependency" => string.Empty,
                 _ => awsDependency,
             };
+            var extraGroup = defect == "extra-group" ? """<group targetFramework="net9.0" />""" : string.Empty;
             var nuspec = $"""
                 <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
                   <metadata>
@@ -73,6 +75,7 @@ public sealed class RuntimeToolingTests : IDisposable
                     <dependencies>
                       <group targetFramework="net10.0"><dependency id="Aspire.Hosting" version="17.0.0" />{awsDependency}</group>
                       <group targetFramework="net11.0"><dependency id="Aspire.Hosting" version="17.0.0" />{dependencies}</group>
+                      {extraGroup}
                     </dependencies>
                   </metadata>
                 </package>

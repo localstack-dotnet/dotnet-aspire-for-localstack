@@ -28,6 +28,7 @@ internal static class PublicApiBaseline
         Assert.Fail($"""
             The public API of {assembly.GetName().Name} differs from {ApprovedFile}:
             {Diff(approved.Split('\n'), actual.Split('\n'))}
+            To see only the changed lines: git diff --no-index '{Path.Combine(AppContext.BaseDirectory, ApprovedFile)}' '{received}'
             If the change is intended, copy '{received}' over Core/{ApprovedFile} and review the diff.
             """);
     }
