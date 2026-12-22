@@ -54,6 +54,7 @@
     <PackageVersion Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1"/>
     <PackageVersion Include="SkiaSharp" Version="4.158.0"/>
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.158.0"/>
+    <PackageVersion Include="YamlDotNet" Version="18.1.2"/>
     <!-- test packages -->
     <PackageVersion Include="Aspire.Hosting.Testing" Version="$(AspireVersion)"/>
     <!-- Test-only: pins the toolkit type the composition guard recognizes by name. -->
