@@ -462,6 +462,26 @@ The reason for the `us-east-1` pin has therefore narrowed from "the AWS SDK sign
 1. **Amazon.Lambda.TestTool bumps its bundled `AWSSDK.Core` past 4.0.100.2, or sets `AuthenticationRegion` on its event-source clients** → pick the fixed tool up through `OverrideMinimumInstallVersion`, lift the playground's `us-east-1` pin, and drop the limitation from `README.md` and `CHANGELOG.md`. This is the only thing left in the way, and it is worth reporting to the AWS .NET team as a follow-up to the Core fix: that fix does not reach Aspire's DynamoDB Streams path while the tool carries its own copy of the SDK, and Aspire's install floor of 0.14.1 means a clean machine gets an even older one than the newest tool offers.
 2. **A consumer reports wrong-region behavior from a bare SDK client** → check their resolved `AWSSDK.Core` against the tables above before assuming this package is at fault.
 
+## Live: the CDK runtime leaves its folders in the temp directory
+
+**Effect.** Every .NET process that uses the AWS CDK leaves two folders with random names in the temp directory,
+about 60 MB: the CDK packages and the jsii runtime. This includes every AppHost with a CDK stack, at each start.
+
+**Owner and root cause.** jsii, reported as [aws/jsii#5386](https://github.com/aws/jsii/issues/5386) and measured with
+`Amazon.JSII.Runtime` 1.143.0 and 1.145.0.
+[`ResourceExtractor`](https://github.com/aws/jsii/blob/v1.145.0/packages/%40jsii/dotnet-runtime/src/Amazon.JSII.Runtime/Services/ResourceExtractor.cs#L53)
+deletes the folders when it is disposed, but
+[`ServiceContainer`](https://github.com/aws/jsii/blob/v1.145.0/packages/%40jsii/dotnet-runtime/src/Amazon.JSII.Runtime/Services/ServiceContainer.cs#L12)
+keeps the service provider in a static field that nothing disposes.
+
+**Repository mitigation.** Our test hosts bring their own service provider through the public
+`ServiceContainer.ServiceProviderOverride` and dispose it with the test session, in
+[`JsiiRuntimeSession`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/JsiiRuntimeSession.cs).
+The package does not do this for an AppHost: the runtime belongs to the application, and other code may still use it.
+
+**Closing trigger:** a jsii runtime release that deletes the folders reaches the AppHost through `Amazon.CDK.Lib`. Remove
+the override from `JsiiRuntimeSession`.
+
 ## Live: AWS Lambda wrapper projects accumulate in the system temp directory
 
 **Effect.** Repeated Lambda integration runs can exhaust a user's temporary-file
