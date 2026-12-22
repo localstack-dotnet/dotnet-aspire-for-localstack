@@ -43,10 +43,12 @@ public class ConnectionStyleScenarioTests
 
     [Test]
     [Timeout(300_000)]
-    public async Task Unreferenced_Executable_Reaches_The_Emulator(CancellationToken cancellationToken)
+    [Arguments(LocalStackName)]
+    [Arguments(FlociName)]
+    public async Task Unreferenced_Executable_Reaches_The_Emulator(string emulatorName, CancellationToken cancellationToken)
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
-        var (builder, _) = await CreateAppHostAsync(cancellationToken);
+        var (builder, expected) = await CreateAppHostAsync(emulatorName, cancellationToken);
         var probe = builder.AddProbeExecutable("probe-exe");
         await using var app = await builder.BuildAsync(cancellationToken);
         await StartAndRecordImageAsync(app, "connection-style-executable", cancellationToken);
@@ -54,9 +56,9 @@ public class ConnectionStyleScenarioTests
         var identity = await GetIdentityAsync(app, probe.Resource, cancellationToken);
 
         // Check the endpoint before asking for a request, so a regression never sends one to the real cloud.
-        await Assert.That(identity.AccessKeyId).IsEqualTo(EmulatorAccessKeyId);
+        await Assert.That(identity.AccessKeyId).IsEqualTo(expected.AccessKeyId);
         await Assert.That(identity.HasSessionToken).IsFalse();
-        await Assert.That(identity.ServiceUrl?.TrimEnd('/')).IsEqualTo(app.GetEndpoint("localstack", "http").ToString().TrimEnd('/'));
+        await Assert.That(identity.ServiceUrl?.TrimEnd('/')).IsEqualTo(GetEmulatorEndpoint(app).ToString().TrimEnd('/'));
         var roundTrip = await GetRoundTripAsync(app, probe.Resource, ProbeWorkload.RoundTripPath, cancellationToken);
         await Assert.That(roundTrip.Content).IsEqualTo(ProbeWorkload.RoundTripContent);
         await AssertBucketIsInTheEmulatorAsync(app, roundTrip.Bucket, cancellationToken);

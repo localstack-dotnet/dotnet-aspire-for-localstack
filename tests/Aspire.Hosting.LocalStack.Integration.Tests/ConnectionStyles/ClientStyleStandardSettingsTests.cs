@@ -18,17 +18,19 @@ public class ClientStyleStandardSettingsTests
 
     [Test]
     [Timeout(300_000)]
-    public async Task Client_And_Plain_Sdk_Code_In_One_Project_Reach_The_Emulator(CancellationToken cancellationToken)
+    [Arguments(LocalStackName)]
+    [Arguments(FlociName)]
+    public async Task Client_And_Plain_Sdk_Code_In_One_Project_Reach_The_Emulator(string emulatorName, CancellationToken cancellationToken)
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
-        var (builder, _) = await CreateAppHostAsync(cancellationToken);
+        var (builder, expected) = await CreateAppHostAsync(emulatorName, cancellationToken);
         var probe = builder.AddProbeProject("probe");
         await using var app = await builder.BuildAsync(cancellationToken);
         await StartAndRecordImageAsync(app, "client-style-standard-settings", cancellationToken);
 
         // Settings and identity come first. Nothing is requested until both setting families name the emulator, its
         // account and its region, so a regression cannot send a request to the real cloud.
-        var emulator = app.GetEndpoint("localstack", "http").ToString().TrimEnd('/');
+        var emulator = GetEmulatorEndpoint(app).ToString().TrimEnd('/');
         var environment = await GetStartedEnvironmentAsync(app, probe.Resource, cancellationToken);
         var identity = await GetIdentityAsync(app, probe.Resource, cancellationToken);
 
@@ -37,12 +39,12 @@ public class ClientStyleStandardSettingsTests
         await Assert.That(environment["AWS_ENDPOINT_URL"]).IsEqualTo(emulator);
         await Assert.That(environment["AWS_ENDPOINT_URL"])
             .IsEqualTo($"http://{environment["LocalStack__Config__LocalStackHost"]}:{environment["LocalStack__Config__EdgePort"]}");
-        await Assert.That(environment["AWS_REGION"]).IsEqualTo(Region);
+        await Assert.That(environment["AWS_REGION"]).IsEqualTo(expected.Region);
         await Assert.That(environment["AWS_REGION"]).IsEqualTo(environment["LocalStack__Session__RegionName"]);
-        await Assert.That(environment["AWS__Region"]).IsEqualTo(Region);
-        await Assert.That(identity.AccessKeyId).IsEqualTo(EmulatorAccessKeyId);
+        await Assert.That(environment["AWS__Region"]).IsEqualTo(expected.Region);
+        await Assert.That(identity.AccessKeyId).IsEqualTo(expected.AccessKeyId);
         await Assert.That(identity.HasSessionToken).IsFalse();
-        await Assert.That(identity.Region).IsEqualTo(Region);
+        await Assert.That(identity.Region).IsEqualTo(expected.Region);
         await Assert.That(identity.ServiceUrl?.TrimEnd('/')).IsEqualTo(emulator);
 
         var client = await GetRoundTripAsync(app, probe.Resource, ProbeWorkload.ClientRoundTripPath, cancellationToken);
@@ -53,7 +55,7 @@ public class ClientStyleStandardSettingsTests
         {
             await Assert.That(roundTrip.Content).IsEqualTo(ProbeWorkload.RoundTripContent);
             await AssertBucketIsInTheEmulatorAsync(app, roundTrip.Bucket, cancellationToken);
-            await AssertBucketIsInTheEmulatorRegionAsync(app, roundTrip.Bucket, cancellationToken);
+            await AssertBucketIsInRegionAsync(app, roundTrip.Bucket, expected.Region, cancellationToken);
         }
     }
 
@@ -182,13 +184,16 @@ public class ClientStyleStandardSettingsTests
             .WithEnvironment("AWS_SECRET_ACCESS_KEY", EmulatorSecretAccessKey)
             .WithEnvironment("AWS_EC2_METADATA_DISABLED", bool.TrueString.ToLowerInvariant());
 
-    private static async Task AssertBucketIsInTheEmulatorRegionAsync(DistributedApplication app, string bucket, CancellationToken cancellationToken)
+    private static async Task AssertBucketIsInRegionAsync(DistributedApplication app, string bucket, string region, CancellationToken cancellationToken)
     {
-        var endpoint = app.GetEndpoint("localstack", "http");
+        var endpoint = GetEmulatorEndpoint(app);
         using var registration = EmulatorEgressGuard.Allow(endpoint);
-        using var client = LocalStackTestHelpers.CreateS3Client(endpoint.ToString(), Region);
+        using var client = LocalStackTestHelpers.CreateS3Client(endpoint.ToString(), region);
         var location = await client.GetBucketLocationAsync(bucket, cancellationToken);
-        await Assert.That(location.Location.Value).IsEqualTo(Region).Because($"Bucket '{bucket}' must be created in the emulator region.");
+
+        // S3 reports its first region, us-east-1, as an empty location.
+        var actual = string.IsNullOrEmpty(location.Location?.Value) ? RegionEndpoint.USEast1.SystemName : location.Location.Value;
+        await Assert.That(actual).IsEqualTo(region).Because($"Bucket '{bucket}' must be created in the emulator region.");
     }
 
     private sealed class LoopbackS3Listener : IDisposable
