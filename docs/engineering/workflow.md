@@ -92,7 +92,7 @@ is involved.
 Commit, push, and open a PR as [`AGENTS.md`](../../AGENTS.md#autonomy-and-approval)
 allows. Use its Conventional Commit types
 and no AI attribution trailers. Before requesting review, run the applicable
-[local checks](quality-gates.md#complete-the-applicable-gates). Read the CI result for
+[local checks](quality-gates.md#completion-gate). Read the CI result for
 the revision reviewed. If the revision changes, check the new diff and refresh
 affected evidence; do not pass off an earlier result as current. Do not skip required
 CI or treat a path-filtered job as executed.

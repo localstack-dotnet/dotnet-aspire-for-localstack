@@ -29,7 +29,7 @@ also directs AppHost model construction through the isolated test builder.
 | --- | --- |
 | Size and shape | `CA1501`, `CA1502`, and `CA1505` flag inheritance depth, complexity, and maintainability. `MA0051` has configured method thresholds; it does not enforce class size or collaborator boundaries. Review enforces both. |
 | Sealing and static members | `CA1852` covers eligible internal types; `MA0053` is disabled. `CA1822` covers private and internal members without instance use. Review enforces the broader sealing rule, deliberate extensibility, and explicit dependencies. |
-| Files, namespaces, and formatting | `IDE0130` checks namespace placement where enabled. `MA0048` is a suggestion, not a failing one-type-per-file gate. `IDE0055` and the formatting analyzers enforce configured build checks, not a separate full `dotnet format` pass. Review enforces file/type and feature placement, test mirroring, and preservation of shipped namespaces. |
+| Files, namespaces, and formatting | `IDE0130` checks namespace placement where enabled. `MA0048` is a suggestion, not a failing one-type-per-file gate. `IDE0055` and the formatting analyzers check the build, and the two `dotnet format` passes of the [completion gate](#completion-gate) check the rest. Review enforces file/type and feature placement, test mirroring, and preservation of shipped namespaces. |
 | Validation and state | Nullable analysis, `IDE0044`, and `CA1510`–`CA1513` catch some null, readonly, and guard-helper issues; `CA1062` is a suggestion. Meziantou's `MA0009` catches regexes missing an explicit timeout in supported forms. Review enforces the actual validation, invariants, tuple and collection shapes, immutability and ownership, and whether a timeout is appropriate. |
 | Cancellation and lifetimes | `CA2016`, `CA2213`, and configured threading rules catch some lost tokens, undisposed fields and unsafe task usage. `CA2007` is a suggestion and `MA0004` and `VSTHRD111` are disabled; there is no blanket `ConfigureAwait(false)` gate. Review enforces cancellation, observable failures, and end-to-end resource ownership. |
 | Tests | TUnit and NSubstitute analyzers check supported framework and substitute usage, such as awaiting assertions or substitutable members; the test runner and runtime validator supply execution evidence. Review enforces naming, layout, hermeticity, filesystem policy, fixture/data quality, and whether assertions would detect the wrong behavior. |
@@ -51,25 +51,123 @@ Use the runner and filters in the [root test instructions](../../AGENTS.md#quali
 Read the reported totals and case names as well as the exit code. Record what ran and
 which coverage is still missing.
 
-## Complete the applicable gates
+## Completion gate
 
-Run the local checks chosen above before requesting acceptance. In CI, check the
-workflows and jobs that were selected for the actual revision, including any dependency
-review. The [build workflow](../../.github/workflows/ci-cd.yml) filters out Markdown-only
-changes for ordinary PR builds; a dependency-review result is not a build or a docs
-rendering check. For code changes, inspect the build and test jobs and the Linux
-source check. The Linux secret-free integration route and the trusted runtime pair are
-not interchangeable. Inspect their evidence when the contract calls for it.
+A change is complete when every step below passes for its revision and the full diff was reviewed
+([workflow](workflow.md#review-delivery-and-release)). A documentation-only change needs
+none of the commands, except the ones it adds or changes.
+
+Prepare a new checkout once. The second command needs Node.js:
+
+```sh
+dotnet tool restore
+npm ci --prefix tools/jscpd --ignore-scripts
+```
+
+Run the static checks and the unit tests from the repository root, in this order. Each output
+directory must be new or empty:
+
+```sh
+dotnet tools/localstack-tool.cs -- check-source
+dotnet restore
+dotnet format whitespace --verify-no-changes --no-restore
+dotnet format style --verify-no-changes --no-restore --severity warn
+dotnet build --configuration Release --no-restore
+dotnet tools/localstack-tool.cs -- check-export artifacts/gate/export-contract
+dotnet tools/localstack-tool.cs -- check-azure-package artifacts/gate/azure-package
+dotnet tools/localstack-tool.cs -- verify-clones
+dotnet tools/localstack-tool.cs -- run-unit artifacts/gate/unit
+```
+
+Then run the container suites that [the diff needs](#choose-checks-for-the-diff). They need Docker and the
+[CDK tooling](../../.github/CONTRIBUTING.md#cdk-tooling-and-bootstrap-template):
+
+```sh
+dotnet tools/localstack-tool.cs -- run-azure-floci artifacts/gate/azure-floci
+dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/gate/legacy
+```
+
+What the steps cover:
+
+- **Source:** [Slopwatch and the service catalog](#run-slopwatch-for-code-changes).
+- **Format:** the first pass checks encoding, line endings and whitespace. The second checks the
+  import order and every code style rule of warning level or higher, including rules that the
+  build cannot enforce. To fix what they report, run the same commands without
+  `--verify-no-changes`, then review the diff.
+- **Build:** the [analyzers](#analyzer-policy), with 0 warnings.
+- **Packages:** the [archives, package validation and exports](#package-and-runtime-evidence).
+- **Clones:** the [clone gate](#clone-gate).
+- **Tests:** the suites and the [test roster](#test-roster-and-hung-tests).
+
+### What CI runs
+
+The [build workflow](../../.github/workflows/ci-cd.yml) skips a change of only Markdown files and
+the root `LICENSE`.
+
+- **Lint** runs the static checks above once, on Linux, and builds with the analyzers.
+- **Build & Test** builds without analyzers and runs the unit tests on Windows, Linux and macOS.
+  The Linux job also runs the Floci Azure suite.
+- **Legacy integration** runs the secret-free legacy profile, one job per target framework.
+- **Test report** publishes the results per operating system. For Linux it also checks that the
+  legacy suite ran on every target framework.
+- **Trusted current and legacy runtime evidence** runs on trusted revisions only
+  ([routes](../CONFIGURATION.md#shared-runtime-validation-and-trusted-ci)).
+
+Publication needs all of them. The secret-free suites and the trusted runtime pair are not
+interchangeable. Inspect the evidence of each when the contract calls for it.
 
 The [shared build setup](../../.github/actions/setup-build/action.yml) pins and installs
 standalone Bicep on Linux when integration prerequisites are enabled. It adds the
 install directory ahead of runner-provided tools on `PATH`, so the secret-free Floci
 Azure integration suite exercises the pinned standalone compiler.
 
-Record the revision, commands or lanes, targets, executed cases, and material omissions
-in the PR. A failed, skipped, unrun, or unrelated check is not passing evidence.
-Review enforces selection and acceptance, including the full diff review in
-[workflow](workflow.md#review-delivery-and-release).
+Check the jobs that ran for the actual revision, including any dependency review. A
+dependency-review result is not a build or a docs rendering check. Record the revision, commands
+or lanes, targets, executed cases, and material omissions in the PR. A failed, skipped, unrun, or
+unrelated check is not passing evidence. Review enforces selection and acceptance.
+
+### Clone gate
+
+`verify-clones` runs the pinned [jscpd](../../tools/jscpd/package.json) over `src/`, `tools/` and
+`tests/`. A clone has at least 50 tokens. Generated `*.g.cs` files are left out. Using directives
+and one-line argument guards never make a clone on their own.
+
+The gate fails when:
+
+- a scope has a clone that its committed baseline in `tools/jscpd/` does not hold. The message
+  gives both `file:line` ranges;
+- a baseline entry accepts more clones than exist, so the baseline only shrinks;
+- `tools/` or `tests/` has a higher percentage of duplicated lines than its ceiling;
+- the detector analyzed no file.
+
+[`CloneGate`](../../tools/LocalStack.Tools/Clones/CloneGate.cs) owns the ceilings. Each is the
+measured percentage plus 0.25 points, rounded up to the next 0.5 %. A ceiling only falls: a change
+that removes clones lowers it when the same calculation gives a lower value.
+
+`verify-clones --update-baseline` rewrites the baselines. The pull request explains every entry
+it gains. For a clone that only moved or changed its tokens, name the old entry it replaces. For
+any other gain, give the reason it stays and the change that will remove it.
+`verify-clones <new-output-directory>` keeps the detector's reports.
+
+The gate finds copied text, not a copied rule. Review compares new or changed logic with nearby
+owners and sibling slices, including workflow conditions and fixture arrangements. If two copies
+encode one policy, give it one owner. If similar-looking code needs to evolve independently or is
+fixed by a compatibility contract, explain why it stays separate.
+
+### Test roster and hung tests
+
+[`tests/test-roster.json`](../../tests/test-roster.json) lists, for each test pass, every test
+project and target framework that must run. It is written by hand, because a list derived from the
+projects would shrink together with the coverage it guards. `run-unit` and `run-azure-floci` compare
+their reports with it, and `verify-test-roster <pass> <results-directory>` does so for reports that
+separate jobs produced. The check fails on a missing, unexpected or duplicate module, on a module
+that executed no test, and on a `*.Tests` project that no pass lists. Update the list in the change
+that adds or removes a test project or a target framework.
+
+A test host that runs for 8 minutes, or 40 minutes in the runtime suite, is taken as hung. The
+test platform's hang extension runs in a process of its own. It names the tests that are still
+running, ends the host and fails the run. It writes no dump: a dump holds the environment of the
+test host, which carries CI credentials, and CI uploads the results.
 
 ## Run Slopwatch for code changes
 
@@ -86,6 +184,12 @@ dotnet tools/localstack-tool.cs -- check-source
 The [tool entry point](../../tools/localstack-tool.cs) gives local runs and the CI source
 step one command. The reviewed baseline covers Slopwatch findings, not every rule in
 the rubric.
+
+Coding agents also see the findings while they edit. A Claude Code hook in
+[`.claude/settings.json`](../../.claude/settings.json) and an OpenCode plugin in
+[`.opencode/plugins/`](../../.opencode/plugins/slopwatch-gate.ts) run the manifest's Slopwatch
+after each file edit and hand its report to the model. The report covers every uncommitted
+change. It does not undo the edit and does not replace the gate.
 
 ## Verify the pinned AWS service catalog
 
@@ -131,14 +235,6 @@ change without regeneration.
 The capture qualifies the mapping against the exact image using the license available for that
 run. It can omit coverage keys. A reported key, including one listed as Ultimate-only in the
 coverage index, does not prove plan entitlement, eager-loading success, or operation support.
-
-## Review duplication
-
-There is no automated clone gate. Review enforces this check: compare new or changed
-logic to nearby owners and sibling slices, including workflow conditions and fixture
-arrangements. If two copies encode one policy, give it one owner. If similar-looking
-code needs to evolve independently or is fixed by a compatibility contract, explain
-why it stays separate. Slopwatch does not establish that duplication is absent.
 
 ## Verify compatibility claims
 
@@ -199,8 +295,8 @@ validation, which rejects an API that one target framework has and a later one l
 The [archive check](../../tools/LocalStack.Tools/PackageVerification.cs) verifies the packed
 archive: `AllTargetFrameworks` assets, required files, tags and the exact set of dependency IDs, not their versions.
 CI runs it for the AWS package in `check-export` and on the archive it publishes. It runs it
-for the Azure package with `check-azure-package`, which packs into a temporary directory and
-publishes nothing.
+for the Azure package with `check-azure-package`. Both commands pack into a temporary directory
+and publish nothing.
 
 The [packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) runs the
 archive check, builds the

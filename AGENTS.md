@@ -100,7 +100,7 @@ Layout: `src/` package source, `tests/` unit and integration tests, `playground/
 - Integration tests need Docker and a LocalStack-compatible runtime.
 - The Aspire MCP server only sees AppHosts launched with `aspire start` from the workspace. In-process `DistributedApplicationTestingBuilder` AppHosts are invisible to it, so debugging those stays on logs and the debugger.
 - Package versions live in `Directory.Packages.props`; strict analyzers and warnings-as-errors come from the shared project configuration.
-- After code, project, or test changes, run the mandatory manifest-pinned Slopwatch gate described in [engineering quality gates](docs/engineering/quality-gates.md#run-slopwatch-for-code-changes).
+- After code, project, or test changes, run the [completion gate](docs/engineering/quality-gates.md#completion-gate): Slopwatch, both format passes, the build, the package checks, the clone gate, and the tests, with the exact commands in order.
 
 ## Documentation
 
