@@ -8,6 +8,8 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 public sealed class RepositoryCheckTests
 {
     private const string TestClass = "public class ATests { [Test] public void Works() { } }";
+    private const string PublishedHelper = "private static void CheckAll() { Assert.Fail(\"\"); }";
+    private const string PublishedClass = $"public class ATests {{ [Test] [Arguments(1)] [Arguments(2)] public async Task Works(int a) {{ await Assert.That(a).IsEqualTo(1); CheckAll(); }}\n{PublishedHelper} }}";
 
     [Test]
     [Arguments("src/A.cs", "#pragma warning disable CA1000, 618", 1, "pragma src/A.cs CA1000|pragma src/A.cs CS0618")]
@@ -133,47 +135,97 @@ public sealed class RepositoryCheckTests
     }
 
     [Test]
-    [Arguments("[Test] public void Renamed() { }")]
     [Arguments("[Test, Skip(\"reason\")] public void Works() { }")]
     [Arguments("[Test] [Explicit] public void Works() { }")]
     [Arguments("[Test, TUnit.Core.SkipAttribute(\"reason\")] public void Works() { }")]
     [Arguments("[Test] public void Works() { Skip.Test(\"reason\"); }")]
-    [Arguments("\n#if NEVER\n[Test] public void Works() { }\n#endif\n")]
-    [Arguments("// [Test] public void Works() { }")]
+    public async Task A_Test_That_Never_Runs_Is_Reported(string member)
+    {
+        var inventory = Inventory($"public class ATests {{ [Test] public void Other() {{ }}\n{member} }}");
+
+        await Assert.That(SwitchedOffTestsCheck.Find(inventory).Single().ToString()).StartsWith("tests/ATests.cs:2: Switched-off tests: ATests.Works never runs.");
+    }
+
+    [Test]
+    public async Task A_Test_That_Skips_One_Platform_Still_Counts()
+    {
+        var inventory = Inventory("public class ATests { [Test] public void Works() { if (OperatingSystem.IsWindows()) { Skip.Test(\"reason\"); } } }");
+
+        await Assert.That(SwitchedOffTestsCheck.Find(inventory)).IsEmpty();
+        await Assert.That(inventory.Contains("ATests.Works")).IsTrue();
+    }
+
+    [Test]
+    [Arguments("[Test] public void Renamed() { }")]
+    [Arguments("[Test, Skip(\"reason\")] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }")]
+    [Arguments("\n#if NEVER\n[Test] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }\n#endif\n")]
+    [Arguments("// [Test] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }")]
     public async Task A_Published_Test_That_No_Longer_Runs_Is_Reported(string member)
     {
-        var inventory = Inventory($"public class ATests {{ [Test] public void Other() {{ }} {member}\n}}");
+        var today = Inventory($"public class ATests {{ [Test] public void Other() {{ }} {PublishedHelper} {member}\n}}");
 
-        await Assert.That(PublishedTestsCheck.Find(inventory, new CommittedList("list", "# Listed: 1\nATests.Works\t0\t0")).Single().ToString())
-            .StartsWith("list:2: Published tests: ATests.Works is missing");
+        await Assert.That(PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", "")).Single().ToString())
+            .StartsWith("list:1: Published tests: ATests.Works is gone, renamed or switched off.");
     }
 
     [Test]
-    [Arguments("[Test] [Arguments(1)] [Arguments(2)] public async Task Works(int a) { await Task.CompletedTask; }", "has 2 argument rows and 0 assertions")]
-    [Arguments("[Test] [Arguments(1)] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }", "has 1 argument rows and 1 assertions")]
-    [Arguments("[Test] [Arguments(1)] [Arguments(2)] public async Task Works(int a) { if (a > 0) { await Assert.That(a).IsPositive(); } }", "")]
-    public async Task A_Published_Test_That_Checks_Less_Is_Reported(string member, string message)
+    [Arguments("[Arguments(1)]", "await Assert.That(a).IsEqualTo(1); CheckAll();", "Arguments ( 2 )")]
+    [Arguments("[Arguments(1)] [Arguments(2)]", "await Assert.That(a).IsNotNull(); CheckAll();", "Assert . That ( a ) . IsEqualTo ( 1 )")]
+    [Arguments("[Arguments(1)] [Arguments(2)]", "if (a > 1) { await Assert.That(a).IsEqualTo(1); } CheckAll();", "Assert . That ( a ) . IsEqualTo ( 1 )")]
+    [Arguments("[Arguments(1)] [Arguments(2)]", "await Assert.That(a).IsEqualTo(1);", "CheckAll ( )")]
+    [Arguments("[Arguments(2)] [Arguments(1)] [Arguments(3)]", "CheckAll(); /* why */ await Assert.That(a)\n.IsEqualTo(1); await Assert.That(a).IsPositive();", "")]
+    public async Task A_Published_Test_That_Checks_Less_Is_Reported_With_What_It_Lost(string rows, string body, string lost)
     {
-        var findings = PublishedTestsCheck.Find(Inventory($"public class ATests {{\n{member} }}"), new CommittedList("list", "# Listed: 1\nATests.Works\t2\t1")).ToArray();
+        var today = Inventory($"public class ATests {{\n[Test] {rows} public async Task Works(int a) {{ {body} }}\n{PublishedHelper} }}");
 
-        await Assert.That(string.Concat(findings.Select(static finding => finding.ToString()))).Contains(message);
-        await Assert.That(findings.Length).IsEqualTo(message.Length == 0 ? 0 : 1);
+        var findings = PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", "")).Select(static finding => finding.ToString()).ToArray();
+
+        await Assert.That(findings.Length).IsEqualTo(lost.Length == 0 ? 0 : 1);
+        await Assert.That(string.Concat(findings)).StartsWith(lost.Length == 0 ? "" : $"tests/ATests.cs:2: Published tests: ATests.Works has lost 1 of its argument rows and assertions, first: {lost}. ");
     }
 
     [Test]
-    public async Task A_Line_That_Points_To_Another_Listed_Test_Is_Reported()
+    public async Task A_Changed_Published_Test_Passes_With_The_Line_That_The_Finding_Names_Until_It_Changes_Again()
     {
-        var list = new CommittedList("list", "# Listed: 2\nATests.Works\t0\t0\nATests.Works\t0\t0\tATests.Gone");
+        static TestInventory Today(string assertion) => Inventory($"public class ATests {{ [Test] public async Task Works(int a) {{ {assertion} }}\n{PublishedHelper} }}");
+        var release = Inventory(PublishedClass);
+        var changed = Today("await Assert.That(a).IsEqualTo(3);");
+        var line = PublishedTestsCheck.Find(release, changed, new CommittedList("list", "")).Single().Message.Split("needs this line in list: ")[1];
+        var list = new CommittedList("list", line);
 
-        await Assert.That(PublishedTestsCheck.Find(Inventory(TestClass), list).Single().ToString()).StartsWith("list:3: Published tests: ATests.Works is listed twice");
+        await Assert.That(PublishedTestsCheck.Find(release, changed, list)).IsEmpty();
+        await Assert.That(PublishedTestsCheck.Find(release, Today("await Assert.That(a).IsNotNull();"), list).Single().ToString())
+            .StartsWith("list:1: Published tests: the argument rows or assertions of ATests.Works changed since this line was written.");
     }
 
     [Test]
-    [Arguments("# Listed: 2\nATests.Works\t0\t0")]
-    [Arguments("# Listed: 0")]
-    public async Task A_Shortened_List_Of_Published_Tests_Is_Reported(string list)
+    [Arguments("ATests.Works\tremoved\t-\tThe API is gone.", "")]
+    [Arguments("ATests.Works\tremoved\t-\t", "list:1: Published tests: write the name")]
+    [Arguments("ATests.Works\tATests.Gone\t00000000\tRenamed.", "list:1: Published tests: ATests.Gone is missing or switched off")]
+    [Arguments("ATests.Works\tremoved\t-\tThe API is gone.\nATests.Works\tremoved\t-\tThe API is gone.", "list:2: Published tests: ATests.Works is listed twice")]
+    [Arguments("ATests.Works\tremoved\t-\tThe API is gone.\nATests.Never\tremoved\t-\tThe API is gone.", "list:2: Published tests: the release has no test ATests.Never")]
+    [Arguments("ATests.Works\tremoved\t-\tThe API is gone.\nATests.CheckAll\tremoved\t-\tThe API is gone.", "list:2: Published tests: ATests.CheckAll is as it was")]
+    public async Task A_Line_About_A_Published_Test_Is_Checked(string lines, string finding)
     {
-        await Assert.That(PublishedTestsCheck.Find(Inventory(TestClass), new CommittedList("list", list)).Single().ToString()).StartsWith("list:1: Published tests: the list holds");
+        var today = Inventory($"public class ATests {{ [Test] public void Other() {{ }}\n{PublishedHelper} }}");
+
+        await Assert.That(PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", lines)).FirstOrDefault()?.ToString() ?? "").StartsWith(finding);
+    }
+
+    [Test]
+    [Arguments("# Tag: 13.6.0", "13.6.0")]
+    [Arguments("# Tag: v3.0.0", "v3.0.0")]
+    public async Task The_List_Names_The_Release(string header, string tag)
+    {
+        await Assert.That(PublishedTestsCheck.ReadTag(new CommittedList("list", header))).IsEqualTo(tag);
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("# Tag: 17.0.0-preview.1")]
+    public async Task A_List_Without_A_Stable_Release_Is_Refused(string header)
+    {
+        await Assert.That(() => PublishedTestsCheck.ReadTag(new CommittedList("list", header))).Throws<InvalidDataException>();
     }
 
     [Test]
