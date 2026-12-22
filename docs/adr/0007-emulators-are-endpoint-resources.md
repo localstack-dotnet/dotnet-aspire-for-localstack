@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0)
+status: accepted (17.0; TypeScript and Go AppHosts for Azure are pending)
 ---
 
 # Cloud emulators are endpoint resources, not connection strings
