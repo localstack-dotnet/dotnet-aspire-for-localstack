@@ -136,11 +136,18 @@ internal static class AwsConnectionSettings
         variables[AwsSdkSettings.Ec2MetadataDisabled] = bool.TrueString.ToLowerInvariant();
 
         // A workload without the emulator endpoint may have its own. Its explicit choice to ignore endpoints stays.
-        // Aspire drops a setting that resolves to null, and an inherited value would then take its place.
+        // Without a value it is no choice: Aspire drops null, and an inherited value would then take its place.
         var choosesItself = false;
         foreach (var key in IgnoreEndpointSpellings(variables, IgnoresKeyCase(context, profiles)))
         {
-            choosesItself |= variables.TryGetValue(key, out var value) && await ResolveAsync(context, value).ConfigureAwait(false) is not null;
+            if (variables.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(await ResolveAsync(context, value).ConfigureAwait(false)))
+            {
+                choosesItself = true;
+            }
+            else
+            {
+                variables.Remove(key);
+            }
         }
 
         if (!choosesItself)

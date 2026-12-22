@@ -29,19 +29,21 @@ public class AwsIgnoredEndpointTests
     }
 
     [Test]
-    [Arguments(AwsConnectionStyle.AwsSdk)]
-    [Arguments(AwsConnectionStyle.Contained)]
-    public async Task Setting_Without_A_Value_Does_Not_Let_An_Inherited_One_Through(AwsConnectionStyle style)
+    [Arguments(AwsConnectionStyle.AwsSdk, "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS")]
+    [Arguments(AwsConnectionStyle.Contained, "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS")]
+    [Arguments(AwsConnectionStyle.Contained, "AWS__IgnoreConfiguredEndpointUrls")]
+    public async Task Setting_Without_A_Value_Does_Not_Let_An_Inherited_One_Through(AwsConnectionStyle style, string key)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.Services.AddSingleton(new AwsProfileEnvironment(() => [key]));
         var localStack = AwsConnectionSettingsTests.AddEmulator(builder, sessionToken: null);
         var worker = builder.AddExecutable("worker", "not-run", ".").WithAwsConnectionStyle(style)
-            .WithEnvironment("AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", builder.AddParameter("unset").AsOptional());
+            .WithEnvironment(key, builder.AddParameter("unset").AsOptional());
         await using var app = await AutoWiredAppHost.StartAsync(builder, localStack);
 
         var variables = await AutoWireTestHost.EvaluateAsync(builder, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
 
-        await Assert.That(variables["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"]).IsEqualTo("false");
+        await Assert.That(variables[key]).IsEqualTo("false");
     }
 
     [Test]
