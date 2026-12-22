@@ -142,6 +142,7 @@ Tests are pruned under these rules:
   test that was moved, renamed, split, or merged since then is still published: trace it with
   Git history, and treat it as published when unsure. That another test catches the same
   defect is no reason to remove it. Only the maintainer decides about one.
+  [`check-repository`](quality-gates.md#repository-checks) fails when a listed one is missing.
 - **Newer tests are pruned without asking.** One goes when it protects nothing that
   [testing style](testing-style.md#1-a-test-protects-the-product) names. The pull request names it, the defect it
   caught, and what catches that defect now.
@@ -158,7 +159,7 @@ Fix the code first. When rules conflict or a tool is wrong, use the narrowest su
 - It uses one mechanism per rule and file.
 - It names the condition that removes it, and goes when that condition holds.
 - The maintainer approves each new one. The pull request lists it, with the exact diagnostic and the
-  affected scope.
+  affected scope. The [suppression ledger](quality-gates.md#repository-checks) records it.
 
 A change that skips or weakens a test, lowers a repository requirement, or alters publication
 trust follows the [approval rules](../../AGENTS.md#autonomy-and-approval).

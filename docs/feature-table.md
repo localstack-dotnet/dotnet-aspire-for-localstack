@@ -249,5 +249,5 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 
 - [66] The code exists, but no CI test starts this backend.
 - [67] Each push to the release branch publishes one to GitHub Packages. No test checks its version number.
-- [68] The guide exists, but nothing compiles its examples.
+- [68] `check-repository` compiles the 17.0 examples. Nothing compiles the 13.x examples against 13.6.0.
 - [69] The Azure package has no earlier version.

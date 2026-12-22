@@ -27,7 +27,7 @@ also directs AppHost model construction through the isolated test builder.
 
 | Rule area | Mechanical coverage and review responsibility |
 | --- | --- |
-| Size and shape | `CA1501`, `CA1502`, and `CA1505` flag inheritance depth, complexity, and maintainability. `MA0051` has configured method thresholds; it does not enforce class size or collaborator boundaries. Review enforces both. |
+| Size and shape | `CA1501`, `CA1502`, and `CA1505` flag inheritance depth, complexity, and maintainability. `MA0051` has configured method thresholds; it does not enforce class size or collaborator boundaries. The [repository checks](#repository-checks) limit file size; review enforces the rest. |
 | Sealing and static members | `CA1852` covers eligible internal types; `MA0053` is disabled. `CA1822` covers private and internal members without instance use. Review enforces the broader sealing rule, deliberate extensibility, and explicit dependencies. |
 | Files, namespaces, and formatting | `IDE0130` checks namespace placement where enabled. `MA0048` is a suggestion, not a failing one-type-per-file gate. `IDE0055` and the formatting analyzers check the build, and the two `dotnet format` passes of the [completion gate](#completion-gate) check the rest. Review enforces file/type and feature placement, test mirroring, and preservation of shipped namespaces. |
 | Validation and state | Nullable analysis, `IDE0044`, and `CA1510`–`CA1513` catch some null, readonly, and guard-helper issues; `CA1062` is a suggestion. Meziantou's `MA0009` catches regexes missing an explicit timeout in supported forms. Review enforces the actual validation, invariants, tuple and collection shapes, immutability and ownership, and whether a timeout is appropriate. |
@@ -190,6 +190,52 @@ Coding agents also see the findings while they edit. A Claude Code hook in
 [`.opencode/plugins/`](../../.opencode/plugins/slopwatch-gate.ts) run the manifest's Slopwatch
 after each file edit and hand its report to the model. The report covers every uncommitted
 change. It does not undo the edit and does not replace the gate.
+
+## Repository checks
+
+Run them from the repository root after a change to code, tests, build files, or documentation:
+
+```sh
+dotnet tools/localstack-tool.cs -- check-repository
+```
+
+The command reads every file that Git tracks and every new file that is not ignored, builds the two packages,
+and prints all findings at once. Each finding names the file, the line, and the fix. The committed lists are in
+[`RepositoryChecks/`](../../tools/LocalStack.Tools/RepositoryChecks/).
+
+- **File size.** No C# file is longer than 800 lines. `file-size.txt` lists the files that already were, with
+  their size.
+- **Test infrastructure.** `test-infrastructure.txt` holds the ceiling for the lines of C# under `tests/` that
+  carry no test of the product: the `TestInfrastructure`, `TestUtilities`, `Fixtures`, and `Support` folders,
+  and every other file without a test.
+- **Suppression ledger.** `suppressions.txt` lists everything that lowers, silences, or switches off a
+  diagnostic, by file and rule: pragmas, attributes, Slopwatch comments and baseline entries, warning lists,
+  build switches, generated-code markers, and `.editorconfig` severities and rule options. It also lists an
+  `.editorconfig` section that is declared twice or matches no file, and a rule that one file suppresses twice.
+- **Comment residue.** A comment carries no plan, task, question, or finding code and no document path. A link
+  to upstream source is allowed. A new test name carries no such code; `test-name-codes.txt` lists the old ones.
+- **Feature table.** Each row of the [feature table](../feature-table.md) has a valid state for every backend,
+  each note is defined and used, a `Proven` backend names its proof, and each named test exists.
+- **Published tests.** `published-tests.txt` lists the tests of the latest stable release that exist today,
+  with the names they had in the release. Each one exists and runs.
+- **Documentation examples.** Every `csharp` fence compiles against the packages as they are now, except in the
+  changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out.
+  `<!-- snippet: 13.x -->` does the same for an old example, in the upgrade guide only.
+
+A skipped or explicit test counts as missing.
+
+### Move a committed list
+
+The lists only shrink. When a file gets shorter, a suppression goes, or an entry matches nothing any more, the
+check fails until the list says so; its message gives the new line. Raising a size or the ceiling, and adding a
+suppression, is the maintainer's decision ([approval rules](../../AGENTS.md#autonomy-and-approval)).
+
+A published test that is renamed or moved keeps its line: write the new name first and the old one after a TAB.
+After a stable release, the list is built again from the tests of the new tag.
+
+An example may use the names that [`SnippetCompiler`](../../tools/LocalStack.Tools/RepositoryChecks/Snippets/SnippetCompiler.cs)
+declares, such as `builder` and `localStack`, and the packages that
+[`LocalStack.Snippets`](../../tools/LocalStack.Snippets/LocalStack.Snippets.csproj) references.
 
 ## Verify the pinned AWS service catalog
 

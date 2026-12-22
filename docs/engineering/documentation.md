@@ -52,7 +52,7 @@ Canon here cites private evidence by date and title, for example: internal evide
 
 - Prefer the existing natural owner to a new document.
 - Moving documentation is relocation, not summarization: keep unique claims, dates, commits, measurements, and rejected alternatives in their new owner or in dated evidence before deleting the old text.
-- References point one way: documents may cite code, but code never cites a document. Comments, XML docs, project files, and workflows explain the current state on their own, without a spec, plan, phase, task code, or document path. A message to a user may name a guide.
+- References point one way: documents may cite code, but code never cites a document. Comments, XML docs, project files, and workflows explain the current state on their own, without a spec, plan, phase, task code, or document path. A message to a user may name a guide. The [repository checks](quality-gates.md#repository-checks) enforce this for comments.
 - A sentence that must change when a task ends belongs in the roadmap or a handoff, not here.
 - Write short, plain sentences. Describe the current state, not its history. Keep a table cell to a phrase; a paragraph belongs below the table.
 - Write for the reader who needs the fact. Explain consumer-visible behavior and
@@ -60,6 +60,7 @@ Canon here cites private evidence by date and title, for example: internal evide
   ask consumers to read upstream source to know how this package behaves.
 - Render changed Markdown and check the links, anchors, and changed commands under
   [quality gates](quality-gates.md#choose-checks-for-the-diff). Review enforces ownership,
-  factual currency, and the examples' claims; there is no general docs-snippet CI gate.
+  factual currency, and the examples' claims. The [repository checks](quality-gates.md#repository-checks)
+  compile the C# examples.
 - When current owners disagree, surface the contradiction using the
   [deviation ladder](workflow.md#handle-deviations) instead of silently choosing one.
