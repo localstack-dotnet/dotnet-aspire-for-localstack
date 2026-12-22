@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using global::LocalStack.Tools;
+using LocalStack.Tools;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 

@@ -95,7 +95,7 @@ internal static class ArmTargetGuard
 
         var resolvedEndpoint = environment.Endpoint;
         if (!IsAllowedLocalArmUri(resolvedEndpoint)
-            || !Uri.Equals(resolvedEndpoint, expectedEndpoint))
+            || !Equals(resolvedEndpoint, expectedEndpoint))
         {
             throw CreateRejection(
                 $"{backendDisplayName} stopped provisioning because the resolved ARM target does not match the selected local emulator '{expectedEndpoint.GetLeftPart(UriPartial.Authority)}'");

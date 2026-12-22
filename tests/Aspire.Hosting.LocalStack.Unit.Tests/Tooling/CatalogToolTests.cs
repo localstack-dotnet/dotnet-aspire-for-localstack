@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
 using Aspire.Hosting.LocalStack.Floci;
-using global::LocalStack.Tools;
-using global::LocalStack.Tools.Catalog;
+using LocalStack.Tools;
+using LocalStack.Tools.Catalog;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 

@@ -15,7 +15,7 @@ internal static class EgressGuardCheck
     /// <returns>Zero when the guard stopped the request, one when the request reached the transport.</returns>
     internal static async Task<int> RunAsync()
     {
-        HttpClient.DefaultProxy = new System.Net.WebProxy();
+        HttpClient.DefaultProxy = new WebProxy();
         // .NET resolves a *.localhost name to loopback without DNS and the guard rejects it, so a missing guard only makes this
         // request fail to connect on this machine; it never leaves it.
         using var client = new AmazonS3Client(new BasicAWSCredentials("probe-access-key", "probe-secret-key"), new AmazonS3Config

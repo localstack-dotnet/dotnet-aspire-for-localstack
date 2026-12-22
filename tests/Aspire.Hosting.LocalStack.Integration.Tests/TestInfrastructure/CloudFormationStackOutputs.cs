@@ -1,4 +1,4 @@
-﻿namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
+namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
 /// <summary>
 /// Represents CloudFormation stack outputs.

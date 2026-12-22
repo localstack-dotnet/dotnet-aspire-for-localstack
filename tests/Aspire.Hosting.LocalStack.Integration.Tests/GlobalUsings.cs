@@ -1,4 +1,4 @@
-﻿global using System.Globalization;
+global using System.Globalization;
 global using System.Net;
 #if !NET11_0_OR_GREATER
 global using System.Net.Http.Json;

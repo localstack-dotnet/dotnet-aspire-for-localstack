@@ -18,6 +18,9 @@
     <!-- The probe runs in a process of its own, so it links the egress guard that the integration tests install in theirs. -->
     <Compile Include="../Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/EmulatorEgressGuard.cs" Link="EmulatorEgressGuard.cs"/>
     <Compile Include="../Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/EgressBlockedException.cs" Link="EgressBlockedException.cs"/>
+    <!-- The linked guard relies on these global usings of the integration tests. -->
+    <Using Include="System.Globalization"/>
+    <Using Include="System.Net"/>
   </ItemGroup>
 
 </Project>

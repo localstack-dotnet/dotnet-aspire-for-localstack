@@ -124,7 +124,7 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
         CancellationToken cancellationToken)
     {
         var expectedEndpoint = emulator.GetLocalArmEndpoint();
-        if (_configuredArmEndpoint is not null && Uri.Equals(_configuredArmEndpoint, expectedEndpoint))
+        if (_configuredArmEndpoint is not null && Equals(_configuredArmEndpoint, expectedEndpoint))
         {
             var currentOptions = ArmTargetGuard.ResolveArmClientOptionsOrThrow(services);
             ArmTargetGuard.VerifyTargetMatchesSelectedEmulatorOrThrow(currentOptions, expectedEndpoint, emulator.BackendDisplayName);
@@ -134,7 +134,7 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
         await _armTargetLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_configuredArmEndpoint is not null && Uri.Equals(_configuredArmEndpoint, expectedEndpoint))
+            if (_configuredArmEndpoint is not null && Equals(_configuredArmEndpoint, expectedEndpoint))
             {
                 var currentOptions = ArmTargetGuard.ResolveArmClientOptionsOrThrow(services);
                 ArmTargetGuard.VerifyTargetMatchesSelectedEmulatorOrThrow(currentOptions, expectedEndpoint, emulator.BackendDisplayName);

@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using Amazon;
-using CdkApp = Amazon.CDK.App;
 using Amazon.Runtime.CredentialManagement;
+using CdkApp = Amazon.CDK.App;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 

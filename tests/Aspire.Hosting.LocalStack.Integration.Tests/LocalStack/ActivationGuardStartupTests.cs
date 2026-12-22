@@ -105,7 +105,7 @@ public class ActivationGuardStartupTests
             return latest;
         }
 
-        throw new System.InvalidOperationException($"No snapshot of '{name}' was published.");
+        throw new InvalidOperationException($"No snapshot of '{name}' was published.");
     }
 
     private static async Task CollectSnapshotsUntilFailedAsync(

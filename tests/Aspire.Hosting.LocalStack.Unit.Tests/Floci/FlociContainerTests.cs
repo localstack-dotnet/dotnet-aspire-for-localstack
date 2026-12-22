@@ -397,7 +397,7 @@ public class FlociContainerTests
         endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork,
             new AllocatedEndpoint(endpoint, "localhost", 4596, EndpointBindingMode.SingleAddress,
                 targetPortExpression: null, networkId: KnownNetworkIdentifiers.LocalhostNetwork));
-        await activationApp.Services.GetRequiredService<Aspire.Hosting.Eventing.IDistributedApplicationEventing>()
+        await activationApp.Services.GetRequiredService<Eventing.IDistributedApplicationEventing>()
             .PublishAsync(new BeforeResourceStartedEvent(localStack.Resource, activationApp.Services));
         var context = new EnvironmentCallbackContext(activationBuilder.ExecutionContext, localStack.Resource);
         var activationError = await Assert.That(async () =>

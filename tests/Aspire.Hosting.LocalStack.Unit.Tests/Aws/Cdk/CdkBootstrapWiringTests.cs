@@ -173,7 +173,7 @@ public class CdkBootstrapWiringTests
         await AwsBridgeTests.PublishBeforeStartAsync(app);
 
         await Assert.That(app.HasResource<IResource>("CDKBootstrap")).IsFalse();
-        var subscribers = app.Services.GetServices<Aspire.Hosting.Lifecycle.IDistributedApplicationEventingSubscriber>()
+        var subscribers = app.Services.GetServices<Lifecycle.IDistributedApplicationEventingSubscriber>()
             .Count(subscriber => subscriber.GetType().Assembly == typeof(IAWSResource).Assembly);
         await Assert.That(subscribers).IsEqualTo(ordinaryTemplate ? 1 : 0);
     }

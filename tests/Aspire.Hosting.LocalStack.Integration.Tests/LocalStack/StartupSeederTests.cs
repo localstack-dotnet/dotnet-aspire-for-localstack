@@ -1,7 +1,7 @@
 using Amazon.Runtime;
 using Amazon.SimpleEmail;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Amazon.SimpleEmail.Model;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using static Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure.ProbeScenario;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;

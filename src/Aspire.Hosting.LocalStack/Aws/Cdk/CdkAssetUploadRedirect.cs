@@ -105,7 +105,7 @@ internal sealed class CdkAssetUploadForcePathStyleHandler : PipelineHandler
 /// Rewrites only the authority (scheme/host/port) of the already-resolved request endpoint to the
 /// emulator endpoint for clients without a service URL distinct from their ambient endpoint, preserving the resolved path.
 /// Runs after endpoint resolution and does not touch the client config, so
-/// <see cref="Amazon.Runtime.ClientConfig.RegionEndpoint"/> stays set — the CDK asset uploader reads
+/// <see cref="ClientConfig.RegionEndpoint"/> stays set — the CDK asset uploader reads
 /// that region back from its STS client after GetCallerIdentity.
 /// </summary>
 internal sealed class CdkAssetUploadEndpointRedirectHandler(Uri emulatorUrl) : PipelineHandler

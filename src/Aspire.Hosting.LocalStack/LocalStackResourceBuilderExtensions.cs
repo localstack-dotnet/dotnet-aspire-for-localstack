@@ -2,13 +2,13 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS;
+using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Ats;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Internal;
 using Aspire.Hosting.LocalStack.LocalStack;
-using Aspire.Hosting.Lifecycle;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;

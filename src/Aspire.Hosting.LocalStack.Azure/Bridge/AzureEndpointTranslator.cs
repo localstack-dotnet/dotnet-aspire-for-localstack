@@ -149,7 +149,7 @@ internal static class AzureEndpointTranslator
             return false;
         }
 
-        return name.All(static ch => (ch is >= 'a' and <= 'z') || (ch is >= '0' and <= '9'));
+        return name.All(static ch => ch is (>= 'a' and <= 'z') or (>= '0' and <= '9'));
     }
 
     private static Uri ParseAndValidateBaseUri(string value, string backendName)

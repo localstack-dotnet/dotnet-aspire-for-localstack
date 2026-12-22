@@ -521,7 +521,7 @@ public class WorkloadAutoWireTests
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
-        var construct = Substitute.For<Aspire.Hosting.AWS.CDK.IConstructResource>();
+        var construct = Substitute.For<IConstructResource>();
         ResourceAnnotationCollection constructAnnotations = [];
         construct.Name.Returns("queue-construct");
         construct.Annotations.Returns(constructAnnotations);

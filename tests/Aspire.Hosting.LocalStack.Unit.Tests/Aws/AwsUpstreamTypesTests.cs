@@ -150,7 +150,7 @@ public class AwsUpstreamTypesTests
             args: ["consumer"],
             culture: null)!);
 
-        var construct = Substitute.For<Aspire.Hosting.AWS.CDK.IConstructResource>();
+        var construct = Substitute.For<IConstructResource>();
         ResourceAnnotationCollection constructAnnotations = [];
         construct.Name.Returns("construct");
         construct.Annotations.Returns(constructAnnotations);

@@ -1,4 +1,4 @@
-﻿using Amazon;
+using Amazon;
 using Aspire.Hosting.AWS;
 
 namespace Aspire.Hosting.LocalStack.Aws;

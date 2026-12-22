@@ -1,4 +1,4 @@
-using global::LocalStack.Tools;
+using LocalStack.Tools;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 

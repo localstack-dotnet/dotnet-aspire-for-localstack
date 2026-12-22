@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
-using TUnit.Assertions.Enums;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
-using global::LocalStack.Tools;
+using LocalStack.Tools;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
@@ -542,7 +542,7 @@ public sealed class RuntimeToolingTests : IDisposable
 
         await Assert.That(observed.OrderBy(identity => identity.Method, StringComparer.Ordinal))
             .IsEquivalentTo([("Example.Tests", "Extra", "Extra(1)"), ("Example.Tests", "Works", null)],
-                TUnit.Assertions.Enums.CollectionOrdering.Matching);
+                CollectionOrdering.Matching);
     }
 
     [Test]
