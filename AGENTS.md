@@ -21,13 +21,14 @@ The maintainer decides only the actions below. When you reach one, keep working 
 - Any command against real AWS or Azure, or with real cloud credentials.
 - Repository or organization settings, secrets, workflow permissions, and publication trust.
 - Posting outside the `localstack-dotnet` organization: upstream issues, pull requests, and comments.
+- Removing or weakening a test that shipped in a published release.
 - A public API or user-visible behavior that the accepted specification does not cover, a consumer dependency floor, or dropping scope from a release.
 - Changing this section.
 
 Everything else proceeds without asking, including:
 
 - Merging a pull request into `release/17.0` once CI is green and an independent review found nothing blocking. Each push there publishes a preview to GitHub Packages; that is the branch's purpose.
-- Deleting, skipping, or changing an existing test, recorded in the pull request as the [workflow](docs/engineering/workflow.md#scope-and-review-a-change) requires.
+- Removing, merging, or changing a test added since the last published release, under the [gardening rules](docs/engineering/slop-review.md#gardening) and named in the pull request.
 - Rewriting history on your own feature branch, and discarding your own uncommitted changes. Preserve changes you did not make.
 
 Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci`, `chore`. No AI attribution trailers.
@@ -51,9 +52,9 @@ Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `ref
 - Keep repository build, test and evidence logic in `tools/LocalStack.Tools`. Workflows select events and permissions, call the tool and publish its results; shared runner setup belongs in one composite action.
 - Prefer documented .NET and Aspire mechanisms. Add a workaround only after reproducing the root cause; cite the upstream source/issue and state when it can be removed.
 - A test protects product behavior or a failure that happened. If nobody can name the defect that would go unnoticed without it, do not write it ([testing style](docs/engineering/testing-style.md#1-a-test-protects-the-product)).
-- Never delete, merge, shorten, skip or weaken an existing test, or test infrastructure, unless the maintainer approved that test by name. That another test also catches the defect is no reason. Tell the maintainer which tests you would remove, who wrote them and when, and what each one catches.
-- For each removed test, name it in the PR with the approval, the defect it caught, and what catches that defect now.
-- Every review also asks which code, prose, or configuration in the diff is unnecessary, and whether the diff removes or weakens a test.
+- Tests that shipped in a published release stay. [Gardening](docs/engineering/slop-review.md#gardening) works only on tests added since then, and needs no question to the maintainer.
+- For each removed test, name it in the PR with the defect it caught and what catches that defect now, or the contract that was removed.
+- Every review also answers "what can be deleted?" for the code, tests, prose, and configuration in the diff.
 - Use declared release conventions instead of hard-coding branch names in workflow logic. Do not change an existing publication or trust boundary without an explicit owner decision.
 - A green CI run is not acceptance. Review every diff against these standards before merging.
 

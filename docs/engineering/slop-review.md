@@ -44,8 +44,8 @@ if it meets all four [level 4 deviation conditions](workflow.md#handle-deviation
    fail if the change were wrong. Look for disappearing tests, missing case totals, and
    diagnostics hidden by catch blocks, skips, or suppressions.
 5. **Restraint.** Ask what in this diff could go before it merges. A finding that asks for
-   one more guard or test names the realistic failure it prevents. A diff that removes,
-   shortens or skips an existing test needs the maintainer's approval by test name.
+   one more guard or test names the realistic failure it prevents. A diff that removes or
+   weakens a test follows the [gardening](#gardening) rules.
 
 ## Gardening
 
@@ -62,10 +62,18 @@ every release, make one pass over the commits, the review findings, and the test
 
 The project lead owns this pass and reports how much the tests grew and why.
 
-This pass deletes no test. It may propose at most 20 at a time to the maintainer, each with
-its name, author, date, what it catches, what else catches that, and the reason. Only the
-ones the maintainer approves by name go, each with a planted defect that another test
-catches.
+Tests are pruned under these rules:
+
+- **Published tests stay.** A test that is in the latest published release tag is outside this
+  pass, and so is the infrastructure it uses. That another test catches the same defect is
+  no reason to remove it. Only the maintainer decides about one.
+- **Newer tests are pruned without asking.** One goes when it protects nothing that
+  [testing style](testing-style.md#1-a-test-protects-the-product) names. The pull request names it, the defect it
+  caught, and what catches that defect now.
+- **In bulk, two readers judge each test,** agents from two different model families. Only a
+  test that both would remove is a candidate. Then break the behavior it covers with all
+  proposed removals applied: when no other check fails, the test stays. Without a second
+  model family there is no bulk removal.
 
 ## Suppression policy
 
