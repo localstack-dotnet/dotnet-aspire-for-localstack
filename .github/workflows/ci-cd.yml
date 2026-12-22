@@ -8,10 +8,8 @@ on:
     branches:
       - "master"
       - "release/**"
+  # No path filter: a required check of a skipped workflow never reports, so a Markdown pull request could not merge.
   pull_request:
-    paths-ignore:
-      - "**.md"
-      - LICENSE
     branches:
       - master
       - "release/**"
@@ -32,10 +30,53 @@ env:
   DOTNET_NOLOGO: true
 
 jobs:
+  changes:
+    name: "Changes"
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ steps.compare.outputs.build }}
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # A pull request is checked out as its merge commit, whose first parent is the base.
+
+      - name: "Find a change that needs the build"
+        id: compare
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- . ':(exclude)*.md' ':(exclude)LICENSE'; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The lint job runs the same checks for every other change.
+  documentation:
+    name: "Documentation checks"
+    needs: changes
+    if: needs.changes.outputs.build == 'false'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-build
+
+      - name: "Check the repository"
+        run: dotnet tools/localstack-tool.cs -- check-repository
+
   # The checks that give the same result on every operating system run once, here. Every system compiles the same sources for
   # the same targets, so one build with the analyzers covers the jobs that build without them.
   lint:
     name: "Lint"
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -86,10 +127,12 @@ jobs:
 
   build-and-test:
     name: "Build & Test (${{ matrix.name }})"
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-    env:
+    env: &build-and-test-env
       BASE_TEST_RESULTS_DIR: artifacts/test-results
       # MSBuild reads this as a property in every build of the job. The lint job builds with the analyzers.
       RunAnalyzers: 'false'
@@ -103,10 +146,7 @@ jobs:
           - os: ubuntu-24.04
             name: "Linux"
 
-          - os: macos-15
-            name: "macOS"
-
-    steps:
+    steps: &build-and-test-steps
       - name: "Checkout"
         uses: actions/checkout@v7
         with:
@@ -144,8 +184,24 @@ jobs:
             ${{ env.BASE_TEST_RESULTS_DIR }}/**/*
           retention-days: 7
 
+  # Its own job, so that the CI result can tell a failed test from a run for which GitHub had no macOS runner.
+  build-and-test-macos:
+    name: "Build & Test (${{ matrix.name }})"
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: macos-15
+    permissions:
+      contents: read
+    env: *build-and-test-env
+    strategy:
+      matrix:
+        name: ["macOS"]
+    steps: *build-and-test-steps
+
   frameworks:
     name: "Target frameworks"
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -204,8 +260,8 @@ jobs:
   # One report and one badge per operating system, over the results of every job that tested on it.
   test-report:
     name: "Test report (${{ matrix.name }})"
-    needs: [build-and-test, legacy-integration]
-    if: ${{ !cancelled() }}
+    needs: [changes, build-and-test, build-and-test-macos, legacy-integration]
+    if: ${{ !cancelled() && needs.changes.outputs.build == 'true' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -216,7 +272,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: ["Windows", "Linux", "macOS"]
+        # GitHub cancels a job that gets no runner. It has no results to report.
+        name: ${{ fromJSON(needs.build-and-test-macos.result == 'cancelled' && '["Windows", "Linux"]' || '["Windows", "Linux", "macOS"]') }}
 
     steps:
       - name: "Checkout"
@@ -280,6 +337,31 @@ jobs:
           api_base_url: ${{ env.BADGE_API_ENDPOINT }}
           hmac_secret: ${{ secrets.TESTDATASECRET }}
 
+  # The one check that a branch rule requires. It reports for every pull request, whichever jobs the change needs.
+  ci-result:
+    name: "CI result"
+    needs: [changes, documentation, lint, build-and-test, build-and-test-macos, legacy-integration, test-report]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: "Require the result of every job that the change needs"
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          PASSED: >-
+            ${{ needs.changes.result == 'success' &&
+            ((needs.changes.outputs.build == 'false' && needs.documentation.result == 'success') ||
+            (needs.changes.outputs.build == 'true' && needs.lint.result == 'success' &&
+            needs.build-and-test.result == 'success' && needs.legacy-integration.result == 'success' &&
+            needs.test-report.result == 'success' && contains(fromJSON('["success", "cancelled"]'), needs.build-and-test-macos.result))) }}
+          MACOS: ${{ needs.build-and-test-macos.result }}
+        run: |
+          echo "$RESULTS"
+          if [ "$MACOS" = cancelled ]; then
+            echo "::warning title=macOS did not run::GitHub had no macOS runner. Run the tests on a Mac, or rerun the job, before you merge."
+          fi
+          [ "$PASSED" = true ]
+
   runtime-pair:
     name: "Trusted current and legacy runtime evidence"
     permissions:
@@ -296,7 +378,7 @@ jobs:
   continuous-deployment:
     name: "Continuous Deployment"
     runs-on: ubuntu-24.04
-    needs: [lint, build-and-test, legacy-integration, test-report, runtime-pair]
+    needs: [lint, build-and-test, build-and-test-macos, legacy-integration, test-report, runtime-pair]
     # The required runtime-pair job owns the trusted ref / SHA check for both jobs.
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_packages)
     permissions:
