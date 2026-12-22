@@ -77,17 +77,11 @@ public class StartupSeederTests
     private static SeederGraph AddSeederGraph(
         IDistributedApplicationBuilder builder, IResourceBuilder<LocalStackResource> localStack, string directory)
     {
-        // .NET project seeder: no WithReference and no environment calls; only WaitFor so it waits until LocalStack is up.
-        var projectSeeder = builder.AddProbeSeederProject("seeder-project", ProjectEmail)
-            .WaitFor(localStack);
-        var projectConsumer = builder.AddProbeIdentityCheckProject("consumer-project", ProjectEmail)
-            .WaitForCompletion(projectSeeder);
-
         // Prebuilt container seeder: WithReference is the auto-wiring signal and wait, with no manual endpoint or credential settings.
         var containerSeeder = builder.AddContainer("seeder-container", TestImages.AwsCliImage, TestImages.AwsCliTag)
             .WithImageSHA256(TestImages.AwsCliDigest)
             .WithEntrypoint("/bin/sh")
-            .WithArgs("-c", $"sleep 2 && aws ses verify-email-identity --email-address {ContainerEmail}")
+            .WithArgs("-c", $"sleep 5 && aws ses verify-email-identity --email-address {ContainerEmail}")
             .WithReference(localStack);
         var containerConsumer = builder.AddContainer("consumer-container", TestImages.AwsCliImage, TestImages.AwsCliTag)
             .WithImageSHA256(TestImages.AwsCliDigest)
@@ -95,6 +89,14 @@ public class StartupSeederTests
             .WithArgs("-c", $"aws ses list-identities --identity-type EmailAddress --query 'Identities' --output text | tr '\\t' '\\n' | grep -Fx '{ContainerEmail}'")
             .WithReference(localStack)
             .WaitForCompletion(containerSeeder);
+
+        // .NET project seeder: no WithReference and no environment calls. It also waits for the slow seeder above, so that a
+        // consumer which does not wait for it runs long before the identity exists.
+        var projectSeeder = builder.AddProbeSeederProject("seeder-project", ProjectEmail)
+            .WaitFor(localStack)
+            .WaitForCompletion(containerSeeder);
+        var projectConsumer = builder.AddProbeIdentityCheckProject("consumer-project", ProjectEmail)
+            .WaitForCompletion(projectSeeder);
 
         var failingSeeder = builder.AddContainer("seeder-failing", TestImages.AwsCliImage, TestImages.AwsCliTag)
             .WithImageSHA256(TestImages.AwsCliDigest)
@@ -139,12 +141,10 @@ public class StartupSeederTests
         var blockedConsumerEvent = await WaitForTerminalAsync(notifications, graph.BlockedConsumer.Name, cancellationToken);
         var unrelatedEvent = await WaitForTerminalAsync(notifications, graph.Unrelated.Name, cancellationToken);
 
-        // DCP records when each process or container actually started and stopped. A consumer that exits quickly
-        // can reach its terminal state without a Running snapshot ever being published, so observed states cannot order it.
-        await AssertStartedAfterStopAsync(projectConsumerEvent.Snapshot, graph.ProjectConsumer, projectSeederEvent.Snapshot, graph.ProjectSeeder);
-        await AssertStartedAfterStopAsync(containerConsumerEvent.Snapshot, graph.ContainerConsumer, containerSeederEvent.Snapshot, graph.ContainerSeeder);
         await Assert.That(blockedConsumerEvent.Snapshot.StartTimeStamp).IsNull();
 
+        // No seeder creates its identity at once, so a consumer succeeds only if it started after the seeder's work.
+        // DCP's start and stop times cannot show the order: they come from different clocks with a resolution of one second.
         await Assert.That(projectSeederEvent.Snapshot.ExitCode).IsEqualTo(0);
         await Assert.That(containerSeederEvent.Snapshot.ExitCode).IsEqualTo(0);
         await Assert.That(projectConsumerEvent.Snapshot.ExitCode).IsEqualTo(0);
@@ -182,16 +182,6 @@ public class StartupSeederTests
         // The unrelated workload declares no wait, so it must finish before the emulator first reports healthy.
         // A WaitFor(localStack) or WaitForCompletion(seeder) on it would push its completion past that point.
         await Assert.That(completedAt[graph.Unrelated.Name]).IsLessThan(healthyAt[localStackName]);
-    }
-
-    private static async Task AssertStartedAfterStopAsync(
-        CustomResourceSnapshot consumer, IResource consumerResource, CustomResourceSnapshot seeder, IResource seederResource)
-    {
-        var consumerStart = consumer.StartTimeStamp
-            ?? throw new InvalidOperationException($"DCP reported no start time for '{consumerResource.Name}'.");
-        var seederStop = seeder.StopTimeStamp
-            ?? throw new InvalidOperationException($"DCP reported no stop time for '{seederResource.Name}'.");
-        await Assert.That(consumerStart).IsGreaterThanOrEqualTo(seederStop);
     }
 
     private static async Task<int> ObserveLifecycleAsync(
