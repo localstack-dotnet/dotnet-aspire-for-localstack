@@ -149,7 +149,7 @@ public class AzureProvisioningTests
         paramSection.Data["Value"] = "persisted-param";
         await state.SaveSectionAsync(paramSection);
 
-        // Inner manager must never see Azure or Azure:Deployments:* reads or writes (Q45).
+        // Inner manager must never see Azure or Azure:Deployments:* reads or writes.
         await Assert.That(inner.RecordedOperations)
             .IsEquivalentTo(["read:Parameters:db-password", "write:Parameters:db-password"]);
 
@@ -526,7 +526,7 @@ public class AzureProvisioningTests
         var blobs = storage.AddBlobs("blobs");
         builder.AddFlociForAzure("floci-az");
 
-        // Simulate X14b stale completed task + stale output before provisioning assigns the current task.
+        // Simulate a stale completed task and a stale output before provisioning assigns the current task.
         var earlierTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         earlierTcs.TrySetResult();
         storage.Resource.Outputs["blobEndpoint"] = "https://stale-before-start.invalid/";
@@ -576,7 +576,7 @@ public class AzureProvisioningTests
             var stopObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using var stopReg = lifetime.ApplicationStopping.Register(() => stopObserved.TrySetResult());
 
-            // Earlier resource already succeeded and published outputs (Q52).
+            // Earlier resource already succeeded and published outputs.
             var tcs1 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             storage1.Resource.Outputs["blobEndpoint"] = "https://127.0.0.1:41234/storageone";
             storage1.Resource.ProvisioningTaskCompletionSource = tcs1;
@@ -635,7 +635,7 @@ public class AzureProvisioningTests
         await Assert.That(AzureProvisioningObserver.FormatSanitizedCause(invalidTemplate))
             .IsEqualTo("Bicep template compilation failed");
 
-        // Q51: cancellation during pending deployment does not log a rejection error.
+        // Cancellation during pending deployment does not log a rejection error.
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
         var floci = builder.AddFlociForAzure("floci-az");
         var storage = builder.AddAzureStorage("storage-cancel");
@@ -768,7 +768,7 @@ public class AzureProvisioningTests
         await Assert.That(generatedRoles.Annotations.OfType<AzureAdoptedResourceAnnotation>()
             .Any(annotation => ReferenceEquals(annotation.Emulator, floci.Resource))).IsTrue();
 
-        // Adding a standalone unadopted Bicep resource afterwards must still be rejected (AZ-4).
+        // Adding a standalone unadopted Bicep resource afterwards must still be rejected.
         model.Resources.Add(new AzureBicepResource("rogue-bicep", templateString: "param location string"));
         var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => guard.StartAsync(CancellationToken.None));
         await Assert.That(error!.Message).Contains("'rogue-bicep'").And.DoesNotContain("'storage-roles'");

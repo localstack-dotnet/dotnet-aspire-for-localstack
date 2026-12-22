@@ -74,7 +74,7 @@ public class AzureOutputMappingTests
         await Assert.That(outputs.GetProperty("dataLakeEndpoint").GetProperty("value").GetString())
             .IsEqualTo($"https://127.0.0.1:{hostPort}/{account}");
 
-        // Non-address outputs remain typed and untouched (AZ-9).
+        // Non-address outputs remain typed and untouched.
         await Assert.That(outputs.GetProperty("name").GetProperty("value").GetString()).IsEqualTo(account);
         await Assert.That(outputs.GetProperty("replicaCount").GetProperty("value").GetInt32()).IsEqualTo(3);
         await Assert.That(outputs.GetProperty("isHnsEnabled").GetProperty("value").GetBoolean()).IsFalse();

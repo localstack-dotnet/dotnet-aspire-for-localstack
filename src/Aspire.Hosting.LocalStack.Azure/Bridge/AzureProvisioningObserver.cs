@@ -11,8 +11,8 @@ using Microsoft.Extensions.Logging;
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
 /// <summary>
-/// Coordinates pre-provisioning readiness, Q9 compiler preflight, Q44 fail-closed ARM target verification,
-/// and Q50 sanitized rejection handling on Aspire's stock run-mode Azure provisioner.
+/// Guards Aspire's stock run-mode Azure provisioner: before a deployment it needs a Bicep compiler, a healthy emulator
+/// and an ARM client that targets the emulator, and a rejected deployment stops the host with a sanitized reason.
 /// </summary>
 internal sealed partial class AzureProvisioningObserver : IDisposable
 {
@@ -65,7 +65,7 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
             _ = ObserveProvisioningTaskAsync(provisioningTask, azureResource.Name, emulator.BackendDisplayName, lifetime, logger);
         }
 
-        // Q9: verify compiler prerequisite only for adopted Bicep resources, before any ARM request.
+        // Verify the compiler prerequisite only for adopted Bicep resources, before any ARM request.
         await _compilerPreflight.EnsureCompilerAvailableAsync(azureResource.Name, emulator.BackendDisplayName, cancellationToken)
             .ConfigureAwait(false);
 
@@ -100,7 +100,7 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
                 case TypeLoadException when current is not (DllNotFoundException or EntryPointNotFoundException):
                     return ArmTargetGuard.SeamUnavailableReason;
                 case RequestFailedException requestFailed:
-                    // Never emit untrusted ErrorCode, Message, Content, or Headers in the package's own log entry (Q50/Q53).
+                    // ErrorCode, Message, Content and Headers come from the provider and can echo secrets, so the package never logs them.
                     return string.Create(CultureInfo.InvariantCulture, $"ARM deployment rejected with HTTP {requestFailed.Status}");
                 case InvalidOperationException invalidOp
                     when invalidOp.Message.StartsWith("Failed to compile bicep file:", StringComparison.Ordinal):
@@ -224,7 +224,7 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
         }
         catch (OperationCanceledException) when (task.IsCanceled || lifetime.ApplicationStopping.IsCancellationRequested)
         {
-            // Shutdown or cancellation is not a deployment rejection (Q51).
+            // Shutdown or cancellation is not a deployment rejection.
             LogDeploymentCanceled(logger, resourceName, backendDisplayName);
         }
     }
