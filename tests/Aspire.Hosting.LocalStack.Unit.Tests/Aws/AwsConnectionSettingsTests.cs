@@ -35,6 +35,7 @@ public class AwsConnectionSettingsTests
             ["LocalStack__Config__UseSsl"] = "False",
             ["LocalStack__Config__EdgePort"] = HostPort,
             ["AWS_ENDPOINT_URL"] = HostUrl,
+            ["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] = "false",
             ["AWS_ACCESS_KEY_ID"] = "synthetic-id",
             ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
             ["AWS_SESSION_TOKEN"] = "synthetic-session",
@@ -162,6 +163,7 @@ public class AwsConnectionSettingsTests
         {
             ["LocalStack__UseLocalStack"] = "False",
             ["AWS_ENDPOINT_URL"] = HostUrl,
+            ["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] = "false",
             ["AWS_ACCESS_KEY_ID"] = "synthetic-id",
             ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
             ["AWS_SESSION_TOKEN"] = string.Empty,
@@ -223,7 +225,8 @@ public class AwsConnectionSettingsTests
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = AddEmulator(builder, sessionToken: null);
-        var project = builder.AddResource(new ProjectResource("api"));
+        var project = builder.AddResource(new ProjectResource("api"))
+            .WithEnvironment("LocalStack__Session__AwsSessionToken", "synthetic-earlier-session");
         await using var app = await StartAsync(builder, localStack);
 
         var variables = await AutoWireTestHost.EvaluateAsync(builder, project.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
@@ -354,6 +357,7 @@ public class AwsConnectionSettingsTests
     [Arguments("AWS_ENDPOINT_URL", "http://localhost:4566")]
     [Arguments("AWS_ENDPOINT_URL_SQS", "http://localhost:4566")]
     [Arguments("AWS_ENDPOINT_URL", "https://s3.eu-central-1.amazonaws.com")]
+    [Arguments("AWS_ENDPOINT_URL", "http://\u200D:4566")]
     public async Task Client_Style_Rejects_A_Different_User_Endpoint(string key, string value)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
@@ -687,6 +691,26 @@ public class AwsConnectionSettingsTests
     }
 
     [Test]
+    [Arguments(AwsConnectionStyle.LocalStackClient, "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", false)]
+    [Arguments(AwsConnectionStyle.AwsSdk, "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", false)]
+    [Arguments(AwsConnectionStyle.AwsSdk, "Aws_Ignore_Configured_Endpoint_Urls", true)]
+    public async Task User_Setting_That_Makes_The_Sdk_Ignore_The_Emulator_Endpoint_Is_Rejected(
+        AwsConnectionStyle style, string key, bool ignoresNativeKeyCase)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.Services.AddSingleton(new AwsProfileEnvironment(static () => [], ignoresNativeKeyCase));
+        var localStack = AddEmulator(builder, sessionToken: null);
+        var executable = builder.AddExecutable("worker", "not-run", ".").WithAwsConnectionStyle(style).WithEnvironment(key, "true");
+        await using var app = await StartAsync(builder, localStack);
+
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+            AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork));
+
+        await Assert.That(error!.Message).Contains("'worker'").And.Contains($"'{key}'")
+            .And.Contains("WithAwsConnectionStyle(AwsConnectionStyle.Contained)");
+    }
+
+    [Test]
     public async Task AwsSdk_Style_Accepts_A_Switched_Off_User_LocalStack_Proxy()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
@@ -806,20 +830,22 @@ public class AwsConnectionSettingsTests
     }
 
     [Test]
-    public async Task Auto_Wired_Container_Removes_All_Three_Profile_Keys()
+    public async Task Auto_Wired_Container_Removes_Every_Profile_Spelling()
     {
+        string[] profileKeys = ["AWS_PROFILE", "AWS__Profile", "AWS__AWSProfileName", "AWS__PROFILE", "aws:Profile", "aws__awsprofilename"];
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = AddEmulator(builder, sessionToken: null);
-        var container = builder.AddContainer("consumer", "unused-test-image")
-            .WithReference(localStack)
-            .WithEnvironment(AwsSdkSettings.Profile, "synthetic-profile")
-            .WithEnvironment(AwsSdkSettings.ProfileConfig, "synthetic-profile")
-            .WithEnvironment(AwsSdkSettings.LegacyProfileConfig, "synthetic-profile");
+        var container = builder.AddContainer("consumer", "unused-test-image").WithReference(localStack);
+        foreach (var key in profileKeys)
+        {
+            container.WithEnvironment(key, "synthetic-profile");
+        }
+
         await using var app = await StartAsync(builder, localStack);
 
         var variables = await AutoWireTestHost.EvaluateAsync(builder, container.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
 
-        foreach (var key in new[] { AwsSdkSettings.Profile, AwsSdkSettings.ProfileConfig, AwsSdkSettings.LegacyProfileConfig })
+        foreach (var key in profileKeys)
         {
             await Assert.That(variables).DoesNotContainKey(key);
         }

@@ -13,6 +13,9 @@ internal static class AwsSdkSettings
     /// <summary>Set by the AWS hosting integration for AgentCore resources, which the emulator does not serve.</summary>
     internal const string BedrockAgentCoreEndpoint = EndpointUrlPrefix + "BEDROCK_AGENTCORE";
 
+    /// <summary>When <c>true</c>, AWS SDKs ignore every endpoint setting in the environment and call real AWS.</summary>
+    internal const string IgnoreConfiguredEndpointUrls = "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS";
+
     internal const string AccessKeyId = "AWS_ACCESS_KEY_ID";
     internal const string SecretAccessKey = "AWS_SECRET_ACCESS_KEY";
     internal const string SessionToken = "AWS_SESSION_TOKEN";
@@ -35,7 +38,7 @@ internal static class AwsSdkSettings
     internal const string CredentialsDirectoryName = ".aws";
 
     internal static IReadOnlyList<string> CredentialAndProfileKeys { get; } =
-        [AccessKeyId, SecretAccessKey, SessionToken, Profile, ProfileConfig, LegacyProfileConfig];
+        [AccessKeyId, SecretAccessKey, SessionToken, Profile];
 
     internal static IReadOnlyList<string> RealAwsHostSuffixes { get; } =
         ["amazonaws.com", "amazonaws.com.cn", "api.aws"];

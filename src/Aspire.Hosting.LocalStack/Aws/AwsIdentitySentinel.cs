@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.AWS.CloudFormation;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Microsoft.Extensions.Hosting;
@@ -34,11 +35,24 @@ internal sealed class AwsIdentitySentinel(Func<ImmutableArray<AwsIdentitySentine
 
         // Do not gather here: Aspire may cache the callback result before the list is complete.
         var added = reconciliation.Model.Resources.Where(reconciliation.SweptResources.Add).ToArray();
+        RejectUnwiredStacks(added, reconciliation.AutoWireContext.Emulator);
         AwsAutoWireSweep.RunWorkloads(reconciliation.AutoWireContext, added);
         ValidateMounts(added, CurrentPlatform);
         foreach (var resource in added.OfType<IResourceWithEnvironment>().Where(resource => resource is not IAwsEmulatorBackend))
         {
             Attach(resource);
+        }
+    }
+
+    private static void RejectUnwiredStacks(IEnumerable<IResource> resources, IAwsEmulatorBackend emulator)
+    {
+        if (resources.FirstOrDefault(resource => resource is ICloudFormationResource && !resource.HasAnnotationOfType<AwsAutoWiredAnnotation>())
+            is { } stack)
+        {
+            throw new DistributedApplicationException(
+                $"CloudFormation or CDK stack '{stack.Name}' was added after the AWS cloud emulator '{emulator.Name}' wired the AppHost model, " +
+                "so Aspire.Hosting.AWS would provision it in the configured AWS account instead of the emulator. " +
+                "Declare the stack before the AppHost is built.");
         }
     }
 
@@ -179,21 +193,9 @@ internal sealed class AwsIdentitySentinel(Func<ImmutableArray<AwsIdentitySentine
             return Task.CompletedTask;
         }
 
-        private static string? FindCredentialKey(IEnumerable<string> keys)
-        {
-            foreach (var credentialKey in AwsSdkSettings.CredentialAndProfileKeys)
-            {
-                var comparison = credentialKey is AwsSdkSettings.ProfileConfig or AwsSdkSettings.LegacyProfileConfig
-                    ? StringComparison.OrdinalIgnoreCase
-                    : NativeEnvironmentComparison;
-                if (keys.FirstOrDefault(key => string.Equals(key, credentialKey, comparison)) is { } actualKey)
-                {
-                    return actualKey;
-                }
-            }
-
-            return null;
-        }
+        private static string? FindCredentialKey(IEnumerable<string> keys) =>
+            keys.FirstOrDefault(key => AwsProfileEnvironment.IsConfigurationKey(key)
+                || AwsSdkSettings.CredentialAndProfileKeys.Contains(key, StringComparer.FromComparison(NativeEnvironmentComparison)));
 
         private static void InspectInheritedEndpoints(IResource resource, IReadOnlyDictionary<string, object> modelVariables,
             ImmutableArray<AppHostEndpoint> appHostEndpoints)

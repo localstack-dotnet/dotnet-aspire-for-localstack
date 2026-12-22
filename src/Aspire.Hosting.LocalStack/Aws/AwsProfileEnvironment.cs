@@ -25,13 +25,23 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
         variables[AwsSdkSettings.ProfileConfig] = string.Empty;
     }
 
-    private bool IsProfileKey(string key)
+    /// <summary>Removes every profile selection from the model of a container, which inherits none.</summary>
+    internal static void Remove(IDictionary<string, object> variables)
     {
-        if (IgnoresNativeKeyCase && string.Equals(key, AwsSdkSettings.Profile, StringComparison.OrdinalIgnoreCase))
+        foreach (var key in variables.Keys.Where(IsConfigurationKey).ToArray())
         {
-            return true;
+            variables.Remove(key);
         }
 
+        variables.Remove(AwsSdkSettings.Profile);
+    }
+
+    private bool IsProfileKey(string key) =>
+        (IgnoresNativeKeyCase && string.Equals(key, AwsSdkSettings.Profile, StringComparison.OrdinalIgnoreCase)) || IsConfigurationKey(key);
+
+    /// <summary>Whether .NET configuration, which ignores case and reads "__" as ":", takes a profile from the key.</summary>
+    internal static bool IsConfigurationKey(string key)
+    {
         // NETCore.Setup binds both the current and legacy configuration keys to AWSOptions.Profile.
         var configurationKey = NormalizeConfigurationKey(key);
         return string.Equals(configurationKey, ProfileConfigurationKey, StringComparison.OrdinalIgnoreCase)

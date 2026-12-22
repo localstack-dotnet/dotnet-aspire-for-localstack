@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.AWS;
 using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Aspire.Hosting.LocalStack.Aws.Cdk;
@@ -36,11 +37,22 @@ internal static partial class AwsBridge
 
         if (builder.ExecutionContext.IsRunMode && backend.IsEnabled && !registration.WorkloadServicesRegistered)
         {
-            builder.Services.AddSingleton<IDistributedApplicationEventingSubscriber, AwsWorkloadAutoWireSubscriber>();
+            AddWorkloadSubscriber(builder.Services);
             builder.Services.TryAddSingleton<AwsIdentitySentinel>();
             PreOrchestratorHostedService.Add<AwsIdentitySentinel>(builder.Services);
             registration.WorkloadServicesRegistered = true;
         }
+    }
+
+    private static void AddWorkloadSubscriber(IServiceCollection services)
+    {
+        // The subscriber rejects a stack added after the sweep. It must run before Aspire.Hosting.AWS starts to provision
+        // the model, and Aspire calls subscribers in registration order.
+        var provisioning = services.FirstOrDefault(service =>
+            service.ServiceType == typeof(IDistributedApplicationEventingSubscriber) && !service.IsKeyedService
+            && service.ImplementationType?.Assembly == typeof(IAWSResource).Assembly);
+        services.Insert(provisioning is null ? services.Count : services.IndexOf(provisioning),
+            ServiceDescriptor.Singleton<IDistributedApplicationEventingSubscriber, AwsWorkloadAutoWireSubscriber>());
     }
 
     private static void BeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent, AwsBridgeRegistration registration)

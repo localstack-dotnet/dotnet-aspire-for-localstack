@@ -68,9 +68,11 @@ public class EventSourcePollerAutoWireRuleTests
         await Assert.That(variables).IsEquivalentTo(new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["AWS_ENDPOINT_URL"] = HostUrl,
+            ["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] = "false",
             ["AWS_ACCESS_KEY_ID"] = "synthetic-id",
             ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
             ["AWS_SESSION_TOKEN"] = expectedToken,
+            ["AWS_REGION"] = "eu-central-1",
             ["AWS_DEFAULT_REGION"] = "eu-central-1",
             ["AWS_PROFILE"] = string.Empty,
             ["AWS__Profile"] = string.Empty,

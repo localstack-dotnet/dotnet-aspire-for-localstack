@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using Aspire.Hosting.AWS.Lambda;
+using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
+using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -24,6 +26,7 @@ public class AwsIdentitySentinelTests
     [Arguments("AWS__PROFILE", false)]
     [Arguments("AWS__AWSProfileName", false)]
     [Arguments("aws__awsprofilename", false)]
+    [Arguments("AWS:Profile", false)]
     [Arguments("AWS_ACCESS_KEY_ID", true)]
     public async Task Container_That_Is_Not_Auto_Wired_With_Credential_Keys_Fails_Its_Start(string key, bool empty)
     {
@@ -623,26 +626,35 @@ public class AwsIdentitySentinelTests
     }
 
     [Test]
-    public async Task StartAsync_Does_Not_Provision_A_Cdk_Stack_Added_After_The_Sweep()
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task Stack_Added_After_The_Sweep_Stops_Startup_Before_Aws_Can_Provision_It(bool awsDeclaredFirst)
     {
-        var builder = CreateEnabledBuilder();
-        var stack = TestResourceFactory.CreateStackResource("late-stack");
-        var originalClient = stack.CloudFormationClient;
-        AwsBridgeTests.AddBeforeStartSubscriber(builder, (_, _) =>
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        if (awsDeclaredFirst)
         {
-            builder.AddResource(stack);
+            builder.AddAWSCloudFormationTemplate("declared", "unused-template.json");
+        }
+
+        builder.AddLocalStack("emulator").WithLegacyRuntime();
+        if (!awsDeclaredFirst)
+        {
+            builder.AddAWSCloudFormationTemplate("declared", "unused-template.json");
+        }
+
+        builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+        {
+            builder.AddResource(TestResourceFactory.CreateStackResource("late-stack"));
             return Task.CompletedTask;
         });
         await using var app = builder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
 
-        await ReconcileAsync(app);
-
-        await Assert.That(app.GetResources<ICloudFormationTemplateResource>())
-            .DoesNotContain(resource => resource.Name == "CDKBootstrap");
-        await Assert.That(stack.Annotations.OfType<WaitAnnotation>()).IsEmpty();
-        await Assert.That(stack.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
-        await Assert.That(stack.CloudFormationClient).IsSameReferenceAs(originalClient);
+        // Aspire runs the subscribers in this order, and AWS starts to provision in its own.
+        var subscribers = app.Services.GetServices<IDistributedApplicationEventingSubscriber>().ToList();
+        await Assert.That(subscribers.FindIndex(subscriber => subscriber is AwsWorkloadAutoWireSubscriber))
+            .IsLessThan(subscribers.FindIndex(subscriber => subscriber.GetType().Assembly == typeof(IAWSResource).Assembly));
+        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<DistributedApplicationException>();
+        await Assert.That(error!.Message).Contains("'late-stack'").And.Contains("'emulator'").And.Contains("before the AppHost is built");
     }
 
     [Test]
