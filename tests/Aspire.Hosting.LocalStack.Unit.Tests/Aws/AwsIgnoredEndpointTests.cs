@@ -1,6 +1,9 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
-/// <summary><c>AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true</c> makes an AWS SDK drop every configured endpoint and call real AWS.</summary>
+/// <summary>
+/// Settings that make an AWS SDK drop the emulator's <c>AWS_ENDPOINT_URL</c>: <c>AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true</c>,
+/// and the endpoint settings that <c>GetAWSOptions</c> reads from .NET configuration.
+/// </summary>
 public class AwsIgnoredEndpointTests
 {
     [Test]
@@ -54,6 +57,23 @@ public class AwsIgnoredEndpointTests
         var variables = await AutoWireTestHost.EvaluateAsync(builder, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
 
         await Assert.That(variables[inheritedKey]).IsEqualTo("false");
+    }
+
+    [Test]
+    [Arguments("AWS__ServiceURL")]
+    [Arguments("aws:serviceUrl")]
+    public async Task Configuration_Endpoint_At_Real_Aws_Is_Rejected(string key)
+    {
+        const string realEndpoint = "https://sqs.eu-central-1.amazonaws.com";
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AwsConnectionSettingsTests.AddEmulator(builder, sessionToken: null);
+        var worker = builder.AddExecutable("worker", "not-run", ".").WithEnvironment(key, realEndpoint);
+        await using var app = await AutoWiredAppHost.StartAsync(builder, localStack);
+
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
+            AutoWireTestHost.EvaluateAsync(builder, worker.Resource, KnownNetworkIdentifiers.LocalhostNetwork));
+
+        await Assert.That(error!.Message).Contains("'worker'").And.Contains($"'{key}'").And.DoesNotContain(realEndpoint);
     }
 
     private static async Task<IReadOnlyDictionary<string, string>> EvaluateWorkerAsync(AwsConnectionStyle style, string key, bool ignoresNativeKeyCase)

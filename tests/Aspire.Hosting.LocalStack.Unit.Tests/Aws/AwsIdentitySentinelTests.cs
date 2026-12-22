@@ -133,8 +133,6 @@ public class AwsIdentitySentinelTests
     [Test]
     [Arguments("AWS_ENDPOINT_URL", RealEndpoint, false)]
     [Arguments("AWS_ENDPOINT_URL_SQS", "https://sqs.cn-north-1.amazonaws.com.cn", false)]
-    [Arguments("AWS__ServiceURL", RealEndpoint, true)]
-    [Arguments("aws:serviceUrl", RealEndpoint, false)]
     [Arguments("AWS_ENDPOINT_URL_S3", "https://s3.dualstack.us-east-1.api.aws", true)]
     [Arguments("AWS_ENDPOINT_URL_S3", "https://AMAZONAWS.COM", true)]
     [Arguments("AWS_ENDPOINT_URL_S3", "https://s3.amazonaws.com./", true)]
