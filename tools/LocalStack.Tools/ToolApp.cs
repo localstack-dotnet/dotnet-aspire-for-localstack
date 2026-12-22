@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Xml;
 using LocalStack.Tools.Catalog;
 using LocalStack.Tools.Clones;
+using LocalStack.Tools.RepositoryChecks;
 
 namespace LocalStack.Tools;
 
@@ -44,6 +45,7 @@ public static class ToolApp
             var exitCode = args switch
             {
                 ["check-source"] => await CheckSourceAsync(root, cancellation.Token).ConfigureAwait(false),
+                ["check-repository"] => await RepositoryCheck.RunAsync(root, cancellation.Token).ConfigureAwait(false),
                 ["check-catalog"] => await CheckCatalogAsync(root, cancellation.Token).ConfigureAwait(false),
                 ["update-catalog", var tag] => await UpdateCatalogAsync(root, tag, null, cancellation.Token).ConfigureAwait(false),
                 ["update-catalog", var tag, var expectedCommit] => await UpdateCatalogAsync(root, tag, expectedCommit, cancellation.Token).ConfigureAwait(false),
@@ -67,6 +69,7 @@ public static class ToolApp
                 _ => throw new ArgumentException("""
                     Usage:
                       check-source
+                      check-repository
                       check-catalog
                       update-catalog <tag> [<expected-commit>]
                       check-cdk-template

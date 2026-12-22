@@ -51,6 +51,7 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0"/>
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0"/>
     <!-- third-party packages -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0"/>
     <PackageVersion Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1"/>
     <PackageVersion Include="SkiaSharp" Version="4.158.0"/>
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.158.0"/>
