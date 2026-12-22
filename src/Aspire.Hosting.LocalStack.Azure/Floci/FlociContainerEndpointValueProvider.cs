@@ -12,6 +12,8 @@ namespace Aspire.Hosting.LocalStack.Azure.Floci;
 internal sealed class FlociContainerEndpointValueProvider(IValueProvider inner, FlociAzureResource floci)
     : IValueProvider, IValueWithReferences
 {
+    internal IValueProvider Inner => inner;
+
     public IEnumerable<object> References =>
         inner is IValueWithReferences withReferences ? withReferences.References : [];
 

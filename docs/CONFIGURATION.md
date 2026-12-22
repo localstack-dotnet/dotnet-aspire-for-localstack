@@ -269,7 +269,7 @@ a custom endpoint on a `Contained` workload also stays in force. A value that a
 `Contained` workload or an AWS local tool sets in the model is kept. A .NET client
 that uses `GetAWSOptions` also reads `AWS__IgnoreConfiguredEndpointUrls`. When a
 host process would inherit that name, in any case and with `:` or `__`, the package
-writes `false` to it too.
+writes `false` to it too, or the workload's own choice when it may choose.
 
 The package never writes `LocalStack__Config__UseLegacyPorts`; LocalStack.Client
 uses its own default, and the edge port setting carries the allocated port.
@@ -1133,13 +1133,78 @@ Both entries are enabled by default and always return a non-null builder whose `
   - Explicit `CertificateTrustScope.None` stays `None` (never overridden), skips Floci's CA collection, and emits a startup warning that Floci's per-run CA will not be trusted by that workload.
   - On **Windows**, Aspire sets `CertificateTrustScope.None` for `.NET` projects, and this package skips OpenSSL trust injection for plain `AddExecutable("dotnet", ...)` workloads (Schannel). On **macOS**, this package skips `.NET` host processes (Apple Keychain/SecTrust). Unsupported non-`ProjectResource`/non-`ExecutableResource` host types are also skipped with a startup warning. Machine and user certificate stores are never modified.
   - Container workloads read the per-run CA bundle (`0755` directory, `0644` PEM file on Unix for non-root containers) via a read-only bind mount and `SSL_CERT_FILE`, logging a warning if an existing `SSL_CERT_FILE` is replaced.
-- `AddLocalStackForAzure` uses `localstack/localstack-azure:2026.12.0`, requires `LOCALSTACK_AUTH_TOKEN` (via `WithAuthToken(secretParameter)`, configuration, or non-blank container environment), masks inherited ambient `AZURE_*` keys on Azure-path host executables/projects, attaches the narrowed read-only identity sentinel (including rejecting a disallowed inherited `AZURE_TOKEN_CREDENTIALS` on host executables/projects unless shadowed by an explicit model key using platform key comparison), and wires Aspire's stock run-mode Azure provisioner onto the local ARM endpoint with in-memory deployment state and fail-closed target validation. A workload consuming an Azure resource only through a deferred callback is not wired automatically; call `WithReference(localStack)` to opt in. On `localstack/localstack-azure:2026.12.0`, `/msi/token` is not exposed, so adopted Storage child health checks replace `DefaultAzureCredential` with a non-fallback unhealthy diagnostic instead of attempting developer or public MSAL discovery.
+  - Floci creates a new CA each time its container starts, and it loses its deployed resources. If you restart Floci, run the **Reprovision** command on the Azure resources in the dashboard, then restart the workloads so that they trust the new CA.
+- `AddLocalStackForAzure` uses `localstack/localstack-azure:2026.12.0`, requires `LOCALSTACK_AUTH_TOKEN` (via `WithAuthToken(secretParameter)`, configuration, or non-blank container environment), masks inherited ambient `AZURE_*` keys on Azure-path host executables/projects, makes `DefaultAzureCredential` fail locally instead of using a real login, attaches the narrowed read-only identity sentinel (including rejecting a disallowed inherited `AZURE_TOKEN_CREDENTIALS` on host executables/projects unless shadowed by an explicit model key using platform key comparison), and wires Aspire's stock run-mode Azure provisioner onto the local ARM endpoint with in-memory deployment state and fail-closed target validation. A workload consuming an Azure resource only through a deferred callback is not wired automatically; call `WithReference(localStack)` to opt in. Read [what works on LocalStack Azure today](#what-works-on-localstack-azure-today) before you choose it. On `localstack/localstack-azure:2026.12.0`, `/msi/token` is not exposed, so adopted Storage child health checks replace `DefaultAzureCredential` with a non-fallback unhealthy diagnostic instead of attempting developer or public MSAL discovery.
 - **Local Azure provisioning, compiler prerequisites, rejection, and health isolation:**
   - In run mode, an enabled Azure emulator reuses Aspire 17.0's stock Azure provisioner against the selected local emulator's HTTPS ARM endpoint, supplying local subscription/tenant/location defaults and a synthetic JWT credential (restricted to local ARM and `https://graph.windows.net/.default`) with zero Azure login or real-cloud access.
   - Local Azure deployment state (`Azure` and `Azure:Deployments:*`) is held strictly in memory for the run (`LocalDeploymentState`), so the developer's Aspire secrets file is never read or written for Azure deployments while parameter persistence stays intact. Each restart provisions fresh.
   - **Bicep compiler prerequisite:** Only when an adopted Bicep resource is deployed, the preflight checks for an executable standalone `bicep` on `PATH` first (on Unix, a `bicep` file without an execute bit is skipped), and falls back to `az` only when Azure CLI already has a usable local Bicep binary installed (never silently installing tools and never retrying a compilation error with the other compiler). The `az` check runs with `AZURE_BICEP_CHECK_VERSION=false` and inherits your proxy settings unchanged. Disabled and non-Bicep paths never invoke either tool.
   - **Validated outputs and rejection:** ARM deployment outputs are validated and translated before Aspire publishes `Outputs` or completes `ProvisioningTaskCompletionSource` (checking every string value, including strings nested inside object and array outputs, preserving non-address outputs typed, translating Floci Storage `*.core.windows.net` outputs to host-view `https://127.0.0.1:<port>/<account>` and container-view `https://<flociName>:10000/<account>`, and validating LocalStack dynamic-port authorities). Invalid outputs, unrecognized public hosts, lookalike suffixes, and unsafe redirects fail before any output is released. Any rejected deployment logs the resource, backend, and sanitized cause (never credentials, tokens, or raw provider error bodies), preserves outputs already published by earlier successful resources, sets exit code `1`, and stops the AppHost. Stopping the AppHost during an in-flight deployment ends the host without publishing outputs ([Upstream Watch](upstream-watch.md#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment)).
   - **Adopted Storage child health checks:** Stock `AddBlobs`/`AddQueues` health checks on adopted accounts are replaced automatically (on Floci Azure, probing the adopted account over TLS with Floci's per-run Managed Identity token), while Azurite (`RunAsEmulator()`) and neighboring user health checks stay untouched.
+
+### What works on LocalStack Azure today
+
+These statements are for `localstack/localstack-azure:2026.12.0`.
+
+- **Deployments reach the emulator.** It answers deployment requests only for the host and port it advertises. The package
+  sets `LOCALSTACK_HOST` to `localhost.localstack.cloud:<host port>`. To use another value, call
+  `WithEnvironment("LOCALSTACK_HOST", ...)` on the builder that `AddLocalStackForAzure` returns.
+- **Storage accounts need the Docker socket.** The emulator starts one more container for each Storage account. Without
+  the socket the deployment fails and the AppHost stops. The package does not mount the socket for you, because it
+  gives the emulator full control over Docker on your machine:
+
+  ```csharp
+  builder.AddLocalStackForAzure()
+      .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock");
+  ```
+
+- **Applications cannot sign in yet.** The emulator has no managed identity endpoint, and the package offers no
+  shared-key connection string for it. An unchanged `AddAzureBlobServiceClient("blobs")` therefore fails on its first
+  request with `EnvironmentCredential authentication unavailable`. Use `AddFlociForAzure` when the application must
+  read or write data.
+- **A container gets the same storage address as a host process.** Only Floci Azure has an address rewrite for
+  containers. Inside a container the LocalStack address points to the container itself, so the client cannot reach the
+  emulator.
+- **`WaitFor` on a Storage child never completes.** The health check of an `AddBlobs` or `AddQueues` resource always
+  reports unhealthy on this backend.
+
+The sign-in error is deliberate. On every workload that references an adopted Azure resource or the emulator and selects
+no credential itself, the package sets `AZURE_TOKEN_CREDENTIALS=EnvironmentCredential` and leaves that credential without
+values. It also empties the `AZURE_*` identity keys that a container image can bring.
+`DefaultAzureCredential` then fails inside the process. It does not start Azure CLI, Azure Developer CLI or PowerShell,
+does not use a Visual Studio login, and does not ask the machine's managed identity endpoint for a token. If you set
+the variable to `EnvironmentCredential` yourself, the workload is still rejected. `ManagedIdentityCredential` is rejected
+too, unless the workload also sets both `IDENTITY_ENDPOINT` and `IDENTITY_HEADER`. With only one of them, the client
+still asks the machine for its real identity. If your workload has its own local identity endpoint, set
+`AZURE_TOKEN_CREDENTIALS=ManagedIdentityCredential` next to these two settings.
+
+This needs `Azure.Identity` 1.15 or later; older versions do not know this value. It does not cover code that creates
+one specific credential itself, such as `new AzureCliCredential()`.
+
+### What the Azure identity sentinel can read
+
+The sentinel checks a workload's settings when Aspire collects them. It stops the workload when it finds a public Azure
+address in `ConnectionStrings__*`, `Aspire__Azure__*` or `IDENTITY_ENDPOINT`. A public address under any other key is not
+found.
+
+It knows the public addresses of Storage, Service Bus, Key Vault, App Configuration, Cosmos DB, Azure Resource Manager
+and the Microsoft sign-in services in the public Azure cloud. Addresses of other services, such as Azure SQL or Azure
+OpenAI, and of the national clouds are not checked. It finds them as a URL, as a host name, and in every part of a
+connection string, such as `EndpointSuffix=core.windows.net`. It also knows the metadata address that gives an Azure
+machine its real identity. A Storage connection string with an account name and no endpoint is rejected too, because
+the client then uses `core.windows.net`. When a connection string has an endpoint for only one Storage service, such as
+queues, a client for another service still uses the public address. The sentinel does not find this case.
+
+It reads plain strings, `Uri` values, parameters and connection strings whose value is already known, and the fixed text
+of a `ReferenceExpression`.
+
+It never waits for a value. A deployment output, an endpoint, a parameter that you still have to enter, a conditional
+expression and any other value that Aspire computes later are not checked. Deployment outputs are validated separately,
+before Aspire publishes them.
+
+A credential setting is stricter. `AZURE_TOKEN_CREDENTIALS` must be a plain string. A parameter or an expression in
+`AZURE_CLIENT_SECRET` or another `AZURE_*` identity key is rejected like a plain value. On Floci Azure the package
+replaces or removes these settings itself.
 
 See [Hosting Model — Azure model classification, caller isolation, and provisioner reuse](architecture/hosting-model.md#azure-model-classification-caller-isolation-and-provisioner-reuse) for the wired mechanics and [Upstream Watch](upstream-watch.md#live-aspires-azure-arm-client-options-are-internal-to-defaultarmclientprovider) for the pinned ARM client seam.
 

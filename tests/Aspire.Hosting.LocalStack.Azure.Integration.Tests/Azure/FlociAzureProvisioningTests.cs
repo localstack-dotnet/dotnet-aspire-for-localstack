@@ -220,6 +220,14 @@ public class FlociAzureProvisioningTests
             reg => string.Equals(reg.Name, $"{blobsFresh.Resource.Name}_check", StringComparison.Ordinal),
             ct);
         await Assert.That(healthReport.Status).IsEqualTo(HealthStatus.Healthy);
+
+        // A restarted Floci container keeps its port but presents a new CA.
+        var commands = freshApp.Services.GetRequiredService<ResourceCommandService>();
+        var restart = await commands.ExecuteCommandAsync(floci2.Resource, KnownResourceCommands.RestartCommand, ct);
+        await Assert.That(restart.Success).IsTrue();
+        await freshApp.ResourceNotifications.WaitForResourceHealthyAsync(floci2.Resource.Name, ct);
+        var redeployment = await commands.ExecuteCommandAsync(storageFresh.Resource, "reprovision", ct);
+        await Assert.That(redeployment.Success).IsTrue();
     }
 
     private static async Task AssertWorkloadFinishedCleanlyAsync(

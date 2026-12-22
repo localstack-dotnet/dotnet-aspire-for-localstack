@@ -16,6 +16,10 @@ internal static partial class WorkloadIdentity
     internal const string IdentityHeaderKey = "IDENTITY_HEADER";
     internal const string SslCertFileKey = "SSL_CERT_FILE";
 
+    internal static readonly StringComparison EnvironmentKeyComparison = OperatingSystem.IsWindows()
+        ? StringComparison.OrdinalIgnoreCase
+        : StringComparison.Ordinal;
+
     internal static readonly string[] AmbientAzureCredentialKeys =
     [
         "AZURE_CLIENT_ID",
@@ -102,7 +106,7 @@ internal static partial class WorkloadIdentity
     }
 
     /// <summary>
-    /// Masks inherited host Azure identity variables with empty strings without overwriting any explicit
+    /// Masks Azure identity variables from the host or a container image with empty strings without overwriting any explicit
     /// non-empty model value so the sentinel can still reject explicit model conflicts.
     /// </summary>
     internal static void MaskInheritedAmbientAzureKeys(IDictionary<string, object> environmentVariables)
@@ -112,6 +116,27 @@ internal static partial class WorkloadIdentity
         foreach (var key in AmbientAzureCredentialKeys.Where(key => !environmentVariables.ContainsKey(key)))
         {
             environmentVariables[key] = string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Selects <c>EnvironmentCredential</c> on a workload that selects no credential itself. The keys it reads are
+    /// masked or rejected, so an unchanged <c>DefaultAzureCredential</c> client fails inside the process. It starts no
+    /// developer tool and does not ask the machine's managed identity endpoint for a token.
+    /// </summary>
+    internal static void SelectUnconfiguredCredential(IDictionary<string, object> environmentVariables)
+    {
+        ArgumentNullException.ThrowIfNull(environmentVariables);
+
+        var key = environmentVariables.Keys.FirstOrDefault(static candidate =>
+            string.Equals(candidate, TokenCredentialsKey, EnvironmentKeyComparison)) ?? TokenCredentialsKey;
+
+        // Azure.Identity reads an empty selector as "not set" and then tries every credential.
+        if (!environmentVariables.TryGetValue(key, out var selected)
+            || selected is null
+            || (selected is string text && string.IsNullOrWhiteSpace(text)))
+        {
+            environmentVariables[key] = "EnvironmentCredential";
         }
     }
 

@@ -65,6 +65,12 @@ internal static partial class AzureWorkloadAutoWire
         }
 
         floci.CaReadySubscribed = true;
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(floci, (_, _) =>
+        {
+            // Floci creates a new CA each time its container starts.
+            floci.ForgetCaBundle();
+            return Task.CompletedTask;
+        });
         builder.Eventing.Subscribe<ResourceReadyEvent>(floci, async (_, ct) =>
         {
             if (floci.PrimaryEndpoint.IsAllocated)
@@ -88,10 +94,10 @@ internal static partial class AzureWorkloadAutoWire
         {
             WireFlociWorkload(builder, resource, flociEmulator, isContainer, startupLogger, isWindows, isMacOs);
         }
-        else if (inheritsAppHostEnvironment)
+        else if (inheritsAppHostEnvironment || isContainer)
         {
-            // Mask inherited host ambient Azure identity keys on Azure-path host executables
-            // while leaving explicit non-empty model values visible to the sentinel below.
+            // A host process inherits ambient Azure identity keys, and the image of a container can carry them.
+            // Explicit non-empty model values stay visible to the sentinel below.
             resource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
             {
                 if (!context.ExecutionContext.IsPublishMode)
@@ -103,7 +109,7 @@ internal static partial class AzureWorkloadAutoWire
             }));
         }
 
-        // Attach the read-only sentinel AFTER workload identity/mask callbacks on Azure-path workloads.
+        // Attach the sentinel AFTER workload identity/mask callbacks on Azure-path workloads.
         resource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
         {
             if (!context.ExecutionContext.IsPublishMode)
@@ -113,6 +119,13 @@ internal static partial class AzureWorkloadAutoWire
                     context.EnvironmentVariables,
                     isContainer,
                     inheritsAppHostEnvironment);
+
+                // Only after the inspection: the sentinel must still reject EnvironmentCredential when the user selects it.
+                // Floci Azure workloads already have their local managed identity selected.
+                if (emulator is not FlociAzureResource)
+                {
+                    WorkloadIdentity.SelectUnconfiguredCredential(context.EnvironmentVariables);
+                }
             }
 
             return Task.CompletedTask;

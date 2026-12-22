@@ -326,11 +326,16 @@ discovery or developer fallback. On `localstack/localstack-azure:2026.12.0`, a t
 diagnostic probe ([`LocalStackAzureDiagnosticProbeTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureDiagnosticProbeTests.cs))
 observed `404` on `/msi/token` (and `/metadata/identity/oauth2/token` in a separate probe);
 `AddLocalStackForAzure` therefore does not wire workload OAuth or fake a Managed Identity endpoint.
+It selects `EnvironmentCredential` and leaves its keys empty. In that state the credential fails before
+it builds an MSAL client. A system-call trace of an unchanged `AddAzureBlobServiceClient` workload with
+`Azure.Core` 1.63.0 showed no network call and no developer tool. Without the setting, the same workload
+called `169.254.169.254` and started `az`, `azd` and `pwsh`.
 
 **Closing trigger:** `Azure.Core` adds an environment or configuration opt-out for
 MSAL instance discovery honored by `Aspire.Azure.Storage.Blobs`, or LocalStack Azure
 exposes a native Managed Identity token endpoint. Verify zero public DNS lookups from an
-unchanged `AddAzureBlobServiceClient` workload and retire this entry.
+unchanged `AddAzureBlobServiceClient` workload, replace the empty `EnvironmentCredential` selection with
+the working local method, and retire this entry.
 
 ## Live: Floci Azure per-run certificates publish no CRL or OCSP endpoints
 

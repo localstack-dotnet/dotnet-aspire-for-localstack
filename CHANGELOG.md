@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Event-source pollers no longer use the profile and region of the Lambda function's `WithReference(awsConfig)`. They signed emulator requests with the developer's credentials.
 - Auto-wired containers lose every spelling of the AWS profile configuration keys, not only `AWS__Profile` and `AWS__AWSProfileName`. The identity sentinel also rejects the `:` spellings.
 - The LocalStack.Client style removes an earlier `LocalStack__Session__AwsSessionToken` when the emulator has no session token, and reports an endpoint with an invalid international host name as a conflict.
+- On LocalStack Azure, an unchanged `DefaultAzureCredential` client no longer uses the developer's Azure login or the machine's managed identity. It [fails with a local sign-in error](docs/CONFIGURATION.md#what-works-on-localstack-azure-today) instead.
+- `AddLocalStackForAzure` advertises its host port, so the emulator accepts deployments on a dynamic port. Storage accounts also need the [Docker socket](docs/CONFIGURATION.md#what-works-on-localstack-azure-today).
+- The Azure identity sentinel also checks `Uri` values, parameters, connection strings and expressions, and rejects `BrokerCredential`, `ManagedIdentityCredential` without a local endpoint, and connection strings with a public `EndpointSuffix`. See [what it can read](docs/CONFIGURATION.md#what-the-azure-identity-sentinel-can-read).
+- Floci Azure workloads that start together share one CA bundle write, and a restarted Floci gets a new bundle. Reprovisioning after the restart no longer fails with a TLS error.
 - The [CDK asset upload redirect](docs/upstream-watch.md#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) preserves S3 and STS clients' explicit service URLs and the S3 client's addressing style.
 - Workloads added after the AWS auto-wire sweep receive the same [connection settings](docs/CONFIGURATION.md#auto-wire-by-reach) as workloads declared earlier, before the identity sentinel inspects them.
 
