@@ -19,7 +19,7 @@
     <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Azure.Storage.Blobs" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.Dotnet" Version="$(AspireVersion)"/>
-    <PackageVersion Include="Aspire.Hosting.AWS" Version="13.7.4"/>
+    <PackageVersion Include="Aspire.Hosting.AWS" Version="17.0.0"/>
     <!-- aws packages -->
     <PackageVersion Include="AWSSDK.Core" Version="4.1.1.2"/>
     <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.0.3"/>
