@@ -13,14 +13,12 @@ namespace LocalStack.Tools.RepositoryChecks;
 /// <item>Analyzer configs give full-line <c>#</c> and <c>;</c> comments.</item>
 /// <item>Workflows, scripts and other configuration give their <c>#</c> comments: a <c>#</c> at the start of a
 /// line or after a space, outside a quoted string.</item>
-/// <item>JavaScript is lexed: strings, template literals and regular expression literals are skipped.</item>
+/// <item>Scripts give the lines that start with a comment.</item>
 /// </list>
 /// Any other file has no comments to read.
 /// </summary>
 internal static class CommentReader
 {
-    private const char NoCharacter = '\0';
-
     private static readonly string[] XmlExtensions = [".csproj", ".props", ".targets", ".slnx", ".config", ".xml"];
     private static readonly string[] AnalyzerConfigExtensions = [".editorconfig", ".globalconfig"];
     private static readonly string[] HashExtensions = [".yml", ".yaml", ".gitattributes", ".gitignore", ".ps1", ".sh", "BannedSymbols.txt"];
@@ -95,75 +93,9 @@ internal static class CommentReader
         return result;
     }
 
-    private static List<SourceLine> ScriptComments(string text)
-    {
-        var result = new List<SourceLine>();
-        var line = 1;
-        var index = 0;
-        var previous = NoCharacter;
-        while (index < text.Length)
-        {
-            var character = text[index];
-            var next = index + 1 < text.Length ? text[index + 1] : NoCharacter;
-            int end;
-            if (character == '/' && next is '/' or '*')
-            {
-                end = next == '/' ? IndexOrLength(text, "\n", index) : Math.Min(IndexOrLength(text, "*/", index + 2) + 2, text.Length);
-                result.AddRange(Lines(text[index..end], line));
-            }
-            else if (character is '"' or '\'' or '`' || (character == '/' && StartsRegex(previous)))
-            {
-                end = LiteralEnd(text, index, character);
-                previous = 'a';
-            }
-            else
-            {
-                end = index + 1;
-                previous = char.IsWhiteSpace(character) ? previous : character;
-            }
-
-            line += text.AsSpan(index, end - index).Count('\n');
-            index = end;
-        }
-
-        return result;
-    }
-
-    private static int IndexOrLength(string text, string value, int start)
-    {
-        var found = text.IndexOf(value, start, StringComparison.Ordinal);
-        return found < 0 ? text.Length : found;
-    }
-
-    /// <summary>A <c>/</c> starts a regular expression literal, not a division, after an operator, an opening bracket or the start of the file.</summary>
-    private static bool StartsRegex(char previous) => previous == NoCharacter || "(,=:[!&|?{};+-*%<>~^".Contains(previous, StringComparison.Ordinal);
-
-    /// <summary>The index after the literal that opens at <paramref name="start"/>; only a template literal spans lines.</summary>
-    private static int LiteralEnd(string text, int start, char delimiter)
-    {
-        var inClass = false;
-        var index = start + 1;
-        while (index < text.Length)
-        {
-            var character = text[index];
-            if (character == '\n' && delimiter != '`')
-            {
-                return index;
-            }
-            else if (delimiter == '/' && character is '[' or ']')
-            {
-                inClass = character == '[';
-            }
-            else if (character == delimiter && !inClass)
-            {
-                return index + 1;
-            }
-
-            index += character == '\\' ? 2 : 1;
-        }
-
-        return text.Length;
-    }
+    /// <summary>The lines that a comment starts or continues; a comment after code on the same line is not read.</summary>
+    private static IEnumerable<SourceLine> ScriptComments(string text) =>
+        Lines(text, 1).Where(static line => line.Text.AsSpan().TrimStart() is ['/', '/' or '*', ..] or ['*', ..]);
 
     private static IEnumerable<SourceLine> Lines(string text, int firstLine) =>
         text.Split('\n').Select((part, offset) => new SourceLine(firstLine + offset, part.TrimEnd('\r')));

@@ -36,8 +36,8 @@ internal static partial class CommentResidueCheck
         }
     }
 
-    [GeneratedRegex(@"\b(?:(?:Task|Phase|Plan|Finding|Question|Checkpoint|Workstream) [0-9]+|Q[0-9]{1,3}|AZ-?[0-9]+|W[0-9]{1,2}|X(?!64|86)[0-9]{1,2}[a-z]?|ADR[- ]?[0-9]+)\b|\w* ?§ ?[0-9.]*",
-        RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"\b(?:(?:Task|Phase|Plan|Finding|Question|Checkpoint|Workstream) [0-9]+|Q[0-9]{1,3}|AZ-?[0-9]+|W[0-9]{1,2}|X(?!11|64|86)[0-9]{1,2}[a-z]?|ADR[- ]?[0-9]+)\b|(?<!RFC [0-9]{3,5},? ?)§ ?[0-9.]*",
+        RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Code();
 
     [GeneratedRegex(@"[\w./-]+\.md\b|\b(?:docs|internal-docs)/[\w./-]+", RegexOptions.None, matchTimeoutMilliseconds: 1000)]

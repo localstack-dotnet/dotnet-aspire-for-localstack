@@ -84,6 +84,7 @@ internal static class CloneGate
             throw new InvalidDataException($"The clone baseline {scope.Baseline} is missing. Restore it from Git.");
         }
 
+        var accepted = File.Exists(Path.Combine(root, scope.Baseline)) ? await ReadBaselineAsync(root, scope, cancellationToken).ConfigureAwait(false) : [with(StringComparer.Ordinal)];
         var output = Path.Combine(reports, scope.Path);
         var result = await DetectAsync(root, scope, updateBaseline, output, execute, cancellationToken).ConfigureAwait(false);
         var reportPath = Path.Combine(output, ReportName + ".json");
@@ -104,10 +105,22 @@ internal static class CloneGate
         }
 
         var failures = new List<string>();
-        if (!updateBaseline)
+        var clones = await ReadClonesAsync(output, cancellationToken).ConfigureAwait(false);
+        if (updateBaseline)
+        {
+            // The baseline holds only hashes, so this output is what a reviewer can judge.
+            foreach (var clone in clones.SelectMany(group => group.Skip(accepted.GetValueOrDefault(group.Key))))
+            {
+                await Console.Out.WriteLineAsync($"accepted: {Range(scope, clone["locations"]![0]!)} <-> {Range(scope, clone["relatedLocations"]![0]!)}".AsMemory(), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+        else
         {
             failures.AddRange(NewClones(scope, report));
-            failures.AddRange(await StaleEntriesAsync(root, scope, output, cancellationToken).ConfigureAwait(false));
+            failures.AddRange(accepted.Where(entry => clones[entry.Key].Count() < entry.Value)
+                .Select(entry => $"{scope.Baseline}: the entry {entry.Key} accepts {entry.Value} clones and {clones[entry.Key].Count()} exist. "
+                    + "Run verify-clones --update-baseline and commit the file."));
             if (scope.Ceiling is { } ceiling && percentage > (double)ceiling)
             {
                 failures.Add(string.Create(CultureInfo.InvariantCulture,
@@ -156,25 +169,32 @@ internal static class CloneGate
     private static IEnumerable<string> NewClones(CloneScope scope, JsonNode report) =>
         report["duplicates"]!.AsArray()
             .Where(static clone => clone!["isNew"]!.GetValue<bool>())
-            .Select(clone => $"new clone ({clone!["tokens"]} tokens): {Fragment(scope, clone["firstFile"]!)} <-> {Fragment(scope, clone["secondFile"]!)}. "
+            .Select(clone => $"new or changed clone ({clone!["tokens"]} tokens): {Fragment(scope, clone["firstFile"]!)} <-> {Fragment(scope, clone["secondFile"]!)}. "
                 + "Give the shared code one owner.");
 
     /// <summary>jscpd names a file relative to the scanned folder.</summary>
     private static string Fragment(CloneScope scope, JsonNode file) =>
         $"{scope.Path}/{file["name"]!.GetValue<string>().Replace('\\', '/')}:{file["start"]}-{file["end"]}";
 
+    /// <summary>A location of the SARIF report, which is relative to the scanned folder too.</summary>
+    private static string Range(CloneScope scope, JsonNode location)
+    {
+        var place = location["physicalLocation"]!;
+        return $"{scope.Path}/{place["artifactLocation"]!["uri"]}:{place["region"]!["startLine"]}-{place["region"]!["endLine"]}";
+    }
+
     /// <summary>The SARIF report carries the fingerprints jscpd computes for the baseline.</summary>
-    private static async Task<IEnumerable<string>> StaleEntriesAsync(string root, CloneScope scope, string output, CancellationToken cancellationToken)
+    private static async Task<ILookup<string, JsonNode>> ReadClonesAsync(string output, CancellationToken cancellationToken)
+    {
+        var sarif = await ReadAsync(Path.Combine(output, ReportName + ".sarif"), cancellationToken).ConfigureAwait(false);
+        return sarif["runs"]!.AsArray().SelectMany(static run => run!["results"]!.AsArray())
+            .ToLookup(static result => result!["partialFingerprints"]!["jscpdCloneHash/v1"]!.GetValue<string>(), static result => result!, StringComparer.Ordinal);
+    }
+
+    private static async Task<Dictionary<string, int>> ReadBaselineAsync(string root, CloneScope scope, CancellationToken cancellationToken)
     {
         var baseline = await ReadAsync(Path.Combine(root, scope.Baseline), cancellationToken).ConfigureAwait(false);
-        var sarif = await ReadAsync(Path.Combine(output, ReportName + ".sarif"), cancellationToken).ConfigureAwait(false);
-        var current = sarif["runs"]!.AsArray().SelectMany(static run => run!["results"]!.AsArray())
-            .CountBy(static result => result!["partialFingerprints"]!["jscpdCloneHash/v1"]!.GetValue<string>(), StringComparer.Ordinal)
-            .ToDictionary(StringComparer.Ordinal);
-        return baseline["fingerprints"]!.AsObject()
-            .Where(accepted => current.GetValueOrDefault(accepted.Key) < accepted.Value!.GetValue<int>())
-            .Select(accepted => $"{scope.Baseline}: the entry {accepted.Key} accepts {accepted.Value} clones and {current.GetValueOrDefault(accepted.Key)} exist. "
-                + "Run verify-clones --update-baseline and commit the file.");
+        return baseline["fingerprints"]!.AsObject().ToDictionary(static entry => entry.Key, static entry => entry.Value!.GetValue<int>(), StringComparer.Ordinal);
     }
 
     private static async Task<JsonNode> ReadAsync(string path, CancellationToken cancellationToken) =>

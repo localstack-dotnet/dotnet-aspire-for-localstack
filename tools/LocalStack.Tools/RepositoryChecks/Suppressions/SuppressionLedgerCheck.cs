@@ -20,7 +20,7 @@ internal static class SuppressionLedgerCheck
             foreach (var suppression in group.Skip(listed[group.Key].Count()))
             {
                 yield return new Finding(suppression.File, suppression.Line,
-                    $"Suppression ledger: '{suppression.Entry}' is not in {ledger.Path}. Fix the code instead. A new suppression is the maintainer's decision; only after it, add this text as a line there.");
+                    $"Suppression ledger: '{suppression.Entry}' is not in {ledger.Path}. When it lowers a check, fix the code instead: a new suppression is the maintainer's decision. For a stricter setting, or after that decision, add this text as a line there.");
             }
         }
 

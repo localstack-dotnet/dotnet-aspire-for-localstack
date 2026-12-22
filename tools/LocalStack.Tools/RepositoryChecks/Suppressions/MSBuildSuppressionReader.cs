@@ -52,7 +52,7 @@ internal static partial class MSBuildSuppressionReader
     internal static IEnumerable<Suppression> CommandLines(RepositoryFile file) =>
         from line in file.Text.ReplaceLineEndings("\n").Split('\n').Select(static (text, index) => (Text: text, Number: index + 1))
         from Match match in CommandLineProperty().Matches(line.Text).Concat(EnvironmentProperty().Matches(line.Text))
-        from suppression in Property(file, line.Number, match.Groups["name"].Value, match.Groups["value"].Value.Trim('"', '\''), match.Value.Contains('=', StringComparison.Ordinal) ? "command line" : "environment")
+        from suppression in Property(file, line.Number, match.Groups["name"] is { Success: true } name ? name.Value : "NoWarn", match.Groups["value"].Value.Trim('"', '\''), match.Groups["environment"].Success ? "environment" : "command line")
         select suppression;
 
     internal static IEnumerable<Suppression> Property(RepositoryFile file, int line, string name, string value, string scope)
@@ -78,9 +78,9 @@ internal static partial class MSBuildSuppressionReader
 
     private static bool Is(string actual, string expected) => string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
 
-    [GeneratedRegex("""(?:^|\s)(?:-p:|/p:|--property:|-property:)(?<name>[A-Za-z]+)=(?<value>"[^"]*"|'[^']*'|\S+)""", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("""(?:^|\s)(?:(?:--?property|-p|/p)(?::|\s+)(?<name>[A-Za-z]+)=|(?:--?|/)nowarn:)(?<value>"[^"]*"|'[^']*'|\S+)""", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
     private static partial Regex CommandLineProperty();
 
-    [GeneratedRegex(@"^\s*(?<name>[A-Za-z]+):\s+(?<value>[^\s=]+)\s*$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^\s*(?<environment>(?<name>[A-Za-z]+)):\s+(?<value>[^\s=]+)\s*(?:#.*)?$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex EnvironmentProperty();
 }
