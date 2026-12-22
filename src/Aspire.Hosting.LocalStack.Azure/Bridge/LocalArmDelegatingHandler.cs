@@ -153,7 +153,7 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
         }
         catch (JsonException)
         {
-            return;
+            return; // The Azure client reads the same body, fails on it, and Aspire publishes no output.
         }
 
         if (rootNode is not JsonObject rootObject
