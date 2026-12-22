@@ -1,4 +1,5 @@
 using global::LocalStack.Tools.RepositoryChecks;
+using global::LocalStack.Tools.RepositoryChecks.Snippets;
 using global::LocalStack.Tools.RepositoryChecks.Suppressions;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
@@ -151,6 +152,25 @@ public sealed class RepositoryCheckTests
     public async Task A_Scan_Without_Tests_Is_Refused()
     {
         await Assert.That(() => new TestInventory([new RepositoryFile("src/A.cs", TestClass)])).Throws<InvalidDataException>();
+    }
+
+    [Test]
+    [Arguments("docs/a.md", "```csharp\ncode\n```", "2: code", "")]
+    [Arguments("docs/a.md", "1. Item\n\n     ```csharp\n     code\n     ```", "4:      code", "")]
+    [Arguments("docs/a.md", "```text\n```csharp\n```", "", "")]
+    [Arguments("docs/a.md", "<!-- snippet: fragment -->\n```csharp\ncode\n```", "", "")]
+    [Arguments("docs/UPGRADING.md", "<!-- snippet: 13.x -->\n```csharp\ncode\n```", "", "")]
+    [Arguments("docs/a.md", "<!-- snippet: 13.x -->\n```csharp\ncode\n```", "", "docs/a.md:1: Snippets: a marker")]
+    [Arguments("docs/a.md", "<!-- snippet: fragment -->\n\n```csharp\ncode\n```", "4: code", "docs/a.md:1: Snippets: a marker")]
+    [Arguments("docs/a.md", "```cs\ncode\n```", "", "docs/a.md:1: Snippets: write csharp")]
+    public async Task Only_A_Marked_Example_Stays_Out_Of_The_Compilation(string path, string text, string compiled, string finding)
+    {
+        var findings = new List<Finding>();
+
+        var snippets = SnippetReader.Read(new RepositoryFile(path, text), findings);
+
+        await Assert.That(string.Join('|', snippets.Select(static snippet => $"{snippet.Line}: {snippet.Code}"))).IsEqualTo(compiled);
+        await Assert.That(string.Concat(findings)).StartsWith(finding);
     }
 
     private static TestInventory Inventory(string source) => new([new RepositoryFile("tests/ATests.cs", source)]);

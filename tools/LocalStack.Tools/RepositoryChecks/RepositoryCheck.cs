@@ -1,3 +1,4 @@
+using LocalStack.Tools.RepositoryChecks.Snippets;
 using LocalStack.Tools.RepositoryChecks.Suppressions;
 
 namespace LocalStack.Tools.RepositoryChecks;
@@ -22,6 +23,7 @@ internal static class RepositoryCheck
             .. CommentResidueCheck.Find(files, inventory, List("test-name-codes.txt")),
             .. FeatureTableCheck.Find(Single(files, FeatureTableCheck.Path), inventory),
             .. PublishedTestsCheck.Find(inventory, List("published-tests.txt")),
+            .. await FindInSnippetsAsync(root, files, cancellationToken).ConfigureAwait(false),
         ];
         foreach (var finding in findings)
         {
@@ -31,6 +33,20 @@ internal static class RepositoryCheck
         await Console.Out.WriteLineAsync(
             $"Repository checks: {findings.Length} findings in {files.Count} files with {inventory.Tests.Count} tests.".AsMemory(), cancellationToken).ConfigureAwait(false);
         return findings.Length == 0 ? 0 : 1;
+    }
+
+    private static async Task<IReadOnlyList<Finding>> FindInSnippetsAsync(string root, IReadOnlyList<RepositoryFile> files, CancellationToken cancellationToken)
+    {
+        var findings = new List<Finding>();
+        var pages = files.Where(SnippetReader.Reads).Select(page => SnippetReader.Read(page, findings)).Where(static page => page.Count > 0).ToArray();
+        if (pages.Length == 0)
+        {
+            throw new InvalidDataException("No C# example was found in the documentation; the snippet check would pass without compiling anything.");
+        }
+
+        var compiler = await SnippetCompiler.CreateAsync(root, cancellationToken).ConfigureAwait(false);
+        findings.AddRange(pages.SelectMany(compiler.Find));
+        return findings;
     }
 
     /// <summary>A file this Roslyn cannot parse would lose tests and comments without a word.</summary>
