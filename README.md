@@ -69,16 +69,15 @@ builder.Build().Run();
 `awsConfig` supplies the region here because no explicit region is configured.
 See [region and identity settings](docs/CONFIGURATION.md#host-configuration).
 
-Simpler configurations are also supported:
+Simpler configurations are also supported. Take everything from configuration:
 
 ```csharp
-// Minimal: everything from configuration
 var localStack = builder.AddLocalStack();
+```
 
-// Named resource
-var localStack = builder.AddLocalStack("localstack");
+Name the resource, take the region from the AWS configuration and set the container's lifetime:
 
-// Named resource with an AWS region reference and container settings
+```csharp
 var localStack = builder.AddLocalStack("localstack").WithReference(awsConfig)
     .WithLifetime(ContainerLifetime.Session);
 ```
@@ -139,18 +138,17 @@ builder.AddLocalStack()
 
 For detailed configuration guide and best practices, see [Configuration Documentation](docs/CONFIGURATION.md).
 
-#### Manual Configuration
+#### Explicit References
 
-For fine-grained control, you can manually configure each resource:
+Auto-wiring needs no reference. Add `WithReference(localStack)` to a workload that must wait for
+the emulator, and to a ready-made container that has no other reference to AWS:
 
 ```csharp
-var awsResources = builder.AddAWSCloudFormationTemplate("resources", "template.yaml")
-    .WithReference(localStack)  // Manual LocalStack reference
-    .WithReference(awsConfig);
-
 var project = builder.AddDotnetProject("api", "../MyService/MyService.csproj")
-    .WithReference(localStack)  // Manual project reference
-    .WithReference(awsResources);
+    .WithReference(localStack);
+
+var worker = builder.AddContainer("worker", "my-image")
+    .WithReference(localStack);
 ```
 
 ### Startup Initialization
@@ -237,8 +235,6 @@ dotnet add package LocalStack.Aspire.Hosting --prerelease --source github-locals
 
 - **[Provisioning Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning)** - SNS, SQS, DynamoDB with CloudFormation & CDK
 - **[Serverless Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/lambda)** - Lambda functions with API Gateway and hybrid emulators
-
-Both examples demonstrate auto-configuration and manual configuration approaches.
 
 ## What is LocalStack?
 
