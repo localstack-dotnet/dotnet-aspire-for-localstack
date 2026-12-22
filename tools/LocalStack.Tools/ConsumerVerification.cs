@@ -238,7 +238,8 @@ internal static class ConsumerVerification
 
     private static async Task<string> ReadPackageVersionAsync(string packagesPropsPath, string packageId, CancellationToken cancellationToken)
     {
-        await using var stream = File.OpenRead(packagesPropsPath);
+        var stream = File.OpenRead(packagesPropsPath);
+        await using var streamLifetime = stream.ConfigureAwait(false);
         var document = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
         return document.Descendants("PackageVersion")
             .Single(element => string.Equals(element.Attribute("Include")?.Value, packageId, StringComparison.OrdinalIgnoreCase))

@@ -569,7 +569,8 @@ Use new or empty output directories. Each profile stores a separate record under
 its framework subdirectory. To diagnose one target, pass its framework as the final argument to both `run-runtime` and `validate-runtime`; these single-target commands use the supplied profile directories directly. Publication always uses the full set. Current requires `LOCALSTACK_AUTH_TOKEN` in
 the process environment, never in command arguments. Each profile's test session
 has a 45-minute limit that only stops a hung run (each test keeps its own limit), and
-its test step, including the build, has a 60-minute limit. A step that exceeds it, for example one
+its test step, including the build, has a 60-minute limit. A session in which no test
+finishes for 15 minutes is stopped as hung after the test platform names the tests still running. A step that exceeds it, for example one
 blocked in native code that the test platform's own timeout cannot interrupt, has its
 whole process tree stopped and fails with a timeout error; its record says `failed`.
 Ctrl+C stops the test process tree and exits 130; the record says `cancelled` and
@@ -596,9 +597,10 @@ Evidence from an older schema, a dirty development run or a missing credential
 cannot certify a release. The hashes prove consistency within one run's folder, not
 authenticity against someone who can rewrite the whole folder.
 
-The secret-free CI suite runs the legacy profile on both frameworks. Trusted CI
-validates a current and legacy pair for each framework before publication and
-uploads their per-profile, per-framework records together as `runtime-evidence-<sha>`.
+The secret-free CI suite runs the legacy profile, one job per framework. Trusted CI also runs
+one job per framework, with the legacy and then the current profile. Before publication, a last
+job downloads the records of every framework, validates a current and legacy pair for each
+evaluated framework and uploads the records together as `runtime-evidence-<sha>`.
 
 Report publication fails closed when an activation token is present. Every report
 is masked, then checked for the raw, HTML-encoded and URI-escaped token in its
@@ -615,7 +617,7 @@ run without the LocalStack CI token. The trusted pair runs in the
 reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-current`
 GitHub environment. The calling workflows pass the organization's `LOCALSTACK_AUTH_TOKEN`
 secret, a LocalStack CI token, to the reusable workflow as `LOCALSTACK_CI_AUTH_TOKEN`;
-the job exposes it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never uses a
+the jobs that run the profiles expose it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never uses a
 developer's personal token or a fork PR checkout. It runs on canonical pushes to `master` or a `release/**` branch,
 and on a manual run of the CI workflow or of `publish-nuget.yml` in the canonical
 repository whose `trusted_revision` input equals the selected ref's SHA. A SHA

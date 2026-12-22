@@ -244,6 +244,7 @@ internal static class RuntimeRunner
             "--report-trx", "--report-trx-filename", "runtime.trx", "--results-directory", reports,
             "--", "--maximum-parallel-tests", "1", "--minimum-expected-tests",
             minimumTests.ToString(System.Globalization.CultureInfo.InvariantCulture), "--timeout", SessionLimitArgument,
+            .. ToolApp.HangArguments("15m"),
         ], startInfo);
         info.Environment["LOCALSTACK_TEST_RUNTIME"] = runtime;
         info.Environment["LOCALSTACK_TEST_RESULTS_DIRECTORY"] = reports;

@@ -1,5 +1,5 @@
-using SkiaSharp;
 using Net.Codecrete.QrCodeGenerator;
+using SkiaSharp;
 
 namespace LocalStack.Lambda.QrCodeGenerator;
 

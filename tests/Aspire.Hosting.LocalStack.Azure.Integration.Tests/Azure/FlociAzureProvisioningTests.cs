@@ -10,7 +10,7 @@ namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
 /// <summary>
 /// End-to-end Floci Azure provisioning tests exercising Aspire 17.0's stock provisioner reuse path,
-/// AZ-7 wired health check isolation, AZ-8 current task identity, AZ-9 rejection/restart, and AZ-9/AZ-10
+/// wired health check isolation, the identity of the current provisioning task, rejection and restart, and
 /// host and container output translation without <c>EmulatorResourceAnnotation</c> or manual provisioning stubs.
 /// </summary>
 public class FlociAzureProvisioningTests
@@ -41,7 +41,7 @@ public class FlociAzureProvisioningTests
         var storage = builder.AddAzureStorage("storage-az8");
         var blobs = storage.AddBlobs("blobs");
 
-        // X14b control (AZ-8): seed an earlier completed task and stale output before provisioning starts.
+        // Control: an earlier completed task with a stale output must not release the workloads before provisioning starts.
         var earlierTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         earlierTcs.TrySetResult();
         storage.Resource.Outputs["blobEndpoint"] = "https://stale-before-start.invalid/";

@@ -1,0 +1,7 @@
+tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/FlociAzureIdentityAndAddressTests.cs	815
+tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureProvisioningTests.cs	880
+tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureWorkloadAutoWireTests.cs	815
+tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsConnectionSettingsTests.cs	870
+tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsIdentitySentinelTests.cs	1047
+tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackActivationTests.cs	1309
+tests/Aspire.Hosting.LocalStack.Unit.Tests/Tooling/RuntimeToolingTests.cs	1403

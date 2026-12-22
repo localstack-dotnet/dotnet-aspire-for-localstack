@@ -1,4 +1,4 @@
-﻿namespace Aspire.Hosting.LocalStack.Internal;
+namespace Aspire.Hosting.LocalStack.Internal;
 
 internal static class Constants
 {

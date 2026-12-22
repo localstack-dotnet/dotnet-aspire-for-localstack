@@ -35,12 +35,12 @@ public class FlociAzureIdentityAndAddressTests
             .WithEnvironment("QUARKUS_HTTP_ACCESS_LOG_PATTERN", "ACCESS host=%{i,Host} method=%m uri=%U status=%s");
 
         // Mark storage with EmulatorResourceAnnotation so Aspire's native Azure provisioner skips real Azure
-        // while AzureModelClassifier still adopts it (AZ-3: bare EmulatorResourceAnnotation does not conceal it).
+        // while AzureModelClassifier still adopts it: the bare annotation does not conceal it.
         var storage = builder.AddAzureStorage("storage-p3")
             .WithAnnotation(new EmulatorResourceAnnotation());
         var blobs = storage.AddBlobs("blobs");
 
-        // Task 3 will replace this provisioning step; here we provision on Floci only after Floci is healthy.
+        // The annotation above switches Aspire's provisioner off, so this test creates the account itself once Floci is healthy.
         builder.Eventing.Subscribe<ResourceReadyEvent>(floci.Resource, async (_, readyCt) =>
         {
             var port = floci.Resource.PrimaryEndpoint.Port;

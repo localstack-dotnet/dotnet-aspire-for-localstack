@@ -22,7 +22,7 @@ The maintainer decides only the actions below. When you reach one, keep working 
 - Repository or organization settings, secrets, workflow permissions, and publication trust.
 - Posting outside the `localstack-dotnet` organization: upstream issues, pull requests, and comments.
 - Removing, merging, skipping, or weakening a test that shipped in a [published release](docs/engineering/slop-review.md#gardening).
-- A new suppression, or raising a limit that a repository check enforces.
+- A new suppression, or raising the file size or duplication limit that a repository check enforces.
 - Changing `docs/VISION.md`.
 - A public API or user-visible behavior that the accepted specification does not cover, a consumer dependency floor, or dropping scope from a release.
 - Changing this section.
@@ -95,12 +95,12 @@ Layout: `src/` package source, `tests/` unit and integration tests, `playground/
 
 ## Quality Gates
 
-- Use the standard .NET restore, build, and test flow for the files you changed. A documentation-only change needs neither, unless it adds or changes a command that should be proven.
+- Use the standard .NET restore, build, and test flow for the files you changed. A documentation-only change needs only `check-repository`, unless it adds or changes a command that should be proven.
 - Tests are TUnit on Microsoft.Testing.Platform. `--filter` and `--nologo` are **false-green**: they are not valid options here and exit with "Zero tests ran". Run `dotnet test --project <csproj>`, narrow with `-- --treenode-filter "/*/*/<ClassName>/*"`, and confirm the reported total is above zero.
 - Integration tests need Docker and a LocalStack-compatible runtime.
 - The Aspire MCP server only sees AppHosts launched with `aspire start` from the workspace. In-process `DistributedApplicationTestingBuilder` AppHosts are invisible to it, so debugging those stays on logs and the debugger.
 - Package versions live in `Directory.Packages.props`; strict analyzers and warnings-as-errors come from the shared project configuration.
-- After code, project, or test changes, run the mandatory manifest-pinned Slopwatch gate described in [engineering quality gates](docs/engineering/quality-gates.md#run-slopwatch-for-code-changes).
+- After code, project, or test changes, run the [completion gate](docs/engineering/quality-gates.md#completion-gate): Slopwatch, both format passes, the build, the repository checks, the package checks, the clone gate, and the tests, with the exact commands in order.
 
 ## Documentation
 

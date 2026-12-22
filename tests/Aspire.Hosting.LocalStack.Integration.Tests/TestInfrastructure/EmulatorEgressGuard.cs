@@ -83,7 +83,7 @@ internal sealed class EmulatorEgressGuard
         }
     }
 
-    private System.Net.IWebProxy? BindTransport(IRequestContext context, Uri target)
+    private IWebProxy? BindTransport(IRequestContext context, Uri target)
     {
         var config = context.ClientConfig;
         lock (_transportLock)
@@ -141,12 +141,12 @@ internal sealed class EmulatorEgressGuard
 
     private static EgressBlockedException Blocked(IRequestContext context, Uri target, string reason) =>
         new($"Egress guard: the {context.ClientConfig.ServiceId} client's {context.RequestName} request to "
-            + $"{target.Host}:{target.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)} {reason}. "
+            + $"{target.Host}:{target.Port.ToString(CultureInfo.InvariantCulture)} {reason}. "
             + "It was stopped before any network I/O.");
 
     private static bool IsLoopback(string host) =>
         string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
-        || (System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var address) && System.Net.IPAddress.IsLoopback(address));
+        || (IPAddress.TryParse(host.Trim('[', ']'), out var address) && IPAddress.IsLoopback(address));
 
     private static bool IsEmulator(Uri endpoint)
     {
@@ -161,7 +161,7 @@ internal sealed class EmulatorEgressGuard
 
     private readonly record struct EndpointKey(string Scheme, string Host, int Port);
 
-    private sealed record TransportBinding(HttpClientFactory? Factory, System.Net.IWebProxy? Proxy);
+    private sealed record TransportBinding(HttpClientFactory? Factory, IWebProxy? Proxy);
 
     private sealed class Registration(EndpointKey key) : IDisposable
     {
@@ -190,9 +190,9 @@ internal sealed class EmulatorEgressGuard
         }
     }
 
-    private sealed class PinnedDefaultProxy(System.Net.IWebProxy proxy) : System.Net.IWebProxy
+    private sealed class PinnedDefaultProxy(IWebProxy proxy) : IWebProxy
     {
-        public System.Net.ICredentials? Credentials { get; set; } = proxy.Credentials;
+        public ICredentials? Credentials { get; set; } = proxy.Credentials;
 
         public bool IsBypassed(Uri host) => proxy.IsBypassed(host);
 

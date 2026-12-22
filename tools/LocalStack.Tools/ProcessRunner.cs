@@ -60,7 +60,8 @@ internal static class ProcessRunner
         (int ExitCode, string StandardOutput, string StandardError) result = default;
         try
         {
-            await using var writer = logPath is null ? TextWriter.Null : new StreamWriter(logPath);
+            var writer = logPath is null ? TextWriter.Null : new StreamWriter(logPath);
+            await using var writerLifetime = writer.ConfigureAwait(false);
             try
             {
                 result = await RunWithStreamsAsync(() => process.Start(), process.WaitForExitAsync,

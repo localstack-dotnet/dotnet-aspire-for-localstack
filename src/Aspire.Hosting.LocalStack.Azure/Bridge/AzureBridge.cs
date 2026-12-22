@@ -58,7 +58,7 @@ internal static partial class AzureBridge
     {
         // Aspire's AzureResourcePreparer synthesizes role-assignment child Bicep resources (e.g. '<storage>-roles')
         // during BeforeStartEvent after builder-phase classification. Adopt eligible children whose ancestor is already
-        // adopted while still rejecting any standalone unadopted Bicep resource (AZ-4).
+        // adopted while still rejecting any standalone unadopted Bicep resource, which would deploy to real Azure.
         foreach (var resource in AzureModelClassifier.GetEligibleResources(model))
         {
             if (resource.Annotations.OfType<AzureAdoptedResourceAnnotation>()
@@ -112,10 +112,10 @@ internal static partial class AzureBridge
                 sp.GetRequiredService<ILogger<DistributedApplication>>()));
         AzurePreOrchestratorHostedService.Add<AzurePreOrchestratorGuard>(builder.Services);
 
-        // Q45: keep Azure and Azure:Deployments:* state strictly in memory while preserving parameter sections.
+        // An emulator run neither reads nor changes the developer's saved Azure deployments, so that state stays in memory; parameters keep their store.
         LocalDeploymentState.Register(builder.Services);
 
-        // Replace any previously registered ITokenCredentialProvider so declaration order does not matter (AZ-3).
+        // Replace any previously registered ITokenCredentialProvider so declaration order does not matter.
         builder.Services.RemoveAll<ITokenCredentialProvider>();
         builder.Services.AddSingleton<ITokenCredentialProvider>(
             new AzureSyntheticCredentialProvider(() => ResolveSingleEnabledBackend(registration)?.ArmAudience ?? "https://127.0.0.1"));
@@ -129,11 +129,11 @@ internal static partial class AzureBridge
             builder.Configuration["Azure:Location"] = backend.DefaultLocation;
         }
 
-        // AZ-7: isolate adopted Storage child health checks from DefaultAzureCredential while preserving Azurite and user checks.
+        // Aspire's Storage child health checks would sign in with DefaultAzureCredential, a real login; replace them for adopted resources only.
         builder.Services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IPostConfigureOptions<HealthCheckServiceOptions>, AzureAdoptedHealthCheckPostConfigure>());
 
-        // Reuse path coordinator: Q9 compiler preflight, emulator health wait, Q44 ARM target guard, Q50 rejection observer.
+        // Aspire's own provisioner deploys; the observer checks the Bicep compiler, the emulator's health and the ARM target before it, and its result after.
         builder.Services.TryAddSingleton(_ => new AzureProvisioningObserver(() => ResolveSingleEnabledBackend(registration)));
         builder.Eventing.Subscribe<BeforeResourceStartedEvent>((startedEvent, cancellationToken) =>
             startedEvent.Services.GetRequiredService<AzureProvisioningObserver>()

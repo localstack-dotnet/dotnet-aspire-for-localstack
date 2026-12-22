@@ -6,15 +6,35 @@ on:
       LOCALSTACK_CI_AUTH_TOKEN:
         required: true
 
+env:
+  RUNTIME_RESULTS_DIR: artifacts/runtime
+
 jobs:
-  runtime-pair:
-    name: "Runtime pair"
+  frameworks:
+    name: "Target frameworks"
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      frameworks: ${{ steps.read.outputs.frameworks }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: read
+        uses: ./.github/actions/target-frameworks
+
+  profiles:
+    name: "Runtime profiles (${{ matrix.framework }})"
+    needs: frameworks
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     environment: localstack-current
-    env:
-      RUNTIME_RESULTS_DIR: artifacts/runtime
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: ${{ fromJSON(needs.frameworks.outputs.frameworks) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -23,18 +43,44 @@ jobs:
         with:
           integration: 'true'
       - name: "Run trusted legacy profile"
-        run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$RUNTIME_RESULTS_DIR/legacy"
+        run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$RUNTIME_RESULTS_DIR/legacy/${{ matrix.framework }}" "${{ matrix.framework }}"
       - name: "Run trusted current profile"
         if: success() || failure()
         env:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_CI_AUTH_TOKEN }}
           MSBUILDDISABLENODEREUSE: '1'
           UseSharedCompilation: 'false'
-        run: dotnet tools/localstack-tool.cs -- run-runtime current "$RUNTIME_RESULTS_DIR/current"
-      - name: "Require both passing clean-source runtime records"
-        if: always()
-        run: dotnet tools/localstack-tool.cs -- validate-runtime "$RUNTIME_RESULTS_DIR/current" "$RUNTIME_RESULTS_DIR/legacy"
+        run: dotnet tools/localstack-tool.cs -- run-runtime current "$RUNTIME_RESULTS_DIR/current/${{ matrix.framework }}" "${{ matrix.framework }}"
       - name: "Upload runtime reports and evidence"
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-profiles-${{ matrix.framework }}-${{ github.sha }}
+          path: ${{ env.RUNTIME_RESULTS_DIR }}
+          retention-days: 7
+
+  runtime-pair:
+    name: "Runtime pair"
+    needs: profiles
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-build
+      - name: "Download runtime reports and evidence"
+        uses: actions/download-artifact@v8
+        with:
+          pattern: runtime-profiles-*-${{ github.sha }}
+          path: ${{ env.RUNTIME_RESULTS_DIR }}
+          merge-multiple: true
+      # Without a framework argument the validator requires both profiles on every evaluated target framework.
+      - name: "Require both passing clean-source runtime records"
+        run: dotnet tools/localstack-tool.cs -- validate-runtime "$RUNTIME_RESULTS_DIR/current" "$RUNTIME_RESULTS_DIR/legacy"
+      - name: "Upload the combined runtime evidence"
         if: always()
         uses: actions/upload-artifact@v7
         with:

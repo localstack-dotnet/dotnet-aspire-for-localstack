@@ -248,7 +248,7 @@ public class AwsConnectionSettingsTests
         var localStack = AddEmulator(builder, sessionToken: null);
         var project = builder.AddResource(new ProjectResource("api"));
         var executable = builder.AddExecutable("worker", "not-run", ".");
-        var tool = builder.AddResource(new Aspire.Hosting.AWS.Lambda.LambdaEmulatorResource("lambda-tool"));
+        var tool = builder.AddResource(new AWS.Lambda.LambdaEmulatorResource("lambda-tool"));
         var container = builder.AddContainer("consumer", "unused-test-image").WithReference(localStack);
         await using var app = await StartAsync(builder, localStack);
 
@@ -655,7 +655,7 @@ public class AwsConnectionSettingsTests
         const string userKey = "AKIAUSERSYNTHETIC0001";
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = AddEmulator(builder, sessionToken: null);
-        var tool = builder.AddResource(new Aspire.Hosting.AWS.Lambda.LambdaEmulatorResource("lambda-tool"))
+        var tool = builder.AddResource(new AWS.Lambda.LambdaEmulatorResource("lambda-tool"))
             .WithEnvironment("AWS_ACCESS_KEY_ID", userKey);
         await using var app = await StartAsync(builder, localStack);
 
@@ -789,9 +789,9 @@ public class AwsConnectionSettingsTests
         var builder = AwsBridgeTests.CreateRunBuilder();
         builder.Services.AddSingleton(new AwsProfileEnvironment(() => inheritedKeys));
         var localStack = AddEmulator(builder, sessionToken: null);
-        var lambda = builder.AddResource(new Aspire.Hosting.AWS.Lambda.LambdaEmulatorResource("lambda-tool"));
-        var gateway = builder.AddResource(new Aspire.Hosting.AWS.Lambda.APIGatewayEmulatorResource(
-            "gateway-tool", Aspire.Hosting.AWS.Lambda.APIGatewayType.HttpV2));
+        var lambda = builder.AddResource(new AWS.Lambda.LambdaEmulatorResource("lambda-tool"));
+        var gateway = builder.AddResource(new AWS.Lambda.APIGatewayEmulatorResource(
+            "gateway-tool", AWS.Lambda.APIGatewayType.HttpV2));
         await using var app = await StartAsync(builder, localStack);
 
         foreach (var tool in new IResource[] { lambda.Resource, gateway.Resource })

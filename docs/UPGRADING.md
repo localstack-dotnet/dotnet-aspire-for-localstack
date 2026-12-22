@@ -39,6 +39,7 @@ release. Earlier versions did not have every feature shown.
 
 Before:
 
+<!-- snippet: 13.x -->
 ```csharp
 var localStack = builder.AddLocalStack("localstack", awsConfig,
     options => options.WithCredentials("accessKey", "secretKey", "session-token"),
@@ -114,18 +115,27 @@ either to `WithLogLevel` on an enabled LocalStack resource throws
 The Client's `AwsService` enum is no longer referenced by the hosting package, and
 the provisional `LocalStackServices` string catalog and string overload were removed.
 
+Before, in 13.6.0:
+
+<!-- snippet: 13.x -->
 ```csharp
-// Before (13.6.0)
 var localStack = builder.AddLocalStack(configureContainer: container =>
 {
     container.EagerLoadedServices = [AwsService.Sqs, AwsService.DynamoDB, AwsService.S3];
 });
+```
 
-// Before (early 17.0 preview)
+Before, in an early 17.0 preview:
+
+<!-- snippet: 13.x -->
+```csharp
 var localStack = builder.AddLocalStack()
     .WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
+```
 
-// After (17.0)
+After:
+
+```csharp
 var localStack = builder.AddLocalStack()
     .WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3);
 ```
@@ -152,12 +162,17 @@ When the package replaces a raw value, it logs one warning per resource start
 and never logs the value. For handlers that add a raw value later, see the
 [activation timing exceptions](CONFIGURATION.md#activation-is-not-aws-identity).
 
+Before:
+
+<!-- snippet: 13.x -->
 ```csharp
-// Before
 var localStack = builder.AddLocalStack()
     ?.WithEnvironment("LOCALSTACK_AUTH_TOKEN", token);
+```
 
-// After: set LOCALSTACK_AUTH_TOKEN in user secrets, or pass a secret parameter
+After, set `LOCALSTACK_AUTH_TOKEN` in user secrets, or pass a secret parameter:
+
+```csharp
 var activation = builder.AddParameter("localstack-activation", secret: true);
 var localStack = builder.AddLocalStack().WithAuthToken(activation);
 ```
@@ -188,6 +203,7 @@ No code change is required. To set either variable yourself, call
 
 Before:
 
+<!-- snippet: 13.x -->
 ```csharp
 var localStack = builder.AddLocalStack();
 if (localStack is not null)
@@ -215,6 +231,7 @@ own logic that assumes a running container.
 
 Before:
 
+<!-- snippet: 13.x -->
 ```csharp
 var localStack = builder.AddLocalStack();
 var resources = builder.AddAWSCloudFormationTemplate("resources", "app.template");
@@ -240,6 +257,7 @@ bootstrap immediately after LocalStack and made the CDK stacks wait for it.
 An AppHost that did not call `UseLocalStack` wired the resources and the
 bootstrap manually:
 
+<!-- snippet: 13.x -->
 ```csharp
 var cdkBootstrap = builder.AddAWSCDKBootstrapCloudFormationTemplateForLocalStack(localStack);
 var template = builder.AddAWSCloudFormationTemplate("resources", "app.template")
@@ -270,6 +288,7 @@ Before, the package added a referencing workload's `LocalStack__*` settings when
 the emulator's connection string became available, after every other callback, so
 its values won over a `WithEnvironment` from a `BeforeStart` handler:
 
+<!-- snippet: 13.x -->
 ```csharp
 builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
 {
@@ -286,15 +305,20 @@ handler can append a setting that goes unchecked and wins. See
 ### The emulator has no connection string
 
 Before, a referencing workload received `ConnectionStrings__localstack`, and
-AppHost code could read it:
+a test could read it through `Aspire.Hosting.Testing`:
 
+<!-- snippet: 13.x -->
 ```csharp
+using Aspire.Hosting.Testing;
+
 var url = await app.GetConnectionStringAsync("localstack");
 ```
 
 After, the emulator is an endpoint resource. Read its endpoint instead:
 
 ```csharp
+using Aspire.Hosting.Testing;
+
 var url = app.GetEndpoint("localstack", "http");
 ```
 
@@ -308,6 +332,7 @@ In 13.x, an AppHost could run initialization in an `OnResourceReady` callback by
 
 Before:
 
+<!-- snippet: 13.x -->
 ```csharp
 var localStack = builder.AddLocalStack()
     ?.OnResourceReady(async (resource, _, ct) =>
@@ -353,6 +378,7 @@ The one-shot workload uses ordinary auto-wired `AWS_ENDPOINT_URL`, `AWS_REGION`,
 Before, only a workload with `WithReference(localStack)`, or one that read
 CloudFormation outputs, received settings:
 
+<!-- snippet: 13.x -->
 ```csharp
 builder.AddProject<Projects.Api>("api").WithReference(localStack);
 builder.AddExecutable("worker", "node", "../worker", "index.js"); // 13.x: no settings, the developer's AWS identity
@@ -375,6 +401,7 @@ that must reach neither the emulator nor the real cloud.
 
 Before, containers could start with independently supplied AWS credentials:
 
+<!-- snippet: 13.x -->
 ```csharp
 builder.AddContainer("consumer", "my-image")
     .WithEnvironment("AWS_ACCESS_KEY_ID", "example-key")
@@ -398,6 +425,7 @@ migration. See [identity sentinel errors](CONFIGURATION.md#the-identity-sentinel
 Before, a container with `WithReference(localStack)` received the `LocalStack__*`
 settings:
 
+<!-- snippet: 13.x -->
 ```csharp
 builder.AddContainer("consumer", "my-image").WithReference(localStack); // 13.x: LocalStack__* settings
 ```
@@ -420,6 +448,7 @@ Before, a .NET project received only the `LocalStack__*` settings. Code that use
 LocalStack.Client reached the emulator; an AWS SDK client that the project created
 on its own did not:
 
+<!-- snippet: 13.x -->
 ```csharp
 builder.AddProject<Projects.Api>("api").WithReference(localStack);
 // In the project: new AmazonS3Client() // 13.x: not the emulator
@@ -443,6 +472,7 @@ address. Select `Contained` for a project that must not receive an endpoint. See
 Before, a non-.NET workload could set its own `AWS_ENDPOINT_URL` alongside the
 emulator's `LocalStack__*` settings:
 
+<!-- snippet: 13.x -->
 ```csharp
 builder.AddContainer("consumer", "my-image").WithReference(localStack)
     .WithEnvironment("AWS_ENDPOINT_URL", "http://minio:9000"); // 13.x: kept
@@ -456,6 +486,7 @@ with `WithAwsConnectionStyle(AwsConnectionStyle.Contained)`.
 
 Before, `WithReference(awsConfig)` on a workload passed its profile on:
 
+<!-- snippet: 13.x -->
 ```csharp
 var awsConfig = builder.AddAWSSDKConfig().WithProfile("dev");
 builder.AddProject<Projects.Api>("api").WithReference(awsConfig); // 13.x: AWS_PROFILE=dev
@@ -472,6 +503,7 @@ for that AppHost.
 Before, credentials or an endpoint next to the `LocalStack__*` settings produced
 at most a warning:
 
+<!-- snippet: 13.x -->
 ```csharp
 builder.AddProject<Projects.Api>("api")
     .WithEnvironment("AWS_ACCESS_KEY_ID", "AKIA..."); // 13.x: kept, possibly a real identity
@@ -491,6 +523,7 @@ See [conflicting settings](CONFIGURATION.md#conflicting-settings-stop-the-worklo
 
 Before:
 
+<!-- snippet: 13.x -->
 ```csharp
 IResourceBuilder<ILocalStackResource> localStack = builder.AddLocalStack();
 ```
@@ -519,6 +552,7 @@ that uses `LocalStack.Client` types adds the reference itself:
 
 Before, an AppHost could declare both:
 
+<!-- snippet: 13.x -->
 ```csharp
 builder.AddLocalStack("localstack");
 builder.AddFlociAws("floci");
@@ -538,6 +572,7 @@ The toolkit's Floci Azure and GCP emulators can run alongside LocalStack.
 
 Before, one AppHost could declare multiple enabled LocalStack containers:
 
+<!-- snippet: 13.x -->
 ```csharp
 var billing = builder.AddLocalStack("billing");
 var catalog = builder.AddLocalStack("catalog");
@@ -560,6 +595,7 @@ enabled LocalStack resource. If DynamoDB Local already existed, `UseLocalStack`
 threw immediately; if it was declared later, the guard threw before startup.
 An AppHost that did not call `UseLocalStack` could declare both resources:
 
+<!-- snippet: 13.x -->
 ```csharp
 builder.AddLocalStack("localstack");
 builder.AddAWSDynamoDBLocal("dynamodb-local");
@@ -581,6 +617,7 @@ disabling LocalStack prevents startup rejection. See
 
 Before, this call added no resource in an unconfigured AppHost:
 
+<!-- snippet: 13.x -->
 ```csharp
 var localStack = builder.AddLocalStack();
 ```
@@ -596,6 +633,7 @@ var localStack = builder.AddLocalStack(configure: options => options.WithEnabled
 
 Before:
 
+<!-- snippet: 13.x -->
 ```csharp
 builder.Configuration["LocalStack:UseLocalStack"] = "true";
 builder.Configuration["LocalStack:Session:RegionName"] = "eu-west-1";
@@ -628,6 +666,7 @@ is bound and the warning still appears.
 
 Before, the AWS reference could override an explicit region:
 
+<!-- snippet: 13.x -->
 ```csharp
 var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.APSouth1);
 var localStack = builder.AddLocalStack("localstack", awsConfig,
@@ -649,6 +688,7 @@ Before, enabled LocalStack required a nonblank resolved session token. The
 package supplied a default, but `WithCredentials` required a third argument
 when setting local placeholder credentials explicitly:
 
+<!-- snippet: 13.x -->
 ```csharp
 var localStack = builder.AddLocalStack("localstack", awsConfig: null,
     options => options.WithCredentials("accessKey", "secretKey", "session-token"));

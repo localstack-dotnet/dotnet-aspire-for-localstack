@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml;
 using LocalStack.Tools.Catalog;
+using LocalStack.Tools.Clones;
+using LocalStack.Tools.RepositoryChecks;
 
 namespace LocalStack.Tools;
 
@@ -14,10 +16,18 @@ public static class ToolApp
     internal const string HostingProject = "src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj";
     internal const string AzureHostingProject = "src/Aspire.Hosting.LocalStack.Azure/Aspire.Hosting.LocalStack.Azure.csproj";
     internal const string RuntimeProject = "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj";
-    private const string UnitProject = "tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj";
-    private const string AzureUnitProject = "tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests.csproj";
-    private const string AzureIntegrationProject = "tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests.csproj";
-    private const string FlociAzureIntegrationFilter = "/*/*/FlociAzure*/*";
+
+    private static readonly TestSuite[] UnitSuites =
+    [
+        new("tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj", "Unit tests - AWS", "testResults", []),
+        new("tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests.csproj", "Unit tests - Azure", "testResults-azure", []),
+    ];
+
+    private static readonly TestSuite[] AzureFlociSuites =
+    [
+        new("tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests.csproj",
+            "Floci Azure integration tests", "testResults-azure-floci", ["--treenode-filter", "/*/*/FlociAzure*/*"]),
+    ];
 
     /// <summary>
     /// Runs the selected repository check, preserving diagnostics and nonzero failures.
@@ -35,6 +45,7 @@ public static class ToolApp
             var exitCode = args switch
             {
                 ["check-source"] => await CheckSourceAsync(root, cancellation.Token).ConfigureAwait(false),
+                ["check-repository"] => await RepositoryCheck.RunAsync(root, cancellation.Token).ConfigureAwait(false),
                 ["check-catalog"] => await CheckCatalogAsync(root, cancellation.Token).ConfigureAwait(false),
                 ["update-catalog", var tag] => await UpdateCatalogAsync(root, tag, null, cancellation.Token).ConfigureAwait(false),
                 ["update-catalog", var tag, var expectedCommit] => await UpdateCatalogAsync(root, tag, expectedCommit, cancellation.Token).ConfigureAwait(false),
@@ -48,12 +59,17 @@ public static class ToolApp
                 ["run-runtime", var runtime, var output, var framework] => await RunRuntimeAsync(root, runtime, output, framework, cancellation.Token).ConfigureAwait(false),
                 ["validate-runtime", var current, var legacy] => await ValidatePairAsync(root, current, legacy, null, cancellation.Token).ConfigureAwait(false),
                 ["validate-runtime", var current, var legacy, var framework] => await ValidatePairAsync(root, current, legacy, framework, cancellation.Token).ConfigureAwait(false),
-                ["run-unit", var output] => await RunUnitAsync(root, output, cancellation.Token).ConfigureAwait(false),
-                ["run-azure-floci", var output] => await RunAzureFlociAsync(root, output, cancellation.Token).ConfigureAwait(false),
+                ["run-unit", var output] => await RunTestsAsync(root, "unit", UnitSuites, output, cancellation.Token).ConfigureAwait(false),
+                ["run-azure-floci", var output] => await RunTestsAsync(root, "azure-floci", AzureFlociSuites, output, cancellation.Token).ConfigureAwait(false),
+                ["verify-clones"] => await CloneGate.RunAsync(root, updateBaseline: false, null, cancellation.Token).ConfigureAwait(false),
+                ["verify-clones", "--update-baseline"] => await CloneGate.RunAsync(root, updateBaseline: true, null, cancellation.Token).ConfigureAwait(false),
+                ["verify-clones", var reports] => await CloneGate.RunAsync(root, updateBaseline: false, reports, cancellation.Token).ConfigureAwait(false),
                 ["verify-consumer", var packages, var output] => await ConsumerVerification.RunAsync(root, packages, output, cancellation.Token).ConfigureAwait(false),
+                ["verify-test-roster", var pass, var results] => await TestRoster.VerifyAsync(root, pass, results, cancellation.Token).ConfigureAwait(false),
                 _ => throw new ArgumentException("""
                     Usage:
                       check-source
+                      check-repository
                       check-catalog
                       update-catalog <tag> [<expected-commit>]
                       check-cdk-template
@@ -65,7 +81,9 @@ public static class ToolApp
                       validate-runtime <current-dir> <legacy-dir> [<framework>]
                       run-unit <results-root>
                       run-azure-floci <results-root>
+                      verify-clones [--update-baseline | <report-dir>]
                       verify-consumer <package-dir> <output>
+                      verify-test-roster <pass> <results-root>
                     """, nameof(args)),
             };
             cancellation.Token.ThrowIfCancellationRequested();
@@ -271,27 +289,21 @@ public static class ToolApp
         return status;
     }
 
-    private static async Task<int> RunUnitAsync(string root, string output, CancellationToken cancellationToken)
+    private static async Task<int> RunTestsAsync(string root, string pass, TestSuite[] suites, string output, CancellationToken cancellationToken)
     {
         var results = Path.GetFullPath(output);
         Directory.CreateDirectory(results);
-        var suites = new (string Project, string Label, string Prefix)[]
-        {
-            (UnitProject, "AWS", "testResults"),
-            (AzureUnitProject, "Azure", "testResults-azure"),
-        };
-
         foreach (var suite in suites)
         {
             var frameworks = await ReadFrameworksAsync(Path.Combine(root, suite.Project), cancellationToken).ConfigureAwait(false);
             foreach (var framework in frameworks)
             {
-                await Console.Out.WriteLineAsync($"Unit tests - {suite.Label} ({framework})".AsMemory(), cancellationToken).ConfigureAwait(false);
+                await Console.Out.WriteLineAsync($"{suite.Label} ({framework})".AsMemory(), cancellationToken).ConfigureAwait(false);
                 var info = ProcessRunner.Create("dotnet", root,
                 [
                     "test", "--project", suite.Project, "--configuration", Configuration, "--framework", framework, "--no-build",
-                    "--report-trx", "--report-trx-filename", $"{suite.Prefix}-{framework}.trx", "--results-directory", results,
-                    "--", "--timeout", "10m", "--minimum-expected-tests", "1",
+                    "--report-trx", "--report-trx-filename", $"{suite.ReportPrefix}-{framework}.trx", "--results-directory", results,
+                    "--", .. suite.Filter, "--timeout", "10m", "--minimum-expected-tests", "1", .. HangArguments("3m"),
                 ]);
                 var result = await ProcessRunner.RunAsync(info, null, null, echo: true, cancellationToken).ConfigureAwait(false);
                 if (result.ExitCode != 0)
@@ -301,30 +313,15 @@ public static class ToolApp
             }
         }
 
-        return 0;
+        return await TestRoster.VerifyAsync(root, pass, results, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<int> RunAzureFlociAsync(string root, string output, CancellationToken cancellationToken)
-    {
-        var results = Path.GetFullPath(output);
-        Directory.CreateDirectory(results);
-        var frameworks = await ReadFrameworksAsync(Path.Combine(root, AzureIntegrationProject), cancellationToken).ConfigureAwait(false);
-        foreach (var framework in frameworks)
-        {
-            await Console.Out.WriteLineAsync($"Floci Azure integration tests ({framework})".AsMemory(), cancellationToken).ConfigureAwait(false);
-            var info = ProcessRunner.Create("dotnet", root,
-            [
-                "test", "--project", AzureIntegrationProject, "--configuration", Configuration, "--framework", framework, "--no-build",
-                "--report-trx", "--report-trx-filename", $"testResults-azure-floci-{framework}.trx", "--results-directory", results,
-                "--", "--treenode-filter", FlociAzureIntegrationFilter, "--timeout", "10m", "--minimum-expected-tests", "1",
-            ]);
-            var result = await ProcessRunner.RunAsync(info, null, null, echo: true, cancellationToken).ConfigureAwait(false);
-            if (result.ExitCode != 0)
-            {
-                return result.ExitCode;
-            }
-        }
+    /// <summary>
+    /// A test host in which no test finished for this long is taken as hung: a second process names the tests still running and
+    /// ends the host. The time is longer than any test may take and shorter than the session limit, which names no test.
+    /// It writes no dump, because every dump type holds the environment, which carries CI credentials, and CI uploads the results.
+    /// </summary>
+    internal static string[] HangArguments(string timeout) => ["--hangdump", "--hangdump-timeout", timeout, "--hangdump-type", "None"];
 
-        return 0;
-    }
+    private sealed record TestSuite(string Project, string Label, string ReportPrefix, string[] Filter);
 }

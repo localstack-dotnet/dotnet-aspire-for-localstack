@@ -22,7 +22,7 @@ internal static class DockerCli
         {
             command.ArgumentList.Add(arg);
         }
-        using var docker = Process.Start(command) ?? throw new System.InvalidOperationException("Could not start Docker.");
+        using var docker = Process.Start(command) ?? throw new InvalidOperationException("Could not start Docker.");
         try
         {
             var output = docker.StandardOutput.ReadToEndAsync(cancellationToken);
@@ -31,7 +31,7 @@ internal static class DockerCli
             await error;
             if (docker.ExitCode != 0)
             {
-                throw new System.InvalidOperationException($"Docker cleanup command '{args[0]}' failed with exit code {docker.ExitCode}.");
+                throw new InvalidOperationException($"Docker cleanup command '{args[0]}' failed with exit code {docker.ExitCode}.");
             }
             return (await output).Trim();
         }
