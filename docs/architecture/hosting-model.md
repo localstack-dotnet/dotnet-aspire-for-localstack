@@ -1,6 +1,6 @@
 # Hosting Model
 
-Date: 2026-12-20
+Date: 2026-12-22
 
 How this package attaches itself to an Aspire application, and why its runtime and API boundaries are shaped the way they are. Everything here describes current behavior. It records constraints whose reasoning would otherwise require pull-request comments or commit archaeology; the changelog's API inventory and the XML documentation remain separate.
 
@@ -21,7 +21,15 @@ applicable rule wins.
   configuration and the CDK process hooks below. The builder subscriber then
   wires and attaches the identity sentinel to workloads already in the model.
 - The DI subscriber runs after all builder-phase subscribers and handles only
-  newly seen workloads. The same workload rules apply in every pass: first the
+  newly seen resources. It rejects a CloudFormation or CDK stack that the builder
+  phase did not wire. The bootstrap and the provisioning order are fixed by then,
+  and AWS would provision the stack with the developer's identity. Aspire calls DI
+  subscribers in registration order, so the package registers this one ahead of
+  the AWS integration's when an AWS resource is declared before the emulator.
+  When the emulator is declared first, a stack added by a DI subscriber registered
+  between the two is rejected only by the pre-orchestrator pass, after AWS may have
+  started to provision it.
+  The same workload rules apply in every pass: first the
   Lambda tooling's SQS and DynamoDB Streams pollers, which wait for the
   emulator and receive its endpoint, credentials and region; then AWS local
   tools, host processes, and containers with a signal.
@@ -306,7 +314,8 @@ holds the measurements and tracks the identical-value contract test.
 The callback first compares what is already in the environment dictionary and
 throws for a conflicting credential, a foreign endpoint on the LocalStack.Client
 style, or a foreign global endpoint or a LocalStack.Client proxy on the AWS SDK
-style. A throw from an
+style. Both styles also reject a setting that makes AWS SDKs ignore configured
+endpoints. A throw from an
 environment callback fails only that resource's start, before its process or
 container exists. It replaces the 13.6 read-only warning: a warning that changed
 nothing left the misrouting in place. The values are resolved in the consumer's
@@ -319,7 +328,18 @@ captured URL, so each consumer resolves its own address. The same host and port
 references feed `AWS_ENDPOINT_URL`, `LocalStack__Config__LocalStackHost` and
 `__EdgePort`, which is what keeps the two families identical for a host process
 and for a container. Every region key comes from one `Identity.Region`, so the
-SDK receives the emulator's `AWS_REGION` alongside any explicit endpoint.
+SDK receives the emulator's `AWS_REGION` alongside any explicit endpoint. The
+event-source pollers get it too: their AWS SDK does not read `AWS_DEFAULT_REGION`.
+
+Every auto-wired workload gets `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`, also
+one that keeps its own endpoint, unless a `Contained` workload or a local tool chooses for itself. When the variable is `true`, AWS SDKs
+skip `AWS_ENDPOINT_URL` and resolve the real AWS host. A host process inherits the
+variable from the developer's shell. The Python SDK also reads the
+`ignore_configured_endpoint_urls` profile field when the variable is absent, so
+omitting it is not enough. .NET configuration has its own form of the same setting,
+which wins for a client built from `GetAWSOptions`, so an inherited one is set to
+`false` as well. The AppHost's own CloudFormation client sets its service
+URL in code, which the variable does not affect.
 
 A host process inherits the AppHost's environment. Without a session token in the
 identity, the callback writes an empty `AWS_SESSION_TOKEN` to host processes, so
@@ -330,9 +350,14 @@ inherited selections.
 Deleting a key from the model alone cannot mask an AppHost environment value.
 `AwsProfileEnvironment` inspects names only and applies the same
 [profile overrides](../CONFIGURATION.md#aws-sdk-style-notes) to host processes,
-AWS local tools and both kinds of poller.
+AWS local tools and both kinds of poller. A poller has a second source: the AWS
+integration copies the profile and region of the Lambda function's AWS SDK configuration into
+the poller's event-source configuration string. The test tool resolves that
+profile ahead of the credential variables, so the poller rule removes both entries.
 Containers inherit nothing: without a session token they get no token key, and
-`AWS_PROFILE`, `AWS__Profile` and `AWS__AWSProfileName` are removed from the model.
+every profile selection is removed from the model. Host processes and containers
+use the same rule for the .NET configuration keys, which ignore case and accept
+`:` or `__`.
 
 ## Auto-wire by reach
 

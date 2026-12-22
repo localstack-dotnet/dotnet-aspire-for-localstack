@@ -24,6 +24,7 @@ public class AwsIdentitySentinelTests
     [Arguments("AWS__PROFILE", false)]
     [Arguments("AWS__AWSProfileName", false)]
     [Arguments("aws__awsprofilename", false)]
+    [Arguments("AWS:Profile", false)]
     [Arguments("AWS_ACCESS_KEY_ID", true)]
     public async Task Container_That_Is_Not_Auto_Wired_With_Credential_Keys_Fails_Its_Start(string key, bool empty)
     {
@@ -620,29 +621,6 @@ public class AwsIdentitySentinelTests
 
         await Assert.That(container.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
         await Assert.That(await GetLastCallbackAsync(container.Resource, expectedCount: 1)).IsSameReferenceAs(callback);
-    }
-
-    [Test]
-    public async Task StartAsync_Does_Not_Provision_A_Cdk_Stack_Added_After_The_Sweep()
-    {
-        var builder = CreateEnabledBuilder();
-        var stack = TestResourceFactory.CreateStackResource("late-stack");
-        var originalClient = stack.CloudFormationClient;
-        AwsBridgeTests.AddBeforeStartSubscriber(builder, (_, _) =>
-        {
-            builder.AddResource(stack);
-            return Task.CompletedTask;
-        });
-        await using var app = builder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-
-        await ReconcileAsync(app);
-
-        await Assert.That(app.GetResources<ICloudFormationTemplateResource>())
-            .DoesNotContain(resource => resource.Name == "CDKBootstrap");
-        await Assert.That(stack.Annotations.OfType<WaitAnnotation>()).IsEmpty();
-        await Assert.That(stack.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
-        await Assert.That(stack.CloudFormationClient).IsSameReferenceAs(originalClient);
     }
 
     [Test]

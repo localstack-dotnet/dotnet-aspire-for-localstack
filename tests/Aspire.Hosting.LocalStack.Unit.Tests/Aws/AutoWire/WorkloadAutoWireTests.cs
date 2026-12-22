@@ -4,6 +4,7 @@ using Amazon.CloudFormation.Model;
 using Aspire.Hosting.AWS.Lambda;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Constructs;
+using static Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities.AutoWiredAppHost;
 using CdkStack = Amazon.CDK.Stack;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
@@ -136,17 +137,7 @@ public class WorkloadAutoWireTests
         foreach (var tool in new IResource[] { lambda.Resource, gateway.Resource })
         {
             var variables = await AutoWireTestHost.EvaluateAsync(builder, tool, KnownNetworkIdentifiers.LocalhostNetwork);
-            await Assert.That(variables).IsEquivalentTo(new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["AWS_ACCESS_KEY_ID"] = "synthetic-id",
-                ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
-                ["AWS_SESSION_TOKEN"] = string.Empty,
-                ["AWS_PROFILE"] = string.Empty,
-                ["AWS__Profile"] = string.Empty,
-                ["AWS_REGION"] = "eu-central-1",
-                ["AWS__Region"] = "eu-central-1",
-                ["AWS_EC2_METADATA_DISABLED"] = "true",
-            });
+            await Assert.That(variables).IsEquivalentTo(AutoWireTestHost.HostIdentity(string.Empty));
             await Assert.That(tool.Annotations.OfType<WaitAnnotation>()).IsEmpty();
         }
     }
@@ -659,14 +650,6 @@ public class WorkloadAutoWireTests
         }
 
         return variables.ContainsKey("AWS_ENDPOINT_URL") ? AwsConnectionStyle.AwsSdk : AwsConnectionStyle.Contained;
-    }
-
-    private static async Task<DistributedApplication> StartAsync(IDistributedApplicationBuilder builder, IResourceBuilder<LocalStackResource> localStack)
-    {
-        var app = builder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
-        return app;
     }
 
     /// <summary>Stands in for a .NET program that Aspire runs as an executable, such as a file-based C# app.</summary>

@@ -30,18 +30,21 @@ internal static class AwsConnectionSettings
         AwsProfileEnvironment profiles)
     {
         var variables = context.EnvironmentVariables;
+        var ignoresKeyCase = IgnoresKeyCase(context, profiles);
         await RejectForeignCredentialsAsync(context, emulator, style).ConfigureAwait(false);
         switch (style)
         {
             case AwsConnectionStyle.LocalStackClient:
                 await RejectForeignEndpointsAsync(context, emulator).ConfigureAwait(false);
+                await RejectIgnoredEndpointsAsync(context, emulator, style, ignoresKeyCase).ConfigureAwait(false);
                 WriteLocalStackClient(variables, emulator);
                 WriteStandardEndpoint(variables, emulator);
                 break;
             case AwsConnectionStyle.AwsSdk:
-                await RejectLocalStackProxyAsync(context, emulator).ConfigureAwait(false);
-                await ValidateAndCanonicalizeGlobalEndpointAsync(context, emulator,
-                    profiles.IgnoresNativeKeyCase && InheritsAppHostEnvironment(context.Resource)).ConfigureAwait(false);
+                await RejectEnabledAsync(context, LocalStackClientSettings.UseLocalStack, emulator, style,
+                    "turns on LocalStack.Client, which resolves endpoints differently from the AWS SDK settings").ConfigureAwait(false);
+                await ValidateAndCanonicalizeGlobalEndpointAsync(context, emulator, ignoresKeyCase).ConfigureAwait(false);
+                await RejectIgnoredEndpointsAsync(context, emulator, style, ignoresKeyCase).ConfigureAwait(false);
                 variables[LocalStackClientSettings.UseLocalStack] = bool.FalseString;
                 WriteStandardEndpoint(variables, emulator);
                 break;
@@ -52,7 +55,7 @@ internal static class AwsConnectionSettings
                 throw new ArgumentOutOfRangeException(nameof(style), style, "The connection style is not a defined value.");
         }
 
-        WriteIdentity(context, emulator.Identity, profiles);
+        await WriteIdentityAsync(context, emulator.Identity, profiles).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -63,7 +66,7 @@ internal static class AwsConnectionSettings
         AwsProfileEnvironment profiles)
     {
         await RejectForeignCredentialsAsync(context, emulator, style: null).ConfigureAwait(false);
-        WriteIdentity(context, emulator.Identity, profiles);
+        await WriteIdentityAsync(context, emulator.Identity, profiles).ConfigureAwait(false);
     }
 
     private static void WriteLocalStackClient(Dictionary<string, object> variables, IAwsEmulatorBackend emulator)
@@ -76,6 +79,11 @@ internal static class AwsConnectionSettings
         if (identity.SessionToken is { } token)
         {
             variables[LocalStackClientSettings.SessionToken] = token;
+        }
+        else
+        {
+            // LocalStack.Client applies its own default to an absent token and rejects an empty one.
+            variables.Remove(LocalStackClientSettings.SessionToken);
         }
 
         variables[LocalStackClientSettings.RegionName] = identity.Region;
@@ -94,7 +102,14 @@ internal static class AwsConnectionSettings
     private static void WriteStandardEndpoint(Dictionary<string, object> variables, IAwsEmulatorBackend emulator) =>
         variables[AwsSdkSettings.EndpointUrl] = EndpointUrl(emulator.Edge);
 
-    private static void WriteIdentity(EnvironmentCallbackContext context, AwsEmulatorIdentity identity, AwsProfileEnvironment profiles)
+    /// <summary>
+    /// Stops an inherited variable, or a profile field in the consumer's own AWS config file, from making the AWS SDK
+    /// ignore the endpoint. An explicit <c>false</c> is needed: some SDKs read the profile field when the variable is absent.
+    /// </summary>
+    internal static void KeepEndpointsInForce(Dictionary<string, object> variables) =>
+        variables[AwsSdkSettings.IgnoreConfiguredEndpointUrls] = bool.FalseString.ToLowerInvariant();
+
+    private static async Task WriteIdentityAsync(EnvironmentCallbackContext context, AwsEmulatorIdentity identity, AwsProfileEnvironment profiles)
     {
         var variables = context.EnvironmentVariables;
         var inheritsAppHostEnvironment = InheritsAppHostEnvironment(context.Resource);
@@ -119,15 +134,34 @@ internal static class AwsConnectionSettings
         variables[AwsSdkSettings.Region] = identity.Region;
         variables[AwsSdkSettings.RegionConfig] = identity.Region;
         variables[AwsSdkSettings.Ec2MetadataDisabled] = bool.TrueString.ToLowerInvariant();
+
+        // A workload without the emulator endpoint may have its own. Its explicit choice to ignore endpoints stays.
+        // Without a value it is no choice: Aspire drops null, and an inherited value would then take its place.
+        var choosesItself = false;
+        foreach (var key in IgnoreEndpointSpellings(variables, IgnoresKeyCase(context, profiles)))
+        {
+            if (variables.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(await ResolveAsync(context, value).ConfigureAwait(false)))
+            {
+                choosesItself = true;
+            }
+            else
+            {
+                variables.Remove(key);
+            }
+        }
+
+        if (!choosesItself)
+        {
+            KeepEndpointsInForce(variables);
+        }
+
         if (inheritsAppHostEnvironment)
         {
             profiles.Mask(variables);
         }
         else
         {
-            variables.Remove(AwsSdkSettings.Profile);
-            variables.Remove(AwsSdkSettings.ProfileConfig);
-            variables.Remove(AwsSdkSettings.LegacyProfileConfig);
+            AwsProfileEnvironment.Remove(variables);
         }
     }
 
@@ -170,23 +204,44 @@ internal static class AwsConnectionSettings
         }
     }
 
-    private static async Task RejectLocalStackProxyAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator)
+    private static async Task RejectIgnoredEndpointsAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator,
+        AwsConnectionStyle style, bool ignoresKeyCase)
     {
-        if (context.EnvironmentVariables.TryGetValue(LocalStackClientSettings.UseLocalStack, out var value)
-            && bool.TryParse(await ResolveAsync(context, value).ConfigureAwait(false), out var enabled) && enabled)
+        foreach (var key in IgnoreEndpointSpellings(context.EnvironmentVariables, ignoresKeyCase))
         {
-            throw Conflict(context.Resource, LocalStackClientSettings.UseLocalStack, emulator, AwsConnectionStyle.AwsSdk,
-                "turns on LocalStack.Client, which resolves endpoints differently from the AWS SDK settings");
+            await RejectEnabledAsync(context, key, emulator, style,
+                "makes AWS SDKs ignore the emulator endpoint and call real AWS").ConfigureAwait(false);
+            context.EnvironmentVariables.Remove(key);
         }
     }
+
+    private static async Task RejectEnabledAsync(EnvironmentCallbackContext context, string key, IAwsEmulatorBackend emulator,
+        AwsConnectionStyle style, string reason)
+    {
+        if (context.EnvironmentVariables.TryGetValue(key, out var value)
+            && bool.TryParse(await ResolveAsync(context, value).ConfigureAwait(false), out var enabled) && enabled)
+        {
+            throw Conflict(context.Resource, key, emulator, style, reason);
+        }
+    }
+
+    /// <summary>The key itself or, where native names ignore case, every spelling of it that is present.</summary>
+    private static string[] Spellings(Dictionary<string, object> variables, string key, bool ignoresKeyCase) => ignoresKeyCase
+        ? [.. variables.Keys.Where(candidate => string.Equals(candidate, key, StringComparison.OrdinalIgnoreCase))]
+        : [key];
+
+    /// <summary>The names under which the workload tells an AWS SDK to ignore endpoints, for the environment and .NET configuration.</summary>
+    private static string[] IgnoreEndpointSpellings(Dictionary<string, object> variables, bool ignoresKeyCase) =>
+    [
+        .. Spellings(variables, AwsSdkSettings.IgnoreConfiguredEndpointUrls, ignoresKeyCase),
+        .. variables.Keys.Where(static key => AwsSdkSettings.IsSameConfigurationKey(key, AwsSdkSettings.IgnoreConfiguredEndpointUrlsConfig)),
+    ];
 
     private static async Task ValidateAndCanonicalizeGlobalEndpointAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator,
         bool ignoresKeyCase)
     {
         var variables = context.EnvironmentVariables;
-        string[] keys = ignoresKeyCase
-            ? [.. variables.Keys.Where(key => string.Equals(key, AwsSdkSettings.EndpointUrl, StringComparison.OrdinalIgnoreCase))]
-            : [AwsSdkSettings.EndpointUrl];
+        var keys = Spellings(variables, AwsSdkSettings.EndpointUrl, ignoresKeyCase);
 
         string? emulatorUrl = null;
         foreach (var key in keys)
@@ -204,7 +259,7 @@ internal static class AwsConnectionSettings
             if (await ResolveAsync(context, value).ConfigureAwait(false) is { } candidate)
             {
                 emulatorUrl ??= await ResolveAsync(context, EndpointUrl(emulator.Edge)).ConfigureAwait(false);
-                if (!MatchesAwsSdkEndpoint(candidate, emulatorUrl))
+                if (!SameEndpoint(candidate, emulatorUrl, requireRootPath: true))
                 {
                     throw Conflict(context.Resource, key, emulator, AwsConnectionStyle.AwsSdk,
                         "points at an endpoint other than the emulator");
@@ -218,11 +273,21 @@ internal static class AwsConnectionSettings
         }
     }
 
-    private static bool MatchesAwsSdkEndpoint(string candidate, string? emulator)
+    /// <summary>True for <c>AWS_ENDPOINT_URL</c> and every <c>AWS_ENDPOINT_URL_&lt;service&gt;</c> key.</summary>
+    internal static bool IsEndpointKey(string key, StringComparison comparison = StringComparison.Ordinal) =>
+        string.Equals(key, AwsSdkSettings.EndpointUrl, comparison)
+        || (key.StartsWith(AwsSdkSettings.EndpointUrlPrefix, comparison) && key.Length > AwsSdkSettings.EndpointUrlPrefix.Length);
+
+    private static bool SameEndpoint(string? candidate, string? emulator, bool requireRootPath = false)
     {
         try
         {
-            return SameEndpoint(candidate, emulator, requireRootPath: true);
+            return Uri.TryCreate(candidate, UriKind.Absolute, out var left) && Uri.TryCreate(emulator, UriKind.Absolute, out var right)
+                && string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase)
+                && left.Port == right.Port
+                && (requireRootPath ? left.AbsolutePath == "/" : left.AbsolutePath.Trim('/').Length == 0)
+                && string.IsNullOrEmpty(left.Query);
         }
         catch (UriFormatException)
         {
@@ -231,20 +296,10 @@ internal static class AwsConnectionSettings
         }
     }
 
-    /// <summary>True for <c>AWS_ENDPOINT_URL</c> and every <c>AWS_ENDPOINT_URL_&lt;service&gt;</c> key.</summary>
-    internal static bool IsEndpointKey(string key, StringComparison comparison = StringComparison.Ordinal) =>
-        string.Equals(key, AwsSdkSettings.EndpointUrl, comparison)
-        || (key.StartsWith(AwsSdkSettings.EndpointUrlPrefix, comparison) && key.Length > AwsSdkSettings.EndpointUrlPrefix.Length);
-
-    private static bool SameEndpoint(string? candidate, string? emulator, bool requireRootPath = false) =>
-        Uri.TryCreate(candidate, UriKind.Absolute, out var left) && Uri.TryCreate(emulator, UriKind.Absolute, out var right)
-        && string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase)
-        && left.Port == right.Port
-        && (requireRootPath ? left.AbsolutePath == "/" : left.AbsolutePath.Trim('/').Length == 0)
-        && string.IsNullOrEmpty(left.Query);
-
     private static bool InheritsAppHostEnvironment(IResource resource) => !resource.IsContainer();
+
+    private static bool IgnoresKeyCase(EnvironmentCallbackContext context, AwsProfileEnvironment profiles) =>
+        profiles.IgnoresNativeKeyCase && InheritsAppHostEnvironment(context.Resource);
 
     /// <summary>Resolves a value the way the consumer sees it, on the network its own process runs in.</summary>
     private static async Task<string?> ResolveAsync(EnvironmentCallbackContext context, object value) => value switch

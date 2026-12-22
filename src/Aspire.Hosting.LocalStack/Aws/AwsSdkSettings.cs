@@ -13,6 +13,15 @@ internal static class AwsSdkSettings
     /// <summary>Set by the AWS hosting integration for AgentCore resources, which the emulator does not serve.</summary>
     internal const string BedrockAgentCoreEndpoint = EndpointUrlPrefix + "BEDROCK_AGENTCORE";
 
+    /// <summary>When <c>true</c>, AWS SDKs ignore every endpoint setting in the environment and call real AWS.</summary>
+    internal const string IgnoreConfiguredEndpointUrls = "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS";
+
+    /// <summary>The same switch for a .NET client whose options come from <c>GetAWSOptions</c>.</summary>
+    internal const string IgnoreConfiguredEndpointUrlsConfig = "AWS__IgnoreConfiguredEndpointUrls";
+
+    /// <summary>An endpoint for a .NET client whose options come from <c>GetAWSOptions</c>. It wins over <see cref="EndpointUrl"/>.</summary>
+    internal const string ServiceUrlConfig = "AWS__ServiceURL";
+
     internal const string AccessKeyId = "AWS_ACCESS_KEY_ID";
     internal const string SecretAccessKey = "AWS_SECRET_ACCESS_KEY";
     internal const string SessionToken = "AWS_SESSION_TOKEN";
@@ -34,8 +43,14 @@ internal static class AwsSdkSettings
 
     internal const string CredentialsDirectoryName = ".aws";
 
+    /// <summary>Whether .NET configuration, which ignores case and reads "__" as ":", takes both names as one key.</summary>
+    internal static bool IsSameConfigurationKey(string left, string right) =>
+        string.Equals(ConfigurationKey(left), ConfigurationKey(right), StringComparison.OrdinalIgnoreCase);
+
+    private static string ConfigurationKey(string name) => name.Replace("__", ":", StringComparison.Ordinal);
+
     internal static IReadOnlyList<string> CredentialAndProfileKeys { get; } =
-        [AccessKeyId, SecretAccessKey, SessionToken, Profile, ProfileConfig, LegacyProfileConfig];
+        [AccessKeyId, SecretAccessKey, SessionToken, Profile];
 
     internal static IReadOnlyList<string> RealAwsHostSuffixes { get; } =
         ["amazonaws.com", "amazonaws.com.cn", "api.aws"];
