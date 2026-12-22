@@ -225,13 +225,15 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
   to upstream source is allowed. A new test name carries no such code; `test-name-codes.txt` lists the old ones.
 - **Feature table.** Each row of the [feature table](../feature-table.md) has a valid state for every backend,
   each note is defined and used, a `Proven` backend names its proof, and each named test exists.
-- **Switched-off tests.** No test carries `[Skip]` or `[Explicit]` or skips itself without a condition. A test that
-  can run on one platform only calls `Skip.Test` with the reason inside an `if`.
+- **Switched-off tests.** No test and no row carries `[Skip]`, `[Explicit]`, or `Skip = "..."`, and no method under
+  `tests/` calls `Skip.Test` without a condition. A test that can run on one platform only calls it with the reason inside an `if`.
 - **Published tests.** Every test of the latest stable release, and every helper that asserts for the tests, has the
-  same name, all its argument rows, and all its assertions, or a line in `published-tests.txt`. The check reads
-  the release from its Git tag and compares text: the data attributes, and each assertion with the conditions around
-  it. Review looks at what the text cannot show: a changed data method, an early `return`, an assertion that
-  never could fail.
+  same name, all its argument rows and all its assertions, and no new way to skip it, or it has a line in
+  `published-tests.txt`. The check reads the release from its Git tag and compares text. An assertion counts with the
+  conditions around it. A way to skip is a `Skip` call in the test, in a hook of its class, or in a helper that it calls, and
+  `[RunOn]` or `[ExcludeOn]`.
+  Review looks at what this comparison cannot show: a changed input or data method, an early `return`, an assertion
+  that could never fail, `#if` around a test, an `abstract` class, and a file that the project no longer compiles.
 - **Documentation examples.** Every `csharp` fence compiles against the packages as they are now, except in the
   changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out.
   `<!-- snippet: 13.x -->` does the same for an old example, in the upgrade guide only.
@@ -244,13 +246,15 @@ size and adding a suppression are the maintainer's decisions
 ([approval rules](../../AGENTS.md#autonomy-and-approval)). A pull request that raises the test infrastructure
 ceiling gives the reason.
 
-A published test that was renamed, or changed or removed with the maintainer's approval, needs one line, with TAB between
-the fields: the name in the release, the names today or `removed`, a fingerprint of what those check or `-`, and the
-reason. The finding gives the line and the fingerprint. A later change of the same test needs a new fingerprint, also
-when the test gets stronger, so that every change of it shows in the review.
-After a stable release, write the new tag in the header and delete every line.
+A published test needs one line when it was renamed, when it checks the same in other words, such as after renaming a local
+variable or adding `.Because(...)`, and when the maintainer approved a removal or a weaker test. The finding gives
+the line. TAB separates its fields: the name in the release, the names today or `removed`, a fingerprint or `-`, and the
+reason, which says which of the three it is. The fingerprint covers the rows, assertions and skips of the named tests and of the
+helpers they call. When one of these changes later, also for the better, the check asks for a new fingerprint, so
+that the change shows in the review.
 
-The check needs the tag. When the clone does not have it, the message gives the `git fetch` command.
+The check needs the tag. When the clone does not have it, the message gives the `git fetch` command. When the clone has a
+newer stable tag, the check asks for it: write it in the header and delete every line below.
 
 An example may use the names that [`SnippetCompiler`](../../tools/LocalStack.Tools/RepositoryChecks/Snippets/SnippetCompiler.cs)
 declares, such as `builder` and `localStack`, and the packages that

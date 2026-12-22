@@ -5,37 +5,49 @@ using System.Text.RegularExpressions;
 namespace LocalStack.Tools.RepositoryChecks;
 
 /// <summary>
-/// Every test of the latest stable release still exists with all its argument rows and assertions, or has a line in the
-/// list. A line says what the test became, holds the fingerprint of that, and gives the reason. The same holds for a
-/// helper that asserts for the tests.
+/// Every test of the latest stable release still exists with all its argument rows and assertions and without a new way
+/// to skip it, or has a line in the list. A line says what the test became, holds the fingerprint of that, and gives the
+/// reason. The same holds for a helper that asserts for the tests.
 /// </summary>
 internal static partial class PublishedTestsCheck
 {
     private const string Removed = "removed";
     private const string NoFingerprint = "-";
+    private const string SameInOtherWords = "When it checks the same in other words, say so in the reason.";
 
     /// <summary>The release that the list names. A preview is refused, because its tests are not published.</summary>
     internal static string ReadTag(CommittedList list) =>
         list.Comments.Select(static comment => TagLine().Match(comment)).SingleOrDefault(static match => match.Success)?.Groups["tag"].Value
             ?? throw new InvalidDataException($"{list.Path}: Published tests: write the tag of the latest stable release as one line '# Tag: 1.2.3'.");
 
+    /// <summary>A newer stable release in the clone publishes more tests than the header protects.</summary>
+    internal static IEnumerable<Finding> FindNewerRelease(CommittedList list, IEnumerable<string> tags)
+    {
+        var tag = ReadTag(list);
+        var newest = tags.Where(static candidate => StableTag().IsMatch(candidate)).MaxBy(VersionOf);
+        if (newest is not null && VersionOf(newest) > VersionOf(tag))
+        {
+            yield return new Finding(list.Path, 1, $"Published tests: the header names {tag}, and {newest} is released. Write '# Tag: {newest}' and delete every line below it.");
+        }
+
+        static Version VersionOf(string tag) => Version.Parse(tag.TrimStart('v'));
+    }
+
     internal static IEnumerable<Finding> Find(TestInventory release, TestInventory today, CommittedList list)
     {
         var entries = list.Entries.ToLookup(static entry => entry.Fields[0], StringComparer.Ordinal);
-        foreach (var test in release.Checking.OrderBy(static test => test.Key, StringComparer.Ordinal))
+        foreach (var name in release.Checking.Select(static test => test.Key).Order(StringComparer.Ordinal))
         {
-            var current = today.Checking[test.Key].ToArray();
-            var lost = Lost(test, current);
-            var changed = current.Length == 0 || lost.Count > 0;
-            if (changed && !entries.Contains(test.Key))
+            var difference = Difference(name, release, today);
+            if (difference is not null && !entries.Contains(name))
             {
-                yield return Unlisted(test.Key, current, lost, today, list);
+                yield return Unlisted(name, today.Checking[name].FirstOrDefault(), difference, today, list);
             }
-            else if (!changed)
+            else if (difference is null)
             {
-                foreach (var entry in entries[test.Key])
+                foreach (var entry in entries[name])
                 {
-                    yield return new Finding(list.Path, entry.Line, $"Published tests: {test.Key} is as it was in the release. Delete this line.");
+                    yield return new Finding(list.Path, entry.Line, $"Published tests: {name} is as it was in the release. Delete this line.");
                 }
             }
         }
@@ -54,21 +66,36 @@ internal static partial class PublishedTestsCheck
         }
     }
 
-    private static Finding Unlisted(string name, TestMethod[] current, List<string> lost, TestInventory today, CommittedList list)
+    private static Finding Unlisted(string name, TestMethod? current, string difference, TestInventory today, CommittedList list)
     {
-        var what = current.Length == 0
-            ? "is gone, renamed or switched off"
-            : $"has lost {lost.Count} of its argument rows and assertions, first: {lost[0]}";
-        var line = string.Join('\t', name, current.Length == 0 ? "<names today, or removed>" : name, current.Length == 0 ? "<fingerprint, or ->" : Fingerprint([name], today), "<reason>");
-        return new Finding(current.Length == 0 ? list.Path : current[0].File, current.Length == 0 ? 1 : current[0].Line,
-            $"Published tests: {name} {what}. Restore it. Only the maintainer decides about removing or weakening it. A rename, or a change after that decision, needs this line in {list.Path}: {line}");
+        var line = string.Join('\t', name, current is null ? "<names today, or removed>" : name, current is null ? "<fingerprint, or ->" : Fingerprint([name], today), "<reason>");
+        return new Finding(current?.File ?? list.Path, current?.Line ?? 1,
+            $"Published tests: {name} {difference}. Restore it. Only the maintainer decides about removing, weakening or skipping it. {SameInOtherWords} A rename, other words, or a change after that decision needs this line in {list.Path}: {line}");
+    }
+
+    /// <summary>What the test of today lacks, or what can newly skip it. Null when it protects what it protected.</summary>
+    private static string? Difference(string name, TestInventory release, TestInventory today)
+    {
+        if (!today.Checking.Contains(name))
+        {
+            return "is gone, renamed or switched off";
+        }
+
+        var lost = Missing(release.Checking[name].SelectMany(static method => method.Checks), today.Checking[name].SelectMany(static method => method.Checks));
+        if (lost.Count > 0)
+        {
+            return $"has lost {lost.Count} of its argument rows and assertions, first: {lost[0]}";
+        }
+
+        var limits = Missing(today.WithHelpers(name).SelectMany(static method => method.Limits), release.WithHelpers(name).SelectMany(static method => method.Limits));
+        return limits.Count > 0 ? $"can now be skipped: {limits[0]}" : null;
     }
 
     private static string? Problem(CommittedEntry entry, TestInventory release, TestInventory today)
     {
-        if (entry.Fields.Count != 4 || entry.Fields.Any(string.IsNullOrWhiteSpace))
+        if (entry.Fields.Count != 4 || entry.Fields.Any(string.IsNullOrWhiteSpace) || entry.Fields[3] is ['<', ..])
         {
-            return "write the name in the release, the names today or 'removed', the fingerprint or '-', and the reason, with TAB between them.";
+            return "write the name in the release, the names today or 'removed', the fingerprint or '-', and the reason in your own words, with TAB between them.";
         }
 
         var (name, names, fingerprint) = (entry.Fields[0], entry.Fields[1].Split(", "), entry.Fields[2]);
@@ -92,22 +119,28 @@ internal static partial class PublishedTestsCheck
         var expected = Fingerprint(names, today);
         return fingerprint == expected
             ? null
-            : $"the argument rows or assertions of {entry.Fields[1]} changed since this line was written. Restore them, or write the fingerprint {expected} here so that the review sees the change. Only the maintainer decides about weakening a published test.";
+            : $"what {entry.Fields[1]} or its helpers check changed since this line was written. Restore it, or write the fingerprint {expected} here so that the review sees the change. Only the maintainer decides about weakening a published test. {SameInOtherWords}";
     }
 
-    private static List<string> Lost(IEnumerable<TestMethod> release, IEnumerable<TestMethod> today)
+    private static List<string> Missing(IEnumerable<string> expected, IEnumerable<string> actual)
     {
-        var rest = today.SelectMany(static method => method.Checks).ToList();
-        return [.. release.SelectMany(static method => method.Checks).Where(check => !rest.Remove(check))];
+        var rest = actual.ToList();
+        return [.. expected.Where(text => !rest.Remove(text))];
     }
 
-    /// <summary>A short digest of everything the named tests check, in an order that does not depend on the file.</summary>
+    /// <summary>
+    /// A short digest of everything the named tests and the helpers they call check, and of what can skip them, in an order
+    /// that does not depend on the file.
+    /// </summary>
     private static string Fingerprint(IEnumerable<string> names, TestInventory today)
     {
-        var checks = names.SelectMany(name => today.Checking[name]).SelectMany(static method => method.Checks).Order(StringComparer.Ordinal);
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', checks))))[..8];
+        var text = names.SelectMany(today.WithHelpers).Distinct().SelectMany(static method => method.Checks.Concat(method.Limits)).Order(StringComparer.Ordinal);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', text))))[..8];
     }
 
     [GeneratedRegex(@"^# Tag: (?<tag>v?[0-9]+\.[0-9]+\.[0-9]+)$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex TagLine();
+
+    [GeneratedRegex(@"^v?[0-9]+\.[0-9]+\.[0-9]+$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex StableTag();
 }

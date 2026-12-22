@@ -1,0 +1,132 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace LocalStack.Tools.RepositoryChecks;
+
+/// <summary>
+/// Reads what a method checks, and when it skips, as text that two versions of a file can be compared by. An assertion is
+/// an outermost call chain in which a name begins with <c>Assert</c>, that verifies a substitute, or that calls a helper
+/// which asserts. Its text starts with the conditions it stands under.
+/// </summary>
+internal static class TestMethodReader
+{
+    private const string Skip = "Skip";
+
+    internal static TestMethod Read(string file, MethodDeclarationSyntax method, TestHelpers helpers)
+    {
+        var skips = Calls(method).Where(IsSkip).ToArray();
+        var role = RoleOf(method);
+        var isSwitchedOff = skips.Any(call => IsUnconditional(call, method))
+            || (role == TestMethodRole.Test && (HasAround(method, Skip) || HasAround(method, "Explicit") || Rows(method).Any(SkipsRow)));
+        return new TestMethod(file, RepositoryFile.LineOf(method.Identifier), TestHelpers.NameOf(method), role, isSwitchedOff,
+            [.. Rows(method).Select(TextOf), .. Assertions(method, helpers).Select(call => WithConditions(call, method))],
+            [.. skips.Select(call => WithConditions(call, method)), .. role == TestMethodRole.Test ? LimitingAttributes(method).Select(TextOf) : []],
+            [.. Calls(method).SelectMany(call => helpers.Resolve(call, TestHelpers.TypeOf(method))).Distinct(StringComparer.Ordinal)]);
+    }
+
+    private static TestMethodRole RoleOf(MethodDeclarationSyntax method)
+    {
+        if (IsTest(method))
+        {
+            return TestMethodRole.Test;
+        }
+
+        return Has(method, "Before") || Has(method, "BeforeEvery") ? TestMethodRole.Hook : TestMethodRole.Helper;
+    }
+
+    internal static bool IsTest(MethodDeclarationSyntax method) => Has(method, "Test");
+
+    /// <summary>Whether a method asserts or can skip, so that a call to it is part of what a test checks.</summary>
+    internal static bool Checks(MethodDeclarationSyntax method) => Assertions(method, TestHelpers.None).Any() || Calls(method).Any(IsSkip);
+
+    private static IEnumerable<InvocationExpressionSyntax> Calls(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<InvocationExpressionSyntax>();
+
+    private static IEnumerable<InvocationExpressionSyntax> Assertions(MethodDeclarationSyntax method, TestHelpers helpers) =>
+        Calls(method).Where(call => IsOutermost(call)
+            && (NamesIn(call).Any(static name => name.StartsWith("Assert", StringComparison.Ordinal) || name is "Received" or "DidNotReceive")
+                || CallsIn(call).Any(inner => helpers.Resolve(inner, TestHelpers.TypeOf(method)).Any())));
+
+    private static bool IsSkip(InvocationExpressionSyntax call) =>
+        call.Expression is MemberAccessExpressionSyntax member && TestHelpers.LastNameOf(member.Expression) == Skip;
+
+    /// <summary>The attributes that bring the data of a test.</summary>
+    private static IEnumerable<AttributeSyntax> Rows(MethodDeclarationSyntax method) =>
+        Attributes(method).Where(static attribute => NameOf(attribute) is "Arguments" or "MethodDataSource");
+
+    private static bool SkipsRow(AttributeSyntax row) =>
+        row.ArgumentList?.Arguments.Any(static argument => argument.NameEquals?.Name.Identifier.ValueText == Skip) == true;
+
+    /// <summary>The attributes, also those of the class, that let a test run on some systems only.</summary>
+    private static IEnumerable<AttributeSyntax> LimitingAttributes(MethodDeclarationSyntax method) =>
+        method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().SelectMany(Attributes).Where(static attribute => NameOf(attribute) is "RunOn" or "ExcludeOn");
+
+    /// <summary><c>Skip.When</c> and <c>Skip.Unless</c> bring their condition with them.</summary>
+    private static bool IsUnconditional(InvocationExpressionSyntax skip, MethodDeclarationSyntax method) =>
+        NamesIn(skip).First() is not ("When" or "Unless") && !Conditions(skip, method).Any();
+
+    /// <summary>The code without comments and layout. A line break inside a token is LF, so that every checkout gives the same text.</summary>
+    private static string TextOf(SyntaxNode node) =>
+        string.Join(' ', node.DescendantTokens().Select(static token => token.Text.Replace("\r\n", "\n", StringComparison.Ordinal)));
+
+    private static bool IsOutermost(InvocationExpressionSyntax call)
+    {
+        SyntaxNode node = call;
+        while (node.Parent is MemberAccessExpressionSyntax)
+        {
+            node = node.Parent;
+        }
+
+        return node == call || node.Parent is not InvocationExpressionSyntax;
+    }
+
+    /// <summary>The names in a call chain, the last one first.</summary>
+    private static IEnumerable<string> NamesIn(InvocationExpressionSyntax call) => ChainOf(call).Select(TestHelpers.LastNameOf).OfType<string>();
+
+    private static IEnumerable<InvocationExpressionSyntax> CallsIn(InvocationExpressionSyntax call) => ChainOf(call).OfType<InvocationExpressionSyntax>();
+
+    private static IEnumerable<ExpressionSyntax> ChainOf(InvocationExpressionSyntax call)
+    {
+        for (ExpressionSyntax? node = call; node is not null;)
+        {
+            yield return node;
+            node = node switch
+            {
+                InvocationExpressionSyntax inner => inner.Expression,
+                MemberAccessExpressionSyntax member => member.Expression,
+                _ => null,
+            };
+        }
+    }
+
+    private static string WithConditions(SyntaxNode node, MethodDeclarationSyntax method) => string.Concat(Conditions(node, method).Reverse()) + TextOf(node);
+
+    /// <summary>The conditions around a node, the innermost first. An assertion that moves under one checks less.</summary>
+    private static IEnumerable<string> Conditions(SyntaxNode node, MethodDeclarationSyntax method)
+    {
+        for (var child = node; child != method && child.Parent is { } parent; child = parent)
+        {
+            if (parent is IfStatementSyntax branch && child == branch.Statement)
+            {
+                yield return $"if ({TextOf(branch.Condition)}) ";
+            }
+            else if (parent is ElseClauseSyntax { Parent: IfStatementSyntax other })
+            {
+                yield return $"else ({TextOf(other.Condition)}) ";
+            }
+        }
+    }
+
+    private static IEnumerable<AttributeSyntax> Attributes(MemberDeclarationSyntax member) => member.AttributeLists.SelectMany(static list => list.Attributes);
+
+    private static bool Has(MemberDeclarationSyntax member, string attribute) => Attributes(member).Any(candidate => NameOf(candidate) == attribute);
+
+    private static bool HasAround(MethodDeclarationSyntax method, string attribute) =>
+        method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().Any(member => Has(member, attribute));
+
+    /// <summary>The simple name of an attribute, however the source spells it.</summary>
+    private static string NameOf(AttributeSyntax attribute)
+    {
+        var name = attribute.Name.ToString().Split('<')[0].Split('.')[^1];
+        return name.EndsWith("Attribute", StringComparison.Ordinal) ? name[..^"Attribute".Length] : name;
+    }
+}

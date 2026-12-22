@@ -4,6 +4,6 @@ namespace LocalStack.Tools.RepositoryChecks;
 internal static class SwitchedOffTestsCheck
 {
     internal static IEnumerable<Finding> Find(TestInventory inventory) =>
-        inventory.SwitchedOff.Select(static test => new Finding(test.File, test.Line,
-            $"Switched-off tests: {test.Name} never runs. Remove [Skip] or [Explicit] and fix the test. When it can run only under a condition, such as one operating system, put Skip.Test with the reason inside an if. Only the maintainer decides about a published test."));
+        inventory.SwitchedOff.Select(static method => new Finding(method.File, method.Line,
+            $"Switched-off tests: {method.Name} switches off a test or one of its rows. Remove the skip or [Explicit] and fix the test. When a test can run only under a condition, such as one operating system, put Skip.Test with the reason inside an if. Only the maintainer decides about a published test."));
 }
