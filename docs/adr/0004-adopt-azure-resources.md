@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0, implementation pending)
+status: accepted (17.0)
 ---
 
 # Typed Azure resources are adopted and provisioned on the emulator

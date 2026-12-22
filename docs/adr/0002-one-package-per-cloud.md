@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0, implementation pending)
+status: accepted (17.0)
 ---
 
 # One package per cloud, carrying every supported vendor

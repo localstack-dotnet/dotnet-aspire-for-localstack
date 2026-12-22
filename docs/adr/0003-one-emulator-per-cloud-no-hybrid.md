@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0, implementation pending)
+status: accepted (17.0)
 ---
 
 # One cloud emulator per cloud and no real-cloud hybrid

@@ -89,7 +89,7 @@ An enabled emulator automatically, in any declaration order:
 
 - Auto-wires CloudFormation templates, imported stacks, CDK stacks and Lambda event-source pollers
 - Deploys the CDK bootstrap stack when the AppHost has a CDK stack
-- Transfers LocalStack configuration to workloads that reference it, or that read CloudFormation outputs, via environment variables
+- Gives every project and program, and each container that refers to the emulator or to an AWS resource, the settings to reach the emulator
 
 See [what auto-wiring covers](docs/CONFIGURATION.md#what-auto-wiring-covers).
 
@@ -195,7 +195,7 @@ The `LocalStack.Aspire.Hosting` host automatically transfers LocalStack configur
 - **Auto-Wiring**: Declaring an enabled emulator configures every CloudFormation and CDK resource; no further call is needed
 - **Explicit References**: `WithReference(localStack)` gives a workload the emulator settings and a dashboard reference
 - **AWS Service Integration**: Works with CloudFormation templates, CDK stacks, and AWS service clients
-- **Automatic Fallback**: Falls back to real AWS services when LocalStack is disabled
+- **One Switch**: With the emulator off, the same AppHost and application code use real AWS
 - **Container Lifecycle Management**: Configurable container with session/persistent lifetime options
 - **Eager Service Loading**: Pre-load specific AWS services for faster startup in CI/CD environments
 - **Extension-Based**: Works alongside official AWS integrations for .NET Aspire without code changes
