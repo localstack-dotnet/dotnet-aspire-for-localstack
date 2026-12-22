@@ -8,11 +8,9 @@ namespace LocalStack.Tools;
 
 internal static class ConsumerVerification
 {
-    private const string Library = "Aspire.Hosting.LocalStack.dll";
     private const string Fixture = "tests/compatibility/LocalStack.Consumer";
+    private static readonly string Library = PackageVerification.Aws.Library;
     private static readonly string[] FixtureFiles = ["LocalStack.Consumer.csproj", "Directory.Packages.props", "Program.cs"];
-
-    private static readonly string[] RequiredArchiveAssets = ["README.md", "LICENSE", "localstack-dotnet-square.png"];
 
     internal static async Task<int> RunAsync(string root, string packages, string outputPath, CancellationToken cancellationToken)
     {
@@ -22,7 +20,7 @@ internal static class ConsumerVerification
         var targets = (await ToolApp.ReadProjectPropertyAsync(Path.Combine(root, "Directory.Build.props"), "AllTargetFrameworks", cancellationToken).ConfigureAwait(false))
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var (archive, version) = await FindPackageAsync(packages, packageId, cancellationToken).ConfigureAwait(false);
-        await VerifyArchiveAsync(archive, packageId, version, targets, cancellationToken).ConfigureAwait(false);
+        await PackageVerification.VerifyArchiveAsync(archive, PackageVerification.Aws, packageId, version, targets, cancellationToken).ConfigureAwait(false);
         var output = ToolApp.NewOutput(outputPath);
         var scratch = Directory.CreateTempSubdirectory("localstack-consumer-");
         try
@@ -99,60 +97,6 @@ internal static class ConsumerVerification
         return targets.Contains(framework, StringComparer.Ordinal)
             ? framework
             : throw new InvalidDataException($"The package does not target {framework}, the framework exercised by the consumer SDK.");
-    }
-
-    internal static async Task VerifyArchiveAsync(
-        string archive, string packageId, string version, IReadOnlyList<string> expectedFrameworks, CancellationToken cancellationToken)
-    {
-        var package = await ZipFile.OpenReadAsync(archive, cancellationToken).ConfigureAwait(false);
-        await using var packageLifetime = package.ConfigureAwait(false);
-        if (expectedFrameworks.Select(framework => $"lib/{framework}/{Library}").FirstOrDefault(entry => package.GetEntry(entry) is null) is { } missingEntry)
-        {
-            throw new InvalidDataException($"The packed archive is missing '{missingEntry}'.");
-        }
-
-        if (RequiredArchiveAssets.FirstOrDefault(asset => package.GetEntry(asset) is null) is { } missingAsset)
-        {
-            throw new InvalidDataException($"The packed archive is missing required asset '{missingAsset}'.");
-        }
-
-        var spec = package.Entries.Single(entry => entry.FullName.EndsWith(".nuspec", StringComparison.Ordinal));
-        var stream = await spec.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var streamLifetime = stream.ConfigureAwait(false);
-        var document = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
-        var metadata = document.Root?.Elements().Single(element => element.Name.LocalName == "metadata")
-            ?? throw new InvalidDataException("The packed nuspec is missing metadata.");
-        var actualId = metadata.Elements().Single(element => element.Name.LocalName == "id").Value;
-        var actualVersion = metadata.Elements().Single(element => element.Name.LocalName == "version").Value;
-        if (!string.Equals(actualId, packageId, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(actualVersion, version, StringComparison.Ordinal))
-        {
-            throw new InvalidDataException($"The packed nuspec identity '{actualId} {actualVersion}' does not match '{packageId} {version}'.");
-        }
-
-        var groups = metadata.Elements().FirstOrDefault(element => element.Name.LocalName == "dependencies")?
-            .Elements().Where(element => element.Name.LocalName == "group").ToArray() ?? [];
-        if (groups.Length == 0)
-        {
-            throw new InvalidDataException("The packed nuspec declares no dependency groups.");
-        }
-
-        foreach (var group in groups)
-        {
-            var dependencyIds = group.Elements().Where(element => element.Name.LocalName == "dependency")
-                .Select(element => element.Attribute("id")?.Value ?? string.Empty).ToArray();
-            if (dependencyIds.Any(id => id.StartsWith("LocalStack.Client", StringComparison.OrdinalIgnoreCase)
-                    || id.StartsWith("Aspire.Hosting.Azure", StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new InvalidDataException("The packed nuspec must not depend on LocalStack.Client or Aspire.Hosting.Azure.");
-            }
-
-            if (!dependencyIds.Contains("Aspire.Hosting", StringComparer.OrdinalIgnoreCase)
-                || !dependencyIds.Contains("Aspire.Hosting.AWS", StringComparer.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException("The packed nuspec must depend on Aspire.Hosting and Aspire.Hosting.AWS.");
-            }
-        }
     }
 
     internal static async Task VerifyResolvedAssembliesAsync(
@@ -252,14 +196,10 @@ internal static class ConsumerVerification
         {
             var package = await ZipFile.OpenReadAsync(path, cancellationToken).ConfigureAwait(false);
             await using var packageLifetime = package.ConfigureAwait(false);
-            var spec = package.Entries.Single(entry => entry.FullName.EndsWith(".nuspec", StringComparison.Ordinal));
-            var stream = await spec.OpenAsync(cancellationToken).ConfigureAwait(false);
-            await using var streamLifetime = stream.ConfigureAwait(false);
-            var document = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
-            var metadata = document.Root?.Elements().Single(element => element.Name.LocalName == "metadata");
-            if (metadata is not null && string.Equals(metadata.Elements().Single(element => element.Name.LocalName == "id").Value, packageId, StringComparison.OrdinalIgnoreCase))
+            var metadata = await PackageVerification.ReadNuspecMetadataAsync(package, cancellationToken).ConfigureAwait(false);
+            if (string.Equals(PackageVerification.ReadValue(metadata, "id"), packageId, StringComparison.OrdinalIgnoreCase))
             {
-                matches.Add((Path.GetFullPath(path), metadata.Elements().Single(element => element.Name.LocalName == "version").Value));
+                matches.Add((Path.GetFullPath(path), PackageVerification.ReadValue(metadata, "version")));
             }
         }
 

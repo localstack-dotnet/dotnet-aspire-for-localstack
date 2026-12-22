@@ -10,7 +10,7 @@ Tests that shipped in a release stay ([gardening](slop-review.md#gardening)).
 
 Prove every change, but do not keep every proof as a test. A new test stays only when it
 catches a real defect that nothing else catches: not the compiler, an analyzer, the recorded
-TypeScript and Go exports, or another test. "No new test" is a valid result when the pull request says
+public API and exports, or another test. "No new test" is a valid result when the pull request says
 how the change was proven. When a test is needed:
 
 - extend an existing test, or add a case to it, before writing a new one;

@@ -1,0 +1,299 @@
+namespace Aspire.Hosting.ApplicationModel
+{
+    [Aspire.Hosting.AspireExport(ExposeProperties=true)]
+    public sealed class FlociAwsResource : Aspire.Hosting.ApplicationModel.ContainerResource, Aspire.Hosting.ApplicationModel.IResource, Aspire.Hosting.ApplicationModel.IResourceWithCustomWithReference<Aspire.Hosting.ApplicationModel.FlociAwsResource>, Aspire.Hosting.ApplicationModel.IResourceWithEndpoints, Aspire.Hosting.ApplicationModel.IResourceWithWaitSupport
+    {
+        public bool IsEnabled { get; }
+        public Aspire.Hosting.ApplicationModel.EndpointReference PrimaryEndpoint { get; }
+    }
+    [Aspire.Hosting.AspireExport(ExposeProperties=true)]
+    public sealed class LocalStackResource : Aspire.Hosting.ApplicationModel.ContainerResource, Aspire.Hosting.ApplicationModel.IResource, Aspire.Hosting.ApplicationModel.IResourceWithCustomWithReference<Aspire.Hosting.ApplicationModel.LocalStackResource>, Aspire.Hosting.ApplicationModel.IResourceWithEndpoints, Aspire.Hosting.ApplicationModel.IResourceWithWaitSupport
+    {
+        public bool IsEnabled { get; }
+        public Aspire.Hosting.ApplicationModel.EndpointReference PrimaryEndpoint { get; }
+    }
+}
+namespace Aspire.Hosting
+{
+    public static class AwsConnectionStyleExtensions
+    {
+        [Aspire.Hosting.AspireExport]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<T> WithAwsConnectionStyle<T>(this Aspire.Hosting.ApplicationModel.IResourceBuilder<T> builder, Aspire.Hosting.LocalStack.AwsConnectionStyle style)
+            where T : Aspire.Hosting.ApplicationModel.IResourceWithEnvironment { }
+    }
+    public static class FlociAwsHostingOptionsExtensions
+    {
+        public static Aspire.Hosting.LocalStack.FlociAwsHostingOptions WithConnectionStyle(this Aspire.Hosting.LocalStack.FlociAwsHostingOptions options, Aspire.Hosting.LocalStack.AwsConnectionStyle style) { }
+        public static Aspire.Hosting.LocalStack.FlociAwsHostingOptions WithCredentials(this Aspire.Hosting.LocalStack.FlociAwsHostingOptions options, string accessKeyId, string secretAccessKey, string? sessionToken = null) { }
+        public static Aspire.Hosting.LocalStack.FlociAwsHostingOptions WithEnabled(this Aspire.Hosting.LocalStack.FlociAwsHostingOptions options, bool enabled) { }
+        public static Aspire.Hosting.LocalStack.FlociAwsHostingOptions WithRegion(this Aspire.Hosting.LocalStack.FlociAwsHostingOptions options, string region) { }
+    }
+    public static class FlociAwsResourceBuilderExtensions
+    {
+        [Aspire.Hosting.AspireExportIgnore(Reason="Polyglot AppHosts use the internal addFlociForAws export with FlociAwsOptions.")]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> AddFlociForAws(this Aspire.Hosting.IDistributedApplicationBuilder builder, [Aspire.Hosting.ApplicationModel.ResourceName] string name = "floci", System.Action<Aspire.Hosting.LocalStack.FlociAwsHostingOptions>? configure = null) { }
+        [Aspire.Hosting.AspireExport("withFlociDataVolume", MethodName="withDataVolume")]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> WithDataVolume(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> builder, string? name = null) { }
+        [Aspire.Hosting.AspireExport("withFlociDockerSocket", MethodName="withDockerSocket")]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> WithDockerSocket(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> builder) { }
+        [Aspire.Hosting.AspireExport("withFlociEagerServices", MethodName="withEagerServices")]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> WithEagerServices(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> builder, params Aspire.Hosting.LocalStack.AwsEmulatorService[] services) { }
+        [Aspire.Hosting.AspireExport("withFlociLogLevel", MethodName="withLogLevel")]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> WithLogLevel(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> builder, Microsoft.Extensions.Logging.LogLevel level) { }
+        [Aspire.Hosting.AspireExport("withFlociAwsSdkConfigReference", MethodName="withAWSSDKConfigReference")]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> WithReference(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> builder, Aspire.Hosting.AWS.IAWSSDKConfig awsConfig) { }
+        [Aspire.Hosting.AspireExportIgnore(Reason="Polyglot AppHosts use the core withReference dispatcher via IResourceWithCustomWi" +
+            "thReference<FlociAwsResource>.")]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> builder, Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAwsResource> emulator)
+            where TDestination : Aspire.Hosting.ApplicationModel.IResourceWithEnvironment, Aspire.Hosting.ApplicationModel.IResourceWithWaitSupport { }
+    }
+    public static class LocalStackHostingOptionsExtensions
+    {
+        public static Aspire.Hosting.LocalStack.LocalStackHostingOptions WithConnectionStyle(this Aspire.Hosting.LocalStack.LocalStackHostingOptions options, Aspire.Hosting.LocalStack.AwsConnectionStyle style) { }
+        public static Aspire.Hosting.LocalStack.LocalStackHostingOptions WithCredentials(this Aspire.Hosting.LocalStack.LocalStackHostingOptions options, string accessKeyId, string secretAccessKey, string? sessionToken = null) { }
+        public static Aspire.Hosting.LocalStack.LocalStackHostingOptions WithEnabled(this Aspire.Hosting.LocalStack.LocalStackHostingOptions options, bool enabled) { }
+        public static Aspire.Hosting.LocalStack.LocalStackHostingOptions WithRegion(this Aspire.Hosting.LocalStack.LocalStackHostingOptions options, string region) { }
+    }
+    public static class LocalStackResourceBuilderExtensions
+    {
+        [Aspire.Hosting.AspireExportIgnore(Reason="Polyglot AppHosts use the internal addLocalStack export with LocalStackOptions.")]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> AddLocalStack(this Aspire.Hosting.IDistributedApplicationBuilder builder, [Aspire.Hosting.ApplicationModel.ResourceName] string name = "localstack", System.Action<Aspire.Hosting.LocalStack.LocalStackHostingOptions>? configure = null) { }
+        [Aspire.Hosting.AspireExport]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> WithAuthToken(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> builder, Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.ParameterResource> authToken) { }
+        [Aspire.Hosting.AspireExport]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> WithDockerSocket(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> builder) { }
+        [Aspire.Hosting.AspireExport]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> WithEagerServices(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> builder, params Aspire.Hosting.LocalStack.AwsEmulatorService[] services) { }
+        [Aspire.Hosting.AspireExport]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> WithLegacyRuntime(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> builder) { }
+        [Aspire.Hosting.AspireExport]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> WithLogLevel(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> builder, Microsoft.Extensions.Logging.LogLevel level) { }
+        [Aspire.Hosting.AspireExport("withAWSSDKConfigReference")]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> WithReference(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> builder, Aspire.Hosting.AWS.IAWSSDKConfig awsConfig) { }
+        [Aspire.Hosting.AspireExportIgnore(Reason="Polyglot AppHosts use the core withReference dispatcher via IResourceWithCustomWi" +
+            "thReference<LocalStackResource>.")]
+        public static Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> builder, Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackResource> emulator)
+            where TDestination : Aspire.Hosting.ApplicationModel.IResourceWithEnvironment, Aspire.Hosting.ApplicationModel.IResourceWithWaitSupport { }
+    }
+}
+namespace Aspire.Hosting.LocalStack
+{
+    public enum AwsConnectionStyle
+    {
+        LocalStackClient = 0,
+        AwsSdk = 1,
+        Contained = 2,
+    }
+    public enum AwsEmulatorService
+    {
+        ApiGateway = 0,
+        ApiGatewayV2 = 1,
+        Kinesis = 2,
+        DynamoDb = 3,
+        DynamoDbStreams = 4,
+        ElasticSearch = 5,
+        OpenSearch = 6,
+        S3 = 7,
+        Firehose = 8,
+        Lambda = 9,
+        Sns = 10,
+        Sqs = 11,
+        Redshift = 12,
+        RedshiftData = 13,
+        Es = 14,
+        Ses = 15,
+        Sesv2 = 16,
+        Route53 = 17,
+        Route53Resolver = 18,
+        Route53Domains = 19,
+        CloudFormation = 20,
+        CloudWatch = 21,
+        Ssm = 22,
+        SecretsManager = 23,
+        StepFunctions = 24,
+        Logs = 25,
+        Events = 26,
+        Elb = 27,
+        Iot = 28,
+        IoTAnalytics = 29,
+        IoTEvents = 30,
+        IoTEventsData = 31,
+        IoTWireless = 32,
+        IoTDataPlane = 33,
+        IoTJobsDataPlane = 34,
+        CognitoIdp = 35,
+        CognitoIdentity = 36,
+        Sts = 37,
+        Iam = 38,
+        Rds = 39,
+        RdsData = 40,
+        CloudSearch = 41,
+        Swf = 42,
+        Ec2 = 43,
+        ElastiCache = 44,
+        Kms = 45,
+        Emr = 46,
+        Ecs = 47,
+        Eks = 48,
+        XRay = 49,
+        ElasticBeanstalk = 50,
+        AppSync = 51,
+        CloudFront = 52,
+        Athena = 53,
+        Glue = 54,
+        SageMaker = 55,
+        SageMakerRuntime = 56,
+        Ecr = 57,
+        Qldb = 58,
+        QldbSession = 59,
+        CloudTrail = 60,
+        Glacier = 61,
+        Batch = 62,
+        Organizations = 63,
+        AutoScaling = 64,
+        MediaStore = 65,
+        MediaStoreData = 66,
+        Transfer = 67,
+        Acm = 68,
+        CodeCommit = 69,
+        KinesisAnalytics = 70,
+        KinesisAnalyticsV2 = 71,
+        Amplify = 72,
+        ApplicationAutoscaling = 73,
+        Kafka = 74,
+        ApiGatewayManagementApi = 75,
+        TimeStreamQuery = 76,
+        TimeStreamWrite = 77,
+        S3Control = 78,
+        ElbV2 = 79,
+        Support = 80,
+        Neptune = 81,
+        DocDb = 82,
+        ServiceDiscovery = 83,
+        ServerlessApplicationRepository = 84,
+        AppConfig = 85,
+        CostExplorer = 86,
+        MediaConvert = 87,
+        ResourceGroupsTaggingApi = 88,
+        ResourceGroups = 89,
+        Efs = 90,
+        Backup = 91,
+        LakeFormation = 92,
+        Waf = 93,
+        WafV2 = 94,
+        ConfigService = 95,
+        Mwaa = 96,
+        EventBridge = 97,
+        Fis = 98,
+        MarketplaceMetering = 99,
+        Transcribe = 100,
+        Mq = 101,
+        EmrServerless = 102,
+        Appflow = 103,
+        Keyspaces = 104,
+        Scheduler = 105,
+        Ram = 106,
+        AppConfigData = 107,
+        Pinpoint = 108,
+        Pipes = 109,
+        Account = 110,
+        ACMPCA = 111,
+        Bedrock = 112,
+        CloudControl = 113,
+        CodeBuild = 114,
+        CodeConnections = 115,
+        CodeDeploy = 116,
+        CodePipeline = 117,
+        ElasticTranscoder = 118,
+        MemoryDb = 119,
+        Shield = 120,
+        VerifiedPermissions = 121,
+        Dsql = 122,
+        S3Tables = 123,
+        BedrockRuntime = 124,
+        CodeArtifact = 125,
+        DatabaseMigrationService = 126,
+        IdentityStore = 127,
+        ManagedBlockchain = 128,
+        SsoAdmin = 129,
+        Textract = 130,
+        LambdaWeb = 131,
+        S3Files = 132,
+        AccessAnalyzer = 133,
+        Amp = 134,
+        AppIntegrations = 135,
+        BcmDataExports = 136,
+        BcmPricingCalculator = 137,
+        BedrockAgentCore = 138,
+        BedrockAgentCoreControl = 139,
+        Budgets = 140,
+        CloudFrontKeyValueStore = 141,
+        CloudHSMV2 = 142,
+        CodeGuruReviewer = 143,
+        CodeStarConnections = 144,
+        Comprehend = 145,
+        Connect = 146,
+        ControlCatalog = 147,
+        ControlTower = 148,
+        CostAndUsageReportService = 149,
+        DataSync = 150,
+        Detective = 151,
+        Dlm = 152,
+        Ec2InstanceConnect = 153,
+        EksAuth = 154,
+        EventBridgeV2 = 155,
+        GlobalAccelerator = 156,
+        GuardDuty = 157,
+        Inspector2 = 158,
+        LambdaCore = 159,
+        LambdaMicrovms = 160,
+        Lightsail = 161,
+        Macie2 = 162,
+        MarketplaceAgreement = 163,
+        MarketplaceCatalog = 164,
+        MarketplaceDeployment = 165,
+        MarketplaceDiscovery = 166,
+        MarketplaceEntitlementService = 167,
+        MarketplaceReporting = 168,
+        NetworkFirewall = 169,
+        Oam = 170,
+        PaymentCryptography = 171,
+        PaymentCryptographyData = 172,
+        Pricing = 173,
+        QuickSight = 174,
+        RedshiftServerless = 175,
+        Rekognition = 176,
+        ResourceExplorer2 = 177,
+        Rum = 178,
+        S3Vectors = 179,
+        SecurityHub = 180,
+        ServiceCatalog = 181,
+        ServiceQuotas = 182,
+        Signer = 183,
+        Signin = 184,
+        Sso = 185,
+        SsoOidc = 186,
+        TimestreamInfluxDB = 187,
+        Translate = 188,
+    }
+    public sealed class FlociAwsHostingOptions
+    {
+        public FlociAwsHostingOptions() { }
+        public string AccessKeyId { get; set; }
+        public Aspire.Hosting.LocalStack.AwsConnectionStyle? ConnectionStyle { get; set; }
+        public bool Enabled { get; set; }
+        public string? Region { get; set; }
+        public string SecretAccessKey { get; set; }
+        public string? SessionToken { get; set; }
+    }
+    public sealed class LocalStackHostingOptions
+    {
+        public LocalStackHostingOptions() { }
+        public string AccessKeyId { get; set; }
+        public Aspire.Hosting.LocalStack.AwsConnectionStyle? ConnectionStyle { get; set; }
+        public bool Enabled { get; set; }
+        public string? Region { get; set; }
+        public string SecretAccessKey { get; set; }
+        public string? SessionToken { get; set; }
+    }
+}

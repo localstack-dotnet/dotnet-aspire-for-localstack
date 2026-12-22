@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
@@ -30,7 +29,6 @@ internal sealed record ExpectedExportContract(
 
 internal static class ExportContractVerification
 {
-    private const string Library = "Aspire.Hosting.LocalStack.dll";
     private static readonly string[] SupportedLanguages = ["typescript", "go"];
     private static readonly string[] RequiredSnapshotTargets = ["ContainerResource", "ProjectResource", "LocalStackResource"];
 
@@ -40,7 +38,7 @@ internal static class ExportContractVerification
         var snapshot = JsonNode.Parse(await File.ReadAllTextAsync(snapshotPath, cancellationToken).ConfigureAwait(false))?.AsObject()
             ?? throw new InvalidDataException($"Expected a JSON object in '{snapshotPath}'.");
         var project = Path.Combine(root, ToolApp.HostingProject);
-        var properties = await ReadPackageMetadataAsync(project, cancellationToken).ConfigureAwait(false);
+        var properties = await PackageVerification.ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
         var frameworks = properties.TargetFrameworks;
         var candidateVersion = $"{properties.VersionPrefix}-export.0";
         var output = ToolApp.NewOutput(outputPath);
@@ -54,8 +52,9 @@ internal static class ExportContractVerification
             Directory.CreateDirectory(stage);
             Directory.CreateDirectory(packages);
 
-            var archive = await PackCandidateAsync(root, project, feed, properties.PackageId, candidateVersion, output, cancellationToken).ConfigureAwait(false);
-            await VerifyPackedAssetsAsync(archive, frameworks, cancellationToken).ConfigureAwait(false);
+            var archive = await PackageVerification.PackAsync(root, project, feed, properties.PackageId, candidateVersion, output, cancellationToken).ConfigureAwait(false);
+            await PackageVerification.VerifyArchiveAsync(archive, PackageVerification.Aws, properties.PackageId, candidateVersion, frameworks, cancellationToken)
+                .ConfigureAwait(false);
             await RestoreStageAsync(stage, feed, packages, frameworks[0], properties.PackageId, candidateVersion, output, cancellationToken).ConfigureAwait(false);
 
             var checksum = Path.Combine(
@@ -616,10 +615,15 @@ internal static class ExportContractVerification
             .Select(static member => member["capabilityId"]?.GetValue<string>())
             .OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
-        var requiredIds = snapshot?.OfType<JsonValue>().Select(static value => value.GetValue<string>()) ?? [];
-        foreach (var id in requiredIds.Where(id => !capabilities.Contains(id)))
+        var requiredIds = snapshot?.OfType<JsonValue>().Select(static value => value.GetValue<string>()).ToArray() ?? [];
+        foreach (var id in requiredIds.Except(capabilities, StringComparer.Ordinal))
         {
             errors.Add($"{language}: missing snapshot capability '{id}'.");
+        }
+
+        foreach (var id in capabilities.Except(requiredIds, StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            errors.Add($"{language}: capability '{id}' is not in the snapshot.");
         }
     }
 
@@ -641,81 +645,6 @@ internal static class ExportContractVerification
 
     private static string ToPascalCase(string value) =>
         string.IsNullOrEmpty(value) ? value : char.ToUpperInvariant(value[0]) + value[1..];
-
-    private static async Task<(string PackageId, string VersionPrefix, string AspireVersion, string[] TargetFrameworks)> ReadPackageMetadataAsync(
-        string project,
-        CancellationToken cancellationToken)
-    {
-        var evaluation = await ToolApp.ReadProjectPropertyAsync(project, "PackageId,VersionPrefix,AspireVersion,TargetFrameworks", cancellationToken)
-            .ConfigureAwait(false);
-        var properties = JsonNode.Parse(evaluation)?["Properties"];
-        var packageId = properties?["PackageId"]?.GetValue<string>();
-        var versionPrefix = properties?["VersionPrefix"]?.GetValue<string>();
-        var aspireVersion = properties?["AspireVersion"]?.GetValue<string>();
-        var frameworks = properties?["TargetFrameworks"]?.GetValue<string>()
-            ?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
-        if (string.IsNullOrWhiteSpace(packageId) || string.IsNullOrWhiteSpace(versionPrefix)
-            || string.IsNullOrWhiteSpace(aspireVersion) || frameworks is not { Length: > 0 })
-        {
-            throw new InvalidDataException($"Could not evaluate PackageId, VersionPrefix, AspireVersion, and TargetFrameworks for {project}.");
-        }
-
-        return (packageId, versionPrefix, aspireVersion, frameworks);
-    }
-
-    private static async Task<string> PackCandidateAsync(
-        string root,
-        string project,
-        string feed,
-        string packageId,
-        string version,
-        string output,
-        CancellationToken cancellationToken)
-    {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromMinutes(5));
-        var info = ProcessRunner.Create("dotnet", root,
-        [
-            "pack", project, "--configuration", ToolApp.Configuration, "--output", feed, $"/p:PackageVersion={version}", "-nodeReuse:false",
-        ]);
-        var result = await ProcessRunner.RunAsync(info, null, Path.Combine(output, "pack.log"), echo: true, timeout.Token).ConfigureAwait(false);
-        if (result.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Packing {packageId}@{version} failed; see pack.log.");
-        }
-
-        var archive = Path.Combine(feed, $"{packageId}.{version}.nupkg");
-        return File.Exists(archive) ? archive : throw new InvalidDataException($"Expected packed archive '{archive}' was not created.");
-    }
-
-    internal static async Task VerifyPackedAssetsAsync(string archive, string[] frameworks, CancellationToken cancellationToken)
-    {
-        var package = await ZipFile.OpenReadAsync(archive, cancellationToken).ConfigureAwait(false);
-        await using var lifetime = package.ConfigureAwait(false);
-        foreach (var framework in frameworks)
-        {
-            var expectedEntry = $"lib/{framework}/{Library}";
-            if (package.GetEntry(expectedEntry) is null)
-            {
-                throw new InvalidDataException($"Packed archive '{Path.GetFileName(archive)}' is missing '{expectedEntry}'.");
-            }
-        }
-
-        var spec = package.Entries.SingleOrDefault(static entry => entry.FullName.EndsWith(".nuspec", StringComparison.Ordinal))
-            ?? throw new InvalidDataException($"Packed archive '{Path.GetFileName(archive)}' is missing its nuspec.");
-        var stream = await spec.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var streamLifetime = stream.ConfigureAwait(false);
-        var document = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
-        var ns = document.Root?.Name.Namespace ?? XNamespace.None;
-        var tags = document.Root?.Element(ns + "metadata")?.Element(ns + "tags")?.Value;
-        if (tags?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Contains("polyglot", StringComparer.Ordinal) != true)
-        {
-            throw new InvalidDataException($"Packed archive '{Path.GetFileName(archive)}' is missing the 'polyglot' package tag.");
-        }
-    }
 
     private static async Task RestoreStageAsync(
         string stage,

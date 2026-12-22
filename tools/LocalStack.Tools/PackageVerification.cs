@@ -1,0 +1,164 @@
+using System.IO.Compression;
+using System.Text.Json.Nodes;
+using System.Xml.Linq;
+
+namespace LocalStack.Tools;
+
+/// <summary>What the archive of one package must contain.</summary>
+/// <param name="Library">The assembly that every target framework folder holds.</param>
+/// <param name="Dependencies">The complete set of package IDs that every dependency group declares.</param>
+/// <param name="Tags">Search tags that must be present.</param>
+/// <param name="IsPolyglot">Whether the package exports an API to TypeScript and Go AppHosts.</param>
+internal sealed record PackageContract(string Library, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Tags, bool IsPolyglot);
+
+internal static class PackageVerification
+{
+    internal static readonly PackageContract Aws = new(
+        "Aspire.Hosting.LocalStack.dll", ["Aspire.Hosting", "Aspire.Hosting.AWS"], ["aspire", "localstack", "aws"], IsPolyglot: true);
+
+    internal static readonly PackageContract Azure = new(
+        "Aspire.Hosting.LocalStack.Azure.dll", ["Aspire.Hosting", "Aspire.Hosting.Azure"], ["aspire", "localstack", "floci", "azure"], IsPolyglot: false);
+
+    private static readonly string[] RequiredAssets = ["README.md", "LICENSE", "localstack-dotnet-square.png"];
+
+    internal static async Task<int> CheckAzureAsync(string root, string outputPath, CancellationToken cancellationToken)
+    {
+        var project = Path.Combine(root, ToolApp.AzureHostingProject);
+        var metadata = await ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
+        var version = $"{metadata.VersionPrefix}-check.0";
+        var output = ToolApp.NewOutput(outputPath);
+        // The archive stays in scratch, away from every directory that a workflow publishes from.
+        var scratch = Directory.CreateTempSubdirectory("localstack-azure-package-");
+        try
+        {
+            var archive = await PackAsync(root, project, scratch.FullName, metadata.PackageId, version, output, cancellationToken).ConfigureAwait(false);
+            await VerifyArchiveAsync(archive, Azure, metadata.PackageId, version, metadata.TargetFrameworks, cancellationToken).ConfigureAwait(false);
+            await Console.Out.WriteLineAsync($"Verified the packed archive of {metadata.PackageId}.".AsMemory(), cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
+        finally
+        {
+            scratch.Delete(recursive: true);
+        }
+    }
+
+    internal static async Task VerifyArchiveAsync(
+        string archive, PackageContract contract, string packageId, string version, IReadOnlyList<string> frameworks, CancellationToken cancellationToken)
+    {
+        var package = await ZipFile.OpenReadAsync(archive, cancellationToken).ConfigureAwait(false);
+        await using var packageLifetime = package.ConfigureAwait(false);
+        var requiredEntries = frameworks.Select(framework => $"lib/{framework}/{contract.Library}").Concat(RequiredAssets);
+        if (requiredEntries.FirstOrDefault(entry => package.GetEntry(entry) is null) is { } missingEntry)
+        {
+            throw new InvalidDataException($"The packed archive is missing '{missingEntry}'.");
+        }
+
+        var metadata = await ReadNuspecMetadataAsync(package, cancellationToken).ConfigureAwait(false);
+        var actualId = ReadValue(metadata, "id");
+        var actualVersion = ReadValue(metadata, "version");
+        if (!string.Equals(actualId, packageId, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(actualVersion, version, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"The packed nuspec identity '{actualId} {actualVersion}' does not match '{packageId} {version}'.");
+        }
+
+        var tags = ReadValue(metadata, "tags");
+        if (contract.Tags.Except(tags.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal).FirstOrDefault() is { } missingTag)
+        {
+            throw new InvalidDataException($"The packed nuspec is missing the '{missingTag}' tag.");
+        }
+
+        // With its polyglot filter on, the Aspire CLI offers only packages with this tag to a TypeScript or Go AppHost. For a
+        // local package source it splits the tags only at spaces.
+        if (tags.Split(' ').Contains("polyglot", StringComparer.Ordinal) != contract.IsPolyglot)
+        {
+            throw new InvalidDataException($"The packed nuspec must {(contract.IsPolyglot ? "carry" : "not carry")} the 'polyglot' tag: '{tags}'.");
+        }
+
+        VerifyDependencies(metadata, contract.Dependencies, frameworks);
+    }
+
+    private static void VerifyDependencies(XElement metadata, IReadOnlyList<string> expected, IReadOnlyList<string> frameworks)
+    {
+        var groups = metadata.Elements().Where(static element => element.Name.LocalName == "dependencies").Elements().ToArray();
+        var groupFrameworks = groups.Select(static group => group.Attribute("targetFramework")?.Value ?? "any").ToArray();
+        if (!groupFrameworks.ToHashSet(StringComparer.Ordinal).SetEquals(frameworks))
+        {
+            throw new InvalidDataException(
+                $"The packed nuspec must have dependency groups for exactly {string.Join(", ", frameworks)}, but it lists: {string.Join(", ", groupFrameworks)}.");
+        }
+
+        foreach (var framework in frameworks)
+        {
+            var actual = groups.SingleOrDefault(group => string.Equals(group.Attribute("targetFramework")?.Value, framework, StringComparison.Ordinal))?
+                .Elements().Select(static dependency => dependency.Attribute("id")?.Value ?? string.Empty).ToArray() ?? [];
+            if (!actual.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(expected))
+            {
+                throw new InvalidDataException(
+                    $"The packed nuspec must depend on exactly {string.Join(", ", expected)} for {framework}, but it lists: {string.Join(", ", actual)}.");
+            }
+        }
+    }
+
+    internal static async Task<XElement> ReadNuspecMetadataAsync(ZipArchive package, CancellationToken cancellationToken)
+    {
+        var spec = package.Entries.Single(static entry => entry.FullName.EndsWith(".nuspec", StringComparison.Ordinal));
+        var stream = await spec.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var streamLifetime = stream.ConfigureAwait(false);
+        var document = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
+        return document.Root?.Elements().SingleOrDefault(static element => element.Name.LocalName == "metadata")
+            ?? throw new InvalidDataException("The packed nuspec is missing metadata.");
+    }
+
+    internal static string ReadValue(XElement metadata, string name) =>
+        metadata.Elements().SingleOrDefault(element => element.Name.LocalName == name)?.Value ?? string.Empty;
+
+    internal static async Task<(string PackageId, string VersionPrefix, string AspireVersion, string[] TargetFrameworks)> ReadProjectMetadataAsync(
+        string project,
+        CancellationToken cancellationToken)
+    {
+        var evaluation = await ToolApp.ReadProjectPropertyAsync(project, "PackageId,VersionPrefix,AspireVersion,TargetFrameworks", cancellationToken)
+            .ConfigureAwait(false);
+        var properties = JsonNode.Parse(evaluation)?["Properties"];
+        var packageId = properties?["PackageId"]?.GetValue<string>();
+        var versionPrefix = properties?["VersionPrefix"]?.GetValue<string>();
+        var aspireVersion = properties?["AspireVersion"]?.GetValue<string>();
+        var frameworks = properties?["TargetFrameworks"]?.GetValue<string>()
+            ?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (string.IsNullOrWhiteSpace(packageId) || string.IsNullOrWhiteSpace(versionPrefix)
+            || string.IsNullOrWhiteSpace(aspireVersion) || frameworks is not { Length: > 0 })
+        {
+            throw new InvalidDataException($"Could not evaluate PackageId, VersionPrefix, AspireVersion, and TargetFrameworks for {project}.");
+        }
+
+        return (packageId, versionPrefix, aspireVersion, frameworks);
+    }
+
+    internal static async Task<string> PackAsync(
+        string root,
+        string project,
+        string feed,
+        string packageId,
+        string version,
+        string output,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(5));
+        var info = ProcessRunner.Create("dotnet", root,
+        [
+            "pack", project, "--configuration", ToolApp.Configuration, "--output", feed, $"/p:PackageVersion={version}", "-nodeReuse:false",
+        ]);
+        var result = await ProcessRunner.RunAsync(info, null, Path.Combine(output, "pack.log"), echo: true, timeout.Token).ConfigureAwait(false);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Packing {packageId}@{version} failed; see pack.log.");
+        }
+
+        var archive = Path.Combine(feed, $"{packageId}.{version}.nupkg");
+        return File.Exists(archive) ? archive : throw new InvalidDataException($"Expected packed archive '{archive}' was not created.");
+    }
+}

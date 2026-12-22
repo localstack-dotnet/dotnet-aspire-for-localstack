@@ -653,10 +653,9 @@ dotnet tools/localstack-tool.cs -- verify-consumer artifacts/runtime-baseline-pa
 
 Supply one locally packed `LocalStack.Aspire.Hosting` archive. The check verifies
 the archive contents (`lib/<tfm>/Aspire.Hosting.LocalStack.dll` for every target in
-`AllTargetFrameworks`, required package assets, and `.nuspec` dependencies including
-`Aspire.Hosting` and `Aspire.Hosting.AWS` with no `LocalStack.Client` or
-`Aspire.Hosting.Azure`), verifies the package hash, builds an independent consumer
-against the archive with the consumer fixture's own SDK and C# version (reading
+`AllTargetFrameworks`, required package assets, tags, and `Aspire.Hosting` and
+`Aspire.Hosting.AWS` as the only `.nuspec` dependencies), verifies the package hash,
+builds an independent consumer against the archive with the consumer fixture's own SDK and C# version (reading
 `AspireVersion` and `AWSSDK.SQS` from `Directory.Packages.props`), checks the
 resolved assemblies in `obj/project.assets.json` and the output folder, and runs
 the consumer against a running legacy LocalStack emulator with isolated empty AWS
