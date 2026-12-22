@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0, implementation pending)
+status: accepted (17.0; TypeScript and Go AppHosts for Azure are pending)
 ---
 
 # One package per cloud, carrying every supported vendor

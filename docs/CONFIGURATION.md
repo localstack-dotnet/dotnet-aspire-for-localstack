@@ -1210,7 +1210,7 @@ On [`LocalStackResource`](../src/Aspire.Hosting.LocalStack/LocalStackResource.cs
 
 ### Floci AWS
 
-Floci AWS startup-initialization verification is deferred until Floci AWS support lands in this repository.
+No test runs these routes on Floci AWS yet. The [feature table](feature-table.md) shows what is proven.
 
 ## Troubleshooting
 
