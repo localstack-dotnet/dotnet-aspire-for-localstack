@@ -15,7 +15,6 @@ internal static class CdkBootstrapProvisioningProcess
     private const string CredentialsFileName = "credentials";
     private const string HomeDirectoryName = "home";
     private const string JsiiPackageCacheRootKey = "JSII_RUNTIME_PACKAGE_CACHE_ROOT";
-    private static readonly Lazy<DirectoryInfo> JsiiPackageCache = new(() => Directory.CreateTempSubdirectory("jsii-package-cache-"));
     private static readonly string[] RuntimeEnvironmentKeys =
     [
         "PATH", "PATHEXT", "SystemRoot",
@@ -35,6 +34,16 @@ internal static class CdkBootstrapProvisioningProcess
         SyntheticParentVariableMissing,
         SyntheticParentVariableInherited,
     }
+
+    /// <summary>
+    /// Extracting the CDK packages takes more than a minute on a Windows runner. Every process of the test run, for each
+    /// target framework, uses this one cache in the build output. The tests that start jsii share the <c>Jsii</c>
+    /// <see cref="NotInParallelAttribute"/> key, so only one process fills it.
+    /// </summary>
+    private static string JsiiPackageCachePath { get; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "jsii-package-cache"));
+
+    [Before(HookType.Assembly)]
+    public static void UseSharedJsiiPackageCache() => Environment.SetEnvironmentVariable(JsiiPackageCacheRootKey, JsiiPackageCachePath);
 
     internal static async Task VerifyAsync(string? existingStatus, string expectedChangeSet, bool failBootstrap)
     {
@@ -63,9 +72,7 @@ internal static class CdkBootstrapProvisioningProcess
         }
     }
 
-    /// <summary>
-    /// Extracts the CDK packages into the shared jsii package cache once, before any case starts its own deadline.
-    /// </summary>
+    /// <summary>Fills the shared jsii package cache before any case starts its own deadline.</summary>
     internal static async Task WarmJsiiPackageCacheAsync()
     {
         var directory = Directory.CreateTempSubdirectory("jsii-package-cache-warmup-");
@@ -73,7 +80,7 @@ internal static class CdkBootstrapProvisioningProcess
         {
             var start = CreateStartInfo(WarmJsiiPackageCacheCommand);
             IsolateUserFolders(start, directory);
-            // A cold extraction takes more than a minute on a Windows runner. This limit only stops a hung setup.
+            // This limit only stops a hung setup.
             var exitCode = await RunToExitAsync(start, TimeSpan.FromMinutes(5));
             if (exitCode != 0)
             {
@@ -91,14 +98,6 @@ internal static class CdkBootstrapProvisioningProcess
         // Creating an app makes jsii load the CDK packages, which extracts them into the package cache.
         _ = new CdkApp();
         return 0;
-    }
-
-    internal static void DeleteJsiiPackageCache()
-    {
-        if (JsiiPackageCache.IsValueCreated)
-        {
-            JsiiPackageCache.Value.Delete(recursive: true);
-        }
     }
 
     internal static ProcessStartInfo CreateStartInfo(string command)
@@ -148,10 +147,8 @@ internal static class CdkBootstrapProvisioningProcess
         start.Environment["TMPDIR"] = directory.FullName;
         start.Environment["TMP"] = directory.FullName;
         start.Environment["TEMP"] = directory.FullName;
-        // jsii keeps its package cache under the home or local app data folder, which is new for every child,
-        // so each child would extract the CDK packages again. One cache for the test run keeps the identity
-        // isolation above; jsii locks each cache entry, so concurrent children can share it.
-        start.Environment[JsiiPackageCacheRootKey] = JsiiPackageCache.Value.FullName;
+        // jsii keeps its package cache under the home or local app data folder, which is new for every child.
+        start.Environment[JsiiPackageCacheRootKey] = JsiiPackageCachePath;
     }
 
     private static async Task<int> RunToExitAsync(ProcessStartInfo start, TimeSpan limit)
