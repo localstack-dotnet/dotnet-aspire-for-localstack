@@ -103,9 +103,8 @@ What the steps cover:
 
 ### What CI runs
 
-The [build workflow](../../.github/workflows/ci-cd.yml) skips a change of only Markdown files and
-the root `LICENSE`. For a change that touches Markdown, the
-[documentation workflow](../../.github/workflows/documentation.yml) runs `check-repository`.
+The [build workflow](../../.github/workflows/ci-cd.yml) runs for every pull request. When only Markdown
+files and the root `LICENSE` change, it runs `check-repository` and nothing else.
 
 - **Lint** runs the static checks above once, on Linux, and builds with the analyzers.
 - **Build & Test** builds without analyzers and runs the unit tests on Windows, Linux and macOS.
@@ -113,10 +112,13 @@ the root `LICENSE`. For a change that touches Markdown, the
 - **Legacy integration** runs the secret-free legacy profile, one job per target framework.
 - **Test report** publishes the results per operating system. For Linux it also checks that the
   legacy suite ran on every target framework.
+- **CI result** passes when every job that the change needs passed. It is the only check that a branch
+  rule needs to require. GitHub cancels a job that gets no macOS runner; the result then passes with a
+  warning, and the macOS tests must run on a Mac or in a rerun before the merge.
 - **Trusted current and legacy runtime evidence** runs on trusted revisions only
   ([routes](../CONFIGURATION.md#shared-runtime-validation-and-trusted-ci)).
 
-A preview needs all of them. The [stable release workflow](../../.github/workflows/publish-nuget.yml) runs the
+A preview needs all of them, macOS included. The [stable release workflow](../../.github/workflows/publish-nuget.yml) runs the
 source check, the build, the unit tests and the trusted pair itself, so release only a revision for which this
 workflow passed. The secret-free suites and the trusted runtime pair are not
 interchangeable. Inspect the evidence of each when the contract calls for it.
