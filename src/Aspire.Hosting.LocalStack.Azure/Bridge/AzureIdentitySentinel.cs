@@ -1,3 +1,8 @@
+using System.Globalization;
+using System.Net;
+using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.LocalStack.Azure.Floci;
+
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
 /// <summary>
@@ -17,10 +22,8 @@ internal static class AzureIdentitySentinel
 
     private static readonly string[] ForbiddenPublicAzureSuffixes =
     [
-        ".blob.core.windows.net",
-        ".queue.core.windows.net",
-        ".table.core.windows.net",
-        ".dfs.core.windows.net",
+        ".core.windows.net",
+        ".storage.azure.net",
         ".vault.azure.net",
         ".servicebus.windows.net",
         ".azconfig.io",
@@ -38,6 +41,7 @@ internal static class AzureIdentitySentinel
         "VisualStudioCodeCredential",
         "InteractiveBrowserCredential",
         "SharedTokenCacheCredential",
+        "BrokerCredential",
         "dev",
     ];
 
@@ -50,9 +54,6 @@ internal static class AzureIdentitySentinel
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
         ArgumentNullException.ThrowIfNull(environmentVariables);
 
-        var platformKeyComparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
         var hasShadowingTokenCredentials = false;
         foreach (var (key, value) in environmentVariables)
         {
@@ -63,32 +64,39 @@ internal static class AzureIdentitySentinel
 
             if (string.Equals(key, WorkloadIdentity.TokenCredentialsKey, StringComparison.OrdinalIgnoreCase))
             {
-                if (string.Equals(key, WorkloadIdentity.TokenCredentialsKey, platformKeyComparison))
+                if (string.Equals(key, WorkloadIdentity.TokenCredentialsKey, WorkloadIdentity.EnvironmentKeyComparison))
                 {
                     hasShadowingTokenCredentials = true;
+                }
+
+                if (value is not (null or string))
+                {
+                    throw new DistributedApplicationException(
+                        $"Azure identity sentinel cannot check the credential selection in '{key}' on resource '{resourceName}'. Set it to a plain string.");
                 }
 
                 if (value is string selectorText && !string.IsNullOrWhiteSpace(selectorText))
                 {
                     ValidateTokenCredentialsSelector(resourceName, key, selectorText);
+                    ValidateManagedIdentityIsLocal(resourceName, key, selectorText, environmentVariables);
                 }
 
                 continue;
             }
 
-            if (value is not string text || string.IsNullOrWhiteSpace(text))
-            {
-                continue;
-            }
-
             if (IsAzureIdentityKey(key))
             {
+                if (value is null || (value is string identityText && string.IsNullOrWhiteSpace(identityText)))
+                {
+                    continue;
+                }
+
                 var scope = isContainer ? "container" : "host resource";
                 throw new DistributedApplicationException(
                     $"Azure identity sentinel rejected foreign Azure credential setting '{key}' on {scope} '{resourceName}'.");
             }
 
-            if (IsAzureEndpointBearingKey(key))
+            if (IsAzureEndpointBearingKey(key) && ReadKnownText(value) is { } text)
             {
                 ValidateNoPublicAzureDestination(resourceName, key, text);
             }
@@ -113,6 +121,12 @@ internal static class AzureIdentitySentinel
             return false;
         }
 
+        if (IPAddress.TryParse(host, out var address) && address.GetAddressBytes() is [169, 254, ..])
+        {
+            // An Azure machine gives out its real identity at a link-local address.
+            return true;
+        }
+
         if (ForbiddenPublicAzureHosts.Any(forbidden => string.Equals(host, forbidden, StringComparison.OrdinalIgnoreCase)))
         {
             return true;
@@ -121,40 +135,94 @@ internal static class AzureIdentitySentinel
         return ForbiddenPublicAzureSuffixes.Any(suffix => host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Reads a setting as far as its text is known now. It never waits for a deployment, an endpoint, or user input:
+    /// an unknown setting returns <see langword="null"/>, and an unknown part of an expression becomes "0", which is
+    /// valid both in a host name and as a port.
+    /// </summary>
+    private static string? ReadKnownText(object? value) => value switch
+    {
+        null => null,
+        string text => text,
+        ParameterResource parameter => parameter.TryGetCurrentValue(out var current) ? current : null,
+        FlociContainerEndpointValueProvider translated => ReadKnownText(translated.Inner),
+        ConnectionStringReference reference => ReadKnownText(reference.ConnectionStringExpression),
+        IResourceWithConnectionString resource => ReadKnownText(resource.ConnectionStringExpression),
+        IResourceBuilder<IResource> builder => ReadKnownText(builder.Resource),
+        ReferenceExpression { IsConditional: true } => null,
+        ReferenceExpression expression => string.Format(
+            CultureInfo.InvariantCulture,
+            expression.Format,
+            [.. expression.ValueProviders.Select(static provider => ReadKnownText(provider) ?? "0")]),
+        IValueProvider => null,
+        // Aspire passes any other value, such as a Uri, to the workload with ToString().
+        _ => value.ToString(),
+    };
+
     private static void ValidateTokenCredentialsSelector(string resourceName, string key, string value)
     {
-        if (ForbiddenFallbackCredentials.Any(forbidden => string.Equals(value, forbidden, StringComparison.OrdinalIgnoreCase)))
+        // Azure.Identity trims the value too.
+        if (ForbiddenFallbackCredentials.Any(forbidden => string.Equals(value.Trim(), forbidden, StringComparison.OrdinalIgnoreCase)))
         {
             throw new DistributedApplicationException(
                 $"Azure identity sentinel rejected developer-fallback credential selection in '{key}' on resource '{resourceName}'.");
         }
     }
 
-    private static void ValidateNoPublicAzureDestination(string resourceName, string key, string rawValue)
+    private static void ValidateManagedIdentityIsLocal(
+        string resourceName,
+        string key,
+        string selector,
+        IReadOnlyDictionary<string, object> environmentVariables)
     {
-        if (Uri.TryCreate(rawValue, UriKind.Absolute, out var uri) && IsForbiddenPublicAzureHost(uri.Host))
+        // With only one of the two settings the client still asks the machine's metadata address for a real token.
+        if (string.Equals(selector.Trim(), "ManagedIdentityCredential", StringComparison.OrdinalIgnoreCase)
+            && !(HasValue(environmentVariables, WorkloadIdentity.IdentityEndpointKey)
+                && HasValue(environmentVariables, WorkloadIdentity.IdentityHeaderKey)))
         {
             throw new DistributedApplicationException(
-                $"Azure identity sentinel rejected public Azure host in '{key}' on resource '{resourceName}'.");
-        }
-
-        // Also inspect semicolon-delimited connection strings for embedded public endpoints.
-        foreach (var segment in rawValue.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var separator = segment.IndexOf('=', StringComparison.Ordinal);
-            if (separator <= 0)
-            {
-                continue;
-            }
-
-            var candidate = segment[(separator + 1)..].Trim();
-            if (Uri.TryCreate(candidate, UriKind.Absolute, out var embeddedUri) && IsForbiddenPublicAzureHost(embeddedUri.Host))
-            {
-                throw new DistributedApplicationException(
-                    $"Azure identity sentinel rejected public Azure endpoint inside '{key}' on resource '{resourceName}'.");
-            }
+                $"Azure identity sentinel rejected ManagedIdentityCredential in '{key}' on resource '{resourceName}' because " +
+                $"{WorkloadIdentity.IdentityEndpointKey} and {WorkloadIdentity.IdentityHeaderKey} are not both set. " +
+                "The client would use the managed identity of the machine.");
         }
     }
+
+    private static bool HasValue(IReadOnlyDictionary<string, object> environmentVariables, string key) =>
+        environmentVariables.Any(variable =>
+            string.Equals(variable.Key, key, WorkloadIdentity.EnvironmentKeyComparison)
+            && variable.Value is not null
+            && !(variable.Value is string text && string.IsNullOrWhiteSpace(text)));
+
+    private static void ValidateNoPublicAzureDestination(string resourceName, string key, string rawValue)
+    {
+        // A setting is one address or a connection string whose parts hold addresses. The clients accept quoted values.
+        var candidates = rawValue
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(static part => part[(part.IndexOf('=', StringComparison.Ordinal) + 1)..].Trim(' ', '"', '\''))
+            .Prepend(rawValue.Trim());
+        if (candidates.Any(IsPublicAzureAddress) || IsStorageAccountWithoutEndpoint(rawValue))
+        {
+            throw new DistributedApplicationException(
+                $"Azure identity sentinel rejected public Azure address in '{key}' on resource '{resourceName}'.");
+        }
+    }
+
+    private static bool IsPublicAzureAddress(string candidate)
+    {
+        if (Uri.TryCreate(candidate, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.Host))
+        {
+            return IsForbiddenPublicAzureHost(uri.Host);
+        }
+
+        // Without a scheme the text is a host name or, as in EndpointSuffix, only the end of one.
+        return IsForbiddenPublicAzureHost($"account.{candidate.Split(':')[0]}");
+    }
+
+    /// <summary>The Storage client sends an account without any endpoint setting to public Azure.</summary>
+    private static bool IsStorageAccountWithoutEndpoint(string text) =>
+        text.Contains("AccountName=", StringComparison.OrdinalIgnoreCase)
+        && !text.Contains("Endpoint=", StringComparison.OrdinalIgnoreCase)
+        && !text.Contains("EndpointSuffix=", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsAwsOrUnrelatedKey(string key) =>
         key.StartsWith("AWS_", StringComparison.OrdinalIgnoreCase)
@@ -166,7 +234,6 @@ internal static class AzureIdentitySentinel
 
     private static bool IsAzureEndpointBearingKey(string key) =>
         string.Equals(key, WorkloadIdentity.IdentityEndpointKey, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(key, "AZURE_AUTHORITY_HOST", StringComparison.OrdinalIgnoreCase)
         || key.StartsWith("ConnectionStrings__", StringComparison.OrdinalIgnoreCase)
         || key.StartsWith("Aspire__Azure__", StringComparison.OrdinalIgnoreCase);
 }

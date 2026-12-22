@@ -22,8 +22,8 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     private EndpointReference? _primaryEndpoint;
     private string? _scopedCaBundleDirectory;
     private string? _cachedCaCertificatePem;
-    private int _writtenForHostPort;
-    private Task<string>? _inFlightCaWrite;
+    private int _caGeneration;
+    private Task<string>? _caWrite;
 
     internal FlociAzureResource(string name, FlociAzureHostingOptions options)
         : base(name)
@@ -158,47 +158,43 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
                 $"Floci Azure endpoint '{PrimaryEndpointName}' must be allocated before writing the scoped CA bundle.");
         }
 
-        var port = PrimaryEndpoint.Port;
-        var directory = ScopedCaBundleDirectory;
-        var expectedPath = Path.Combine(directory, "floci-azure-ca-bundle.pem");
-
         Task<string> writeTask;
         lock (_caSync)
         {
-            if (_writtenForHostPort == port && File.Exists(expectedPath) && CertificateAuthorityCollection.Certificates.Count > 0)
+            // A failed or timed-out write is retried by the next caller.
+            if (_caWrite is null
+                || (_caWrite.IsCompleted && !(_caWrite.IsCompletedSuccessfully && File.Exists(HostScopedCaBundlePath))))
             {
-                return Task.FromResult(expectedPath);
+                _caWrite = WriteCaBundleAsync(HostScopedCaBundlePath, PrimaryEndpoint.Port, _caGeneration);
             }
 
-            if (_inFlightCaWrite is null || _inFlightCaWrite.IsCompleted || _writtenForHostPort != port)
-            {
-                _inFlightCaWrite = WriteBundleForPortAsync(directory, port, cancellationToken);
-            }
-
-            writeTask = _inFlightCaWrite;
+            writeTask = _caWrite;
         }
 
         return writeTask.WaitAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Makes the next caller fetch the CA again. A write that is still running for the previous container is discarded.
+    /// </summary>
+    internal void ForgetCaBundle()
+    {
+        lock (_caSync)
+        {
+            _caGeneration++;
+            _caWrite = null;
+            _cachedCaCertificatePem = null;
+        }
+    }
+
     internal void CleanupScopedCaBundleDirectory()
     {
         string? directory;
-        X509Certificate2[] certificatesToDispose;
         lock (_caSync)
         {
+            ForgetCaBundle();
             directory = _scopedCaBundleDirectory;
             _scopedCaBundleDirectory = null;
-            _cachedCaCertificatePem = null;
-            _writtenForHostPort = 0;
-            _inFlightCaWrite = null;
-            certificatesToDispose = [.. CertificateAuthorityCollection.Certificates];
-            CertificateAuthorityCollection.Certificates.Clear();
-        }
-
-        foreach (var cert in certificatesToDispose)
-        {
-            cert.Dispose();
         }
 
         if (directory is not null && Directory.Exists(directory))
@@ -207,24 +203,29 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         }
     }
 
-    private async Task<string> WriteBundleForPortAsync(string directory, int port, CancellationToken cancellationToken)
+    /// <summary>
+    /// Takes no caller's token, because every workload that starts now waits for this one write. The fetch has a timeout.
+    /// </summary>
+    private async Task<string> WriteCaBundleAsync(string bundlePath, int port, int generation)
     {
-        var pem = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port, cancellationToken).ConfigureAwait(false);
-        var bundlePath = await FlociAzureCaTrust.WriteScopedCaBundleAsync(directory, pem, cancellationToken).ConfigureAwait(false);
-        var parsedCert = X509Certificate2.CreateFromPem(pem);
-        X509Certificate2[] previousCerts;
+        var pem = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port, CancellationToken.None).ConfigureAwait(false);
+        var stagedPath = await FlociAzureCaTrust.StageScopedCaBundleAsync(
+            Path.GetDirectoryName(bundlePath)!, pem, CancellationToken.None).ConfigureAwait(false);
+
         lock (_caSync)
         {
-            previousCerts = [.. CertificateAuthorityCollection.Certificates];
-            CertificateAuthorityCollection.Certificates.Clear();
-            CertificateAuthorityCollection.Certificates.Add(parsedCert);
-            _cachedCaCertificatePem = pem;
-            _writtenForHostPort = port;
-        }
+            if (generation != _caGeneration)
+            {
+                File.Delete(stagedPath);
+                throw new InvalidOperationException($"Floci Azure '{Name}' stopped or restarted while its CA certificate was being written.");
+            }
 
-        foreach (var previous in previousCerts)
-        {
-            previous.Dispose();
+            File.Move(stagedPath, bundlePath, overwrite: true);
+
+            // The replaced certificates are not disposed: Aspire may still be reading them for a workload that is starting.
+            CertificateAuthorityCollection.Certificates.Clear();
+            CertificateAuthorityCollection.Certificates.Add(X509Certificate2.CreateFromPem(pem));
+            _cachedCaCertificatePem = pem;
         }
 
         return bundlePath;
@@ -235,10 +236,10 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         using var handler = FlociAzureCaTrust.CreateScopedTlsHandler(caPem);
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(3) };
         var healthUri = new Uri(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"https://127.0.0.1:{allocatedHostPort}/_floci/health"));
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        var started = TimeProvider.System.GetTimestamp();
         Exception? lastFailure = null;
 
-        while (DateTimeOffset.UtcNow < deadline)
+        while (TimeProvider.System.GetElapsedTime(started) < TimeSpan.FromSeconds(30))
         {
             cancellationToken.ThrowIfCancellationRequested();
             try

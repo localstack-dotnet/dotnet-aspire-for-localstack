@@ -283,6 +283,29 @@ public class AzureBridgeTests
             .And.Contains("localstack/localstack-azure:2026.12.0");
     }
 
+    [Test]
+    public async Task LocalStack_Azure_Advertises_Its_Host_Port()
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var localStack = builder.AddLocalStackForAzure("ls-az");
+        var endpoint = localStack.Resource.Annotations.OfType<EndpointAnnotation>().Single();
+        endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(
+            KnownNetworkIdentifiers.LocalhostNetwork, new AllocatedEndpoint(endpoint, "127.0.0.1", 43210));
+        endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(
+            KnownNetworkIdentifiers.DefaultAspireContainerNetwork,
+            new AllocatedEndpoint(endpoint, "ls-az", 4566, EndpointBindingMode.SingleAddress, null, KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
+
+        var env = new EnvironmentCallbackContext(builder.ExecutionContext, localStack.Resource);
+        foreach (var callback in localStack.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
+        {
+            await callback.Callback(env);
+        }
+
+        var advertised = await ((IValueProvider)env.EnvironmentVariables["LOCALSTACK_HOST"]).GetValueAsync(
+            new ValueProviderContext { ExecutionContext = builder.ExecutionContext, Caller = localStack.Resource });
+        await Assert.That(advertised).IsEqualTo("localhost.localstack.cloud:43210");
+    }
+
     private static ILogger<DistributedApplication> CaptureAppHostLogs(IDistributedApplicationBuilder builder)
     {
         var logger = Substitute.For<ILogger<DistributedApplication>>();

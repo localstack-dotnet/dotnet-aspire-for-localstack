@@ -60,10 +60,10 @@ internal static class FlociAzureCaTrust
     }
 
     /// <summary>
-    /// Writes a per-run CA bundle file containing the system CA bundle (when available) plus
-    /// Floci Azure's per-run CA certificate, for caller-scoped <c>SSL_CERT_FILE</c> injection.
+    /// Writes the system CA bundle (when available) plus Floci Azure's per-run CA certificate to a new file next to
+    /// the final bundle. The caller renames it, so a workload never reads a partly written bundle.
     /// </summary>
-    internal static async Task<string> WriteScopedCaBundleAsync(
+    internal static async Task<string> StageScopedCaBundleAsync(
         string directoryPath,
         string caCertificatePem,
         CancellationToken cancellationToken)
@@ -72,7 +72,7 @@ internal static class FlociAzureCaTrust
         ArgumentException.ThrowIfNullOrWhiteSpace(caCertificatePem);
 
         Directory.CreateDirectory(directoryPath);
-        var bundlePath = Path.Combine(directoryPath, "floci-azure-ca-bundle.pem");
+        var stagedPath = Path.Combine(directoryPath, Path.GetRandomFileName());
 
         var systemBundle = LinuxSystemCaBundleCandidates.FirstOrDefault(File.Exists);
         var existingContent = systemBundle is not null
@@ -83,16 +83,16 @@ internal static class FlociAzureCaTrust
             ? caCertificatePem
             : $"{existingContent.TrimEnd()}{Environment.NewLine}{caCertificatePem.TrimStart()}";
 
-        await File.WriteAllTextAsync(bundlePath, combined, cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(stagedPath, combined, cancellationToken).ConfigureAwait(false);
         if (!OperatingSystem.IsWindows())
         {
             // Mode 0644 so non-root workload containers can read the public CA bundle.
             File.SetUnixFileMode(
-                bundlePath,
+                stagedPath,
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         }
 
-        return bundlePath;
+        return stagedPath;
     }
 
     private sealed class ScopedTlsHandler : DelegatingHandler

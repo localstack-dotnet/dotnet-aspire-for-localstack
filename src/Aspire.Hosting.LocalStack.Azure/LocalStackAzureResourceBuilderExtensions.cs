@@ -44,11 +44,16 @@ public static class LocalStackAzureResourceBuilderExtensions
 
         LocalStackAzureActivationImageCapture.Register(builder.Services);
 
+        // The emulator answers ARM requests, and builds the addresses it returns, only for the host and port it advertises.
+        var hostEndpoint = new EndpointReference(resource, LocalStackAzureResource.PrimaryEndpointName, KnownNetworkIdentifiers.LocalhostNetwork);
         var resourceBuilder = builder.AddResource(resource)
             .WithImage(LocalStackAzureContainerImageTags.Image)
             .WithImageRegistry(LocalStackAzureContainerImageTags.Registry)
             .WithImageTag(LocalStackAzureContainerImageTags.Tag)
             .WithHttpEndpoint(targetPort: LocalStackAzureContainerImageTags.DefaultContainerPort, name: LocalStackAzureResource.PrimaryEndpointName)
+            .WithEnvironment(
+                LocalStackAzureConfigurationKeys.LocalStackHost,
+                ReferenceExpression.Create($"localhost.localstack.cloud:{hostEndpoint.Property(EndpointProperty.Port)}"))
             .WithLifetime(ContainerLifetime.Session)
             .WithExternalHttpEndpoints()
             .ExcludeFromManifest();

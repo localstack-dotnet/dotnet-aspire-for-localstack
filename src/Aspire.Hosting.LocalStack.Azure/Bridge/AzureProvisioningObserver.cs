@@ -47,6 +47,15 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
             return;
         }
 
+        if (ReferenceEquals(startedEvent.Resource, emulator))
+        {
+            // A restarted emulator keeps its address but can present a new CA, so the next deployment needs a new transport.
+            await _armTargetLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            _configuredArmEndpoint = null;
+            _armTargetLock.Release();
+            return;
+        }
+
         var azureResource = ResolveAzureResource(startedEvent.Resource);
         if (azureResource is not AzureBicepResource bicepResource
             || bicepResource.IsContainer()
