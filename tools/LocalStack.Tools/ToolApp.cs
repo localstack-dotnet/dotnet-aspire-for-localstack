@@ -12,6 +12,7 @@ public static class ToolApp
 {
     internal const string Configuration = "Release";
     internal const string HostingProject = "src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj";
+    internal const string AzureHostingProject = "src/Aspire.Hosting.LocalStack.Azure/Aspire.Hosting.LocalStack.Azure.csproj";
     internal const string RuntimeProject = "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj";
     private const string UnitProject = "tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj";
     private const string AzureUnitProject = "tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests.csproj";
@@ -38,6 +39,7 @@ public static class ToolApp
                 ["update-catalog", var tag] => await UpdateCatalogAsync(root, tag, null, cancellation.Token).ConfigureAwait(false),
                 ["update-catalog", var tag, var expectedCommit] => await UpdateCatalogAsync(root, tag, expectedCommit, cancellation.Token).ConfigureAwait(false),
                 ["check-cdk-template"] => await CheckCdkTemplateAsync(root, cancellation.Token).ConfigureAwait(false),
+                ["check-azure-package", var output] => await PackageVerification.CheckAzureAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["check-export", var output] => await ExportContractVerification.RunAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["check-image-drift"] => await CheckImageDriftAsync(cancellation.Token).ConfigureAwait(false),
                 ["package-version", var gitRef, var defaultBranch, var run, var output] =>
@@ -55,6 +57,7 @@ public static class ToolApp
                       check-catalog
                       update-catalog <tag> [<expected-commit>]
                       check-cdk-template
+                      check-azure-package <output>
                       check-export <output>
                       check-image-drift
                       package-version <git-ref> <default-branch> <run-number> <output-file>

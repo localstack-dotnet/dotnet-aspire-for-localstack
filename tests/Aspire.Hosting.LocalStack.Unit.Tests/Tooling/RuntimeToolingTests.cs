@@ -32,47 +32,47 @@ public sealed class RuntimeToolingTests : IDisposable
     }
 
     [Test]
-    [Arguments("ok")]
-    [Arguments("missing-tf")]
-    [Arguments("missing-asset")]
-    [Arguments("client-dep")]
-    [Arguments("azure-dep")]
-    public async Task ConsumerVerification_Validates_Archive_Targets_Assets_And_Dependencies(string defect)
+    [Arguments("ok", null)]
+    [Arguments("missing-framework", "The packed archive is missing 'lib/net11.0/Aspire.Hosting.LocalStack.dll'.")]
+    [Arguments("missing-asset", "The packed archive is missing 'localstack-dotnet-square.png'.")]
+    [Arguments("extra-dependency", "The packed nuspec must depend on exactly Aspire.Hosting, Aspire.Hosting.AWS for net11.0, but it lists: Aspire.Hosting, Aspire.Hosting.AWS, LocalStack.Client.")]
+    [Arguments("missing-dependency", "The packed nuspec must depend on exactly Aspire.Hosting, Aspire.Hosting.AWS for net11.0, but it lists: Aspire.Hosting.")]
+    [Arguments("missing-tag", "The packed nuspec is missing the 'aws' tag.")]
+    [Arguments("comma-joined-polyglot", "The packed nuspec must carry the 'polyglot' tag: 'aspire hosting,localstack,aws,polyglot'.")]
+    public async Task PackageVerification_Validates_Archive_Targets_Assets_Dependencies_And_Tags(string defect, string? expectedError)
     {
         var archive = Path.Combine(_directory.FullName, $"archive-{defect}.nupkg");
-        using (var zip = await ZipFile.OpenAsync(archive, ZipArchiveMode.Create))
+        await using (var zip = await ZipFile.OpenAsync(archive, ZipArchiveMode.Create))
         {
-            byte[] libraryPayload = [1, 2, 3];
-            byte[] assetPayload = [1];
-            foreach (var framework in defect == "missing-tf" ? new[] { "net10.0" } : ["net10.0", "net11.0"])
+            string[] frameworks = defect == "missing-framework" ? ["net10.0"] : ["net10.0", "net11.0"];
+            string[] assets = defect == "missing-asset" ? ["README.md", "LICENSE"] : ["README.md", "LICENSE", "localstack-dotnet-square.png"];
+            foreach (var name in frameworks.Select(framework => $"lib/{framework}/Aspire.Hosting.LocalStack.dll").Concat(assets))
             {
-                await using var entry = await zip.CreateEntry($"lib/{framework}/Aspire.Hosting.LocalStack.dll").OpenAsync();
-                await entry.WriteAsync(libraryPayload);
+                zip.CreateEntry(name);
             }
 
-            foreach (var asset in defect == "missing-asset" ? new[] { "README.md", "LICENSE" } : ["README.md", "LICENSE", "localstack-dotnet-square.png"])
+            var tags = defect switch
             {
-                await using var entry = await zip.CreateEntry(asset).OpenAsync();
-                await entry.WriteAsync(assetPayload);
-            }
-
-            var extraDep = defect switch
-            {
-                "client-dep" => """<dependency id="LocalStack.Client" version="3.0.0" />""",
-                "azure-dep" => """<dependency id="Aspire.Hosting.Azure" version="17.0.0" />""",
-                _ => string.Empty,
+                "missing-tag" => "aspire hosting,localstack polyglot",
+                "comma-joined-polyglot" => "aspire hosting,localstack,aws,polyglot",
+                _ => "aspire hosting,localstack,aws polyglot",
             };
-            var nuspec = $$"""
-                <package>
+            const string awsDependency = """<dependency id="Aspire.Hosting.AWS" version="13.7.4" />""";
+            var dependencies = defect switch
+            {
+                "extra-dependency" => awsDependency + """<dependency id="LocalStack.Client" version="3.0.0" />""",
+                "missing-dependency" => string.Empty,
+                _ => awsDependency,
+            };
+            var nuspec = $"""
+                <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
                   <metadata>
                     <id>LocalStack.Aspire.Hosting</id>
                     <version>17.0.0</version>
+                    <tags>{tags}</tags>
                     <dependencies>
-                      <group targetFramework="net10.0">
-                        <dependency id="Aspire.Hosting" version="17.0.0" />
-                        <dependency id="Aspire.Hosting.AWS" version="13.7.4" />
-                        {{extraDep}}
-                      </group>
+                      <group targetFramework="net10.0"><dependency id="Aspire.Hosting" version="17.0.0" />{awsDependency}</group>
+                      <group targetFramework="net11.0"><dependency id="Aspire.Hosting" version="17.0.0" />{dependencies}</group>
                     </dependencies>
                   </metadata>
                 </package>
@@ -82,15 +82,16 @@ public sealed class RuntimeToolingTests : IDisposable
             await writer.WriteAsync(nuspec);
         }
 
-        if (defect == "ok")
+        var verify = async () => await PackageVerification.VerifyArchiveAsync(
+            archive, PackageVerification.Aws, "LocalStack.Aspire.Hosting", "17.0.0", ["net10.0", "net11.0"], CancellationToken.None);
+
+        if (expectedError is null)
         {
-            await ConsumerVerification.VerifyArchiveAsync(archive, "LocalStack.Aspire.Hosting", "17.0.0", ["net10.0", "net11.0"], CancellationToken.None);
+            await Assert.That(verify).ThrowsNothing();
         }
         else
         {
-            await Assert.That(async () =>
-                    await ConsumerVerification.VerifyArchiveAsync(archive, "LocalStack.Aspire.Hosting", "17.0.0", ["net10.0", "net11.0"], CancellationToken.None))
-                .ThrowsExactly<InvalidDataException>();
+            await Assert.That(verify).ThrowsExactly<InvalidDataException>().WithMessage(expectedError, StringComparison.Ordinal);
         }
     }
 

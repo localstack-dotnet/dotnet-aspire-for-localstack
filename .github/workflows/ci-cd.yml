@@ -83,6 +83,10 @@ jobs:
         if: runner.os == 'Linux'
         run: dotnet tools/localstack-tool.cs -- check-export "$BASE_TEST_RESULTS_DIR/export-contract"
 
+      - name: "Verify the Azure package archive"
+        if: runner.os == 'Linux'
+        run: dotnet tools/localstack-tool.cs -- check-azure-package "$BASE_TEST_RESULTS_DIR/azure-package"
+
       - name: "Run secret-free legacy integration suite"
         if: runner.os == 'Linux'
         run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/integration"

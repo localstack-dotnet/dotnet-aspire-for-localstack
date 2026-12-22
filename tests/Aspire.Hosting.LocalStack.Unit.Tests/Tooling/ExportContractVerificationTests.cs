@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text.Json.Nodes;
 using global::LocalStack.Tools;
 
@@ -8,6 +7,7 @@ public sealed class ExportContractVerificationTests
 {
     private const string PackageId = "LocalStack.Aspire.Hosting";
     private const string PackageVersion = "17.0.0-export.0";
+    private const string FlociLogLevelCapability = "Aspire.Hosting.LocalStack/withFlociLogLevel";
 
     [Test]
     public async Task DeriveExpectedContract_Follows_The_Hosting_Assembly_Public_Graph()
@@ -178,53 +178,22 @@ public sealed class ExportContractVerificationTests
     [Test]
     [Arguments("typescript", "withLogLevel")]
     [Arguments("go", "WithLogLevel")]
-    public async Task ValidateExport_Rejects_A_Floci_Log_Level_Without_Its_Foreign_Enum_And_Capability(string language, string method)
+    public async Task ValidateExport_Rejects_A_Floci_Log_Level_Without_Its_Foreign_Enum_Or_With_A_Renamed_Capability(string language, string method)
     {
-        const string capability = "Aspire.Hosting.LocalStack/withFlociLogLevel";
         var contract = ExportContractVerification.DeriveExpectedContract(typeof(LocalStackResource).Assembly);
         var payload = BuildValidPayload(language);
         payload.Remove("declarations");
         var member = FindMember(payload, "interface", "FlociAwsResource", method);
-        member.Remove("capabilityId");
+        member["capabilityId"] = "Aspire.Hosting.LocalStack/renamedLogLevel";
         member["parameters"]![0]!["type"] = "string";
-        var snapshot = BuildTargetSnapshot();
-        snapshot["capabilityIds"] = new JsonArray(JsonValue.Create(capability));
 
-        await Assert.That(ValidateExport(language, payload, contract, snapshot)).IsEquivalentTo(
+        await Assert.That(ValidateExport(language, payload, contract)).IsEquivalentTo(
         [
             $"{language}: 'FlociAwsResource.{method}' must take one 'LogLevel' parameter.",
             $"{language}: missing exported enum declaration 'Microsoft.Extensions.Logging.Abstractions:enum:LogLevel'.",
-            $"{language}: missing snapshot capability '{capability}'.",
+            $"{language}: missing snapshot capability '{FlociLogLevelCapability}'.",
+            $"{language}: capability 'Aspire.Hosting.LocalStack/renamedLogLevel' is not in the snapshot.",
         ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
-    }
-
-    [Test]
-    public async Task VerifyPackedAssets_Rejects_A_Nuspec_Without_The_Polyglot_Tag(CancellationToken cancellationToken)
-    {
-        var directory = Directory.CreateTempSubdirectory("export-tag-");
-        try
-        {
-            var archive = Path.Combine(directory.FullName, "candidate.nupkg");
-            var package = await ZipFile.OpenAsync(archive, ZipArchiveMode.Create, cancellationToken);
-            await using (package)
-            {
-                package.CreateEntry("lib/fixture-framework/Aspire.Hosting.LocalStack.dll");
-                var spec = package.CreateEntry("candidate.nuspec");
-                await using var stream = await spec.OpenAsync(cancellationToken);
-                await using var writer = new StreamWriter(stream);
-                await writer.WriteAsync(
-                    """<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><tags>aspire nonpolyglot</tags></metadata></package>""".AsMemory(),
-                    cancellationToken);
-            }
-
-            var error = await Assert.ThrowsAsync<InvalidDataException>(
-                () => ExportContractVerification.VerifyPackedAssetsAsync(archive, ["fixture-framework"], cancellationToken));
-            await Assert.That(error?.Message).IsEqualTo("Packed archive 'candidate.nupkg' is missing the 'polyglot' package tag.");
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
     }
 
     [Test]
@@ -302,6 +271,7 @@ public sealed class ExportContractVerificationTests
 
     private static JsonObject BuildTargetSnapshot() => new()
     {
+        ["capabilityIds"] = new JsonArray(JsonValue.Create(FlociLogLevelCapability)),
         ["typescript"] = new JsonObject { ["withAwsConnectionStyle"] = SnapshotTargets() },
         ["go"] = new JsonObject { ["WithAwsConnectionStyle"] = SnapshotTargets() },
     };
@@ -479,7 +449,7 @@ public sealed class ExportContractVerificationTests
         localLevel["parameters"] = new JsonArray(new JsonObject { ["name"] = "level", ["type"] = "LogLevel" });
         var flociLevel = FindMember(payload, "interface", "FlociAwsResource", method);
         flociLevel["parameters"] = localLevel["parameters"]!.DeepClone();
-        flociLevel["capabilityId"] = "Aspire.Hosting.LocalStack/withFlociLogLevel";
+        flociLevel["capabilityId"] = FlociLogLevelCapability;
         string[] levels = ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"];
         payload["declarations"] = new JsonArray(new JsonObject
         {

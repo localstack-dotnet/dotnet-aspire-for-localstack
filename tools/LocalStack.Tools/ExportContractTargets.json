@@ -2,12 +2,22 @@
   "capabilityIds": [
     "Aspire.Hosting.ApplicationModel/FlociAwsResource.isEnabled",
     "Aspire.Hosting.ApplicationModel/FlociAwsResource.primaryEndpoint",
+    "Aspire.Hosting.ApplicationModel/LocalStackResource.isEnabled",
+    "Aspire.Hosting.ApplicationModel/LocalStackResource.primaryEndpoint",
     "Aspire.Hosting.LocalStack/addFlociForAws",
+    "Aspire.Hosting.LocalStack/addLocalStack",
+    "Aspire.Hosting.LocalStack/withAWSSDKConfigReference",
+    "Aspire.Hosting.LocalStack/withAuthToken",
+    "Aspire.Hosting.LocalStack/withAwsConnectionStyle",
+    "Aspire.Hosting.LocalStack/withDockerSocket",
+    "Aspire.Hosting.LocalStack/withEagerServices",
     "Aspire.Hosting.LocalStack/withFlociAwsSdkConfigReference",
     "Aspire.Hosting.LocalStack/withFlociDataVolume",
     "Aspire.Hosting.LocalStack/withFlociDockerSocket",
     "Aspire.Hosting.LocalStack/withFlociEagerServices",
-    "Aspire.Hosting.LocalStack/withFlociLogLevel"
+    "Aspire.Hosting.LocalStack/withFlociLogLevel",
+    "Aspire.Hosting.LocalStack/withLegacyRuntime",
+    "Aspire.Hosting.LocalStack/withLogLevel"
   ],
   "typescript": {
     "withAwsConnectionStyle": [
