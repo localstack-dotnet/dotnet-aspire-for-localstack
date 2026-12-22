@@ -94,6 +94,13 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- Aspire.Hosting brings YamlDotNet 18.1.0, which has a known vulnerability (GHSA-r5w3-c3gf-w53h). This raises it for
+       this repository's builds only: PrivateAssets keeps it out of the packages, so consumers still get Aspire's version.
+       Remove it when the referenced Aspire.Hosting depends on 18.1.2 or later. -->
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" PrivateAssets="all"/>
+  </ItemGroup>
+
   <ItemGroup>
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" Link="Properties/BannedSymbols.txt"/>
   </ItemGroup>
