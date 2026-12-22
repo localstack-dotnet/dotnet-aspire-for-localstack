@@ -272,8 +272,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GitHub cancels a job that gets no runner. It has no results to report.
-        name: ${{ fromJSON(needs.build-and-test-macos.result == 'cancelled' && '["Windows", "Linux"]' || '["Windows", "Linux", "macOS"]') }}
+        # A macOS job that did not end on its own has no results to report.
+        name: ${{ fromJSON(contains(fromJSON('["success", "failure"]'), needs.build-and-test-macos.result) && '["Windows", "Linux", "macOS"]' || '["Windows", "Linux"]') }}
 
     steps:
       - name: "Checkout"
@@ -345,9 +345,10 @@ jobs:
     runs-on: ubuntu-24.04
     permissions: {} # The jobs of a public repository can be read without a permission.
     steps:
-      # A job that exceeds its time limit is also reported as cancelled. Only a job that never got a runner may pass.
-      - name: "Accept a macOS job only if GitHub had no runner for it"
-        if: needs.build-and-test-macos.result == 'cancelled'
+      # Without a runner, the job's conclusion is "cancelled" and its result here is "abandoned", which GitHub does not document.
+      # A job that exceeds its time limit is cancelled too, so the API has to say that no runner took the job.
+      - name: "Accept a macOS job without a result only if GitHub had no runner for it"
+        if: contains(fromJSON('["cancelled", "abandoned"]'), needs.build-and-test-macos.result)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -366,7 +367,7 @@ jobs:
             ((needs.changes.outputs.build == 'false' && needs.documentation.result == 'success') ||
             (needs.changes.outputs.build == 'true' && needs.lint.result == 'success' &&
             needs.build-and-test.result == 'success' && needs.legacy-integration.result == 'success' &&
-            needs.test-report.result == 'success' && contains(fromJSON('["success", "cancelled"]'), needs.build-and-test-macos.result))) }}
+            needs.test-report.result == 'success' && contains(fromJSON('["success", "cancelled", "abandoned"]'), needs.build-and-test-macos.result))) }}
           RESULTS: ${{ toJSON(needs) }}
         run: '[ "$PASSED" = true ]'
 
