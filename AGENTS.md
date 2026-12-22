@@ -22,7 +22,7 @@ The maintainer decides only the actions below. When you reach one, keep working 
 - Repository or organization settings, secrets, workflow permissions, and publication trust.
 - Posting outside the `localstack-dotnet` organization: upstream issues, pull requests, and comments.
 - Removing, merging, skipping, or weakening a test that shipped in a [published release](docs/engineering/slop-review.md#gardening).
-- A new suppression, or raising a limit that a repository check enforces.
+- A new suppression, or raising the file size or duplication limit that a repository check enforces.
 - Changing `docs/VISION.md`.
 - A public API or user-visible behavior that the accepted specification does not cover, a consumer dependency floor, or dropping scope from a release.
 - Changing this section.

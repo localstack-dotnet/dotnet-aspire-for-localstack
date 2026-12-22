@@ -227,8 +227,9 @@ A skipped or explicit test counts as missing.
 ### Move a committed list
 
 The lists only shrink. When a file gets shorter, a suppression goes, or an entry matches nothing any more, the
-check fails until the list says so; its message gives the new line. Raising a size or the ceiling, and adding a
-suppression, is the maintainer's decision ([approval rules](../../AGENTS.md#autonomy-and-approval)).
+check fails until the list says so; its message gives the new line. Raising a file size and adding a suppression are
+the maintainer's decisions ([approval rules](../../AGENTS.md#autonomy-and-approval)). A pull request that raises the
+test infrastructure ceiling gives the reason.
 
 A published test that is renamed or moved keeps its line: write the new name first and the old one after a TAB.
 After a stable release, the list is built again from the tests of the new tag.
