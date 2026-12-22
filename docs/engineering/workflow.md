@@ -5,7 +5,8 @@ it does not approve scope, exceptions, findings, or publication.
 
 ## Scope and review a change
 
-State the consumer behavior or engineering problem, the proposed boundaries, and the
+State the consumer behavior or engineering problem, the row of the
+[feature table](../feature-table.md) it serves or why it serves none, the proposed boundaries, and the
 evidence the PR supplies. Keep unrelated cleanup out of the diff. Update the owner of any
 fact the change affects. See [documentation ownership](documentation.md).
 
@@ -22,9 +23,23 @@ Review the full diff against its stated scope and the [slop review rubric](slop-
 Report findings by severity with file and line references. Explain the impact and the
 smallest correction that would address it. Record the disposition of findings left open.
 
+## Check before you say it cannot be done
+
+What one part of a dependency does not offer, another part often does. Before a design,
+plan, or message says that Aspire, its AWS or Azure integration, an SDK, LocalStack, or
+Floci cannot do something, check:
+
+1. the pinned source, including extension points other than the obvious one;
+2. the configuration: options, environment variables, and image settings;
+3. how the vendor's own integration or samples meet the same need;
+4. a real run. If the other places gave nothing to try, say so.
+
+Write the result of each place where the claim is first made, and link to it later. Until
+then, write only where you looked, and rest no decision on the claim.
+
 ## Record findings
 
-Fix in-scope defects or record why they remain open before handing the work back.
+Fix a defect you find in the change in progress. Record only what you truly leave open, and why, before handing the work back.
 Record the impact, evidence, disposition, and what would close the finding. Use the
 PR for a decision about that diff; put ongoing package work in the roadmap or its
 tracked issue. Put upstream defects and their closing triggers in
@@ -56,7 +71,7 @@ that [the root rules](../../AGENTS.md#autonomy-and-approval) reserve.
 | 0 — Implementation detail | The choice is below the scope of current guidance and the agreed change; the contract and trust boundaries stay the same. | Choose the small, conventional implementation. Note it in the PR if a reviewer would reasonably ask why. |
 | 1 — Recorded fallback | The documented path fails and the owning decision already names a fallback for this exact trigger. | Verify the trigger and use the recorded fallback. Record what fired in the PR and update any affected current documentation in the same change. |
 | 2 — Incorrect guidance or blocking assumption | Source, runtime behavior, or build evidence contradicts a current fact or an approved implementation constraint; no fallback applies. | Capture source or reproduction evidence, correct the owner in the same change, and continue. Record the correction and its evidence in the pull request. When the correction would change a maintainer decision, treat it as level 3. |
-| 3 — Accepted decision at risk | Proceeding would change an accepted architecture, compatibility contract, engineering requirement, or publication boundary. | Stop that slice. Bring impact, evidence, and options to the maintainer. Continue only after the decision is explicitly confirmed or replaced in its owner. |
+| 3 — Accepted decision at risk | Proceeding would change the vision, an accepted architecture, compatibility contract, engineering requirement, or publication boundary. A plan that silently leaves out a row of the feature table is this level too; one that names what it postpones is not. | Stop that slice. Bring impact, evidence, and options to the maintainer. Continue only after the decision is explicitly confirmed or replaced in its owner. |
 | 4 — Pragmatic hack at an upstream boundary | A required behavior has no supported public extension point. | Keep the exception narrow and meet **all four** conditions below. |
 
 1. Cite the pinned upstream code that owns the behavior and show why its public API cannot express it.

@@ -4,9 +4,11 @@ Operating rules for agents working in this repository.
 
 ## Purpose
 
-This repository builds `LocalStack.Aspire.Hosting`, a NuGet package in the `Aspire.Hosting.LocalStack` namespace. It extends .NET Aspire hosting so AppHost projects can run AWS-oriented resources against LocalStack for local development and testing.
+**The same AppHost and the same application code run on a local emulator or on real AWS and Azure by changing one setting, and with the emulator on, nothing silently reaches the real cloud.**
 
-Compatibility is this project's core behavior, in four directions: Aspire hosting APIs, official `Aspire.Hosting.AWS`, AWS SDK endpoint conventions, and LocalStack.Client-compatible environment variables. A change that compiles and passes tests but breaks one of those is still a defect.
+[The vision](docs/VISION.md) owns this sentence, and the [feature table](docs/feature-table.md) says what is proven and what is missing. Every design, plan, and brief starts from both.
+
+The repository builds two packages: `LocalStack.Aspire.Hosting` for AWS and `LocalStack.Aspire.Hosting.Azure` for Azure. Each has a LocalStack and a Floci backend; the feature table says what works on which. They must stay compatible with Aspire's hosting APIs, the official `Aspire.Hosting.AWS` and `Aspire.Hosting.Azure`, the SDKs' endpoint conventions, and the environment variables LocalStack.Client reads. A change that compiles and passes tests but breaks one of those is still a defect.
 
 ## Autonomy And Approval
 
@@ -19,13 +21,16 @@ The maintainer decides only the actions below. When you reach one, keep working 
 - Any command against real AWS or Azure, or with real cloud credentials.
 - Repository or organization settings, secrets, workflow permissions, and publication trust.
 - Posting outside the `localstack-dotnet` organization: upstream issues, pull requests, and comments.
+- Removing, merging, skipping, or weakening a test that shipped in a [published release](docs/engineering/slop-review.md#gardening).
+- A new suppression, or raising a limit that a repository check enforces.
+- Changing `docs/VISION.md`.
 - A public API or user-visible behavior that the accepted specification does not cover, a consumer dependency floor, or dropping scope from a release.
 - Changing this section.
 
 Everything else proceeds without asking, including:
 
 - Merging a pull request into `release/17.0` once CI is green and an independent review found nothing blocking. Each push there publishes a preview to GitHub Packages; that is the branch's purpose.
-- Deleting, skipping, or changing an existing test, recorded in the pull request as the [workflow](docs/engineering/workflow.md#scope-and-review-a-change) requires.
+- Removing, merging, or changing a test added since the last published release, under the [gardening rules](docs/engineering/slop-review.md#gardening) and named in the pull request.
 - Rewriting history on your own feature branch, and discarding your own uncommitted changes. Preserve changes you did not make.
 
 Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci`, `chore`. No AI attribution trailers.
@@ -33,7 +38,10 @@ Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `ref
 ## Working Agreements
 
 - Challenge decisions; do not yes-person your way into bad architecture.
-- Prefer small correct changes over broad refactors.
+- Prefer small correct changes over broad refactors. Build nothing that nobody asked for: an example in a request points at a goal, it is not the scope.
+- Before asking the maintainer, look in the code, the pinned upstream source, and the accepted decisions. Ask once, in plain words, with the options and your recommendation.
+- Write "Aspire, AWS, LocalStack, or Floci cannot do this" only after the checks in [workflow](docs/engineering/workflow.md#check-before-you-say-it-cannot-be-done). Until then, say where you looked.
+- Fix a problem you find inside your change. Record only what you truly leave open.
 - Deniz writes Turkish and English interchangeably; reply in kind.
 - When source and docs disagree about runtime behavior, source and tests win.
 - On a review, findings come first, ordered by severity, with file and line. When an issue has more than one reasonable fix, recommend one with its effort, risk, and impact, and name an alternative only when it is close. With no findings, say so and name the residual risk.
@@ -45,7 +53,11 @@ Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `ref
 - Define target frameworks, tool/package versions and release conventions once, in the file that owns them. Read evaluated MSBuild values rather than duplicating them in tests or CI.
 - Keep repository build, test and evidence logic in `tools/LocalStack.Tools`. Workflows select events and permissions, call the tool and publish its results; shared runner setup belongs in one composite action.
 - Prefer documented .NET and Aspire mechanisms. Add a workaround only after reproducing the root cause; cite the upstream source/issue and state when it can be removed.
-- For each removed test, name it in the PR and identify the removed contract or the test that still covers the behavior. Restore coverage for surviving contracts.
+- Write nothing a reviewer could not vouch for: no unrequested code, no second way to do the same thing, no hidden error, no unproven test ([slop review](docs/engineering/slop-review.md)).
+- A test protects product behavior or a failure that happened. If nobody can name the defect that would go unnoticed without it, do not write it ([testing style](docs/engineering/testing-style.md#1-a-test-protects-the-product)).
+- Tests that shipped in a published release stay. [Gardening](docs/engineering/slop-review.md#gardening) works only on tests added since then, and needs no question to the maintainer.
+- For each removed test, name it in the PR with the defect it caught and what catches that defect now, or the contract that was removed.
+- Every review also answers "what can be deleted?" for the code, tests, prose, and configuration in the diff.
 - Use declared release conventions instead of hard-coding branch names in workflow logic. Do not change an existing publication or trust boundary without an explicit owner decision.
 - A green CI run is not acceptance. Review every diff against these standards before merging.
 
@@ -53,6 +65,7 @@ Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `ref
 
 | Task | Read first |
 | --- | --- |
+| What to build next, whether something belongs here, or any design, plan, or brief | [Vision](docs/VISION.md) and [feature table](docs/feature-table.md) |
 | Upstream Aspire, `Aspire.Hosting.AWS`, or LocalStack.Client behavior; package-version alignment; any compatibility conclusion | `.agents/skills/aspire-source-navigation/SKILL.md`. Resolve versions from `Directory.Packages.props` and verify the pinned ref; a default branch is not evidence. Narrow by design — a task merely mentioning Aspire does not qualify. |
 | Why a piece of the wiring is shaped the way it is, before changing it | `docs/architecture/hosting-model.md` |
 | Authoring hosting, build, or public API code | [Coding style](docs/engineering/coding-style.md) |
@@ -91,13 +104,7 @@ Layout: `src/` package source, `tests/` unit and integration tests, `playground/
 
 ## Documentation
 
-Docs are first-class: a change is not complete until its documentation is. In the same change, update the owner of every fact the change alters, here or in a companion repository. [Documentation ownership](docs/engineering/documentation.md) owns the details.
-
-- Current behavior, configuration, upstream defects, and agent expectations: this repository. Give a fact one home and point at it from anywhere else that needs it.
-- Dated research, design and implementation plans, and handoffs: the private `localstack-dotnet/localstack-internal` archive under `products/aspire-hosting/`, never `docs/` here.
-- Status, backlog, and open decisions: the [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) in `localstack-dotnet/.github`.
-- This repository stays complete without the private archive. Pushing to or opening a pull request in a companion repository follows the same approval rule as this one.
-- Code comments and XML docs stand on their own, without reaching for a spec, plan, phase, or file path.
+Docs are first-class: a change is not complete until its documentation is. In the same change, update the owner of every fact the change alters, here or in a companion repository. [Documentation ownership](docs/engineering/documentation.md) says where each fact lives. Never put dated research, plans, or handoffs in `docs/` here.
 
 ## Authority
 

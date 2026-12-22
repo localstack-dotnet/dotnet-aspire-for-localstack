@@ -1,6 +1,42 @@
 # Testing style
 
-## 1. Treat test infrastructure as code
+## 1. A test protects the product
+
+A test protects product behavior or a failure that happened. If nobody can name the defect
+that would go unnoticed without it, do not write it.
+
+This rule decides about new tests and about tests added since the last published release.
+Tests that shipped in a release stay ([gardening](slop-review.md#gardening)).
+
+Prove every change, but do not keep every proof as a test. A new test stays only when it
+catches a real defect that nothing else catches: not the compiler, an analyzer, the recorded
+TypeScript and Go exports, or another test. "No new test" is a valid result when the pull request says
+how the change was proven. When a test is needed:
+
+- extend an existing test, or add a case to it, before writing a new one;
+- test a behavior at one layer, the cheapest one that shows the defect;
+- test what the package alone decides once, when both backends run the same code;
+- test what depends on the emulator once per backend, with the real container. The
+  [feature table](../feature-table.md) asks for that proof.
+
+The last check for one of these always stays:
+
+- the public API, the TypeScript and Go exports, and the package contents;
+- the environment variables and connection strings a workload receives;
+- that nothing silently reaches the real cloud;
+- secrets and their redaction;
+- cancellation and the release of what we start;
+- a refusal with a message for the user;
+- an upstream detail that a workaround relies on, or a limitation that
+  [Upstream Watch](../upstream-watch.md) tracks;
+- the only proof of a row in the [feature table](../feature-table.md).
+
+Do not test Aspire, the AWS SDK, or an emulator for their own sake. Do not pin a known
+limitation in a new test unless Upstream Watch tracks it: it fails only when behavior improves. Test a test
+helper only if it could silently give a wrong result, such as a guard that passes without
+checking anything.
+
+### Treat test infrastructure as code
 
 Use TUnit on Microsoft.Testing.Platform. Name a scenario for the consumer behavior it
 protects. Derive expected endpoints, identities, errors, and side effects from the contract.
@@ -78,8 +114,10 @@ frameworks or processes. Prefer independent resources over a shared lock. Use th
   competing sentinel where precedence is the subject. If a fixture must change
   process-wide state, scope it, prevent conflicting tests from overlapping, and
   restore it in teardown.
-- Wait for observable readiness and outcomes, with a bounded hang guard. If elapsed
-  time is the behavior under test, drive it through an owned clock where possible.
+- The event decides the result, never the clock. Wait for observable readiness and outcomes.
+  Give each wait a hang guard that only a hang reaches; it decides nothing.
+  If elapsed time is the behavior under test, drive it through a clock the test owns.
+  A helper's deadline stays above the bound it wraps, so the named failure is the one reported.
   Capture diagnostics on failure. When a selected live case lacks a prerequisite,
   report an actionable failure or missing evidence; never count it as verified.
 
@@ -129,18 +167,23 @@ which runs on every supported operating system.
 
 ## 7. Never accept false evidence
 
+- No test that repeats, one key or one argument at a time, what an exact comparison
+  already checks.
 - No bulk inline fixture dumps, expected values harvested from the code under test,
   or assertions that only report `false` when the actual value would explain the failure.
 - No test that depends on another test's state, a developer's environment, fixed sleeps
   for readiness, or a live cloud account.
 - No retry, quarantine, skip, or larger timeout just to make a flaky test green. Find the
-  race or the wrong wait. An intentional coverage change follows the
-  [root approval rules](../../AGENTS.md#autonomy-and-approval).
+  race or the wrong wait. Record a red result before you run it again. An intentional coverage
+  change follows the [root approval rules](../../AGENTS.md#autonomy-and-approval).
 - No assertion on private implementation shape, upstream internals, or framework behavior
   unless it is evidence for our own contract. Do not auto-accept snapshots or treat a
   present resource, successful exit, or non-empty payload as proof of a particular outcome.
 
 ## 8. Show that a test detects the wrong behavior
+
+This is how you prove a change. The proof belongs in the pull request; only a test that
+section 1 justifies stays in the repository.
 
 For a critical rule that changes, run a named test against the pre-fix implementation
 or a small intentional mutation, then against the real change. Alter the behavior
@@ -148,14 +191,12 @@ the assertion is meant to detect, such as reversing configuration precedence or
 allowing provisioning after rejection, not an unrelated setup step. Characterization
 tests can use the same technique to show that the behavior they preserve matters.
 
-Use an isolated copy for a mutation and rebuild every binary the test actually loads.
-Report the case, target frameworks, changed behavior, and exact assertion failure.
-Repeat on each shipped target the rule affects. A mutant that fails to compile, a
-fixture that cannot start, or a zero-test run is not a behavioral proof. Verify the
-unmodified change passes and no mutation remains in the diff. Review enforces proof
-quality; the repository does not require a mutation runner or score.
+A proof counts only when:
 
-The [analyzer policy](quality-gates.md#analyzer-policy) and
-[package and runtime evidence](quality-gates.md#package-and-runtime-evidence) explain
-which checks are automated. Review enforces fixture design, layout, isolation and
-cleanup, test data, appropriate doubles, and assertion strength.
+1. the mutation is made in an isolated copy, and none of it remains in the diff;
+2. the changed code compiles, and every binary the test loads was rebuilt;
+3. the named test fails for the asserted reason, on each shipped target the rule affects;
+4. the run reports a total above zero, and the unmodified change passes.
+
+Report the case, target frameworks, changed behavior, and exact assertion failure. Review enforces proof
+quality; the repository does not require a mutation runner or score.
