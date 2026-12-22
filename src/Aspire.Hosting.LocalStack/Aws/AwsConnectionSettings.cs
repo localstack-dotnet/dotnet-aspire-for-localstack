@@ -30,7 +30,7 @@ internal static class AwsConnectionSettings
         AwsProfileEnvironment profiles)
     {
         var variables = context.EnvironmentVariables;
-        var ignoresKeyCase = profiles.IgnoresNativeKeyCase && InheritsAppHostEnvironment(context.Resource);
+        var ignoresKeyCase = IgnoresKeyCase(context, profiles);
         await RejectForeignCredentialsAsync(context, emulator, style).ConfigureAwait(false);
         switch (style)
         {
@@ -99,11 +99,8 @@ internal static class AwsConnectionSettings
     /// references as <c>LocalStack__Config__LocalStackHost</c> and <c>__EdgePort</c>, never from a resolved URL, so each
     /// consumer resolves one address in both setting families.
     /// </summary>
-    private static void WriteStandardEndpoint(Dictionary<string, object> variables, IAwsEmulatorBackend emulator)
-    {
+    private static void WriteStandardEndpoint(Dictionary<string, object> variables, IAwsEmulatorBackend emulator) =>
         variables[AwsSdkSettings.EndpointUrl] = EndpointUrl(emulator.Edge);
-        KeepEndpointsInForce(variables);
-    }
 
     /// <summary>
     /// Stops an inherited variable, or a profile field in the consumer's own AWS config file, from making the AWS SDK
@@ -137,6 +134,14 @@ internal static class AwsConnectionSettings
         variables[AwsSdkSettings.Region] = identity.Region;
         variables[AwsSdkSettings.RegionConfig] = identity.Region;
         variables[AwsSdkSettings.Ec2MetadataDisabled] = bool.TrueString.ToLowerInvariant();
+
+        // A workload without the emulator endpoint may have its own. Its explicit choice to ignore endpoints stays.
+        if (Spellings(variables, AwsSdkSettings.IgnoreConfiguredEndpointUrls, IgnoresKeyCase(context, profiles))
+            .All(key => variables.GetValueOrDefault(key) is null))
+        {
+            KeepEndpointsInForce(variables);
+        }
+
         if (inheritsAppHostEnvironment)
         {
             profiles.Mask(variables);
@@ -272,6 +277,9 @@ internal static class AwsConnectionSettings
     }
 
     private static bool InheritsAppHostEnvironment(IResource resource) => !resource.IsContainer();
+
+    private static bool IgnoresKeyCase(EnvironmentCallbackContext context, AwsProfileEnvironment profiles) =>
+        profiles.IgnoresNativeKeyCase && InheritsAppHostEnvironment(context.Resource);
 
     /// <summary>Resolves a value the way the consumer sees it, on the network its own process runs in.</summary>
     private static async Task<string?> ResolveAsync(EnvironmentCallbackContext context, object value) => value switch

@@ -13,6 +13,8 @@ internal static class AwsUpstreamTypes
     internal const string SdkResourceAnnotation = "Aspire.Hosting.AWS.SDKResourceAnnotation";
     internal const string SqsEventSourceResource = "Aspire.Hosting.AWS.Lambda.SQSEventSourceResource";
     internal const string DynamoDbStreamsEventSourceResource = "Aspire.Hosting.AWS.Lambda.DynamoDBStreamsEventSourceResource";
+    internal const string SqsEventSourceConfig = "SQS_EVENTSOURCE_CONFIG";
+    internal const string DynamoDbStreamsEventSourceConfig = "DYNAMODB_STREAMS_EVENTSOURCE_CONFIG";
     internal const string AspireDashboardName = "aspire-dashboard";
     internal const string AspireOrchestratorHostService = "Aspire.Hosting.Orchestrator.OrchestratorHostService";
 

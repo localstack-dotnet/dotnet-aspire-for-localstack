@@ -138,6 +138,7 @@ public class WorkloadAutoWireTests
             var variables = await AutoWireTestHost.EvaluateAsync(builder, tool, KnownNetworkIdentifiers.LocalhostNetwork);
             await Assert.That(variables).IsEquivalentTo(new Dictionary<string, string>(StringComparer.Ordinal)
             {
+                ["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] = "false",
                 ["AWS_ACCESS_KEY_ID"] = "synthetic-id",
                 ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
                 ["AWS_SESSION_TOKEN"] = string.Empty,

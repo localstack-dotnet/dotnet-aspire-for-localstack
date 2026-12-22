@@ -190,6 +190,7 @@ public class AwsConnectionSettingsTests
         await Assert.That(variables).IsEquivalentTo(new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["LocalStack__UseLocalStack"] = "False",
+            ["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] = "false",
             ["AWS_ACCESS_KEY_ID"] = "synthetic-id",
             ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
             ["AWS_SESSION_TOKEN"] = "synthetic-session",
@@ -622,18 +623,20 @@ public class AwsConnectionSettingsTests
     }
 
     [Test]
-    public async Task Contained_Style_Keeps_A_Custom_Global_Endpoint()
+    public async Task Contained_Style_Keeps_The_Endpoint_Settings_Of_The_Workload()
     {
         const string customEndpoint = "http://user-endpoint.test:9000";
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = AddEmulator(builder, sessionToken: null);
         var executable = builder.AddExecutable("worker", "not-run", ".").WithAwsConnectionStyle(AwsConnectionStyle.Contained)
-            .WithEnvironment("AWS_ENDPOINT_URL", customEndpoint);
+            .WithEnvironment("AWS_ENDPOINT_URL", customEndpoint)
+            .WithEnvironment("AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", "true");
         await using var app = await StartAsync(builder, localStack);
 
         var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
 
         await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(customEndpoint);
+        await Assert.That(variables["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"]).IsEqualTo("true");
     }
 
     [Test]
