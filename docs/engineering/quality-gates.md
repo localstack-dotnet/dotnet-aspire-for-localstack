@@ -13,8 +13,8 @@ enforces that the selected checks match the risk and the claim.
 
 The shared [build properties](../../Directory.Build.props) turn on nullable analysis,
 the SDK analyzer set and build-enforceable code style, and escalate compiler,
-code-analysis and MSBuild warnings. `AnalysisLevel` is a number, so an SDK roll-forward
-does not turn on new rules; raise it in its own change. The project imports bring in .NET
+code-analysis and MSBuild warnings. `AnalysisLevel` is a number, so a new
+major SDK does not bring its new rules along; raise it in its own change. The project imports bring in .NET
 analyzers, Visual Studio Threading, Banned API, Roslynator (including formatting), Sonar,
 and Meziantou analyzers;
 [central package management](../../Directory.Packages.props) owns their versions.
@@ -191,11 +191,13 @@ The complete public API of each package is a reviewed text file:
 [Azure](../../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Core/PublicApi.approved.txt).
 `PublicApiBaselineTests` compares it with the built assembly on both target frameworks and
 prints the difference. For an intended change, copy the received file that the failure
-names over the approved file and review the diff. `dotnet pack` also runs package
+names over the approved file and review the diff. A public API that the accepted
+specification does not cover is the maintainer's decision
+([approval rules](../../AGENTS.md#autonomy-and-approval)); the approved file only records it. `dotnet pack` also runs package
 validation, which rejects an API that one target framework has and a later one lacks.
 
 The [archive check](../../tools/LocalStack.Tools/PackageVerification.cs) verifies the packed
-archive: `AllTargetFrameworks` assets, required files, tags and the exact set of dependencies.
+archive: `AllTargetFrameworks` assets, required files, tags and the exact set of dependency IDs, not their versions.
 CI runs it for the AWS package in `check-export` and on the archive it publishes. It runs it
 for the Azure package with `check-azure-package`, which packs into a temporary directory and
 publishes nothing.
