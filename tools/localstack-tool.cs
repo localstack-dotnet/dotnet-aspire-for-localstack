@@ -2,4 +2,4 @@
 
 using LocalStack.Tools;
 
-return await ToolApp.RunAsync(args);
+return await ToolApp.RunAsync(args).ConfigureAwait(false);

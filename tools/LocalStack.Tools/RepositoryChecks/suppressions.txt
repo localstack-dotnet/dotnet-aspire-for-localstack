@@ -1,3 +1,5 @@
+build-switch .github/workflows/ci-cd.yml [environment] RunAnalyzers = false
+build-switch .github/workflows/ci-cd.yml [environment] RunAnalyzers = false
 build-switch Directory.Build.props AnalysisLevel = 11.0
 build-switch Directory.Build.props AnalysisMode = All
 build-switch Directory.Build.props CodeAnalysisTreatWarningsAsErrors = true
@@ -81,8 +83,9 @@ editorconfig .editorconfig [*.cs] dotnet_diagnostic.S6602.severity = none
 editorconfig .editorconfig [*.cs] dotnet_diagnostic.VSTHRD111.severity = none
 editorconfig .editorconfig [*.cs] dotnet_diagnostic.VSTHRD200.severity = suggestion
 editorconfig .editorconfig [*.{cs,vb}] dotnet_code_quality_unused_parameters = all
-editorconfig .editorconfig [{*Tests/**/*.cs,tests/**/*.cs}] dotnet_diagnostic.CA1707.severity = none
-editorconfig .editorconfig [{*Tests/**/*.cs,tests/**/*.cs}] dotnet_diagnostic.MA0042.severity = none
+editorconfig .editorconfig [{src,tools}/**.cs] MA0004.report = always
+editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.CA1707.severity = none
+editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.MA0042.severity = none
 generated-code src/Aspire.Hosting.LocalStack/AwsEmulatorService.g.cs *
 generated-code src/Aspire.Hosting.LocalStack/Floci/FlociServiceCatalog.g.cs *
 generated-code src/Aspire.Hosting.LocalStack/LocalStack/LocalStackServiceCatalog.g.cs *
@@ -110,5 +113,4 @@ pragma tests/Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/TestApplicationB
 slopwatch-baseline .slopwatch/baseline.json [playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs] SW002 = 676af74c139067a2
 slopwatch-baseline .slopwatch/baseline.json [playground/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj] SW005 = 602b86e1f04356e3
 slopwatch-baseline .slopwatch/baseline.json [tests/Aspire.Hosting.LocalStack.Integration.Tests/Playground/Lambda/LocalStackLambdaFunctionalTests.cs] SW004 = 7c8949e1a45d1b9c
-unmatched-section .editorconfig [{*Tests/**/*.cs,tests/**/*.cs}] *Tests/**/*.cs = no file
 warning-list playground/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj ASPIRE004 = NoWarn

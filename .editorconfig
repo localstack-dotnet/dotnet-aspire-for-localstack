@@ -653,8 +653,19 @@ dotnet_diagnostic.CS1591.severity = none
 # =============================================================================
 # SECTION 14: TEST PROJECT OVERRIDES
 # =============================================================================
-[{*Tests/**/*.cs,tests/**/*.cs}]
+[tests/**/*.cs]
 dotnet_diagnostic.CA1707.severity = none
 
 # TUnit Assert.That reports false positives for MA0042 because the analyzer cannot model the assertion API shape.
 dotnet_diagnostic.MA0042.severity = none
+
+# =============================================================================
+# SECTION 15: PRODUCT AND TOOL OVERRIDES
+# =============================================================================
+# A caller can have a synchronization context that this code must not capture. Three rules check it, because each misses
+# some forms. Tests and playgrounds run without such a context.
+[{src,tools}/**.cs]
+dotnet_diagnostic.CA2007.severity = error
+dotnet_diagnostic.MA0004.severity = error
+MA0004.report = always
+dotnet_diagnostic.VSTHRD111.severity = error

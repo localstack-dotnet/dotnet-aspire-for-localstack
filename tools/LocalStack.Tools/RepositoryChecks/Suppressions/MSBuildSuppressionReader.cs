@@ -48,11 +48,11 @@ internal static partial class MSBuildSuppressionReader
         }
     }
 
-    /// <summary>The build properties on the command lines of a workflow.</summary>
+    /// <summary>The build properties of a workflow: on its command lines, and as environment variables, which MSBuild reads as properties.</summary>
     internal static IEnumerable<Suppression> CommandLines(RepositoryFile file) =>
         from line in file.Text.ReplaceLineEndings("\n").Split('\n').Select(static (text, index) => (Text: text, Number: index + 1))
-        from Match match in CommandLineProperty().Matches(line.Text)
-        from suppression in Property(file, line.Number, match.Groups["name"].Value, match.Groups["value"].Value.Trim('"', '\''), "command line")
+        from Match match in CommandLineProperty().Matches(line.Text).Concat(EnvironmentProperty().Matches(line.Text))
+        from suppression in Property(file, line.Number, match.Groups["name"].Value, match.Groups["value"].Value.Trim('"', '\''), match.Value.Contains('=', StringComparison.Ordinal) ? "command line" : "environment")
         select suppression;
 
     internal static IEnumerable<Suppression> Property(RepositoryFile file, int line, string name, string value, string scope)
@@ -80,4 +80,7 @@ internal static partial class MSBuildSuppressionReader
 
     [GeneratedRegex("""(?:^|\s)(?:-p:|/p:|--property:|-property:)(?<name>[A-Za-z]+)=(?<value>"[^"]*"|'[^']*'|\S+)""", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex CommandLineProperty();
+
+    [GeneratedRegex(@"^\s*(?<name>[A-Za-z]+):\s+(?<value>[^\s=]+)\s*$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex EnvironmentProperty();
 }

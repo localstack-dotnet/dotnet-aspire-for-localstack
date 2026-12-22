@@ -1,6 +1,6 @@
-using global::LocalStack.Tools.RepositoryChecks;
-using global::LocalStack.Tools.RepositoryChecks.Snippets;
-using global::LocalStack.Tools.RepositoryChecks.Suppressions;
+using LocalStack.Tools.RepositoryChecks;
+using LocalStack.Tools.RepositoryChecks.Snippets;
+using LocalStack.Tools.RepositoryChecks.Suppressions;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
@@ -23,6 +23,7 @@ public sealed class RepositoryCheckTests
         "warning-list a.props ['$(A)' == ''] CA1000 = nowarn")]
     [Arguments("a.csproj", "<Project><PropertyGroup><RunAnalyzers>false</RunAnalyzers></PropertyGroup></Project>", 1, "build-switch a.csproj RunAnalyzers = false")]
     [Arguments(".github/workflows/a.yml", "run: |\n  dotnet build -p:TreatWarningsAsErrors=false", 2, "build-switch .github/workflows/a.yml [command line] TreatWarningsAsErrors = false")]
+    [Arguments(".github/workflows/a.yml", "env:\n  RunAnalyzers: 'false'", 2, "build-switch .github/workflows/a.yml [environment] RunAnalyzers = false")]
     [Arguments(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1000.severity = none # reason", 2, "editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1000.severity = none")]
     [Arguments(".editorconfig", "[*.cs]\ncsharp_style_x = true:silent", 2, "editorconfig .editorconfig [*.cs] csharp_style_x = true:silent")]
     [Arguments("src/.globalconfig", "dotnet_diagnostic.CA1000.severity = none", 1, "globalconfig src/.globalconfig dotnet_diagnostic.CA1000.severity = none")]
