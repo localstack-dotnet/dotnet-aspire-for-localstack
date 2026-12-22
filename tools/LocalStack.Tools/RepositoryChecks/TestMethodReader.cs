@@ -20,7 +20,7 @@ internal static class TestMethodReader
             || (role == TestMethodRole.Test && (HasAround(method, Skip) || HasAround(method, "Explicit") || Rows(method).Any(SkipsRow)));
         return new TestMethod(file, RepositoryFile.LineOf(method.Identifier), TestHelpers.NameOf(method), role, isSwitchedOff,
             [.. Rows(method).Select(TextOf), .. Assertions(method, helpers).Select(call => WithConditions(call, method))],
-            [.. skips.Select(call => WithConditions(call, method)), .. role == TestMethodRole.Test ? LimitingAttributes(method).Select(TextOf) : []],
+            [.. skips.Concat<SyntaxNode>(EarlyReturns(method)).Select(node => WithConditions(node, method)), .. role == TestMethodRole.Test ? LimitingAttributes(method).Select(TextOf) : []],
             [.. Calls(method).SelectMany(call => helpers.Resolve(call, TestHelpers.TypeOf(method))).Distinct(StringComparer.Ordinal)]);
     }
 
@@ -31,23 +31,30 @@ internal static class TestMethodReader
             return TestMethodRole.Test;
         }
 
-        return Has(method, "Before") || Has(method, "BeforeEvery") ? TestMethodRole.Hook : TestMethodRole.Helper;
+        return Has(method, "Before") ? TestMethodRole.Hook : TestMethodRole.Helper;
     }
 
     internal static bool IsTest(MethodDeclarationSyntax method) => Has(method, "Test");
 
-    /// <summary>Whether a method asserts or can skip, so that a call to it is part of what a test checks.</summary>
-    internal static bool Checks(MethodDeclarationSyntax method) => Assertions(method, TestHelpers.None).Any() || Calls(method).Any(IsSkip);
+    /// <summary>Whether a method asserts or skips without the help of another one.</summary>
+    internal static bool ChecksItself(MethodDeclarationSyntax method) => Calls(method).Any(static call => IsSkip(call) || Asserts(call));
 
-    private static IEnumerable<InvocationExpressionSyntax> Calls(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<InvocationExpressionSyntax>();
+    internal static IEnumerable<InvocationExpressionSyntax> Calls(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<InvocationExpressionSyntax>();
 
     private static IEnumerable<InvocationExpressionSyntax> Assertions(MethodDeclarationSyntax method, TestHelpers helpers) =>
         Calls(method).Where(call => IsOutermost(call)
-            && (NamesIn(call).Any(static name => name.StartsWith("Assert", StringComparison.Ordinal) || name is "Received" or "DidNotReceive")
-                || CallsIn(call).Any(inner => helpers.Resolve(inner, TestHelpers.TypeOf(method)).Any())));
+            && (Asserts(call) || CallsIn(call).Any(inner => helpers.Resolve(inner, TestHelpers.TypeOf(method)).Any())));
+
+    private static bool Asserts(InvocationExpressionSyntax call) =>
+        NamesIn(call).Any(static name => name.StartsWith("Assert", StringComparison.Ordinal) || name is "Received" or "DidNotReceive");
 
     private static bool IsSkip(InvocationExpressionSyntax call) =>
         call.Expression is MemberAccessExpressionSyntax member && TestHelpers.LastNameOf(member.Expression) == Skip;
+
+    /// <summary>A <c>return</c> without a value ends a test like a skip, and the test even counts as passed.</summary>
+    private static IEnumerable<ReturnStatementSyntax> EarlyReturns(MethodDeclarationSyntax method) =>
+        method.DescendantNodes(static node => node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)).OfType<ReturnStatementSyntax>()
+            .Where(static statement => statement.Expression is null);
 
     /// <summary>The attributes that bring the data of a test.</summary>
     private static IEnumerable<AttributeSyntax> Rows(MethodDeclarationSyntax method) =>

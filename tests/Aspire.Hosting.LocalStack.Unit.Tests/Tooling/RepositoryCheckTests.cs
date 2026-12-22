@@ -211,33 +211,53 @@ public sealed class RepositoryCheckTests
     [Test]
     [Arguments("", "", "if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); }", "if (OperatingSystem . IsLinux ( )) Skip . Test ( \"flaky\" )")]
     [Arguments("", "", "Skip.When(OperatingSystem.IsLinux(), \"flaky\");", "Skip . When (")]
+    [Arguments("", "", "if (OperatingSystem.IsLinux()) { return; }", "if (OperatingSystem . IsLinux ( )) return ;")]
     [Arguments("", "[RunOn(OS.Windows)]", "", "RunOn ( OS . Windows )")]
     [Arguments("[ExcludeOn(OS.Linux)]", "", "", "ExcludeOn ( OS . Linux )")]
     [Arguments("", "[Before(Test)] public void Prepare() { if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); } }", "", "if (OperatingSystem . IsLinux ( )) Skip . Test (")]
     [Arguments("", "private static void OnWindows() { if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); } }", "OnWindows();", "if (OperatingSystem . IsLinux ( )) Skip . Test (")]
-    public async Task A_New_Way_To_Skip_A_Published_Test_Is_Reported(string onClass, string beforeTest, string firstStatement, string limit)
+    public async Task A_New_Way_Around_The_Checks_Of_A_Published_Test_Is_Reported(string onClass, string beforeTest, string firstStatement, string limit)
     {
         var today = Inventory($"{onClass} public class ATests {{ {beforeTest}\n[Test] [Arguments(1)] [Arguments(2)] public async Task Works(int a) {{ {firstStatement} await Assert.That(a).IsEqualTo(1); CheckAll(); }}\n{PublishedHelper} }}");
 
         await Assert.That(PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", "")).Single().ToString())
-            .StartsWith($"tests/ATests.cs:2: Published tests: ATests.Works can now be skipped: {limit}");
+            .StartsWith($"tests/ATests.cs:2: Published tests: ATests.Works can now end without its checks: {limit}");
     }
 
     [Test]
-    [Arguments("private static async Task CheckNew(int a) { }", "BTests.CheckNew")]
-    [Arguments("private static async Task CheckNew(int a) { await Assert.That(a).IsPositive(); if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); } }", "BTests.CheckNew")]
-    public async Task A_Helper_That_Checks_Less_Changes_The_Line_Of_The_Test_That_Calls_It(string helper, string helperName)
+    public async Task A_Return_That_Ends_Only_A_Lambda_Is_No_Way_Around_The_Checks()
     {
-        static TestInventory Today(string helper) =>
-            Inventory($"public class ATests {{ [Test] public async Task Works(int a) {{ await BTests.CheckNew(a); await Assert.That(a).IsEqualTo(3); }}\n{PublishedHelper} }} public class BTests {{ {helper} }}");
+        var today = Inventory($"public class ATests {{\n[Test] [Arguments(1)] [Arguments(2)] public async Task Works(int a) {{ Action b = () => {{ return; }}; void C() {{ return; }} await Assert.That(a).IsEqualTo(1); CheckAll(); }}\n{PublishedHelper} }}");
+
+        await Assert.That(PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", ""))).IsEmpty();
+    }
+
+    [Test]
+    public async Task A_Call_To_The_Method_Of_Its_Own_Class_Does_Not_Reach_Another_Helper()
+    {
+        const string helper = "public static class BTests { public static void Run() { Assert.Fail(\"\"); } }";
+        var own = Inventory($"public class ATests {{ [Test] public void Works() {{ Run(); }} private static void Run() {{ }} }} {helper}");
+        var imported = Inventory($"public class ATests {{ [Test] public void Works() {{ Run(); }} }} {helper}");
+
+        await Assert.That(own.Tests.Single().Checks).IsEmpty();
+        await Assert.That(imported.Tests.Single().Checks).IsEquivalentTo(["Run ( )"]);
+    }
+
+    [Test]
+    [Arguments("")]
+    [Arguments("await Assert.That(a).IsPositive(); if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); }")]
+    public async Task A_Helper_That_Checks_Less_Changes_The_Line_Of_The_Test_That_Reaches_It(string body)
+    {
+        static TestInventory Today(string body) =>
+            Inventory($"public class ATests {{ [Test] public async Task Works(int a) {{ await BTests.CheckNew(a); await Assert.That(a).IsEqualTo(3); }}\n{PublishedHelper} }} "
+                + $"public class BTests {{ private static Task CheckNew(int a) => CheckInner(a); private static async Task CheckInner(int a) {{ {body} }} }}");
         var release = Inventory(PublishedClass);
-        var before = Today("private static async Task CheckNew(int a) { await Assert.That(a).IsPositive(); }");
+        var before = Today("await Assert.That(a).IsPositive();");
         var line = PublishedTestsCheck.Find(release, before, new CommittedList("list", "")).Single().Message.Split("this line in list: ")[1].Replace("<reason>", "The rows are gone.", StringComparison.Ordinal);
         var list = new CommittedList("list", line);
 
-        await Assert.That(before.Checking.Contains(helperName)).IsTrue();
         await Assert.That(PublishedTestsCheck.Find(release, before, list)).IsEmpty();
-        await Assert.That(PublishedTestsCheck.Find(release, Today(helper), list).Single().ToString()).StartsWith("list:1: Published tests: what ATests.Works or its helpers check changed");
+        await Assert.That(PublishedTestsCheck.Find(release, Today(body), list).Single().ToString()).StartsWith("list:1: Published tests: what ATests.Works or its helpers check changed");
     }
 
     [Test]
@@ -267,7 +287,6 @@ public sealed class RepositoryCheckTests
     [Arguments("ATests.Works\tremoved\t-\tThe API is gone.", "")]
     [Arguments("ATests.Works\tremoved\t-\t", "list:1: Published tests: write the name")]
     [Arguments("ATests.Works\tremoved\t-\t<reason>", "list:1: Published tests: write the name")]
-    [Arguments("ATests.CheckAll\tremoved\t-\tThe API is gone.\nATests.Works\tremoved\t-\tThe API is gone.", "list:1: Published tests: ATests.CheckAll is as it was")]
     [Arguments("ATests.Works\tATests.Gone\t00000000\tRenamed.", "list:1: Published tests: ATests.Gone is missing or switched off")]
     [Arguments("ATests.Works\tremoved\t-\tThe API is gone.\nATests.Works\tremoved\t-\tThe API is gone.", "list:2: Published tests: ATests.Works is listed twice")]
     [Arguments("ATests.Works\tremoved\t-\tThe API is gone.\nATests.Never\tremoved\t-\tThe API is gone.", "list:2: Published tests: the release has no test ATests.Never")]

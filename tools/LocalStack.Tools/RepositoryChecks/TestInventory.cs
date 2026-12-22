@@ -20,7 +20,7 @@ internal sealed class TestInventory
              from method in file.Regions[0].Root.DescendantNodes().OfType<MethodDeclarationSyntax>()
              where method.Parent is TypeDeclarationSyntax
              select (File: file.Path, Method: method)).ToArray();
-        var helpers = new TestHelpers(declarations.Select(static item => item.Method).Where(static method => !TestMethodReader.IsTest(method) && TestMethodReader.Checks(method)));
+        var helpers = new TestHelpers([.. declarations.Select(static item => item.Method)]);
         var methods = declarations.Select(item => TestMethodReader.Read(item.File, item.Method, helpers)).ToArray();
         _helpers = methods.Where(static method => method.Role == TestMethodRole.Helper).ToLookup(static method => method.Name, StringComparer.Ordinal);
         _hooks = methods.Where(static method => method.Role == TestMethodRole.Hook).ToLookup(static method => method.Name.Split('.')[0], StringComparer.Ordinal);

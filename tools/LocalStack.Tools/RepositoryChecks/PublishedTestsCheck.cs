@@ -88,7 +88,7 @@ internal static partial class PublishedTestsCheck
         }
 
         var limits = Missing(today.WithHelpers(name).SelectMany(static method => method.Limits), release.WithHelpers(name).SelectMany(static method => method.Limits));
-        return limits.Count > 0 ? $"can now be skipped: {limits[0]}" : null;
+        return limits.Count > 0 ? $"can now end without its checks: {limits[0]}" : null;
     }
 
     private static string? Problem(CommittedEntry entry, TestInventory release, TestInventory today)
