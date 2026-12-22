@@ -1,6 +1,6 @@
 # Upstream Watch
 
-Date: 2026-12-20
+Date: 2026-12-22
 
 Defects that live in upstream code, not in this package. Each entry records the evidence, what this repository does in the meantime, and the trigger that closes it. A workaround here is a holding position with an exit, never a design.
 
@@ -570,6 +570,16 @@ filing it needs owner approval.
 **Trigger.** When Aspire links running provisioning to application shutdown, add a
 test that stops the AppHost during a deployment and expects a cancel request and no
 further polling. Then close this entry.
+
+## Live: Aspire.Hosting depends on a vulnerable YamlDotNet
+
+Aspire.Hosting 17.0.0 to 17.0.2 depends on YamlDotNet 18.1.0, which a small crafted YAML document can crash
+([GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)). NuGet's audit reports it as an error here.
+`Directory.Build.props` raises it to the patched 18.1.2 for this repository's builds only. The published packages do not
+carry the pin, so an AppHost still gets Aspire's version and may see the same audit warning; its author can reference the
+patched version directly.
+
+**Closing trigger:** the referenced Aspire.Hosting depends on 18.1.2 or later. Then remove the pin.
 
 ## Live: Floci advertises one base URL
 
