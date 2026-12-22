@@ -31,7 +31,7 @@ also directs AppHost model construction through the isolated test builder.
 | Sealing and static members | `CA1852` covers eligible internal types; `MA0053` is disabled. `CA1822` covers private and internal members without instance use. Review enforces the broader sealing rule, deliberate extensibility, and explicit dependencies. |
 | Files, namespaces, and formatting | `IDE0130` checks namespace placement where enabled. `MA0048` is a suggestion, not a failing one-type-per-file gate. `IDE0055` and the formatting analyzers check the build, and the two `dotnet format` passes of the [completion gate](#completion-gate) check the rest. Review enforces file/type and feature placement, test mirroring, and preservation of shipped namespaces. |
 | Validation and state | Nullable analysis, `IDE0044`, and `CA1510`–`CA1513` catch some null, readonly, and guard-helper issues; `CA1062` is a suggestion. Meziantou's `MA0009` catches regexes missing an explicit timeout in supported forms. Review enforces the actual validation, invariants, tuple and collection shapes, immutability and ownership, and whether a timeout is appropriate. |
-| Cancellation and lifetimes | `CA2016`, `CA2213`, and configured threading rules catch some lost tokens, undisposed fields and unsafe task usage. `CA2007` is a suggestion and `MA0004` and `VSTHRD111` are disabled; there is no blanket `ConfigureAwait(false)` gate. Review enforces cancellation, observable failures, and end-to-end resource ownership. |
+| Cancellation and lifetimes | `CA2016`, `CA2213`, and configured threading rules catch some lost tokens, undisposed fields and unsafe task usage. `CA2007`, `MA0004` and `VSTHRD111` require `ConfigureAwait(false)` in `src/` and `tools/`. Review enforces cancellation, observable failures, and end-to-end resource ownership. |
 | Tests | TUnit and NSubstitute analyzers check supported framework and substitute usage, such as awaiting assertions or substitutable members; the test runner and runtime validator supply execution evidence. Review enforces naming, layout, hermeticity, filesystem policy, fixture/data quality, and whether assertions would detect the wrong behavior. |
 
 Check the applicable project and path before claiming a diagnostic is enforced. Fix the
@@ -55,7 +55,7 @@ which coverage is still missing.
 
 A change is complete when every step below passes for its revision and the full diff was reviewed
 ([workflow](workflow.md#review-delivery-and-release)). A documentation-only change needs
-none of the commands, except the ones it adds or changes.
+`check-repository`, and any command it adds or changes.
 
 Prepare a new checkout once. The second command needs Node.js:
 
@@ -73,6 +73,7 @@ dotnet restore
 dotnet format whitespace --verify-no-changes --no-restore
 dotnet format style --verify-no-changes --no-restore --severity warn
 dotnet build --configuration Release --no-restore
+dotnet tools/localstack-tool.cs -- check-repository
 dotnet tools/localstack-tool.cs -- check-export artifacts/gate/export-contract
 dotnet tools/localstack-tool.cs -- check-azure-package artifacts/gate/azure-package
 dotnet tools/localstack-tool.cs -- verify-clones
@@ -95,6 +96,7 @@ What the steps cover:
   build cannot enforce. To fix what they report, run the same commands without
   `--verify-no-changes`, then review the diff.
 - **Build:** the [analyzers](#analyzer-policy), with 0 warnings.
+- **Repository:** the [repository checks](#repository-checks).
 - **Packages:** the [archives, package validation and exports](#package-and-runtime-evidence).
 - **Clones:** the [clone gate](#clone-gate).
 - **Tests:** the suites and the [test roster](#test-roster-and-hung-tests).
@@ -102,7 +104,8 @@ What the steps cover:
 ### What CI runs
 
 The [build workflow](../../.github/workflows/ci-cd.yml) skips a change of only Markdown files and
-the root `LICENSE`.
+the root `LICENSE`. For a change that touches Markdown, the
+[documentation workflow](../../.github/workflows/documentation.yml) runs `check-repository`.
 
 - **Lint** runs the static checks above once, on Linux, and builds with the analyzers.
 - **Build & Test** builds without analyzers and runs the unit tests on Windows, Linux and macOS.

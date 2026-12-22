@@ -95,12 +95,12 @@ Layout: `src/` package source, `tests/` unit and integration tests, `playground/
 
 ## Quality Gates
 
-- Use the standard .NET restore, build, and test flow for the files you changed. A documentation-only change needs neither, unless it adds or changes a command that should be proven.
+- Use the standard .NET restore, build, and test flow for the files you changed. A documentation-only change needs only `check-repository`, unless it adds or changes a command that should be proven.
 - Tests are TUnit on Microsoft.Testing.Platform. `--filter` and `--nologo` are **false-green**: they are not valid options here and exit with "Zero tests ran". Run `dotnet test --project <csproj>`, narrow with `-- --treenode-filter "/*/*/<ClassName>/*"`, and confirm the reported total is above zero.
 - Integration tests need Docker and a LocalStack-compatible runtime.
 - The Aspire MCP server only sees AppHosts launched with `aspire start` from the workspace. In-process `DistributedApplicationTestingBuilder` AppHosts are invisible to it, so debugging those stays on logs and the debugger.
 - Package versions live in `Directory.Packages.props`; strict analyzers and warnings-as-errors come from the shared project configuration.
-- After code, project, or test changes, run the [completion gate](docs/engineering/quality-gates.md#completion-gate): Slopwatch, both format passes, the build, the package checks, the clone gate, and the tests, with the exact commands in order.
+- After code, project, or test changes, run the [completion gate](docs/engineering/quality-gates.md#completion-gate): Slopwatch, both format passes, the build, the repository checks, the package checks, the clone gate, and the tests, with the exact commands in order.
 
 ## Documentation
 
