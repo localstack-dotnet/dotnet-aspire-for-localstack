@@ -109,7 +109,7 @@ at the accessor (native-load failures such as `DllNotFoundException` propagate u
 and the `Aspire.Hosting.AWS` assembly version.
 The poller rule also depends on the internal format of `SQS_EVENTSOURCE_CONFIG` and
 `DYNAMODB_STREAMS_EVENTSOURCE_CONFIG`, comma-separated `Key=Value` entries. It removes the
-`Profile` entry.
+`Profile` and `Region` entries.
 [`EventSourcePollerAutoWireRuleTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AutoWire/EventSourcePollerAutoWireRuleTests.cs)
 checks that against the AWS integration's own writers.
 [`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs)

@@ -263,7 +263,7 @@ buckets are created. The endpoint value is never empty.
 
 `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` makes AWS SDKs ignore
 `AWS_ENDPOINT_URL` and call real AWS. The package writes `false` to every
-workload it auto-wires. This overrides a value inherited from the AppHost
+workload it auto-wires, unless the workload may choose and does. This overrides a value inherited from the AppHost
 environment and the `ignore_configured_endpoint_urls` field of an AWS profile, so
 a custom endpoint on a `Contained` workload also stays in force. A value that a
 `Contained` workload or an AWS local tool sets in the model is kept. A .NET client
@@ -395,7 +395,7 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
   values. The Lambda
   test tool, API Gateway emulator, and SQS and DynamoDB Streams event-source
   pollers apply the same profile overrides as host workloads. A poller also does
-  not receive the profile of its Lambda function's AWS SDK configuration. A profile selected
+  not receive the profile or region of its Lambda function's AWS SDK configuration. A profile selected
   by name in application code remains outside the package's reach.
 - **Service-specific endpoints.** The package relies on the global
   `AWS_ENDPOINT_URL`. The only service-specific keys it writes are
