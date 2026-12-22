@@ -343,24 +343,32 @@ jobs:
     needs: [changes, documentation, lint, build-and-test, build-and-test-macos, legacy-integration, test-report]
     if: always()
     runs-on: ubuntu-24.04
-    permissions: {}
+    permissions: {} # The jobs of a public repository can be read without a permission.
     steps:
+      # A job that exceeds its time limit is also reported as cancelled. Only a job that never got a runner may pass.
+      - name: "Accept a macOS job only if GitHub had no runner for it"
+        if: needs.build-and-test-macos.result == 'cancelled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          without_runner=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name == "Build & Test (macOS)" and .runner_id == 0 and .conclusion == "cancelled")] | length')
+          if [ "$without_runner" != 1 ]; then
+            echo "::error title=macOS stopped early::The macOS job had a runner and did not finish."
+            exit 1
+          fi
+          echo "::warning title=macOS did not run::GitHub had no macOS runner. Run the tests on a Mac, or rerun the job, before you merge."
+
       - name: "Require the result of every job that the change needs"
         env:
-          RESULTS: ${{ toJSON(needs) }}
           PASSED: >-
             ${{ needs.changes.result == 'success' &&
             ((needs.changes.outputs.build == 'false' && needs.documentation.result == 'success') ||
             (needs.changes.outputs.build == 'true' && needs.lint.result == 'success' &&
             needs.build-and-test.result == 'success' && needs.legacy-integration.result == 'success' &&
             needs.test-report.result == 'success' && contains(fromJSON('["success", "cancelled"]'), needs.build-and-test-macos.result))) }}
-          MACOS: ${{ needs.build-and-test-macos.result }}
-        run: |
-          echo "$RESULTS"
-          if [ "$MACOS" = cancelled ]; then
-            echo "::warning title=macOS did not run::GitHub had no macOS runner. Run the tests on a Mac, or rerun the job, before you merge."
-          fi
-          [ "$PASSED" = true ]
+          RESULTS: ${{ toJSON(needs) }}
+        run: '[ "$PASSED" = true ]'
 
   runtime-pair:
     name: "Trusted current and legacy runtime evidence"
