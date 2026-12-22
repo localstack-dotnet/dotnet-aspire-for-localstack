@@ -424,9 +424,10 @@ When writing such a probe: set `RegionEndpoint` **after** `ServiceURL` and the l
 | Tool version | Bundled `AWSSDK.Core` | Carries |
 | --- | --- | --- |
 | 0.14.1 — what `Aspire.Hosting.AWS` 13.7.2 and 13.7.3 install | 4.0.6.1 | both bugs |
-| 0.16.1 — newest published, 2026-09-23 | 4.0.7.3 | both bugs |
+| 0.16.1 | 4.0.7.3 | both bugs |
+| 0.17.0 | 4.1.1.3 | neither |
 
-Both sit below 4.0.7.5, so the `ServiceURL`-read bug is present as well as the signing bug. Upgrading the tool by hand therefore does not help today.
+The first two sit below 4.0.7.5, so the `ServiceURL`-read bug is present as well as the signing bug. With tool 0.17.0, the SQS and DynamoDB Streams pollers signed for `eu-central-1` against a local listener when `AWS_REGION=eu-central-1` was set (measured 2026-12-22). The first trigger below is therefore met for a machine that has 0.17.0. A clean machine still gets 0.14.1.
 
 `Aspire.Hosting.AWS` does not track the newest tool. `Constants.DefaultLambdaTestToolVersion` is `"0.14.1"`, and `LambdaBeforeStartEventHandler` treats it as a floor: on a machine with nothing installed it runs `dotnet tool install -g Amazon.Lambda.TestTool --version 0.14.1`, and on a machine that already has something newer it leaves it alone. Verified in the shipped assembly rather than the default branch — the UTF-16 string heap of `Aspire.Hosting.AWS.dll` 13.7.2 holds `0.14.1` next to `tool install -g Amazon.Lambda.TestTool --version`. 13.7.3 (`release_2026-10-28`, `cd2d84cc`) changes no file under `src/` except the version line, so the floor is unchanged. The lever for overriding it is `OverrideMinimumInstallVersion` on the Lambda emulator annotation, which is what lets a consumer adopt a fixed tool without waiting for Aspire to raise the constant.
 
@@ -438,7 +439,7 @@ The reason for the `us-east-1` pin has therefore narrowed from "the AWS SDK sign
 
 - `cfg.AuthenticationRegion = "<region>"` fixes signing on every Core tested, including 4.0.7.3 and 4.0.100.2 — the signer honors it ahead of `RegionFinder`. This is the flip-flop-immune fix, and the shape any upstream patch should take.
 - Setting `cfg.RegionEndpoint` in code does not help on affected versions; the signing bug sits downstream of config.
-- `AWS_REGION` versus `AWS_DEFAULT_REGION` is irrelevant — the .NET SDK reads both.
+- The .NET SDK reads its region only from `AWS_REGION`. `AWS_DEFAULT_REGION` has no effect in Core 4.0.6.1, 4.1.1.2 and 4.1.1.3. Without `AWS_REGION`, a poller asks the EC2 metadata service for a region and signs for `us-east-1`.
 - **LocalStack.Client's default proxy mode is not affected.** It routes through `ProxyHost`/`ProxyPort` while the request URI keeps the region-bearing `*.amazonaws.com` hostname, which `RegionFinder` parses correctly. The proxy design is accidentally immune.
 - This package's environment emission is itself correct. The defect is entirely in the SDK's signing path, which is why the package gives the Lambda test tool and the API Gateway emulator the emulator's credentials and region but no endpoint setting.
 

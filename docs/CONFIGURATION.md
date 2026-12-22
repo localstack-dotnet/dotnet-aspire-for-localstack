@@ -174,10 +174,15 @@ they are declared in. No call on the resource is needed:
 | CloudFormation template (`AddAWSCloudFormationTemplate`) | Waits for the emulator, and provisions through a CloudFormation client whose service URL is the emulator's host endpoint, signed for the emulator region with its credentials. |
 | Imported CloudFormation stack (`AddAWSCloudFormationStack`) | The same client; the stack is read, not changed. |
 | CDK stack (`AddAWSCDKStack`) | The same client, a profileless AWS SDK configuration pinned to the emulator region, and the CDK bootstrap stack described below. |
-| Lambda SQS and DynamoDB Streams event-source pollers | Wait for the emulator and receive `AWS_ENDPOINT_URL` (plus the DynamoDB and DynamoDB Streams service endpoints for the Streams poller), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and `AWS_DEFAULT_REGION` for the emulator. |
+| Lambda SQS and DynamoDB Streams event-source pollers | Wait for the emulator and receive `AWS_ENDPOINT_URL` (plus the DynamoDB and DynamoDB Streams service endpoints for the Streams poller), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_REGION` and `AWS_DEFAULT_REGION` for the emulator, and `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`. |
 | Every project and executable, and containers with a signal | One [connection style](#connection-styles) each, chosen by [reach](#auto-wire-by-reach). |
 | The Lambda test tool and the API Gateway emulator | Credentials, region, `AWS_EC2_METADATA_DISABLED=true`, empty profile masks, and an empty `AWS_SESSION_TOKEN` when none is configured; no endpoint and no `LocalStack__` settings. They ignore `WithAwsConnectionStyle`. |
 | A workload with `WithReference(localStack)` | Waits for the emulator and shows the reference on the dashboard. A container is auto-wired by the reference. No connection string is added. |
+
+Declare CloudFormation templates, imported stacks and CDK stacks before the
+AppHost is built. A stack added later, for example by a `BeforeStartEvent`
+handler, may be too late to wire to the emulator. AppHost startup then stops with
+an error that names the stack.
 
 Because the CloudFormation client targets the emulator's own address, the
 dashboard shows no AWS console link for these resources.
@@ -239,13 +244,14 @@ gets the emulator's container-network address and container port.
 | --- | --- | --- | --- | --- |
 | `LocalStack__UseLocalStack` | `True` | `False` | `False` | not written |
 | `LocalStack__Session__AwsAccessKeyId`, `__AwsAccessKey`, `__RegionName`, `LocalStack__Config__LocalStackHost`, `__UseSsl`, `__EdgePort` | written | not written | not written | not written |
-| `LocalStack__Session__AwsSessionToken` | only with a session token | not written | not written | not written |
+| `LocalStack__Session__AwsSessionToken` | only with a session token; removed without one | not written | not written | not written |
 | `AWS_ENDPOINT_URL` | the emulator URL | the emulator URL | not written | not written |
+| `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` | `false` | `false` | not written | not written |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | written | written | written | written |
 | `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
 | `AWS_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
 | `AWS_EC2_METADATA_DISABLED` | `true` | `true` | `true` | `true` |
-| `AWS_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName` | `AWS_PROFILE` and `AWS__Profile` set empty, plus any present spelling of `AWS:Profile` or `AWS:AWSProfileName` (and `AWS_PROFILE` case variants on Windows), on host processes; all three removed on containers | the same | the same | masked like host processes |
+| `AWS_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName` | `AWS_PROFILE` and `AWS__Profile` set empty, plus any present spelling of `AWS:Profile` or `AWS:AWSProfileName` (and `AWS_PROFILE` case variants on Windows), on host processes; every present spelling removed on containers | the same | the same | masked like host processes |
 
 Every region setting the package writes, `AWS_REGION`, `AWS__Region` and
 `LocalStack__Session__RegionName`, has the same value: the emulator region. The
@@ -254,6 +260,11 @@ write `AWS_REGION` next to it. With an explicit endpoint the AWS SDK for .NET
 takes the S3 bucket location from `AWS_REGION` or the profile, not from the
 client, so a missing `AWS_REGION` would let an ambient region decide where
 buckets are created. The endpoint value is never empty.
+
+`AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` makes AWS SDKs ignore
+`AWS_ENDPOINT_URL` and call real AWS. The package writes `false` wherever it
+writes the endpoint. This overrides a value inherited from the AppHost
+environment and the `ignore_configured_endpoint_urls` field of an AWS profile.
 
 The package never writes `LocalStack__Config__UseLegacyPorts`; LocalStack.Client
 uses its own default, and the edge port setting carries the allocated port.
@@ -329,7 +340,8 @@ that workload's start when one of them conflicts:
   `AWS_ENDPOINT_URL_BEDROCK_AGENTCORE`, which the AWS integration sets for a
   service the emulator does not serve;
 - on `AwsSdk`, an `AWS_ENDPOINT_URL` that points anywhere other than the
-  emulator, or `LocalStack__UseLocalStack=true`.
+  emulator, or `LocalStack__UseLocalStack=true`;
+- on `LocalStackClient` and `AwsSdk`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true`.
 
 The error names the resource and the setting, never the value, and suggests
 `WithAwsConnectionStyle(AwsConnectionStyle.Contained)`, except for a contained
@@ -338,8 +350,8 @@ remove the setting. On `AwsSdk`, a global `AWS_ENDPOINT_URL` equivalent to
 the emulator endpoint in the workload's network is accepted. A deferred value
 is resolved before comparison. A raw `null` or a deferred `null` counts as
 absent; an explicitly empty string is invalid. For Windows host processes all
-case variants of the global key are checked, and only `AWS_ENDPOINT_URL` is
-written. On Linux, macOS, and in containers the check is case-sensitive. Select
+case variants of `AWS_ENDPOINT_URL` and `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` are
+checked, and only the uppercase names are written. On Linux, macOS, and in containers the check is case-sensitive. Select
 `Contained` to keep a custom global endpoint instead of receiving the emulator's.
 On `AwsSdk` and `Contained`, an
 `AWS_ENDPOINT_URL_<service>` that points elsewhere, for example at a MinIO
@@ -372,8 +384,9 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
   in case, because native environment lookup there is case-insensitive. The AWS
   SDK and `AWSSDK.Extensions.NETCore.Setup` treat empty selections as unset and
   resolve the emulator's environment credentials. Containers do not inherit the
-  AppHost environment, so the package removes `AWS_PROFILE`, `AWS__Profile` and
-  `AWS__AWSProfileName` from the model without adding empty values. The Lambda
+  AppHost environment, so the package removes `AWS_PROFILE` and every spelling of
+  `AWS:Profile` and `AWS:AWSProfileName` from the model without adding empty
+  values. The Lambda
   test tool, API Gateway emulator, and SQS and DynamoDB Streams event-source
   pollers apply the same profile overrides as host workloads. A profile selected
   by name in application code remains outside the package's reach.
@@ -393,7 +406,7 @@ identity to the workloads it auto-wires. The identity sentinel rejects
 the keys `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`,
 `AWS_PROFILE`, `AWS__Profile` and the legacy `AWS__AWSProfileName` in the model
 environment of other containers, even when a value is empty. It matches
-`AWS__Profile` and `AWS__AWSProfileName` case-insensitively. Native
+`AWS__Profile` and `AWS__AWSProfileName` in any case and with `:` or `__`. Native
 keys follow the host's environment name casing.
 
 For those containers, the sentinel also inspects the model's mount annotations.
