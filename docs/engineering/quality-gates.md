@@ -116,7 +116,9 @@ the root `LICENSE`. For a change that touches Markdown, the
 - **Trusted current and legacy runtime evidence** runs on trusted revisions only
   ([routes](../CONFIGURATION.md#shared-runtime-validation-and-trusted-ci)).
 
-Publication needs all of them. The secret-free suites and the trusted runtime pair are not
+A preview needs all of them. The [stable release workflow](../../.github/workflows/publish-nuget.yml) runs the
+source check, the build, the unit tests and the trusted pair itself, so release only a revision for which this
+workflow passed. The secret-free suites and the trusted runtime pair are not
 interchangeable. Inspect the evidence of each when the contract calls for it.
 
 The [shared build setup](../../.github/actions/setup-build/action.yml) pins and installs
@@ -147,8 +149,8 @@ The gate fails when:
 measured percentage plus 0.25 points, rounded up to the next 0.5 %. A ceiling only falls: a change
 that removes clones lowers it when the same calculation gives a lower value.
 
-`verify-clones --update-baseline` rewrites the baselines. The pull request explains every entry
-it gains. For a clone that only moved or changed its tokens, name the old entry it replaces. For
+`verify-clones --update-baseline` rewrites the baselines and prints the file ranges of every entry they
+gain. The pull request lists them with an explanation. For a clone that only moved or changed its tokens, name the old entry it replaces. For
 any other gain, give the reason it stays and the change that will remove it.
 `verify-clones <new-output-directory>` keeps the detector's reports.
 
@@ -167,7 +169,7 @@ separate jobs produced. The check fails on a missing, unexpected or duplicate mo
 that executed no test, and on a `*.Tests` project that no pass lists. Update the list in the change
 that adds or removes a test project or a target framework.
 
-A test host that runs for 8 minutes, or 40 minutes in the runtime suite, is taken as hung. The
+A test host in which no test finishes for 3 minutes, or 15 minutes in the runtime suite, is taken as hung. The
 test platform's hang extension runs in a process of its own. It names the tests that are still
 running, ends the host and fails the run. It writes no dump: a dump holds the environment of the
 test host, which carries CI credentials, and CI uploads the results.
@@ -203,7 +205,8 @@ dotnet tools/localstack-tool.cs -- check-repository
 ```
 
 The command reads every file that Git tracks and every new file that is not ignored, builds the two packages,
-and prints all findings at once. Each finding names the file, the line, and the fix. The committed lists are in
+and prints all findings at once. It needs NuGet, and an error that stops it, such as code that does not
+compile, hides the findings. Each finding names the file, the line, and the fix. The committed lists are in
 [`RepositoryChecks/`](../../tools/LocalStack.Tools/RepositoryChecks/).
 
 - **File size.** No C# file is longer than 800 lines. `file-size.txt` lists the files that already were, with
@@ -213,14 +216,15 @@ and prints all findings at once. Each finding names the file, the line, and the 
   and every other file without a test.
 - **Suppression ledger.** `suppressions.txt` lists everything that lowers, silences, or switches off a
   diagnostic, by file and rule: pragmas, attributes, Slopwatch comments and baseline entries, warning lists,
-  build switches, generated-code markers, and `.editorconfig` severities and rule options. It also lists an
+  build switches, generated-code file names and headers, and `.editorconfig` severities and rule options. It also lists an
   `.editorconfig` section that is declared twice or matches no file, and a rule that one file suppresses twice.
 - **Comment residue.** A comment carries no plan, task, question, or finding code and no document path. A link
   to upstream source is allowed. A new test name carries no such code; `test-name-codes.txt` lists the old ones.
 - **Feature table.** Each row of the [feature table](../feature-table.md) has a valid state for every backend,
   each note is defined and used, a `Proven` backend names its proof, and each named test exists.
 - **Published tests.** `published-tests.txt` lists the tests of the latest stable release that exist today,
-  with the names they had in the release. Each one exists and runs.
+  with the names they had in the release. Each one exists, runs, and has at least the listed number of argument
+  rows and assertions. Review looks at what the assertions say.
 - **Documentation examples.** Every `csharp` fence compiles against the packages as they are now, except in the
   changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out.
   `<!-- snippet: 13.x -->` does the same for an old example, in the upgrade guide only.
@@ -234,7 +238,8 @@ check fails until the list says so; its message gives the new line. Raising a fi
 the maintainer's decisions ([approval rules](../../AGENTS.md#autonomy-and-approval)). A pull request that raises the
 test infrastructure ceiling gives the reason.
 
-A published test that is renamed or moved keeps its line: write the new name first and the old one after a TAB.
+A published test that is renamed or moved keeps its line: write the new name first and the old one in the last field.
+Fields are separated by TAB.
 After a stable release, the list is built again from the tests of the new tag.
 
 An example may use the names that [`SnippetCompiler`](../../tools/LocalStack.Tools/RepositoryChecks/Snippets/SnippetCompiler.cs)
