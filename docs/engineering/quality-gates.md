@@ -113,8 +113,9 @@ files and the root `LICENSE` change, it runs `check-repository` and nothing else
 - **Test report** publishes the results per operating system. For Linux it also checks that the
   legacy suite ran on every target framework.
 - **CI result** passes when every job that the change needs passed. It is the only check that a branch
-  rule needs to require. GitHub cancels a job that gets no macOS runner; the result then passes with a
-  warning, and the macOS tests must run on a Mac or in a rerun before the merge.
+  rule needs to require. When GitHub has no runner for the macOS job, the result passes with a warning,
+  and the macOS tests must run on a Mac or in a rerun before the merge. A macOS job that started and did
+  not finish fails the result.
 - **Trusted current and legacy runtime evidence** runs on trusted revisions only
   ([routes](../CONFIGURATION.md#shared-runtime-validation-and-trusted-ci)).
 
