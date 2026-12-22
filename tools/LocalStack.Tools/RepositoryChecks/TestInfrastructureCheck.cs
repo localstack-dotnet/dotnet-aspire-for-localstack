@@ -22,7 +22,7 @@ internal static class TestInfrastructureCheck
         if (lines > limit)
         {
             yield return new Finding(ceiling.Path, entry.Line,
-                $"Test infrastructure: {lines} lines, the ceiling is {limit}. Delete fixture or helper code that no test needs; only the maintainer raises the ceiling.");
+                $"Test infrastructure: {lines} lines, the ceiling is {limit}. Delete fixture or helper code that no test needs, or raise the ceiling and give the reason in the pull request.");
         }
         else if (lines < limit - Slack)
         {
