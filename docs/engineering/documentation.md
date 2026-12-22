@@ -35,6 +35,8 @@ Documentation is part of the change, not follow-up work. Aspire Hosting's docume
 - **`localstack-dotnet/localstack-internal`** (private) holds dated research, design and implementation plans, handoffs, and roadmap snapshots under `products/aspire-hosting/`, with an `inventory.md`. Add new evidence there, under that repository's ingestion policy, in the same working session as the change it supports. Archived text is evidence: it is never current policy, open work, or approval.
 - **`localstack-dotnet/.github`** holds the [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) and the organization roadmap. When a workstream starts, lands, or is deferred, update the roadmap in a companion pull request.
 
+Pushing to or opening a pull request in a companion repository follows the same approval rule as this one.
+
 At session close, [check all three repositories](workflow.md#close-a-work-session) for uncommitted or unpushed documentation and checkouts left on merged branches.
 
 Canon here cites private evidence by date and title, for example: internal evidence, 2026-10-16, "Aspire/AWS evolution research". Evidence that was public before 2026-11-05 may instead be cited by a permalink pinned to its last public revision. Never link a private repository path from canon, and never move a fact that canon needs into the private archive.
@@ -50,7 +52,7 @@ Canon here cites private evidence by date and title, for example: internal evide
 
 - Prefer the existing natural owner to a new document.
 - Moving documentation is relocation, not summarization: keep unique claims, dates, commits, measurements, and rejected alternatives in their new owner or in dated evidence before deleting the old text.
-- References point one way: documents may cite code, but code never cites a document. Comments, XML docs, project files, and workflows explain the current state on their own, without a spec, plan, phase, task code, or document path.
+- References point one way: documents may cite code, but code never cites a document. Comments, XML docs, project files, and workflows explain the current state on their own, without a spec, plan, phase, task code, or document path. A message to a user may name a guide.
 - A sentence that must change when a task ends belongs in the roadmap or a handoff, not here.
 - Write short, plain sentences. Describe the current state, not its history. Keep a table cell to a phrase; a paragraph belongs below the table.
 - Write for the reader who needs the fact. Explain consumer-visible behavior and

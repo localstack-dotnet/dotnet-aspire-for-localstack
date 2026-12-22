@@ -170,8 +170,9 @@ authenticated runtime pair provide different evidence.
   [testing style](testing-style.md). A passing LocalStack pair establishes the LocalStack
   baseline.
 
-**AWS 17.0 acceptance requirement, pending CI implementation:** run Floci AWS
-alongside legacy LocalStack on the secret-free PR path. Qualify current LocalStack
+**AWS 17.0 acceptance requirement:** Floci AWS tests run alongside legacy LocalStack
+on the secret-free PR path. A comparison of the scenarios that the three profiles share is
+still missing. Qualify current LocalStack
 through trusted runs. Stable requires all three profiles at the candidate revision
 on both targets. Compare shared scenario identities and assertions; keep distinct
 activation and startup behavior in backend-specific cases. A missing or failing

@@ -28,6 +28,6 @@ maintainer has dropped it.
 
 - Every design, plan and brief starts with the bold sentence above, word for word, and names the rows
   of the feature table it serves.
-- Work that serves no row starts only when the maintainer decides so.
+- A new capability that serves no row starts only when the maintainer decides so.
 - What a plan leaves out or postpones is written in it.
 - Only the maintainer changes this page.

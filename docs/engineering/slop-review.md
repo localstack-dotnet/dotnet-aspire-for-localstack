@@ -65,7 +65,7 @@ a check lie, **M** costs maintainability, **L** is noise.
 | T03 | An assertion that reports only `false`, or checks presence instead of the outcome | M |
 | T04 | A test that repeats what another test, the compiler, or a baseline already checks | M |
 | T05 | A result decided by elapsed time instead of an event | H |
-| T06 | A test of private shape, of upstream behavior, or of a case no caller can produce | L |
+| T06 | A test of private shape, of a case no caller can produce, or of upstream behavior that no workaround here relies on | L |
 | T07 | A copied arrangement instead of a shared builder operation | M |
 | T08 | A test of a test helper that could not silently give a wrong result | M |
 
@@ -76,7 +76,7 @@ a check lie, **M** costs maintainability, **L** is noise.
 | B01 | A framework list, version, or branch name copied from the file that owns it | M |
 | B02 | Runner setup repeated instead of the shared composite action | M |
 | B03 | A hand-written setup step beside a supported tool or SDK mechanism | M |
-| B04 | A project given a role it does not have, with a switch to silence the effect | M |
+| B04 | A project given a role it does not have, with a switch to silence the effect, such as `IsAspireHost` on a test project plus `ASPIRE_SUPPRESS_CLI_RUN_HOOK` | M |
 | B05 | The same metadata repeated on every item instead of one shared default | L |
 | D01 | A rule or fact written in a second place | M |
 | D02 | A comment that restates the code, tells its history, or carries a plan, task, or question code | L |
@@ -137,9 +137,11 @@ The project lead owns this pass and reports how much the tests grew and why.
 
 Tests are pruned under these rules:
 
-- **Published tests stay.** A test that is in the latest published release tag is outside this
-  pass, and so is the infrastructure it uses. That another test catches the same defect is
-  no reason to remove it. Only the maintainer decides about one.
+- **Published tests stay.** A test that is in the latest stable release tag is outside this
+  pass, and so is the infrastructure it uses; previews do not count as a release. A published
+  test that was moved, renamed, split, or merged since then is still published: trace it with
+  Git history, and treat it as published when unsure. That another test catches the same
+  defect is no reason to remove it. Only the maintainer decides about one.
 - **Newer tests are pruned without asking.** One goes when it protects nothing that
   [testing style](testing-style.md#1-a-test-protects-the-product) names. The pull request names it, the defect it
   caught, and what catches that defect now.
@@ -155,7 +157,8 @@ Fix the code first. When rules conflict or a tool is wrong, use the narrowest su
 - It names the rule and its reason, and the reason is true for the code beside it.
 - It uses one mechanism per rule and file.
 - It names the condition that removes it, and goes when that condition holds.
-- The pull request lists each new one, with the exact diagnostic and the affected scope.
+- The maintainer approves each new one. The pull request lists it, with the exact diagnostic and the
+  affected scope.
 
 A change that skips or weakens a test, lowers a repository requirement, or alters publication
 trust follows the [approval rules](../../AGENTS.md#autonomy-and-approval).

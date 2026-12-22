@@ -6,7 +6,7 @@ it does not approve scope, exceptions, findings, or publication.
 ## Scope and review a change
 
 State the consumer behavior or engineering problem, the row of the
-[feature table](../feature-table.md) it serves, the proposed boundaries, and the
+[feature table](../feature-table.md) it serves or why it serves none, the proposed boundaries, and the
 evidence the PR supplies. Keep unrelated cleanup out of the diff. Update the owner of any
 fact the change affects. See [documentation ownership](documentation.md).
 

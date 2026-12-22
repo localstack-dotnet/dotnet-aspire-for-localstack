@@ -8,7 +8,7 @@ Operating rules for agents working in this repository.
 
 [The vision](docs/VISION.md) owns this sentence, and the [feature table](docs/feature-table.md) says what is proven and what is missing. Every design, plan, and brief starts from both.
 
-The repository builds two packages: `LocalStack.Aspire.Hosting` for AWS and `LocalStack.Aspire.Hosting.Azure` for Azure. Each works with LocalStack and Floci. They must stay compatible with Aspire's hosting APIs, the official `Aspire.Hosting.AWS` and `Aspire.Hosting.Azure`, the SDKs' endpoint conventions, and the environment variables LocalStack.Client reads. A change that compiles and passes tests but breaks one of those is still a defect.
+The repository builds two packages: `LocalStack.Aspire.Hosting` for AWS and `LocalStack.Aspire.Hosting.Azure` for Azure. Each has a LocalStack and a Floci backend; the feature table says what works on which. They must stay compatible with Aspire's hosting APIs, the official `Aspire.Hosting.AWS` and `Aspire.Hosting.Azure`, the SDKs' endpoint conventions, and the environment variables LocalStack.Client reads. A change that compiles and passes tests but breaks one of those is still a defect.
 
 ## Autonomy And Approval
 
@@ -21,7 +21,9 @@ The maintainer decides only the actions below. When you reach one, keep working 
 - Any command against real AWS or Azure, or with real cloud credentials.
 - Repository or organization settings, secrets, workflow permissions, and publication trust.
 - Posting outside the `localstack-dotnet` organization: upstream issues, pull requests, and comments.
-- Removing or weakening a test that shipped in a published release.
+- Removing, merging, skipping, or weakening a test that shipped in a [published release](docs/engineering/slop-review.md#gardening).
+- A new suppression, or raising a limit that a repository check enforces.
+- Changing `docs/VISION.md`.
 - A public API or user-visible behavior that the accepted specification does not cover, a consumer dependency floor, or dropping scope from a release.
 - Changing this section.
 

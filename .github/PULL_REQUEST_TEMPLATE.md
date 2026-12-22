@@ -26,7 +26,7 @@ Provide a clear and concise description of the changes.
 
 ## 🎯 Product
 
-- Row of the [feature table](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/blob/master/docs/feature-table.md) this serves:
+- Row of the [feature table](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/blob/master/docs/feature-table.md) this serves, or "none" and why:
 - [ ] The public API is unchanged, or the change is deliberate and described below
 - [ ] With the emulator on, no caller can silently reach the real cloud
 
