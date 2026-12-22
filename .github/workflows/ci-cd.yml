@@ -167,7 +167,9 @@ jobs:
             core.exportVariable('ACTIONS_RESULTS_URL', process.env['ACTIONS_RESULTS_URL']);
             core.exportVariable('TUNIT_ARTIFACT_RETENTION_DAYS', '7');
 
+      # Takes up to 12 minutes. Without a limit, a run that hangs outside the tests blocks the job for hours and loses its log.
       - name: "Run Unit Tests"
+        timeout-minutes: 30
         run: dotnet tools/localstack-tool.cs -- run-unit "${{ env.BASE_TEST_RESULTS_DIR }}/unit"
 
       - name: "Run secret-free Floci Azure integration suite"
