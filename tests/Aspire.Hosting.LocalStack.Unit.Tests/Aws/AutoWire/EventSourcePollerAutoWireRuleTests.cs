@@ -238,21 +238,21 @@ public class EventSourcePollerAutoWireRuleTests
     [Test]
     [Arguments(AwsUpstreamTypes.SqsEventSourceResource, "CreateSQSEventConfig", "SQS_EVENTSOURCE_CONFIG")]
     [Arguments(AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "CreateDynamoDBStreamsEventConfig", "DYNAMODB_STREAMS_EVENTSOURCE_CONFIG")]
-    public async Task Poller_Config_Loses_Only_The_Profile_Of_The_Lambda_Function(string pollerType, string upstreamWriter, string configKey)
+    public async Task Poller_Config_Loses_Only_The_Profile_And_Region_Of_The_Lambda_Function(string pollerType, string upstreamWriter, string configKey)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
         var poller = AddPoller(builder, pollerType, "poller");
-        var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.EUCentral1);
-        var withoutProfile = WriteUpstreamConfig();
-        awsConfig.WithProfile("synthetic-profile");
-        var withProfile = WriteUpstreamConfig();
-        builder.CreateResourceBuilder(poller).WithEnvironment(configKey, withProfile);
+        var awsConfig = builder.AddAWSSDKConfig();
+        var withoutIdentity = WriteUpstreamConfig();
+        awsConfig.WithProfile("synthetic-profile").WithRegion(Amazon.RegionEndpoint.EUCentral1);
+        var withIdentity = WriteUpstreamConfig();
+        builder.CreateResourceBuilder(poller).WithEnvironment(configKey, withIdentity);
 
         var variables = await StartAndEvaluateAsync(builder, localStack, poller);
 
-        await Assert.That(withProfile).Contains("synthetic-profile");
-        await Assert.That(variables[configKey]).IsEqualTo(withoutProfile);
+        await Assert.That(withIdentity).Contains("synthetic-profile").And.Contains("eu-central-1");
+        await Assert.That(variables[configKey]).IsEqualTo(withoutIdentity);
 
         // The AWS integration's own writer, so a changed format fails here.
         string WriteUpstreamConfig() => (string)poller.GetType().GetMethod(upstreamWriter, BindingFlags.Static | BindingFlags.NonPublic)!

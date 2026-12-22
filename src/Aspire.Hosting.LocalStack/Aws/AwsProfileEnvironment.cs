@@ -21,11 +21,12 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
             variables[key] = string.Empty;
         }
 
-        // A value in the model is the workload's own choice.
-        foreach (var key in inheritedNames.Where(name =>
-            AwsSdkSettings.IsSameConfigurationKey(name, AwsSdkSettings.IgnoreConfiguredEndpointUrlsConfig)))
+        // A value in the model is the workload's own choice. Every inherited spelling gets it, because they are one key for the process.
+        var ignoresEndpoints = variables.FirstOrDefault(static variable => IsIgnoreEndpointsKey(variable.Key)).Value
+            ?? bool.FalseString.ToLowerInvariant();
+        foreach (var key in inheritedNames.Where(IsIgnoreEndpointsKey))
         {
-            variables.TryAdd(key, bool.FalseString.ToLowerInvariant());
+            variables[key] = ignoresEndpoints;
         }
 
         variables[AwsSdkSettings.Profile] = string.Empty;
@@ -45,6 +46,9 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
 
     private bool IsProfileKey(string key) =>
         (IgnoresNativeKeyCase && string.Equals(key, AwsSdkSettings.Profile, StringComparison.OrdinalIgnoreCase)) || IsConfigurationKey(key);
+
+    private static bool IsIgnoreEndpointsKey(string key) =>
+        AwsSdkSettings.IsSameConfigurationKey(key, AwsSdkSettings.IgnoreConfiguredEndpointUrlsConfig);
 
     /// <summary>Whether .NET configuration takes a profile from the key.</summary>
     /// <remarks>NETCore.Setup binds both the current and legacy configuration keys to AWSOptions.Profile.</remarks>

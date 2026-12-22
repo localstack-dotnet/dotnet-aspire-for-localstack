@@ -40,22 +40,22 @@ internal sealed class EventSourcePollerAutoWireRule : IAwsAutoWireRule
             variables[AwsSdkSettings.Region] = identity.Region;
             variables[AwsSdkSettings.DefaultRegion] = identity.Region;
             profiles.Mask(variables);
-            RemoveProfile(variables, dynamoDbStreams
+            RemoveFunctionIdentity(variables, dynamoDbStreams
                 ? AwsUpstreamTypes.DynamoDbStreamsEventSourceConfig
                 : AwsUpstreamTypes.SqsEventSourceConfig);
         });
     }
 
     /// <summary>
-    /// Aspire.Hosting.AWS copies the profile of the Lambda function's AWS SDK configuration into this list of
-    /// <c>Key=Value</c> entries. The poller resolves it in code, ahead of the credential variables.
+    /// Aspire.Hosting.AWS copies the profile and region of the Lambda function's AWS SDK configuration into this list of
+    /// <c>Key=Value</c> entries. The poller sets both in code, and the profile wins over the credential variables.
     /// </summary>
-    private static void RemoveProfile(Dictionary<string, object> variables, string configKey)
+    private static void RemoveFunctionIdentity(Dictionary<string, object> variables, string configKey)
     {
         if (variables.GetValueOrDefault(configKey) is string config)
         {
             variables[configKey] = string.Join(',', config.Split(',').Where(entry =>
-                !string.Equals(entry.Split('=')[0].Trim(), "Profile", StringComparison.OrdinalIgnoreCase)));
+                entry.Split('=')[0].Trim() is not ("Profile" or "Region")));
         }
     }
 }

@@ -55,7 +55,7 @@ internal static class AwsConnectionSettings
                 throw new ArgumentOutOfRangeException(nameof(style), style, "The connection style is not a defined value.");
         }
 
-        WriteIdentity(context, emulator.Identity, profiles);
+        await WriteIdentityAsync(context, emulator.Identity, profiles).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -66,7 +66,7 @@ internal static class AwsConnectionSettings
         AwsProfileEnvironment profiles)
     {
         await RejectForeignCredentialsAsync(context, emulator, style: null).ConfigureAwait(false);
-        WriteIdentity(context, emulator.Identity, profiles);
+        await WriteIdentityAsync(context, emulator.Identity, profiles).ConfigureAwait(false);
     }
 
     private static void WriteLocalStackClient(Dictionary<string, object> variables, IAwsEmulatorBackend emulator)
@@ -109,7 +109,7 @@ internal static class AwsConnectionSettings
     internal static void KeepEndpointsInForce(Dictionary<string, object> variables) =>
         variables[AwsSdkSettings.IgnoreConfiguredEndpointUrls] = bool.FalseString.ToLowerInvariant();
 
-    private static void WriteIdentity(EnvironmentCallbackContext context, AwsEmulatorIdentity identity, AwsProfileEnvironment profiles)
+    private static async Task WriteIdentityAsync(EnvironmentCallbackContext context, AwsEmulatorIdentity identity, AwsProfileEnvironment profiles)
     {
         var variables = context.EnvironmentVariables;
         var inheritsAppHostEnvironment = InheritsAppHostEnvironment(context.Resource);
@@ -136,7 +136,14 @@ internal static class AwsConnectionSettings
         variables[AwsSdkSettings.Ec2MetadataDisabled] = bool.TrueString.ToLowerInvariant();
 
         // A workload without the emulator endpoint may have its own. Its explicit choice to ignore endpoints stays.
-        if (IgnoreEndpointSpellings(variables, IgnoresKeyCase(context, profiles)).All(key => variables.GetValueOrDefault(key) is null))
+        // Aspire drops a setting that resolves to null, and an inherited value would then take its place.
+        var choosesItself = false;
+        foreach (var key in IgnoreEndpointSpellings(variables, IgnoresKeyCase(context, profiles)))
+        {
+            choosesItself |= variables.TryGetValue(key, out var value) && await ResolveAsync(context, value).ConfigureAwait(false) is not null;
+        }
+
+        if (!choosesItself)
         {
             KeepEndpointsInForce(variables);
         }
