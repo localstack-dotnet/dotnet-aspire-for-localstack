@@ -304,6 +304,75 @@ public sealed class LocalStackAtsExportTests
         await Assert.That(() => TryLocalStackWithReference(project, null!)).ThrowsExactly<ArgumentNullException>();
     }
 
+    [Test]
+    public async Task Ats_Export_Surface_Matches_Expected_Types_Methods_And_Ignores()
+    {
+        var assembly = typeof(LocalStackResource).Assembly;
+        var allTypes = assembly.GetTypes();
+
+        var exportedTypes = allTypes
+            .Where(static type => type.GetCustomAttribute<AspireExportAttribute>() is not null)
+            .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+            .ToArray();
+        await Assert.That(exportedTypes).IsEquivalentTo([typeof(FlociAwsResource), typeof(LocalStackResource)], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+
+        var resourceExport = typeof(LocalStackResource).GetCustomAttribute<AspireExportAttribute>();
+        await Assert.That(resourceExport).IsNotNull();
+        await Assert.That(resourceExport!.ExposeProperties).IsTrue();
+        await Assert.That(resourceExport.ExposeMethods).IsFalse();
+
+        var resourceProperties = typeof(LocalStackResource)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Select(static property => property.Name)
+            .OrderBy(static name => name, StringComparer.Ordinal)
+            .ToArray();
+        await Assert.That(resourceProperties).IsEquivalentTo(["IsEnabled", "PrimaryEndpoint"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+
+        var dtoTypes = allTypes
+            .Where(static type => type.GetCustomAttribute<AspireDtoAttribute>() is not null)
+            .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+            .ToArray();
+        await Assert.That(dtoTypes).IsEquivalentTo([typeof(FlociAwsOptions), typeof(LocalStackOptions)], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+
+        var exportedMethods = allTypes
+            .SelectMany(static type => type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(static method => method.GetCustomAttribute<AspireExportAttribute>() is not null)
+            .Select(static method => $"{method.DeclaringType!.Name}.{method.Name}:{method.GetCustomAttribute<AspireExportAttribute>()!.Id ?? "<convention>"}")
+            .OrderBy(static entry => entry, StringComparer.Ordinal)
+            .ToArray();
+        await Assert.That(exportedMethods).IsEquivalentTo(
+        [
+            "AwsConnectionStyleExtensions.WithAwsConnectionStyle:<convention>",
+            "FlociAwsResourceBuilderExtensions.AddFlociForAwsForPolyglot:addFlociForAws",
+            "FlociAwsResourceBuilderExtensions.WithDataVolume:withFlociDataVolume",
+            "FlociAwsResourceBuilderExtensions.WithDockerSocket:withFlociDockerSocket",
+            "FlociAwsResourceBuilderExtensions.WithEagerServices:withFlociEagerServices",
+            "FlociAwsResourceBuilderExtensions.WithLogLevel:withFlociLogLevel",
+            "FlociAwsResourceBuilderExtensions.WithReference:withFlociAwsSdkConfigReference",
+            "LocalStackResourceBuilderExtensions.AddLocalStackForPolyglot:addLocalStack",
+            "LocalStackResourceBuilderExtensions.WithAuthToken:<convention>",
+            "LocalStackResourceBuilderExtensions.WithDockerSocket:<convention>",
+            "LocalStackResourceBuilderExtensions.WithEagerServices:<convention>",
+            "LocalStackResourceBuilderExtensions.WithLegacyRuntime:<convention>",
+            "LocalStackResourceBuilderExtensions.WithLogLevel:<convention>",
+            "LocalStackResourceBuilderExtensions.WithReference:withAWSSDKConfigReference",
+        ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+
+        var ignoredMethods = allTypes
+            .SelectMany(static type => type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Where(static method => method.GetCustomAttribute<AspireExportIgnoreAttribute>() is not null)
+            .Select(static method => $"{method.DeclaringType!.Name}.{method.Name}({string.Join(',', method.GetParameters().Select(static p => p.Name))})")
+            .OrderBy(static entry => entry, StringComparer.Ordinal)
+            .ToArray();
+        await Assert.That(ignoredMethods).IsEquivalentTo(
+        [
+            "FlociAwsResourceBuilderExtensions.AddFlociForAws(builder,name,configure)",
+            "FlociAwsResourceBuilderExtensions.WithReference(builder,emulator)",
+            "LocalStackResourceBuilderExtensions.AddLocalStack(builder,name,configure)",
+            "LocalStackResourceBuilderExtensions.WithReference(builder,emulator)",
+        ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+    }
+
     private static void ConfigureBoundLocalStackOptions(IDistributedApplicationBuilder builder, bool enabled = true)
     {
         builder.Configuration["Aspire:Hosting:LocalStack:Enabled"] = enabled ? "true" : "false";
