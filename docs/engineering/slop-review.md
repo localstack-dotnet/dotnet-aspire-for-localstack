@@ -1,51 +1,124 @@
 # Slop review
 
-Slop makes a diff harder to trust or maintain without earning that cost. It can look
-plausible and pass a build. Review the effect of the change and ask for evidence that
-would expose an incorrect result. Deliberate debt has a named trade-off, owner, and
-closing condition; an unnecessary or unproven hunk is not debt just because it passes.
+Date: 2026-12-22
 
-## Catalogue
+What slop means here, how to recognize it, and the checklist every change and every review
+applies. [Coding style](coding-style.md) and [testing style](testing-style.md) say how to write
+code and tests; this page says how to recognize what should not have been written.
 
-| Signal in the diff | Evidence of a correction |
-| --- | --- |
-| Target framework lists copied into workflows or the tool | Change the owning MSBuild value in a scratch run and show that consumers follow the evaluated list. |
-| A concrete release branch name wired into multiple conditions | Route by the declared release convention and check representative matching and excluded refs against the intended trust boundary. |
-| The same runner setup repeated across workflows | Use the shared composite setup and verify each affected caller still receives its prerequisites. |
-| A hand-written Aspire CLI setup step alongside a supported manifest or SDK mechanism | Use the declared tool and standard setup path. Show a cold build reaches the supported install or discovery path. If it fails, reproduce the failure before proposing a workaround. |
-| A test project declared as an AppHost through `IsAspireHost`, then using `ASPIRE_SUPPRESS_CLI_RUN_HOOK` to silence the resulting hook | Use a fixture whose role matches its purpose. Verify MSBuild's evaluated role, the affected build, and the lifecycle behavior the test exercises. |
-| A block of the same attributes repeated on every `ProjectReference` | Determine which metadata is required. Apply common defaults at the owning scope and compare evaluated items and affected build outputs. |
-| A test repeats what another test, the compiler, or an API baseline already checks | For a new test: break the behavior once and name the check that fails. If another one fails too, leave the new test out. |
-| A plan, task, or question code in a comment or test name | Say the reason itself, in words a reader without the plan understands. |
-| Tests disappear with no explanation or an assertion stops checking the outcome | Account for each test by name, show the surviving assertion or replacement execution, and follow the review and approval rules in [workflow](workflow.md#scope-and-review-a-change). |
-| An error is swallowed, a fallback hides failed routing, or cancellation is discarded | Show a failure or cancellation reaching its caller and verify that the disallowed side effect never occurs. |
-| A new abstraction or public claim has no caller, observable contract, or evidence | Trace it to a real use case and show the exercised behavior. Remove it if it adds no behavior or information. |
-| A chain of helpers hides policy, or a new layer has nothing to vary | Find the concept that needs a named contract, or remove the layer that serves no caller. See [coding style](coding-style.md). |
-| Unowned background work, or null-forgiving without a proven invariant | Identify the operation owner and fault path, or establish the null guarantee at the owning boundary. |
-| A test copies the implementation's output or waits a fixed interval for success | Use an independent expected result and an observable condition. Show that a meaningful negative case fails as intended. |
-| Repeated rules in prose or configuration, or comments that only describe the implementation line by line | Link to the fact owner and use comments to explain an invariant or a reason the code cannot express. Public XML summaries describe the consumer contract. |
+## Definition
+
+**Slop** is code, a test, configuration, or prose that costs more to check and maintain than it
+gives. It compiles, passes the checks, and looks plausible, yet at least one of these is true:
+
+- **Removable:** deleting or simplifying it loses no behavior and no information.
+- **Unrequested:** no stated purpose of the change needs it.
+- **Out of place:** it ignores an existing API, seam, convention, or rule.
+- **Unproven:** no check would fail if it were wrong, or its author cannot explain it.
+
+Every merged line needs someone who can vouch for it. Slop is not debt: debt is a deliberate
+trade-off with a name, an owner, and a closing condition.
 
 ## Not slop here
 
-Explicit per-backend expectations, a reference-specific metadata override with a real build
-effect, and a migration adapter that protects an existing caller can each earn their place.
-When an upstream public extension point is missing, a narrow hack is justified only
-if it meets all four [level 4 deviation conditions](workflow.md#handle-deviations).
+- A test that shipped in a published release ([gardening](#gardening)).
+- Explicit expectations per backend, where the product code or the emulator differs.
+- A metadata override on one reference that has a real effect on the build.
+- A migration adapter that protects an existing caller.
+- A narrow workaround at an upstream boundary that meets all four
+  [level 4 deviation conditions](workflow.md#handle-deviations).
+- A suppression that follows the [suppression policy](#suppression-policy).
+
+## Catalog
+
+Reviews and findings cite these IDs. Severity follows impact: **H** hides wrong behavior or makes
+a check lie, **M** costs maintainability, **L** is noise.
+
+### Code
+
+| ID | Pattern | Severity |
+| --- | --- | --- |
+| C01 | A second way to do what an existing API, seam, or framework mechanism already does | M |
+| C02 | A near copy of a helper or rule in another backend or feature | M |
+| C03 | An interface, factory, option, or layer with no caller that needs it | M |
+| C04 | A wrapper that renames a call and adds no rule | L |
+| C05 | A chain of private helpers that hides a rule or threads state | M |
+| C06 | An error that is caught and ignored, or turned into a default | H |
+| C07 | A fallback that makes failed routing look like success | H |
+| C08 | A workload that can reach the real cloud without anyone being told | H |
+| C09 | Cancellation that is dropped, or `CancellationToken.None` without a reason | M |
+| C10 | Background work, a process, or a disposable without a named owner | H |
+| C11 | A null-forgiving `!` without a stated guarantee | M |
+| C12 | A guard on something the types already prove, or no guard at a public boundary | L / H |
+| C13 | An option, feature, or rewrite that the change did not ask for | M |
+| C14 | Dead code, or what an abandoned approach left behind | M |
+| C15 | A rule value or key repeated instead of one named owner | M |
+| C16 | A claim, setting, or number that nobody checked | H |
+| C17 | A suppression that hides a valid finding, or no longer suppresses anything | H |
+
+### Tests
+
+| ID | Pattern | Severity |
+| --- | --- | --- |
+| T01 | An expected value copied from the output of the code under test | H |
+| T02 | A test weakened, skipped, or removed to make a run green | H |
+| T03 | An assertion that reports only `false`, or checks presence instead of the outcome | M |
+| T04 | A test that repeats what another test, the compiler, or a baseline already checks | M |
+| T05 | A result decided by elapsed time instead of an event | H |
+| T06 | A test of private shape, of upstream behavior, or of a case no caller can produce | L |
+| T07 | A copied arrangement instead of a shared builder operation | M |
+| T08 | A test of a test helper that could not silently give a wrong result | M |
+
+### Build, CI, and prose
+
+| ID | Pattern | Severity |
+| --- | --- | --- |
+| B01 | A framework list, version, or branch name copied from the file that owns it | M |
+| B02 | Runner setup repeated instead of the shared composite action | M |
+| B03 | A hand-written setup step beside a supported tool or SDK mechanism | M |
+| B04 | A project given a role it does not have, with a switch to silence the effect | M |
+| B05 | The same metadata repeated on every item instead of one shared default | L |
+| D01 | A rule or fact written in a second place | M |
+| D02 | A comment that restates the code, tells its history, or carries a plan, task, or question code | L |
+| D03 | An XML summary that only repeats the member's name | L |
+| D04 | Filler in a commit, a pull request, or a document | L |
 
 ## Rubric
 
-1. **Purpose.** Trace the hunk to the PR's stated behavior or evidence. A helper or
-   abstraction should carry an invariant, a needed seam, or a consumer contract.
-2. **Ownership.** Trace each value and rule to its owning declaration. Check existing
-   code and documented framework mechanisms before accepting a parallel path.
-3. **Correctness.** Follow the success, failure, cancellation, and cleanup paths. Check
-   scope when state can reach another resource or workload.
-4. **Evidence.** Identify the assertion, evaluated setting, or consumer run that would
-   fail if the change were wrong. Look for disappearing tests, missing case totals, and
-   diagnostics hidden by catch blocks, skips, or suppressions.
-5. **Restraint.** Ask what in this diff could go before it merges. A finding that asks for
-   one more guard or test names the realistic failure it prevents. A diff that removes or
-   weakens a test follows the [gardening](#gardening) rules.
+Apply it after the checks are green, and do not repeat what they already report. Each item
+passes, fails, or does not apply. A failure names its reason.
+
+### Code
+
+- **R1. It earns its place.** Deleting or simplifying it would lose behavior or information.
+- **R2. One way per concern.** Aspire, the base class library, and existing seams were checked first.
+- **R3. Every interface and option has a caller** that substitutes it or sets it.
+- **R4. Guard at boundaries, trust the types inside.**
+- **R5. No hidden error and no silent fallback.** A degraded path is visible to the caller.
+- **R6. Isolation holds.** With the emulator on, the change opens no silent way to the real cloud,
+  and state meant for one resource does not reach another.
+- **R7. Success, failure, cancellation, and cleanup** were each followed to their end, and
+  everything started has an owner.
+- **R8. One owner per value and rule.**
+- **R9. Comments say why, in the present tense,** and stand on their own.
+- **R10. Scope.** Every hunk serves the stated purpose.
+- **R11. Suppressions follow the policy below.**
+
+### Tests
+
+- **V1. It protects something** that [testing style](testing-style.md#1-a-test-protects-the-product) names.
+- **V2. It fails when the change is reverted,** for the asserted reason.
+- **V3. The expected result comes from the contract,** not from our own output.
+- **V4. A failure says what was seen:** the resource, the backend, and the value.
+- **V5. The event decides, never the clock.**
+- **V6. Existing assertions are not weakened** without evidence that the old expectation was wrong.
+- **V7. The case can happen** through the public contract.
+
+### What can be deleted?
+
+Every review answers this for the code, tests, configuration, and prose in the diff. A finding that
+asks for one more guard or test names the realistic failure it prevents. A diff that removes or
+weakens a test follows the [gardening](#gardening) rules.
 
 ## Gardening
 
@@ -77,27 +150,23 @@ Tests are pruned under these rules:
 
 ## Suppression policy
 
-Fix the code or configuration when the rule found a real issue. When rules conflict or a
-tool reports a false positive, show the exact diagnostic and affected scope. Use the
-narrowest effective suppression through a single mechanism. Record the rule, rationale,
-evidence, and review decision in the PR. Keep a durable reason near the suppression or in
-its owning configuration. State the condition that permits removal and remove the
-suppression once that condition holds.
+Fix the code first. When rules conflict or a tool is wrong, use the narrowest suppression:
 
-Slopwatch checks its own patterns and baseline; the compiler and analyzers check the
-diagnostics enabled for each path. Review enforces the rest of the rubric and the
-scope and reason of each suppression. There is no separate suppression ledger test.
+- It names the rule and its reason, and the reason is true for the code beside it.
+- It uses one mechanism per rule and file.
+- It names the condition that removes it, and goes when that condition holds.
+- The pull request lists each new one, with the exact diagnostic and the affected scope.
 
-Changes that skip or weaken tests, lower a repository requirement, or alter publication
-trust follow the [approval rules](../../AGENTS.md#autonomy-and-approval). For a temporary
-workaround, apply the [deviation rules](workflow.md#handle-deviations).
+A change that skips or weakens a test, lowers a repository requirement, or alters publication
+trust follows the [approval rules](../../AGENTS.md#autonomy-and-approval).
 
 ## Apply the rubric to the diff
 
-Read the complete diff, including deletions, project metadata, CI conditions, and prose.
-Run the scanner where called for by the [quality gates](quality-gates.md#run-slopwatch-for-code-changes)
-and inspect its findings. Check the rubric directly for failures a scanner cannot detect,
-including missing evidence and a rule defined in two places. Report each finding at the
-affected file and line, explain its impact, and request the smallest correction that proves
-the intended behavior. Follow the [findings rule](workflow.md#record-findings) for any
-finding left open.
+1. Read the complete diff before its description: deletions, project files, CI conditions, and prose
+   included.
+2. For a design, plan, or feature, compare it with the [vision](../VISION.md) first: which rows of the
+   [feature table](../feature-table.md) it serves, and what it leaves out without saying so.
+3. Report each finding at its file and line, with its ID, its impact, and the smallest correction.
+4. Record a finding that stays open ([findings](workflow.md#record-findings)).
+
+A scanner checks only its own patterns. Review covers the rest.

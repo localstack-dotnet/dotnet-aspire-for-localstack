@@ -110,8 +110,10 @@ frameworks or processes. Prefer independent resources over a shared lock. Use th
   competing sentinel where precedence is the subject. If a fixture must change
   process-wide state, scope it, prevent conflicting tests from overlapping, and
   restore it in teardown.
-- Wait for observable readiness and outcomes, with a bounded hang guard. If elapsed
-  time is the behavior under test, drive it through an owned clock where possible.
+- The event decides the result, never the clock. Wait for observable readiness and outcomes.
+  Every other upper bound is a hang guard: only a hang reaches it, and it decides nothing.
+  If elapsed time is the behavior under test, drive it through a clock the test owns.
+  A helper's deadline stays above the bound it wraps, so the named failure is the one reported.
   Capture diagnostics on failure. When a selected live case lacks a prerequisite,
   report an actionable failure or missing evidence; never count it as verified.
 
@@ -168,8 +170,8 @@ which runs on every supported operating system.
 - No test that depends on another test's state, a developer's environment, fixed sleeps
   for readiness, or a live cloud account.
 - No retry, quarantine, skip, or larger timeout just to make a flaky test green. Find the
-  race or the wrong wait. An intentional coverage change follows the
-  [root approval rules](../../AGENTS.md#autonomy-and-approval).
+  race or the wrong wait. Record a red result before you run it again. An intentional coverage
+  change follows the [root approval rules](../../AGENTS.md#autonomy-and-approval).
 - No assertion on private implementation shape, upstream internals, or framework behavior
   unless it is evidence for our own contract. Do not auto-accept snapshots or treat a
   present resource, successful exit, or non-empty payload as proof of a particular outcome.
@@ -185,9 +187,12 @@ the assertion is meant to detect, such as reversing configuration precedence or
 allowing provisioning after rejection, not an unrelated setup step. Characterization
 tests can use the same technique to show that the behavior they preserve matters.
 
-Use an isolated copy for a mutation and rebuild every binary the test actually loads.
-Report the case, target frameworks, changed behavior, and exact assertion failure.
-Repeat on each shipped target the rule affects. A mutant that fails to compile, a
-fixture that cannot start, or a zero-test run is not a behavioral proof. Verify the
-unmodified change passes and no mutation remains in the diff. Review enforces proof
+A proof counts only when:
+
+1. the mutation is made in an isolated copy, and none of it remains in the diff;
+2. the changed code compiles, and every binary the test loads was rebuilt;
+3. the named test fails for the asserted reason, on each shipped target the rule affects;
+4. the run reports a total above zero, and the unmodified change passes.
+
+Report the case, target frameworks, changed behavior, and exact assertion failure. Review enforces proof
 quality; the repository does not require a mutation runner or score.

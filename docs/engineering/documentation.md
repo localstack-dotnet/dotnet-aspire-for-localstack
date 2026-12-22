@@ -50,7 +50,8 @@ Canon here cites private evidence by date and title, for example: internal evide
 
 - Prefer the existing natural owner to a new document.
 - Moving documentation is relocation, not summarization: keep unique claims, dates, commits, measurements, and rejected alternatives in their new owner or in dated evidence before deleting the old text.
-- Code comments and XML docs stand on their own, without reaching for a spec, plan, phase, or file path.
+- References point one way: documents may cite code, but code never cites a document. Comments, XML docs, project files, and workflows explain the current state on their own, without a spec, plan, phase, task code, or document path.
+- A sentence that must change when a task ends belongs in the roadmap or a handoff, not here.
 - Write short, plain sentences. Describe the current state, not its history. Keep a table cell to a phrase; a paragraph belongs below the table.
 - Write for the reader who needs the fact. Explain consumer-visible behavior and
   migration in the README, configuration guide, or changelog as appropriate. Do not
