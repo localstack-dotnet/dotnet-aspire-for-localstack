@@ -13,6 +13,8 @@ internal static class RepositoryCheck
         var files = await ReadFilesAsync(root, cancellationToken).ConfigureAwait(false);
         var inventory = new TestInventory(files);
         CommittedList List(string name) => new(Folder + name, Single(files, Folder + name).Text);
+        var publishedTests = List("published-tests.txt");
+        var release = await ReadReleaseAsync(root, PublishedTestsCheck.ReadTag(publishedTests), cancellationToken).ConfigureAwait(false);
 
         Finding[] findings =
         [
@@ -22,7 +24,9 @@ internal static class RepositoryCheck
             .. SuppressionLedgerCheck.Find(files, List("suppressions.txt")),
             .. CommentResidueCheck.Find(files, inventory, List("test-name-codes.txt")),
             .. FeatureTableCheck.Find(Single(files, FeatureTableCheck.Path), inventory),
-            .. PublishedTestsCheck.Find(inventory, List("published-tests.txt")),
+            .. SwitchedOffTestsCheck.Find(inventory),
+            .. PublishedTestsCheck.Find(release, inventory, publishedTests),
+            .. PublishedTestsCheck.FindNewerRelease(publishedTests, (await ToolApp.GitAsync(root, "tag", "--list").ConfigureAwait(false)).Split('\n', StringSplitOptions.TrimEntries)),
             .. await FindInSnippetsAsync(root, files, cancellationToken).ConfigureAwait(false),
         ];
         foreach (var finding in findings)
@@ -73,6 +77,25 @@ internal static class RepositoryCheck
         }
 
         return files;
+    }
+
+    /// <summary>The tests as the release has them.</summary>
+    private static async Task<TestInventory> ReadReleaseAsync(string root, string tag, CancellationToken cancellationToken)
+    {
+        if (await ToolApp.GitAsync(root, "tag", "--list", tag).ConfigureAwait(false) != tag)
+        {
+            throw new InvalidDataException($"This clone has no tag {tag}, so the published tests cannot be compared. Run 'git fetch <remote> tag {tag}' with the remote of localstack-dotnet/dotnet-aspire-for-localstack.");
+        }
+
+        var files = new List<RepositoryFile>();
+        var listing = await ToolApp.GitAsync(root, "ls-tree", "-r", "-z", "--name-only", tag, "--", "tests").ConfigureAwait(false);
+        foreach (var path in listing.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(static path => path.EndsWith(".cs", StringComparison.Ordinal)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            files.Add(new RepositoryFile(path, await ToolApp.GitAsync(root, "show", $"{tag}:{path}").ConfigureAwait(false)));
+        }
+
+        return new TestInventory(files);
     }
 
     private static RepositoryFile Single(IReadOnlyList<RepositoryFile> files, string path) =>

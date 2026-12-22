@@ -65,6 +65,8 @@ jobs:
     steps:
       - name: "Checkout"
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # The repository checks compare the published tests with the release tag.
 
       - uses: ./.github/actions/setup-build
 
@@ -85,6 +87,8 @@ jobs:
     steps:
       - name: "Checkout"
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # The repository checks compare the published tests with the release tag.
 
       - uses: ./.github/actions/setup-build
         with:

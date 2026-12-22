@@ -3,16 +3,31 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace LocalStack.Tools.RepositoryChecks;
 
 /// <summary>
-/// Every test that a normal run executes, as <c>Class.Method</c>. A test in an inactive <c>#if</c> region, one marked
-/// <c>[Skip]</c> or <c>[Explicit]</c>, or one that skips itself without a condition, proves nothing and is left out.
+/// The methods under <c>tests/</c> that check something, as <c>Class.Method</c>. A test in an inactive <c>#if</c> region
+/// proves nothing and is left out.
 /// </summary>
 internal sealed class TestInventory
 {
     private readonly HashSet<string> _names;
+    private readonly ILookup<string, TestMethod> _helpers;
+    private readonly ILookup<string, TestMethod> _hooks;
 
     internal TestInventory(IReadOnlyList<RepositoryFile> files)
     {
-        Tests = [.. files.Where(static file => file.IsCSharp && file.Path.StartsWith("tests/", StringComparison.Ordinal)).SelectMany(Read)];
+        var declarations =
+            (from file in files
+             where file.IsCSharp && file.Path.StartsWith("tests/", StringComparison.Ordinal)
+             from method in file.Regions[0].Root.DescendantNodes().OfType<MethodDeclarationSyntax>()
+             where method.Parent is TypeDeclarationSyntax
+             select (File: file.Path, Method: method)).ToArray();
+        var helpers = new TestHelpers(declarations.Select(static item => item.Method).Where(static method => !TestMethodReader.IsTest(method) && TestMethodReader.Checks(method)));
+        var methods = declarations.Select(item => TestMethodReader.Read(item.File, item.Method, helpers)).ToArray();
+        _helpers = methods.Where(static method => method.Role == TestMethodRole.Helper).ToLookup(static method => method.Name, StringComparer.Ordinal);
+        _hooks = methods.Where(static method => method.Role == TestMethodRole.Hook).ToLookup(static method => method.Name.Split('.')[0], StringComparer.Ordinal);
+        Tests = [.. methods.Where(static method => method is { Role: TestMethodRole.Test, IsSwitchedOff: false })];
+        SwitchedOff = [.. methods.Where(static method => method.IsSwitchedOff)];
+        Checking = methods.Where(static method => !method.IsSwitchedOff && (method.Role == TestMethodRole.Test || method.Checks.Count > 0))
+            .ToLookup(static method => method.Name, StringComparer.Ordinal);
         _names = Tests.Select(static test => test.Name).ToHashSet(StringComparer.Ordinal);
         if (_names.Count == 0)
         {
@@ -20,33 +35,54 @@ internal sealed class TestInventory
         }
     }
 
+    /// <summary>Every test that a normal run executes.</summary>
     internal IReadOnlyList<TestMethod> Tests { get; }
+
+    /// <summary>Every test marked <c>[Skip]</c> or <c>[Explicit]</c>, and every method that skips without a condition.</summary>
+    internal IReadOnlyList<TestMethod> SwitchedOff { get; }
+
+    /// <summary>The tests that run and the helpers that assert for them, by name.</summary>
+    internal ILookup<string, TestMethod> Checking { get; }
 
     internal bool Contains(string name) => _names.Contains(name);
 
-    private static IEnumerable<TestMethod> Read(RepositoryFile file) =>
-        from method in file.Regions[0].Root.DescendantNodes().OfType<MethodDeclarationSyntax>()
-        where Has(method, "Test") && method.Parent is TypeDeclarationSyntax
-        let type = (TypeDeclarationSyntax)method.Parent!
-        where !method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().Any(static member => Has(member, "Skip") || Has(member, "Explicit")) && !SkipsItself(method)
-        select new TestMethod(file.Path, RepositoryFile.LineOf(method.Identifier), $"{type.Identifier.ValueText}.{method.Identifier.ValueText}",
-            Attributes(method).Count(static name => name == "Arguments"),
-            method.DescendantNodes().OfType<InvocationExpressionSyntax>().Count(static call => Calls(call, "Assert")));
+    /// <summary>The methods with a name, the hooks around them, and every checking helper that these call.</summary>
+    internal IReadOnlyCollection<TestMethod> WithHelpers(string name)
+    {
+        var found = new HashSet<TestMethod>(ReferenceEqualityComparer.Instance);
+        var open = new Queue<TestMethod>(Checking[name].Concat(Checking[name].Any(static method => method.Role == TestMethodRole.Test) ? _hooks[name.Split('.')[0]] : []));
+        while (open.TryDequeue(out var method))
+        {
+            if (!found.Add(method))
+            {
+                continue;
+            }
 
-    /// <summary>A skip under a condition, such as the operating system, still runs somewhere.</summary>
-    private static bool SkipsItself(MethodDeclarationSyntax method) =>
-        method.Body is { } body && body.Statements.OfType<ExpressionStatementSyntax>().Any(static statement => statement.Expression is InvocationExpressionSyntax call && Calls(call, "Skip"));
+            foreach (var helper in method.Calls.SelectMany(call => _helpers[call]))
+            {
+                open.Enqueue(helper);
+            }
+        }
 
-    private static bool Has(MemberDeclarationSyntax member, string attribute) => Attributes(member).Contains(attribute, StringComparer.Ordinal);
-
-    /// <summary>The attributes by their simple name, however the source spells them.</summary>
-    private static IEnumerable<string> Attributes(MemberDeclarationSyntax member) =>
-        member.AttributeLists.SelectMany(static list => list.Attributes).Select(static attribute => attribute.Name.ToString().Split('.')[^1])
-            .Select(static name => name.EndsWith("Attribute", StringComparison.Ordinal) ? name[..^"Attribute".Length] : name);
-
-    private static bool Calls(InvocationExpressionSyntax call, string type) =>
-        call.Expression is MemberAccessExpressionSyntax { Expression: var target } && target.ToString().Split('.')[^1] == type;
+        return found;
+    }
 }
 
-/// <summary>A test's file, the 1-based line of its name, <c>Class.Method</c>, and how many argument rows and assertions it has.</summary>
-internal sealed record TestMethod(string File, int Line, string Name, int Rows, int Assertions);
+internal enum TestMethodRole
+{
+    Helper,
+    Hook,
+    Test,
+}
+
+/// <summary>A method under <c>tests/</c>.</summary>
+/// <param name="File">The file it is in.</param>
+/// <param name="Line">The 1-based line of its name.</param>
+/// <param name="Name"><c>Class.Method</c>.</param>
+/// <param name="Role">What the test framework does with it.</param>
+/// <param name="IsSwitchedOff">Whether it, or one of its argument rows, never runs.</param>
+/// <param name="Checks">The text of each argument row and each assertion.</param>
+/// <param name="Limits">The text of each condition that can keep the test from running.</param>
+/// <param name="Calls">The helpers it calls that assert or skip, as <c>Class.Method</c>.</param>
+internal sealed record TestMethod(string File, int Line, string Name, TestMethodRole Role, bool IsSwitchedOff,
+    IReadOnlyList<string> Checks, IReadOnlyList<string> Limits, IReadOnlyList<string> Calls);
