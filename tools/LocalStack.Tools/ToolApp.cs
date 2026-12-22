@@ -303,7 +303,7 @@ public static class ToolApp
                 [
                     "test", "--project", suite.Project, "--configuration", Configuration, "--framework", framework, "--no-build",
                     "--report-trx", "--report-trx-filename", $"{suite.ReportPrefix}-{framework}.trx", "--results-directory", results,
-                    "--", .. suite.Filter, "--timeout", "10m", "--minimum-expected-tests", "1", .. HangArguments("8m"),
+                    "--", .. suite.Filter, "--timeout", "10m", "--minimum-expected-tests", "1", .. HangArguments("3m"),
                 ]);
                 var result = await ProcessRunner.RunAsync(info, null, null, echo: true, cancellationToken).ConfigureAwait(false);
                 if (result.ExitCode != 0)
@@ -317,7 +317,8 @@ public static class ToolApp
     }
 
     /// <summary>
-    /// A test host that runs for this long is taken as hung: a second process names the tests still running and ends the host.
+    /// A test host in which no test finished for this long is taken as hung: a second process names the tests still running and
+    /// ends the host. The time is longer than any test may take and shorter than the session limit, which names no test.
     /// It writes no dump, because every dump type holds the environment, which carries CI credentials, and CI uploads the results.
     /// </summary>
     internal static string[] HangArguments(string timeout) => ["--hangdump", "--hangdump-timeout", timeout, "--hangdump-type", "None"];
