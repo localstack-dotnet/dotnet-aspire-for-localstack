@@ -10,14 +10,11 @@ using ChildResult = Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk.CdkBootstrapPro
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 
-[NotInParallel("CdkBootstrapProvisioningChild")]
+[NotInParallel("Jsii")]
 public class CdkBootstrapProvisioningTests
 {
     [Before(Class)]
     public static Task WarmJsiiPackageCache() => CdkBootstrapProvisioningProcess.WarmJsiiPackageCacheAsync();
-
-    [After(Class)]
-    public static void DeleteJsiiPackageCache() => CdkBootstrapProvisioningProcess.DeleteJsiiPackageCache();
 
     [Test]
     [Arguments(null, "CREATE")]
