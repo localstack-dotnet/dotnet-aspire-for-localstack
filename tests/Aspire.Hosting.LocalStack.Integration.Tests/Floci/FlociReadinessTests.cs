@@ -73,7 +73,8 @@ public class FlociReadinessTests
         var startup = app.StartAsync(stop.Token);
         try
         {
-            await app.ResourceNotifications.WaitForResourceAsync("floci", KnownResourceStates.Running, cancellationToken);
+            // A start that fails shows its own error here instead of a timeout.
+            await Task.WhenAny(startup, app.ResourceNotifications.WaitForResourceAsync("floci", KnownResourceStates.Running, cancellationToken)).Unwrap();
 
             using var httpClient = new HttpClient { BaseAddress = new Uri(floci.GetEndpoint("http").Url) };
             var services = await WaitForFlociReadyAndReadServicesAsync(httpClient, cancellationToken);
@@ -90,7 +91,7 @@ public class FlociReadinessTests
             await Assert.That(entry.Status).IsEqualTo(HealthStatus.Unhealthy);
             await Assert.That(entry.Description).Contains("states");
 
-            // The same app without the wait already answers, so the waiting one had the time to start.
+            // Floci runs and answers, and the same app without the wait has started. Only the health of Floci holds this one back.
             await app.ResourceNotifications.WaitForResourceHealthyAsync(control.Resource.Name, cancellationToken);
             var held = await app.ResourceNotifications.WaitForResourceAsync(waiting.Resource.Name, static _ => true, cancellationToken);
             await Assert.That(held.Snapshot.State?.Text).IsEqualTo(KnownResourceStates.Waiting);
@@ -99,7 +100,14 @@ public class FlociReadinessTests
         finally
         {
             await stop.CancelAsync();
-            await startup.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            try
+            {
+                await startup;
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                await Assert.That(startup.Status).IsEqualTo(TaskStatus.Canceled);
+            }
         }
     }
 
