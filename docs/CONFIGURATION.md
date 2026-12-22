@@ -266,7 +266,10 @@ buckets are created. The endpoint value is never empty.
 workload it auto-wires. This overrides a value inherited from the AppHost
 environment and the `ignore_configured_endpoint_urls` field of an AWS profile, so
 a custom endpoint on a `Contained` workload also stays in force. A value that a
-`Contained` workload or an AWS local tool sets in the model is kept.
+`Contained` workload or an AWS local tool sets in the model is kept. A .NET client
+that uses `GetAWSOptions` also reads `AWS__IgnoreConfiguredEndpointUrls`. When a
+host process would inherit that name, in any case and with `:` or `__`, the package
+writes `false` to it too.
 
 The package never writes `LocalStack__Config__UseLegacyPorts`; LocalStack.Client
 uses its own default, and the edge port setting carries the allocated port.
@@ -343,7 +346,8 @@ that workload's start when one of them conflicts:
   service the emulator does not serve;
 - on `AwsSdk`, an `AWS_ENDPOINT_URL` that points anywhere other than the
   emulator, or `LocalStack__UseLocalStack=true`;
-- on `LocalStackClient` and `AwsSdk`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true`.
+- on `LocalStackClient` and `AwsSdk`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true`,
+  or its .NET configuration form `AWS__IgnoreConfiguredEndpointUrls=true`.
 
 The error names the resource and the setting, never the value, and suggests
 `WithAwsConnectionStyle(AwsConnectionStyle.Contained)`, except for a contained
@@ -351,12 +355,12 @@ workload and an AWS local tool, which ignores styles; their errors only ask to
 remove the setting. On `AwsSdk`, a global `AWS_ENDPOINT_URL` equivalent to
 the emulator endpoint in the workload's network is accepted. A deferred value
 is resolved before comparison. A raw `null` or a deferred `null` counts as
-absent; an explicitly empty string is invalid. For Windows host processes all
+absent; an explicitly empty endpoint is invalid. For Windows host processes all
 case variants of `AWS_ENDPOINT_URL` and `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` are
-checked, and only the uppercase names are written. On Linux, macOS, and in containers the check is case-sensitive. Select
-`Contained` to keep a custom global endpoint instead of receiving the emulator's.
-On `AwsSdk` and `Contained`, an
-`AWS_ENDPOINT_URL_<service>` that points elsewhere, for example at a MinIO
+checked, and only the uppercase names are written. On Linux, macOS, and in
+containers the check is case-sensitive. Select `Contained` to keep a custom
+global endpoint instead of receiving the emulator's. On `AwsSdk` and `Contained`,
+an `AWS_ENDPOINT_URL_<service>` that points elsewhere, for example at a MinIO
 container, is kept; on `LocalStackClient`, one that names the emulator is kept.
 The package adds its callbacks to workloads already in the model in its builder
 `BeforeStart` handler. It wires workloads added by later builder handlers in the
@@ -418,9 +422,12 @@ volume named `.aws`. Bind sources are compared case-insensitively on Windows and
 macOS, and case-sensitively on Linux. Container targets and volume names use
 case-sensitive matching.
 
-On any workload, the sentinel checks the model's `AWS_ENDPOINT_URL` and
-`AWS_ENDPOINT_URL_<SERVICE>` values when they are strings, `Uri` values, or
-reference expressions made entirely of literal text. It rejects endpoints at
+On any workload, the sentinel checks the model's `AWS_ENDPOINT_URL`,
+`AWS_ENDPOINT_URL_<SERVICE>` and `AWS__ServiceURL` values when they are strings,
+`Uri` values, or reference expressions made entirely of literal text.
+`AWS__ServiceURL`, in any case and with `:` or `__`, is the endpoint that
+`GetAWSOptions` gives a .NET client, and it wins over `AWS_ENDPOINT_URL`. The
+package leaves an `AWS__ServiceURL` that is not a real AWS host as it is. It rejects endpoints at
 `amazonaws.com`, `amazonaws.com.cn`, `api.aws`, and their subdomains, including
 bare host names and host names with a port. For host processes, it also checks
 endpoint settings inherited from the AppHost environment. A same-name model

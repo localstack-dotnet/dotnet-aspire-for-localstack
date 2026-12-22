@@ -336,7 +336,9 @@ one that keeps its own endpoint. When the variable is `true`, AWS SDKs
 skip `AWS_ENDPOINT_URL` and resolve the real AWS host. A host process inherits the
 variable from the developer's shell. The Python SDK also reads the
 `ignore_configured_endpoint_urls` profile field when the variable is absent, so
-omitting it is not enough. The AppHost's own CloudFormation client sets its service
+omitting it is not enough. .NET configuration has its own form of the same setting,
+which wins for a client built from `GetAWSOptions`, so an inherited one is set to
+`false` as well. The AppHost's own CloudFormation client sets its service
 URL in code, which the variable does not affect.
 
 A host process inherits the AppHost's environment. Without a session token in the

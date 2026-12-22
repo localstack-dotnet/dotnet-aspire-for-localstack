@@ -444,7 +444,7 @@ The reason for the `us-east-1` pin has therefore narrowed from "the AWS SDK sign
 
 - `cfg.AuthenticationRegion = "<region>"` fixes signing on every Core tested, including 4.0.7.3 and 4.0.100.2 — the signer honors it ahead of `RegionFinder`. This is the flip-flop-immune fix, and the shape any upstream patch should take.
 - Setting `cfg.RegionEndpoint` in code does not help on affected versions; the signing bug sits downstream of config.
-- The .NET SDK reads its region only from `AWS_REGION`. `AWS_DEFAULT_REGION` has no effect in Core 4.0.6.1, 4.1.1.2 and 4.1.1.3. Without `AWS_REGION`, a poller asks the EC2 metadata service for a region and signs for `us-east-1`.
+- Of the two region variables, the .NET SDK reads only `AWS_REGION`. `AWS_DEFAULT_REGION` has no effect in Core 4.0.6.1, 4.1.1.2 and 4.1.1.3. Without `AWS_REGION`, a poller signs for the region of the developer's AWS profile. Without one there, it asks the EC2 metadata service and signs for `us-east-1`.
 - **LocalStack.Client's default proxy mode is not affected.** It routes through `ProxyHost`/`ProxyPort` while the request URI keeps the region-bearing `*.amazonaws.com` hostname, which `RegionFinder` parses correctly. The proxy design is accidentally immune.
 - This package's environment emission is itself correct. The defect is entirely in the SDK's signing path, which is why the package gives the Lambda test tool and the API Gateway emulator the emulator's credentials and region but no endpoint setting.
 

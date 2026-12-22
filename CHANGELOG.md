@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- An inherited `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` no longer sends host workloads and event-source pollers to real AWS. The package writes `false` to every auto-wired workload. A workload on the `LocalStackClient` or `AwsSdk` style that sets `true` itself [fails to start](docs/CONFIGURATION.md#conflicting-settings-stop-the-workload).
+- An inherited `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` no longer sends host workloads and event-source pollers to real AWS. The package writes `false` to every auto-wired workload. A workload on the `LocalStackClient` or `AwsSdk` style that sets `true` itself [fails to start](docs/CONFIGURATION.md#conflicting-settings-stop-the-workload). The .NET configuration form, `AWS__IgnoreConfiguredEndpointUrls`, follows the same rules.
+- The AWS identity sentinel also rejects an `AWS__ServiceURL` that names a real AWS host. It wins over `AWS_ENDPOINT_URL` in clients that use `GetAWSOptions`.
 - A CloudFormation or CDK stack added too late to be wired to the emulator now [stops AppHost startup](docs/CONFIGURATION.md#what-auto-wiring-covers) instead of being provisioned in the configured AWS account.
 - Event-source pollers receive `AWS_REGION`, so an inherited region no longer decides where they sign.
 - Event-source pollers no longer use the profile of the Lambda function's `WithReference(awsConfig)`. They signed emulator requests with the developer's credentials.
