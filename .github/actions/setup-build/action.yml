@@ -7,6 +7,9 @@ inputs:
   check-source:
     description: Run the repository's Slopwatch gate before building.
     default: 'false'
+  clone-detector:
+    description: Install Node.js and the pinned clone detector.
+    default: 'false'
   cache-packages:
     description: Restore and save the NuGet package cache.
     default: 'true'
@@ -33,9 +36,13 @@ runs:
       run: dotnet tools/localstack-tool.cs -- check-source
       shell: bash
     - uses: actions/setup-node@v6
-      if: inputs.integration == 'true'
+      if: inputs.integration == 'true' || inputs.clone-detector == 'true'
       with:
         node-version: '24'
+    - name: Install pinned clone detector
+      if: inputs.clone-detector == 'true'
+      run: npm ci --prefix tools/jscpd --ignore-scripts
+      shell: bash
     - name: Install pinned CDK CLI and verify the bootstrap template
       if: inputs.integration == 'true'
       run: |

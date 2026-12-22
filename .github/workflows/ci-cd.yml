@@ -32,15 +32,64 @@ env:
   DOTNET_NOLOGO: true
 
 jobs:
+  # The checks that give the same result on every operating system run once, here. Every system compiles the same sources for
+  # the same targets, so one build with the analyzers covers the jobs that build without them.
+  lint:
+    name: "Lint"
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      LINT_RESULTS_DIR: artifacts/lint
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-build
+        with:
+          check-source: 'true'
+          clone-detector: 'true'
+
+      - name: "Restore Dependencies"
+        run: dotnet restore
+
+      - name: "Verify formatting"
+        run: dotnet format whitespace --verify-no-changes --no-restore
+
+      - name: "Verify code style"
+        run: dotnet format style --verify-no-changes --no-restore --severity warn
+
+      - name: "Build with analyzers"
+        run: dotnet build --configuration Release --no-restore
+
+      - name: "Verify the AWS package archive and its polyglot SDK export contract"
+        run: dotnet tools/localstack-tool.cs -- check-export "$LINT_RESULTS_DIR/export-contract"
+
+      - name: "Verify the Azure package archive"
+        run: dotnet tools/localstack-tool.cs -- check-azure-package "$LINT_RESULTS_DIR/azure-package"
+
+      - name: "Verify clones"
+        run: dotnet tools/localstack-tool.cs -- verify-clones "$LINT_RESULTS_DIR/clones"
+
+      - name: "Upload lint reports"
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: lint-reports-${{ github.event.pull_request.number || github.run_number }}
+          path: ${{ env.LINT_RESULTS_DIR }}
+          if-no-files-found: ignore
+          retention-days: 7
+
   build-and-test:
     name: "Build & Test (${{ matrix.name }})"
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-      checks: write
     env:
       BASE_TEST_RESULTS_DIR: artifacts/test-results
-      BADGE_API_ENDPOINT: "https://api.localstackfor.net"
+      # MSBuild reads this as a property in every build of the job. The lint job builds with the analyzers.
+      RunAnalyzers: 'false'
     strategy:
       fail-fast: false
       matrix:
@@ -63,7 +112,6 @@ jobs:
       - uses: ./.github/actions/setup-build
         with:
           integration: ${{ runner.os == 'Linux' }}
-          check-source: ${{ runner.os == 'Linux' }}
 
       - name: "Build"
         run: dotnet build --configuration Release
@@ -79,21 +127,111 @@ jobs:
       - name: "Run Unit Tests"
         run: dotnet tools/localstack-tool.cs -- run-unit "${{ env.BASE_TEST_RESULTS_DIR }}/unit"
 
-      - name: "Verify polyglot SDK export contract"
-        if: runner.os == 'Linux'
-        run: dotnet tools/localstack-tool.cs -- check-export "$BASE_TEST_RESULTS_DIR/export-contract"
-
-      - name: "Verify the Azure package archive"
-        if: runner.os == 'Linux'
-        run: dotnet tools/localstack-tool.cs -- check-azure-package "$BASE_TEST_RESULTS_DIR/azure-package"
-
-      - name: "Run secret-free legacy integration suite"
-        if: runner.os == 'Linux'
-        run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/integration"
-
       - name: "Run secret-free Floci Azure integration suite"
         if: runner.os == 'Linux'
         run: dotnet tools/localstack-tool.cs -- run-azure-floci "$BASE_TEST_RESULTS_DIR/azure-floci"
+
+      - name: "Upload Test Artifacts"
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: test-results-${{ matrix.name }}-${{ github.event.pull_request.number || github.run_number }}
+          path: |
+            ${{ env.BASE_TEST_RESULTS_DIR }}/**/*
+          retention-days: 7
+
+  frameworks:
+    name: "Target frameworks"
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      frameworks: ${{ steps.read.outputs.frameworks }}
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+
+      - id: read
+        uses: ./.github/actions/target-frameworks
+
+  legacy-integration:
+    name: "Legacy integration (${{ matrix.framework }})"
+    needs: frameworks
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      BASE_TEST_RESULTS_DIR: artifacts/test-results
+      RunAnalyzers: 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: ${{ fromJSON(needs.frameworks.outputs.frameworks) }}
+
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-build
+        with:
+          integration: 'true'
+
+      - name: "Enable TUnit HTML report artifact upload"
+        uses: actions/github-script@v9
+        with:
+          script: |
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env['ACTIONS_RUNTIME_TOKEN']);
+            core.exportVariable('ACTIONS_RESULTS_URL', process.env['ACTIONS_RESULTS_URL']);
+            core.exportVariable('TUNIT_ARTIFACT_RETENTION_DAYS', '7');
+
+      - name: "Run secret-free legacy integration suite"
+        run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/legacy/${{ matrix.framework }}" "${{ matrix.framework }}"
+
+      - name: "Upload Test Artifacts"
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: test-results-Linux-legacy-${{ matrix.framework }}-${{ github.event.pull_request.number || github.run_number }}
+          path: |
+            ${{ env.BASE_TEST_RESULTS_DIR }}/**/*
+          retention-days: 7
+
+  # One report and one badge per operating system, over the results of every job that tested on it.
+  test-report:
+    name: "Test report (${{ matrix.name }})"
+    needs: [build-and-test, legacy-integration]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
+    env:
+      BASE_TEST_RESULTS_DIR: artifacts/test-results
+      BADGE_API_ENDPOINT: "https://api.localstackfor.net"
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ["Windows", "Linux", "macOS"]
+
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+
+      - name: "Download Test Artifacts"
+        uses: actions/download-artifact@v8
+        with:
+          pattern: test-results-${{ matrix.name }}-*
+          path: ${{ env.BASE_TEST_RESULTS_DIR }}
+          merge-multiple: true
+
+      - uses: ./.github/actions/setup-build
+        if: matrix.name == 'Linux'
+
+      - name: "Verify that the legacy suite ran on every target framework"
+        if: matrix.name == 'Linux'
+        run: dotnet tools/localstack-tool.cs -- verify-test-roster legacy "$BASE_TEST_RESULTS_DIR/legacy"
 
       - name: "Publish Test Results"
         id: test-results
@@ -139,16 +277,6 @@ jobs:
           api_base_url: ${{ env.BADGE_API_ENDPOINT }}
           hmac_secret: ${{ secrets.TESTDATASECRET }}
 
-      - name: "Upload Test Artifacts"
-        uses: actions/upload-artifact@v7
-        if: always()
-        continue-on-error: true
-        with:
-          name: test-results-${{ matrix.name }}-${{ github.event.pull_request.number || github.run_number }}
-          path: |
-            ${{ env.BASE_TEST_RESULTS_DIR }}/**/*
-          retention-days: 7
-
   runtime-pair:
     name: "Trusted current and legacy runtime evidence"
     permissions:
@@ -165,7 +293,7 @@ jobs:
   continuous-deployment:
     name: "Continuous Deployment"
     runs-on: ubuntu-24.04
-    needs: [build-and-test, runtime-pair]
+    needs: [lint, build-and-test, legacy-integration, test-report, runtime-pair]
     # The required runtime-pair job owns the trusted ref / SHA check for both jobs.
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_packages)
     permissions:
