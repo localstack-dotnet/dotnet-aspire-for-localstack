@@ -107,6 +107,11 @@ A matching name from another assembly, a `MissingMethodException` or `TypeLoadEx
 at the accessor (native-load failures such as `DllNotFoundException` propagate unchanged), or a null result fails closed before any workload starts with an
 `InvalidOperationException` naming the stack or construct resource, the annotation type,
 and the `Aspire.Hosting.AWS` assembly version.
+The poller rule also depends on the internal format of `SQS_EVENTSOURCE_CONFIG` and
+`DYNAMODB_STREAMS_EVENTSOURCE_CONFIG`, comma-separated `Key=Value` entries. It removes the
+`Profile` entry.
+[`EventSourcePollerAutoWireRuleTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AutoWire/EventSourcePollerAutoWireRuleTests.cs)
+checks that against the AWS integration's own writers.
 [`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs)
 pins all five full names, reads real annotations created through the public AWS hosting APIs
 (`ReferencesAwsResource_Reads_The_Consumer_From_Real_Aws_Annotations`), and checks exact ordinal

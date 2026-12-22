@@ -176,7 +176,7 @@ they are declared in. No call on the resource is needed:
 | CDK stack (`AddAWSCDKStack`) | The same client, a profileless AWS SDK configuration pinned to the emulator region, and the CDK bootstrap stack described below. |
 | Lambda SQS and DynamoDB Streams event-source pollers | Wait for the emulator and receive `AWS_ENDPOINT_URL` (plus the DynamoDB and DynamoDB Streams service endpoints for the Streams poller), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_REGION` and `AWS_DEFAULT_REGION` for the emulator, and `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`. |
 | Every project and executable, and containers with a signal | One [connection style](#connection-styles) each, chosen by [reach](#auto-wire-by-reach). |
-| The Lambda test tool and the API Gateway emulator | Credentials, region, `AWS_EC2_METADATA_DISABLED=true`, empty profile masks, and an empty `AWS_SESSION_TOKEN` when none is configured; no endpoint and no `LocalStack__` settings. They ignore `WithAwsConnectionStyle`. |
+| The Lambda test tool and the API Gateway emulator | Credentials, region, `AWS_EC2_METADATA_DISABLED=true`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`, empty profile masks, and an empty `AWS_SESSION_TOKEN` when none is configured; no endpoint and no `LocalStack__` settings. They ignore `WithAwsConnectionStyle`. |
 | A workload with `WithReference(localStack)` | Waits for the emulator and shows the reference on the dashboard. A container is auto-wired by the reference. No connection string is added. |
 
 Declare CloudFormation templates, imported stacks and CDK stacks before the
@@ -246,7 +246,7 @@ gets the emulator's container-network address and container port.
 | `LocalStack__Session__AwsAccessKeyId`, `__AwsAccessKey`, `__RegionName`, `LocalStack__Config__LocalStackHost`, `__UseSsl`, `__EdgePort` | written | not written | not written | not written |
 | `LocalStack__Session__AwsSessionToken` | only with a session token; removed without one | not written | not written | not written |
 | `AWS_ENDPOINT_URL` | the emulator URL | the emulator URL | not written | not written |
-| `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` | `false` | `false` | not written | not written |
+| `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` | `false` | `false` | `false`, unless the workload sets it | the same as `Contained` |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | written | written | written | written |
 | `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
 | `AWS_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
@@ -262,9 +262,11 @@ client, so a missing `AWS_REGION` would let an ambient region decide where
 buckets are created. The endpoint value is never empty.
 
 `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` makes AWS SDKs ignore
-`AWS_ENDPOINT_URL` and call real AWS. The package writes `false` wherever it
-writes the endpoint. This overrides a value inherited from the AppHost
-environment and the `ignore_configured_endpoint_urls` field of an AWS profile.
+`AWS_ENDPOINT_URL` and call real AWS. The package writes `false` to every
+workload it auto-wires. This overrides a value inherited from the AppHost
+environment and the `ignore_configured_endpoint_urls` field of an AWS profile, so
+a custom endpoint on a `Contained` workload also stays in force. A value that a
+`Contained` workload or an AWS local tool sets in the model is kept.
 
 The package never writes `LocalStack__Config__UseLegacyPorts`; LocalStack.Client
 uses its own default, and the edge port setting carries the allocated port.
@@ -388,7 +390,8 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
   `AWS:Profile` and `AWS:AWSProfileName` from the model without adding empty
   values. The Lambda
   test tool, API Gateway emulator, and SQS and DynamoDB Streams event-source
-  pollers apply the same profile overrides as host workloads. A profile selected
+  pollers apply the same profile overrides as host workloads. A poller also does
+  not receive the profile of its Lambda function's AWS SDK configuration. A profile selected
   by name in application code remains outside the package's reach.
 - **Service-specific endpoints.** The package relies on the global
   `AWS_ENDPOINT_URL`. The only service-specific keys it writes are

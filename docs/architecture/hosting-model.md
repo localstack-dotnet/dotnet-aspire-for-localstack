@@ -331,8 +331,8 @@ and for a container. Every region key comes from one `Identity.Region`, so the
 SDK receives the emulator's `AWS_REGION` alongside any explicit endpoint. The
 event-source pollers get it too: their AWS SDK does not read `AWS_DEFAULT_REGION`.
 
-Every endpoint the package writes comes with
-`AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`. When the variable is `true`, AWS SDKs
+Every auto-wired workload gets `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`, also
+one that keeps its own endpoint. When the variable is `true`, AWS SDKs
 skip `AWS_ENDPOINT_URL` and resolve the real AWS host. A host process inherits the
 variable from the developer's shell. The Python SDK also reads the
 `ignore_configured_endpoint_urls` profile field when the variable is absent, so
@@ -348,7 +348,10 @@ inherited selections.
 Deleting a key from the model alone cannot mask an AppHost environment value.
 `AwsProfileEnvironment` inspects names only and applies the same
 [profile overrides](../CONFIGURATION.md#aws-sdk-style-notes) to host processes,
-AWS local tools and both kinds of poller.
+AWS local tools and both kinds of poller. A poller has a second source: the AWS
+integration copies the profile of the Lambda function's AWS SDK configuration into
+the poller's event-source configuration string. The test tool resolves that
+profile ahead of the credential variables, so the poller rule removes the entry.
 Containers inherit nothing: without a session token they get no token key, and
 every profile selection is removed from the model. Host processes and containers
 use the same rule for the .NET configuration keys, which ignore case and accept
