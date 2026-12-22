@@ -59,6 +59,8 @@
     <PackageVersion Include="Aspire.Hosting.Testing" Version="$(AspireVersion)"/>
     <!-- Test-only: pins the toolkit type the composition guard recognizes by name. -->
     <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Floci" Version="17.0.0"/>
+    <!-- Keep it on the Microsoft.Testing.Platform version that TUnit brings. -->
+    <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.3"/>
     <PackageVersion Include="NSubstitute" Version="6.2.0"/>
     <PackageVersion Include="PublicApiGenerator" Version="11.5.4"/>
     <PackageVersion Include="TUnit" Version="1.87.12"/>
