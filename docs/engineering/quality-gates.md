@@ -225,25 +225,32 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
   to upstream source is allowed. A new test name carries no such code; `test-name-codes.txt` lists the old ones.
 - **Feature table.** Each row of the [feature table](../feature-table.md) has a valid state for every backend,
   each note is defined and used, a `Proven` backend names its proof, and each named test exists.
-- **Published tests.** `published-tests.txt` lists the tests of the latest stable release that exist today,
-  with the names they had in the release. Each one exists, runs, and has at least the listed number of argument
-  rows and assertions. Review looks at what the assertions say.
+- **Switched-off tests.** No test carries `[Skip]` or `[Explicit]` or skips itself without a condition. A test that
+  can run on one platform only calls `Skip.Test` with the reason inside an `if`.
+- **Published tests.** Every test of the latest stable release, and every helper that asserts for the tests, has the
+  same name, all its argument rows, and all its assertions, or a line in `published-tests.txt`. The check reads
+  the release from its Git tag and compares text: the data attributes, and each assertion with the conditions around
+  it. Review looks at what the text cannot show: a changed data method, an early `return`, an assertion that
+  never could fail.
 - **Documentation examples.** Every `csharp` fence compiles against the packages as they are now, except in the
   changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out.
   `<!-- snippet: 13.x -->` does the same for an old example, in the upgrade guide only.
 
-A skipped or explicit test counts as missing.
-
 ### Move a committed list
 
-The lists only shrink. When a file gets shorter, a suppression goes, or an entry matches nothing any more, the
-check fails until the list says so; its message gives the new line. Raising a file size and adding a suppression are
-the maintainer's decisions ([approval rules](../../AGENTS.md#autonomy-and-approval)). A pull request that raises the
-test infrastructure ceiling gives the reason.
+All lists except `published-tests.txt` only shrink. When a file gets shorter, a suppression goes, or an entry
+matches nothing any more, the check fails until the list says so; its message gives the new line. Raising a file
+size and adding a suppression are the maintainer's decisions
+([approval rules](../../AGENTS.md#autonomy-and-approval)). A pull request that raises the test infrastructure
+ceiling gives the reason.
 
-A published test that is renamed or moved keeps its line: write the new name first and the old one in the last field.
-Fields are separated by TAB.
-After a stable release, the list is built again from the tests of the new tag.
+A published test that was renamed, or changed or removed with the maintainer's approval, needs one line, with TAB between
+the fields: the name in the release, the names today or `removed`, a fingerprint of what those check or `-`, and the
+reason. The finding gives the line and the fingerprint. A later change of the same test needs a new fingerprint, also
+when the test gets stronger, so that every change of it shows in the review.
+After a stable release, write the new tag in the header and delete every line.
+
+The check needs the tag. When the clone does not have it, the message gives the `git fetch` command.
 
 An example may use the names that [`SnippetCompiler`](../../tools/LocalStack.Tools/RepositoryChecks/Snippets/SnippetCompiler.cs)
 declares, such as `builder` and `localStack`, and the packages that
