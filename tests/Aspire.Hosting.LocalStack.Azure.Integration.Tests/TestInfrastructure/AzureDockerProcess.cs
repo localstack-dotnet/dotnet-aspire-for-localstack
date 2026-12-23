@@ -6,6 +6,14 @@ internal static class AzureDockerProcess
 {
     internal const string ContainerDotnetRuntimeImage = "mcr.microsoft.com/dotnet/aspnet:10.0";
 
+    /// <summary>
+    /// The longest time an app needs to give up on an identity endpoint that nobody serves: the pauses of the identity SDK, and
+    /// 30 seconds for the process. The SDK asks six times. Its pauses of 0.8, 1.6, 3.2, 6.4 and 12.8 seconds each vary by up to
+    /// 20 percent, so they take 29.8 seconds at most. For a managed identity it overwrites the number of retries that an app
+    /// sets, and no environment variable shortens the pauses.
+    /// </summary>
+    internal static readonly TimeSpan UnreachableIssuerLimit = TimeSpan.FromSeconds(29.8 + 30);
+
     internal static async Task<ProcessOutput> RunAsync(
         string fileName,
         IEnumerable<string> arguments,
