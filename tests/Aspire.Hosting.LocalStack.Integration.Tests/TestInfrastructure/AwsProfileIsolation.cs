@@ -56,6 +56,10 @@ internal static class AwsProfileIsolation
         _previousLegacyStoreDisabled = AWSConfigs.DisableLegacyPersistenceStore;
         AWSConfigs.AWSProfilesLocation = credentials;
         AWSConfigs.DisableLegacyPersistenceStore = true;
+
+        // This is the first access. Without it, a test that gives the process a synthetic identity could be the first, and
+        // every client of the test process would keep the region of that profile.
+        _ = new Amazon.Runtime.CredentialManagement.CredentialProfileStoreChain().ListProfiles();
     }
 
     [After(TestSession)]
