@@ -206,17 +206,19 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 
 | # | Capability | LocalStack AWS | Floci AWS | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
-| 73 | The dashboard shows what exists inside the emulator, by service, also when an app created it later | Planned | Planned | Planned | Planned | None |
+| 73 | The dashboard shows what exists inside the emulator, by service, also when an app created it later | Partly [80] | Proven | Planned | Planned | LocalStack AWS, Floci AWS: `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator` |
 | 74 | The dashboard shows the vendor, version, activation, addresses and required services of the emulator | Proven | Proven | Partly [75] | Proven | LocalStack AWS: `EmulatorDetailsTests.A_Ready_Emulator_Shows_What_It_Is_Even_When_It_Does_Not_Describe_Itself`, `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container`; Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
-| 75 | Commands list resources, look at messages without taking them, and send, upload or invoke | Planned | Planned | Planned | Planned | None |
+| 75 | Commands list resources, look at messages without taking them, and send, upload or invoke | Partly [81] | Partly [81] | Planned | Planned | LocalStack AWS, Floci AWS: `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator` |
 | 76 | Commands that delete data exist only in the dashboard and ask for a confirmation | Planned | Planned | Planned | Planned | None |
-| 77 | The command line and AI agents use the same commands, also those that write; neither can delete | Planned | Planned | Planned | Planned | None |
+| 77 | The command line and AI agents use the same commands, also those that write; neither can delete | Partly [81] | Partly [81] | Planned | Planned | LocalStack AWS, Floci AWS: `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator` |
 | 78 | A link opens the vendor's own management page for exactly this emulator | Planned | Partly [76] | Planned | Planned | Floci AWS: `FlociDashboardTests.Floci_Page_Shows_What_The_Shell_Created_And_Agents_Can_Only_Read` |
 | 79 | A local shell has the emulator's settings and no real login | Partly [77] | Partly [77] | Planned | Planned | Floci AWS: `FlociDashboardTests.Floci_Page_Shows_What_The_Shell_Created_And_Agents_Can_Only_Read` |
 
 - [75] The code is the same as for Floci Azure, but no CI test starts this image.
 - [76] The page is a container that the developer adds with a few lines from the guide. The package has no method for it, and the page does not show the Azure storage account of the AppHost.
 - [77] The developer adds the shell with one line from the guide. The named test uses Floci; the settings come from the same code on both.
+- [80] DynamoDB, Lambda, Parameter Store, S3, Secrets Manager, SNS and SQS. LocalStack has no list of everything, so other services do not show. A service that has not run since the emulator started does not show either, because a question would start it.
+- [81] Only the command that lists resources exists.
 
 ## TypeScript and Go
 

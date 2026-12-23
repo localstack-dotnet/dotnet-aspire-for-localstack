@@ -21,4 +21,7 @@ internal sealed class FlociAwsOptions
 
     /// <summary>Gets the default connection style for auto-wired workloads.</summary>
     public AwsConnectionStyle? ConnectionStyle { get; init; }
+
+    /// <summary>Gets whether the dashboard shows a row for each AWS service that holds something.</summary>
+    public bool? ShowResources { get; init; }
 }

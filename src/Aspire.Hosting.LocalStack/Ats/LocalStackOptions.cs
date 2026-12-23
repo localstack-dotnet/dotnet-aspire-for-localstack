@@ -41,4 +41,10 @@ internal sealed class LocalStackOptions
     /// <c>WithAwsConnectionStyle</c>. When omitted, the value bound from AppHost configuration is kept.
     /// </summary>
     public AwsConnectionStyle? ConnectionStyle { get; init; }
+
+    /// <summary>
+    /// Gets whether the dashboard shows a row for each AWS service that holds something.
+    /// When omitted, the value bound from AppHost configuration (default <see langword="true"/>) is kept.
+    /// </summary>
+    public bool? ShowResources { get; init; }
 }

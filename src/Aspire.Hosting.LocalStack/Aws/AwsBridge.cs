@@ -3,9 +3,11 @@ using Aspire.Hosting.AWS;
 using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Aspire.Hosting.LocalStack.Aws.Cdk;
+using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.LocalStack.Aws;
@@ -42,6 +44,11 @@ internal static partial class AwsBridge
             PreOrchestratorHostedService.Add<AwsIdentitySentinel>(builder.Services);
             registration.WorkloadServicesRegistered = true;
         }
+
+        if (builder.ExecutionContext.IsRunMode && backend is { IsEnabled: true, ShowResources: true })
+        {
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, EmulatorInventoryRows>());
+        }
     }
 
     private static void AddWorkloadSubscriber(IServiceCollection services)
@@ -69,6 +76,11 @@ internal static partial class AwsBridge
         AwsCompositionGuard.RequireSequentialHostedStartup(startEvent.Services, emulator);
         emulator.ValidateBeforeStart(builder, startEvent);
         CdkBootstrapTemplate.AddIfNeeded(builder, startEvent);
+        if (emulator.ShowResources)
+        {
+            EmulatorInventoryRows.AddTo(startEvent.Model, emulator);
+        }
+
         var autoWireContext = new AwsAutoWireContext(builder, emulator,
             startEvent.Services.GetRequiredService<AwsProfileEnvironment>(),
             startEvent.Services.GetRequiredService<ResourceLoggerService>());

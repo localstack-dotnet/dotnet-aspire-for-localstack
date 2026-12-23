@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Aws;
+using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.Floci;
 
 #pragma warning disable IDE0130
@@ -24,6 +25,7 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
     private readonly string _secretAccessKey;
     private readonly string? _sessionToken;
     private readonly AwsConnectionStyle? _connectionStyle;
+    private readonly bool _showResources;
 
     internal FlociAwsResource(string name, FlociAwsHostingOptions options)
         : base(name)
@@ -35,6 +37,7 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
         _secretAccessKey = options.SecretAccessKey;
         _sessionToken = options.SessionToken;
         _connectionStyle = options.ConnectionStyle;
+        _showResources = options.ShowResources;
     }
 
     /// <summary>Gets whether this resource is enabled and added to the application model.</summary>
@@ -50,6 +53,11 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
     AwsEmulatorIdentity IAwsEmulatorBackend.Identity => Identity;
 
     AwsConnectionStyle? IAwsEmulatorBackend.ConnectionStyle => _connectionStyle;
+
+    bool IAwsEmulatorBackend.ShowResources => _showResources;
+
+    Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
+        FlociInventory.ReadAsync(client, Identity, cancellationToken);
 
     string IAwsEmulatorBackend.BackendDisplayName => "Floci";
 

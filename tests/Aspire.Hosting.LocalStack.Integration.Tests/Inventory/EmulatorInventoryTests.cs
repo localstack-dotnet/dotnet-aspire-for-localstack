@@ -1,0 +1,98 @@
+using Aspire.Hosting.LocalStack.Aws;
+using Aspire.Hosting.LocalStack.Aws.Inventory;
+
+namespace Aspire.Hosting.LocalStack.Integration.Tests.Inventory;
+
+[NotInParallel("IntegrationTests")]
+public class EmulatorInventoryTests
+{
+    private const string Region = "eu-central-1";
+    private const string Account = "123456789012";
+    private const string SecretValue = "never-shown-7f3a";
+
+    /// <summary>One more than the emulators put on a page.</summary>
+    private const int TopicCount = 101;
+
+    private const string EmptyZip = "UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==";
+
+    [Test]
+    [Timeout(300_000)]
+    [Arguments(ProbeScenario.LocalStackName)]
+    [Arguments(ProbeScenario.FlociName)]
+    public async Task The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator(string emulatorName, CancellationToken cancellationToken)
+    {
+        var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
+        await using var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
+        // The emulators take an access key of twelve digits as the account.
+        IResourceBuilder<ContainerResource> added = emulatorName is ProbeScenario.FlociName
+            ? builder.AddFlociForAws("emulator", static options => options.WithRegion(Region).WithCredentials(Account, "secret"))
+            : runtime.ConfigureContainer(builder.AddLocalStack("emulator", static options => options.WithRegion(Region).WithCredentials(Account, "secret")));
+        var emulator = (IAwsEmulatorBackend)added.Resource;
+        await using var app = await builder.BuildAsync(cancellationToken);
+        await app.StartAsync(cancellationToken);
+        if (emulatorName is ProbeScenario.LocalStackName)
+        {
+            await runtime.WriteStartedImageReceiptAsync(app, "emulator", "inventory", cancellationToken);
+        }
+
+        await app.ResourceNotifications.WaitForResourceHealthyAsync("emulator", cancellationToken);
+        await Assert.That(await ListAsync(app, added.Resource, cancellationToken)).IsEqualTo($"The emulator holds no resources in {Region}.");
+
+        using var client = app.CreateHttpClient("emulator", "http");
+        await CreateAsync(client, emulator.Identity, cancellationToken);
+        await CreateQueueAsync(client, emulator.Identity with { Region = "ap-south-1" }, "in-another-region", cancellationToken);
+        await CreateQueueAsync(client, emulator.Identity with { AccessKeyId = "210987654321" }, "in-another-account", cancellationToken);
+
+        await WaitForRowAsync(app, "dynamodb", $"1 table in {Region}: customers", cancellationToken);
+        await WaitForRowAsync(app, "lambda", $"1 function in {Region}: resize-image", cancellationToken);
+        await WaitForRowAsync(app, "s3", "1 bucket: uploads", cancellationToken);
+        await WaitForRowAsync(app, "secretsmanager", $"1 secret in {Region}: payment-api-key", cancellationToken);
+        await WaitForRowAsync(app, "sns", $"{TopicCount} topics in {Region}: {string.Join(", ", Enumerable.Range(0, TopicCount).Select(TopicName))}", cancellationToken);
+        await WaitForRowAsync(app, "sqs", $"1 queue in {Region}: orders", cancellationToken);
+        await WaitForRowAsync(app, "ssm", $"1 parameter in {Region}: /shop/db/password", cancellationToken);
+
+        var listed = await ListAsync(app, added.Resource, cancellationToken);
+        await Assert.That(listed).Contains("- **orders** `").And.Contains($"arn:aws:sns:{Region}:{Account}:{TopicName(100)}")
+            .And.DoesNotContain("in-another").And.DoesNotContain(SecretValue);
+
+        await SendAsync(client, EmulatorRequest.Post(emulator.Identity, "secretsmanager", "/", """{"SecretId":"payment-api-key","ForceDeleteWithoutRecovery":true}""", "application/x-amz-json-1.1", "secretsmanager.DeleteSecret"), cancellationToken);
+        await app.ResourceNotifications.WaitForResourceAsync("emulator-secretsmanager", static row => row.Snapshot.IsHidden, cancellationToken);
+    }
+
+    private static string TopicName(int number) => $"topic-{number:000}";
+
+    private static async Task CreateAsync(HttpClient client, AwsEmulatorIdentity identity, CancellationToken cancellationToken)
+    {
+        await CreateQueueAsync(client, identity, "orders", cancellationToken);
+        for (var number = 0; number < TopicCount; number++)
+        {
+            await SendAsync(client, EmulatorRequest.Post(identity, "sns", "/", $"Action=CreateTopic&Version=2010-03-31&Name={TopicName(number)}", "application/x-www-form-urlencoded"), cancellationToken);
+        }
+
+        await SendAsync(client, EmulatorRequest.Post(identity, "dynamodb", "/", """{"TableName":"customers","BillingMode":"PAY_PER_REQUEST","AttributeDefinitions":[{"AttributeName":"id","AttributeType":"S"}],"KeySchema":[{"AttributeName":"id","KeyType":"HASH"}]}""", "application/x-amz-json-1.0", "DynamoDB_20120810.CreateTable"), cancellationToken);
+        await SendAsync(client, Json("secretsmanager", "secretsmanager.CreateSecret", $$"""{"Name":"payment-api-key","SecretString":"{{SecretValue}}","ClientRequestToken":"11111111-1111-1111-1111-111111111111"}"""), cancellationToken);
+        await SendAsync(client, Json("ssm", "AmazonSSM.PutParameter", $$"""{"Name":"/shop/db/password","Value":"{{SecretValue}}","Type":"SecureString"}"""), cancellationToken);
+        await SendAsync(client, EmulatorRequest.Post(identity, "lambda", "/2015-03-31/functions", $$$"""{"FunctionName":"resize-image","Runtime":"python3.13","Handler":"index.handler","Role":"arn:aws:iam::{{{Account}}}:role/any","Code":{"ZipFile":"{{{EmptyZip}}}"}}""", "application/json"), cancellationToken);
+        var bucket = EmulatorRequest.Post(identity, "s3", "/uploads", $"<CreateBucketConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><LocationConstraint>{Region}</LocationConstraint></CreateBucketConfiguration>", "application/xml");
+        bucket.Method = HttpMethod.Put;
+        await SendAsync(client, bucket, cancellationToken);
+
+        HttpRequestMessage Json(string service, string target, string body) => EmulatorRequest.Post(identity, service, "/", body, "application/x-amz-json-1.1", target);
+    }
+
+    private static Task<string> CreateQueueAsync(HttpClient client, AwsEmulatorIdentity identity, string name, CancellationToken cancellationToken) =>
+        SendAsync(client, EmulatorRequest.Post(identity, "sqs", "/", $$"""{"QueueName":"{{name}}"}""", "application/x-amz-json-1.0", "AmazonSQS.CreateQueue"), cancellationToken);
+
+    private static Task<string> SendAsync(HttpClient client, HttpRequestMessage request, CancellationToken cancellationToken) => EmulatorRequest.SendAsync(client, request, cancellationToken);
+
+    private static Task<ResourceEvent> WaitForRowAsync(DistributedApplication app, string service, string text, CancellationToken cancellationToken) =>
+        app.ResourceNotifications.WaitForResourceAsync($"emulator-{service}", row => !row.Snapshot.IsHidden &&
+            row.Snapshot.Properties.Any(property => property.Name == CustomResourceKnownProperties.Source && text.Equals(property.Value)), cancellationToken);
+
+    private static async Task<string> ListAsync(DistributedApplication app, IResource emulator, CancellationToken cancellationToken)
+    {
+        var result = await app.Services.GetRequiredService<ResourceCommandService>().ExecuteCommandAsync(emulator, EmulatorInventory.CommandName, cancellationToken);
+        await Assert.That(result.Success).IsTrue().Because(result.Message ?? "the command has to succeed");
+        return result.Data!.Value;
+    }
+}

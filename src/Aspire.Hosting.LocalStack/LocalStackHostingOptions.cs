@@ -42,4 +42,10 @@ public sealed class LocalStackHostingOptions
     /// <see cref="AwsConnectionStyle.LocalStackClient"/> and every other workload gets <see cref="AwsConnectionStyle.AwsSdk"/>.
     /// </summary>
     public AwsConnectionStyle? ConnectionStyle { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the dashboard shows a row for each AWS service that holds something, and asks the emulator for it
+    /// every few seconds. Defaults to <see langword="true"/>. The command "List resources" is there in both cases.
+    /// </summary>
+    public bool ShowResources { get; set; } = true;
 }

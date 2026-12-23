@@ -771,6 +771,28 @@ The row of an emulator says what it is: "LocalStack for AWS", "Floci for AWS", "
 
 When the emulator does not answer the question for its version, the version is missing and its log says why. That changes neither its health nor the start of your apps.
 
+### What is inside the emulator
+
+Below the emulator, the dashboard has a row for each AWS service that holds something, also when an app created it later. The row says how many there are and their names, and its details show
+each ARN or URL when the emulator gives one. A service that holds nothing has no row.
+
+- **On LocalStack** you see DynamoDB, Lambda, Parameter Store, S3, Secrets Manager, SNS and SQS. The package asks only services that already run, because a question would start them. After a
+  restart with [kept data](#keeping-data-between-runs), a row can therefore be missing until something uses the service.
+- **On Floci** you see every service that its AWS Resource Explorer lists. What Floci makes itself, such as the default network, is left out. Do not set `FLOCI_DEFAULT_REGION` yourself: this
+  list works only in Floci's default region, and the package sets it to the region of the emulator.
+
+The rows show the region and the account of the emulator, and are at most a few seconds old. They show names only: the value of a secret or a parameter is never read. When the emulator
+cannot list what it holds, the row or the log of the emulator says why. That changes neither its health nor the start of your apps.
+
+**List resources** on the emulator shows the same as text. The command line and AI agents can use it too:
+
+```sh
+aspire resource localstack list-resources
+```
+
+To have no rows, and no question to the emulator every five seconds, set `ShowResources` to `false`: in the callback (`options.ShowResources = false`), in the configuration
+(`Aspire:Hosting:LocalStack:ShowResources` or `Aspire:Hosting:Floci:Aws:ShowResources`), or in the options of a TypeScript or Go AppHost. **List resources** stays.
+
 ### Floci's own page
 
 Floci has a web page that shows what is in the emulator, also what your apps created later: queues, buckets, tables and more. It is a container of its own and needs no login:

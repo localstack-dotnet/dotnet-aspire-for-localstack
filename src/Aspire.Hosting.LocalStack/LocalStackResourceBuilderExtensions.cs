@@ -7,6 +7,7 @@ using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Ats;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
+using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.Internal;
 using Aspire.Hosting.LocalStack.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
@@ -91,6 +92,7 @@ public static partial class LocalStackResourceBuilderExtensions
 
         resourceBuilder.ConfigureHealthCheck(builder);
         EmulatorDetails.Show(resourceBuilder, "LocalStack for AWS", resource.PrimaryEndpoint, AwsEmulatorHealthClient.ClientName, "/_localstack/info", resource.ResolveRequiredServiceKeys);
+        EmulatorInventory.AddCommand(resourceBuilder);
         return resourceBuilder;
     }
 
@@ -143,6 +145,11 @@ public static partial class LocalStackResourceBuilderExtensions
         if (source.ConnectionStyle is { } connectionStyle)
         {
             target.ConnectionStyle = connectionStyle;
+        }
+
+        if (source.ShowResources is { } showResources)
+        {
+            target.ShowResources = showResources;
         }
     }
 

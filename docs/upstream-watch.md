@@ -21,6 +21,7 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | --- | --- | --- |
 | Aspire | [Settings get lost after an early evaluation](#live-appending-an-environment-callback-after-a-gather-can-drop-settings) | `AwsWorkloadAutoWirePhaseTests`, `AwsIdentitySentinelTests` |
 | Aspire | [No hook before DCP starts](#live-no-supported-hook-between-hosted-startingasync-and-dcp-start) | `AwsIdentitySentinelTests`, `LocalStackActivationTests`, `AzureCompositionTests` |
+| Aspire | [Dashboard rows placed by name](#live-the-dashboard-places-rows-through-properties-without-a-public-name) | none; look at the dashboard as the entry says |
 | Aspire | [Azure address in a private field](#live-aspires-azure-arm-client-options-are-internal-to-defaultarmclientprovider) | `AzureProvisioningTests` |
 | Aspire | [Azure deployment is not canceled](#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment) | none; try it as the entry says |
 | Aspire | [Generated file, two AppHosts](#live-two-apphosts-cannot-create-the-same-generated-file-at-once) | `EmulatorAwsFilesTests` guards our part; try it as the entry says |
@@ -324,6 +325,20 @@ of the tool but an old, unlisted package.
 when AWS fails while it writes the project.
 
 **When it can go.** A new version deletes the project itself, or lets us choose the folder. Run the Lambda tests without the cleanup and look at the temp folder, also after a failed start and after Ctrl+C.
+
+## Live: the dashboard places rows through properties without a public name
+
+**What is broken.** The dashboard draws a row below another one, and sorts rows, by two properties: `resource.parentName` and `resource.displayOrder`. Aspire 17.0.0 has
+[no public name for them](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Shared/Model/KnownProperties.cs), and it sets the first one only for resources that are in
+the model before the start.
+
+**What a user sees.** Nothing today. When Aspire renames them, [the rows of the AWS services](CONFIGURATION.md#what-is-inside-the-emulator) stand beside the emulator in place of below it, or change
+their order from start to start.
+
+**What we do.** [`EmulatorInventoryRows`](../src/Aspire.Hosting.LocalStack/Aws/Inventory/EmulatorInventoryRows.cs) writes both properties by their text.
+
+**When it can go.** Aspire makes the names public, or offers a method that places a resource which appears after the start. To check an update, start an AppHost with Floci, create an SNS topic, an
+SQS queue and a Step Functions state machine, and look at the dashboard: the three rows have to be below the emulator, sorted by name.
 
 ## Live: Aspire's Azure ARM client options are internal to DefaultArmClientProvider
 
