@@ -126,7 +126,7 @@ public class WorkloadAutoWireTests
     [Test]
     public async Task Lambda_And_ApiGateway_Emulators_Get_Credentials_And_No_Endpoint()
     {
-        var builder = AwsBridgeTests.CreateRunBuilder();
+        var builder = AwsBridgeTests.CreateRunBuilder("AWS_PROFILE");
         var localStack = builder.AddLocalStack("localstack",
             options => options.WithRegion("eu-central-1").WithCredentials("synthetic-id", "synthetic-key")
                 .WithConnectionStyle(AwsConnectionStyle.AwsSdk)).WithLegacyRuntime();

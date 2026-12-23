@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.Dotnet"/>
+    <PackageReference Include="Aspire.Hosting.JavaScript"/>
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.Floci"/>
     <PackageReference Include="LocalStack.Client"/>
     <PackageReference Include="PublicApiGenerator"/>

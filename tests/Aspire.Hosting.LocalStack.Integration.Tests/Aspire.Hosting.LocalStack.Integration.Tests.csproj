@@ -16,6 +16,7 @@
         <PackageReference Include="AWSSDK.SimpleNotificationService"/>
 
         <PackageReference Include="Aspire.Hosting.Dotnet"/>
+        <PackageReference Include="Aspire.Hosting.JavaScript"/>
         <PackageReference Include="LocalStack.Client"/>
     </ItemGroup>
 

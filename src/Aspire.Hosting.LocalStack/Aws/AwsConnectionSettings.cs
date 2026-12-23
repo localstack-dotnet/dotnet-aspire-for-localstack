@@ -159,7 +159,7 @@ internal static class AwsConnectionSettings
 
         if (inheritsAppHostEnvironment)
         {
-            profiles.Mask(variables);
+            profiles.Mask(variables, context.Resource);
         }
         else
         {

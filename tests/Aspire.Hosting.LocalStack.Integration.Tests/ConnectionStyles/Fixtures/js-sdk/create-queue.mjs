@@ -1,6 +1,12 @@
 // Creates a queue with nothing but the settings that the AppHost gives a program, and only with the expected access key.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { CreateQueueCommand, SQSClient } from "@aws-sdk/client-sqs";
+
+// What dotenv, Next.js and "node --env-file" do too: a variable that exists wins over the file.
+if (existsSync(".env")) {
+  process.loadEnvFile(".env");
+}
 
 const [queueName, expectedAccessKeyId] = process.argv.slice(2);
 const client = new SQSClient({});

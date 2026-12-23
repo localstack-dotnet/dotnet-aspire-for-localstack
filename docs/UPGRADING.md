@@ -524,8 +524,8 @@ builder.AddProject<Projects.Api>("api").WithReference(awsConfig); // 13.x: AWS_P
 ```
 
 After, an auto-wired workload gets the emulator's credentials and region
-instead. No profile reaches it, neither from the AppHost nor from the shell that
-starts it. See [how each key is treated](CONFIGURATION.md#aws-sdk-style-notes). To use the profile, disable the emulator
+instead. It does not take the keys of a profile that the AppHost or its shell
+selects. See [how each profile setting is treated](CONFIGURATION.md#aws-sdk-style-notes). To use the profile, disable the emulator
 for that AppHost.
 
 ### Conflicting settings now fail the workload

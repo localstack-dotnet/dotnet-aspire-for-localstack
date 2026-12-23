@@ -176,7 +176,7 @@ they are declared in. No call on the resource is needed:
 | CDK stack (`AddAWSCDKStack`) | The same client, a profileless AWS SDK configuration pinned to the emulator region, and the CDK bootstrap stack described below. |
 | Lambda SQS and DynamoDB Streams event-source pollers | Wait for the emulator and receive `AWS_ENDPOINT_URL` (plus the DynamoDB and DynamoDB Streams service endpoints for the Streams poller), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_REGION` and `AWS_DEFAULT_REGION` for the emulator, and `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`. |
 | Every project and executable, and containers with a signal | One [connection style](#connection-styles) each, chosen by [reach](#auto-wire-by-reach). |
-| The Lambda test tool and the API Gateway emulator | Credentials, region, `AWS_EC2_METADATA_DISABLED=true`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`, empty profile masks, and an empty `AWS_SESSION_TOKEN` when none is configured; no endpoint and no `LocalStack__` settings. They ignore `WithAwsConnectionStyle`. |
+| The Lambda test tool and the API Gateway emulator | Credentials, region, `AWS_EC2_METADATA_DISABLED=true`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`, no profile that the AppHost or its shell selects, and an empty `AWS_SESSION_TOKEN` when none is configured; no endpoint and no `LocalStack__` settings. They ignore `WithAwsConnectionStyle`. |
 | A workload with `WithReference(localStack)` | Waits for the emulator and shows the reference on the dashboard. A container is auto-wired by the reference. No connection string is added. |
 
 Declare CloudFormation templates, imported stacks and CDK stacks before the
@@ -279,7 +279,7 @@ gets the emulator's container-network address and container port.
 | `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
 | `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
 | `AWS_EC2_METADATA_DISABLED` | `true` | `true` | `true` | `true` |
-| `AWS_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName` | On host processes, `AWS_PROFILE` is removed, or empty when the AppHost's environment has it; `AWS__Profile` and any present spelling of `AWS:Profile` or `AWS:AWSProfileName` are empty. On containers, every present spelling is removed | the same | the same | masked like host processes |
+| `AWS_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName` | On host processes, `AWS_PROFILE` is empty for .NET projects and Aspire's JavaScript apps; for every other program it is removed, or empty when the AppHost's environment has it; `AWS__Profile` and any present spelling of `AWS:Profile` or `AWS:AWSProfileName` are empty. On containers, every present spelling is removed | the same | the same | masked like host processes |
 
 Every region setting the package writes, `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` and
 `LocalStack__Session__RegionName`, has the same value: the emulator region. `boto3` reads only `AWS_DEFAULT_REGION`. The
@@ -408,8 +408,11 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
   [Upstream Watch](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1).
 - **S3 addressing.** An emulator endpoint has no per-bucket host names. Set
   `ForcePathStyle = true` on S3 clients.
-- **Profiles.** On auto-wired projects and executables, the connection style
-  removes an `AWS_PROFILE` that is set in the model. When the AppHost's own
+- **Profiles.** A .NET project and an app that is added with Aspire's JavaScript
+  methods, such as `AddNodeApp`, always get an empty `AWS_PROFILE`. It also blocks
+  a profile that the program brings itself, from a launch profile or a `.env` file.
+  For every other program the package removes an `AWS_PROFILE` that is set in the model,
+  unless its value is empty. When the AppHost's own
   environment has one, the program would inherit it, so the package writes an
   empty value over it. It always writes an empty `AWS__Profile`, and it empties any present spelling
   of `AWS:Profile` or the legacy `AWS:AWSProfileName`, regardless of case or
@@ -447,8 +450,18 @@ Start the AppHost without the variable:
 env -u AWS_PROFILE aspire run
 ```
 
-In PowerShell, run `Remove-Item Env:AWS_PROFILE` first. Programs in containers are not affected, because they do not
-inherit the shell.
+In PowerShell, run `Remove-Item Env:AWS_PROFILE` first. The variable can also come from the `launchSettings.json` of the
+AppHost; remove it there. Programs in containers are not affected, because they do not inherit the shell.
+
+### A JavaScript program that is started with AddExecutable reads a profile from its .env file
+
+The JavaScript SDK prefers a selected profile to the keys in the environment. A program that is started with
+`AddExecutable("web", "node", ...)` and has `AWS_PROFILE` in its own `.env` file therefore takes the keys of that profile.
+Add the app with Aspire's JavaScript methods, or set an empty value on the resource, which wins over the file:
+
+```csharp
+builder.AddExecutable("web", "node", "../web", "server.js").WithEnvironment("AWS_PROFILE", "");
+```
 
 ### What the guarantee covers
 

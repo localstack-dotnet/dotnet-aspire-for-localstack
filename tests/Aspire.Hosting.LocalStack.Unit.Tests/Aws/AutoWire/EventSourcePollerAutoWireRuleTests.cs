@@ -55,8 +55,7 @@ public class EventSourcePollerAutoWireRuleTests
     [Arguments("synthetic-session", "synthetic-session")]
     public async Task Sqs_Poller_Gets_The_Emulator_Endpoint_And_Credentials(string? sessionToken, string expectedToken)
     {
-        var builder = AwsBridgeTests.CreateRunBuilder();
-        builder.Services.AddSingleton(new AwsProfileEnvironment(static () => ["AWS_PROFILE"]));
+        var builder = AwsBridgeTests.CreateRunBuilder("AWS_PROFILE");
         var localStack = builder.AddLocalStack("localstack",
             options => options.WithRegion("eu-central-1").WithCredentials("synthetic-id", "synthetic-key", sessionToken)).WithLegacyRuntime();
         var poller = AddPoller(builder, AwsUpstreamTypes.SqsEventSourceResource, "sqs-poller");
@@ -190,8 +189,7 @@ public class EventSourcePollerAutoWireRuleTests
     [Arguments(AwsUpstreamTypes.DynamoDbStreamsEventSourceResource)]
     public async Task Poller_Overrides_Both_Profile_Selections(string pollerType)
     {
-        var builder = AwsBridgeTests.CreateRunBuilder();
-        builder.Services.AddSingleton(new AwsProfileEnvironment(static () => ["AWS_PROFILE"]));
+        var builder = AwsBridgeTests.CreateRunBuilder("AWS_PROFILE");
         var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
         var poller = AddPoller(builder, pollerType, "poller");
 

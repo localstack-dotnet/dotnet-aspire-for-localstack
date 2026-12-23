@@ -349,7 +349,10 @@ treats an empty token as no token. Likewise, auto-wiring writes an empty
 `AWS_PROFILE` on host processes and AWS local tools over an inherited one.
 Deleting a key from the model alone cannot mask an AppHost environment value.
 Without an inherited value it only deletes the key, because `boto3` and the AWS CLI
-take an empty name for a profile that does not exist and stop. `AWS_DEFAULT_PROFILE`
+take an empty name for a profile that does not exist and stop. .NET projects and Aspire's
+JavaScript apps always get the empty value: their SDKs read it as no profile, and a
+launch profile or a `.env` file of the app does not replace a variable that exists.
+The package does not guess the language of any other program from its command. `AWS_DEFAULT_PROFILE`
 stays: an empty `AWS_PROFILE` next to it stops the AWS CLI too, and with it alone every
 SDK that was tried takes the emulator's keys. The empty `AWS__Profile` is always
 written, because a workload can select a profile in its own settings file.

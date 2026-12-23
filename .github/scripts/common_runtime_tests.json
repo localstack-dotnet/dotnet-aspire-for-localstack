@@ -68,6 +68,7 @@
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.OtherLanguageProgramTests","method":"Python_And_The_Aws_Cli_Reach_The_Emulator","case":"Python_And_The_Aws_Cli_Reach_The_Emulator(localstack)"},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.OtherLanguageProgramTests","method":"Python_And_The_Aws_Cli_Reach_The_Emulator","case":"Python_And_The_Aws_Cli_Reach_The_Emulator(floci)"},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.OtherLanguageProgramTests","method":"JavaScript_Takes_No_Keys_From_A_Profile_In_The_Shell","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.OtherLanguageProgramTests","method":"JavaScript_App_Takes_No_Keys_From_A_Profile_In_Its_Env_File","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.AwsSdkEndpointConflictTests","method":"Conflicting_Global_Endpoint_Fails_Only_The_Workloads_That_Set_It","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.HostProfileOverrideTests","method":"Host_Process_Overrides_Both_Ambient_Profile_Selections","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.ClientStyleStandardSettingsTests","method":"Client_And_Plain_Sdk_Code_In_One_Project_Reach_The_Emulator","case":"Client_And_Plain_Sdk_Code_In_One_Project_Reach_The_Emulator(localstack)"},

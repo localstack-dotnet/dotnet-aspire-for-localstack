@@ -290,6 +290,20 @@ which only the unit test project references. Run it when updating that pin in
 this package contributes the bridge. Replace the name check with the contract and
 retire the contract test.
 
+## Live: Aspire's JavaScript apps recognized by name
+
+`Aspire.Hosting.JavaScript` 17.0.0 derives every app that it adds from the public
+[`JavaScriptAppResource`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.JavaScript/JavaScriptAppResource.cs#L15).
+The package gives these apps an empty `AWS_PROFILE`, so that a profile in a `.env` file cannot select
+the developer's keys. It knows the type and its subclasses by exact full name, because a reference would bring the
+integration to every consumer. `Aspire.Hosting` has
+[`IDotnetProgramResource`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ApplicationModel/IDotnetProgramResource.cs#L15)
+for .NET programs and nothing like it for JavaScript.
+[`AwsProfileEnvironmentTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsProfileEnvironmentTests.cs)
+pins the name and that every app type of the integration derives from it.
+
+**Removal condition:** `Aspire.Hosting` offers a public contract for JavaScript programs. Use it instead of the name.
+
 ## Live: CommunityToolkit Floci Azure emulator recognized by name
 
 `CommunityToolkit.Aspire.Hosting.Floci` 17.0.0 declares its Azure emulator as the

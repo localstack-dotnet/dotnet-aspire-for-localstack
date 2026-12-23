@@ -306,12 +306,12 @@ public class AwsBridgeTests
             .Where(static message => message.StartsWith("AWS cloud emulator", StringComparison.Ordinal))
     ];
 
-    internal static IDistributedApplicationBuilder CreateRunBuilder()
+    internal static IDistributedApplicationBuilder CreateRunBuilder(params string[] inheritedNames)
     {
         var builder = TestApplicationBuilder.CreateBuilder(["--DcpPublisher:CliPath=model-only-dcp", "--DcpPublisher:DashboardPath=model-only-dashboard"]);
 
-        // A profile in the developer's shell must not decide a test. A test that needs one registers its own names later.
-        builder.Services.AddSingleton(new AwsProfileEnvironment(static () => []));
+        // A profile in the developer's shell must not decide a test. A test that needs one names it here.
+        builder.Services.AddSingleton(new AwsProfileEnvironment(() => inheritedNames));
         return builder;
     }
 

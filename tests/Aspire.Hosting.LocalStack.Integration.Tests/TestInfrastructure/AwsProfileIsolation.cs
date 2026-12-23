@@ -11,6 +11,7 @@ internal static class AwsProfileIsolation
     internal const string CredentialsFileVariable = "AWS_SHARED_CREDENTIALS_FILE";
     internal const string ConfigFileVariable = "AWS_CONFIG_FILE";
     private const string ProfileVariable = "AWS_PROFILE";
+    private const string DefaultProfileVariable = "AWS_DEFAULT_PROFILE";
 
     private const string CredentialsFileName = "credentials";
     private const string ConfigFileName = "config";
@@ -41,8 +42,10 @@ internal static class AwsProfileIsolation
             (CredentialsFileVariable, Environment.GetEnvironmentVariable(CredentialsFileVariable)),
             (ConfigFileVariable, Environment.GetEnvironmentVariable(ConfigFileVariable)),
             (ProfileVariable, Environment.GetEnvironmentVariable(ProfileVariable)),
+            (DefaultProfileVariable, Environment.GetEnvironmentVariable(DefaultProfileVariable)),
         ];
         Environment.SetEnvironmentVariable(ProfileVariable, null);
+        Environment.SetEnvironmentVariable(DefaultProfileVariable, null);
         Environment.SetEnvironmentVariable(CredentialsFileVariable, credentials);
         Environment.SetEnvironmentVariable(ConfigFileVariable, config);
 

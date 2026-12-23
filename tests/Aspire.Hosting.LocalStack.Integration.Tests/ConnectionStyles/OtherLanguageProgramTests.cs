@@ -28,8 +28,8 @@ public sealed class OtherLanguageProgramTests
             {
                 CopyFiles(FixturePath("OtherLanguageFixturePath", "python-sdk"), directory);
                 var install = AddProgram(builder, Download, "python3", directory,
-                    "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--require-hashes", "--target", "packages", "-r", "requirements.txt");
-                var python = AddProgram(builder, "python", "python3", directory, "create_queue.py", "from-python")
+                    "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--require-hashes", "--only-binary=:all:", "--target", "packages", "-r", "requirements.txt");
+                var python = AddProgram(builder, "python", "python3", directory, "create_queue.py", "from-python", "test")
                     .WithEnvironment("PYTHONPATH", Path.Combine(directory, "packages"))
                     .WaitForCompletion(install).WaitFor(emulator);
 
@@ -63,13 +63,42 @@ public sealed class OtherLanguageProgramTests
         }, ["from-javascript"], cancellationToken);
     }
 
+    [Test]
+    [Timeout(300_000)]
+    public async Task JavaScript_App_Takes_No_Keys_From_A_Profile_In_Its_Env_File(CancellationToken cancellationToken)
+    {
+        using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
+
+        // The profile exists on the machine, and only the app selects it.
+        Environment.SetEnvironmentVariable("AWS_PROFILE", null);
+        await RunAsync(ProbeScenario.FlociName, (builder, emulator, directory) =>
+        {
+            CopyFiles(FixturePath("SqsJsSdkFixturePath"), directory);
+            CopyFiles(FixturePath("OtherLanguageFixturePath", "js-sdk"), directory);
+            var app = builder.AddNodeApp("node-app", directory, "create-queue.mjs")
+                .WithNpm(installCommand: "ci", installArgs: ["--ignore-scripts", "--no-audit", "--no-fund"])
+                .WithArgs("from-node-app", "test").WaitFor(emulator);
+            foreach (var program in builder.Resources.OfType<ExecutableResource>().ToArray())
+            {
+                builder.CreateResourceBuilder(program).WithEnvironment("LOCALSTACK_AUTH_TOKEN", string.Empty);
+            }
+
+            return [app.Resource];
+        }, ["from-node-app"], cancellationToken, envFile: $"AWS_PROFILE={AmbientIdentity.ProfileName}");
+    }
+
     private static async Task RunAsync(string emulatorName,
         Func<IDistributedApplicationBuilder, IResourceBuilder<ContainerResource>, string, IReadOnlyList<ExecutableResource>> addPrograms,
-        string[] expectedQueues, CancellationToken cancellationToken)
+        string[] expectedQueues, CancellationToken cancellationToken, string? envFile = null)
     {
         var directory = Directory.CreateTempSubdirectory("other-language-");
         try
         {
+            if (envFile is not null)
+            {
+                await File.WriteAllTextAsync(Path.Combine(directory.FullName, ".env"), envFile, cancellationToken);
+            }
+
             var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
             await using var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
             var programs = addPrograms(builder, runtime.AddEmulator(builder, emulatorName, emulatorName, Region), directory.FullName);
@@ -81,7 +110,7 @@ public sealed class OtherLanguageProgramTests
                 var ended = await app.ResourceNotifications.WaitForResourceAsync(program.Name,
                     static update => KnownResourceStates.TerminalStates.Contains(update.Snapshot.State?.Text, StringComparer.Ordinal), cancellationToken);
                 await Assert.That(ended.Snapshot.ExitCode).IsEqualTo(0).Because(program.Name == Download
-                    ? "the packages of the test program have to be downloaded first. This is the network or the package index, not the package under test"
+                    ? "the packages of the test program have to be downloaded first. Python with pip or npm is missing on this machine, or the network or the package index does not answer. This is not the package under test"
                     : $"'{program.Name}' has to succeed, and its state is {ended.Snapshot.State?.Text}");
             }
 
