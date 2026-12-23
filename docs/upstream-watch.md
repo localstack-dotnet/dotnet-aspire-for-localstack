@@ -402,7 +402,7 @@ Slopwatch.Cmd **0.5.0** ([configuration schema](https://github.com/Aaronontheweb
 
 ## Live: the Lambda Test Tool bundles an AWS SDK that signs custom-endpoint requests for `us-east-1`
 
-**Effect on this repository.** The Lambda Test Tool's DynamoDB Streams poller cannot reach a region-scoped emulator outside `us-east-1`, because LocalStack namespaces resources per signing region. The Lambda playground is therefore pinned to `us-east-1`, and that pin is upstream-blocked state rather than a solution.
+**Effect on this repository.** With the tool version that `Aspire.Hosting.AWS` installs, the DynamoDB Streams poller cannot reach a region-scoped emulator outside `us-east-1`, because LocalStack and Floci keep resources apart per signing region. The SQS poller fails on Floci only: a LocalStack queue URL names the region, as in `/queue/us-west-2/`. The Lambda playground asks for tool 0.17.0 and runs in `us-west-2`. The guide [tells users the same](CONFIGURATION.md#lambda-event-sources-outside-us-east-1).
 
 **Root cause — two bugs, chained.** `Amazon.Util.Internal.RegionFinder` fuzzy-parses the signing region out of the endpoint hostname. For any host it cannot parse — every custom or local endpoint, LocalStack and `localhost:4566` included — it returned a hardcoded `us-east-1` and never consulted `RegionEndpoint`, `AWS_REGION`, or the profile. A second, earlier bug compounded it: through Core 4.0.7.4, reading `ClientConfig.ServiceURL` invoked its own setter while auto-resolving `AWS_ENDPOINT_URL*`, and that setter nulls `regionEndpoint` — so merely reading the property wiped an independently correct region. That one was fixed in Core 4.0.7.5 by [PR #4417](https://github.com/aws/aws-sdk-net/pull/4417).
 
@@ -429,7 +429,7 @@ Same oracle, same `AWS_REGION=eu-central-1`, custom `ServiceURL` pointing at a l
 
 When writing such a probe: set `RegionEndpoint` **after** `ServiceURL` and the latter is silently cleared — the setters are mutually exclusive, and the request then goes to real AWS instead of the local listener. Drive the region from `AWS_REGION` and set only `ServiceURL`.
 
-**The blocker has moved, and the playground pin stays.** The Lambda Test Tool is a global `dotnet` tool: it runs in its own process against an `AWSSDK.Core` it packages itself, under `tools/net8.0/any` and `tools/net10.0/any`. The Core this repository resolves governs the AppHost and the workloads, never the tool. And the tool's own copy is old on both the version Aspire installs and the newest one published:
+**The blocker has moved to the tool version.** The Lambda Test Tool is a global `dotnet` tool: it runs in its own process against an `AWSSDK.Core` it packages itself, under `tools/net8.0/any` and `tools/net10.0/any`. The Core this repository resolves governs the AppHost and the workloads, never the tool. And the tool's own copy is old on both the version Aspire installs and the newest one published:
 
 | Tool version | Bundled `AWSSDK.Core` | Carries |
 | --- | --- | --- |
@@ -437,13 +437,13 @@ When writing such a probe: set `RegionEndpoint` **after** `ServiceURL` and the l
 | 0.16.1 | 4.0.7.3 | both bugs |
 | 0.17.0 | 4.1.1.3 | neither |
 
-The first two sit below 4.0.7.5, so the `ServiceURL`-read bug is present as well as the signing bug. With tool 0.17.0, the SQS and DynamoDB Streams pollers signed for `eu-central-1` against a local listener when `AWS_REGION=eu-central-1` was set (measured 2026-12-22). The first trigger below is therefore met for a machine that has 0.17.0. A clean machine still gets 0.14.1.
+The first two sit below 4.0.7.5, so the `ServiceURL`-read bug is present as well as the signing bug. With tool 0.17.0, the SQS and DynamoDB Streams pollers signed for `eu-central-1` against a local listener when `AWS_REGION=eu-central-1` was set (measured 2026-12-22). The Lambda playground confirmed it on 2026-12-23 in `us-west-2` on Floci, each time with an empty .NET tool folder: with 0.14.1 neither poller called its function, with 0.17.0 both did. On LocalStack 4.14.0 the SQS poller worked with 0.14.1 too, and the DynamoDB Streams poller did not.
 
 `Aspire.Hosting.AWS` does not track the newest tool. `Constants.DefaultLambdaTestToolVersion` is `"0.14.1"`, and `LambdaBeforeStartEventHandler` treats it as a floor: on a machine with nothing installed it runs `dotnet tool install -g Amazon.Lambda.TestTool --version 0.14.1`, and on a machine that already has something newer it leaves it alone. Read at the 17.0.0 tag. The lever for overriding it is `OverrideMinimumInstallVersion` on the Lambda emulator annotation, which is what lets a consumer adopt a fixed tool without waiting for Aspire to raise the constant.
 
 When checking for a fixed tool, `Amazon.Lambda.TestTool 1.0.0` on NuGet is a decoy: it sorts highest but is **unlisted** and is the legacy netcoreapp2.1 library package that depends on `AWSSDK.Core 3.3.104.25`, not the tool at all. The tool line is the `0.x` one.
 
-The reason for the `us-east-1` pin has therefore narrowed from "the AWS SDK signs the wrong region" to "the Lambda Test Tool packages a stale SDK, and Aspire installs an even staler one than the newest available".
+What is left is that `Aspire.Hosting.AWS` installs a tool with a stale SDK, although a fixed one exists.
 
 **Facts that stay true across versions.**
 
@@ -459,7 +459,7 @@ The reason for the `us-east-1` pin has therefore narrowed from "the AWS SDK sign
 
 **Triggers.**
 
-1. **Amazon.Lambda.TestTool bumps its bundled `AWSSDK.Core` past 4.0.100.2, or sets `AuthenticationRegion` on its event-source clients** → pick the fixed tool up through `OverrideMinimumInstallVersion`, lift the playground's `us-east-1` pin, and drop the limitation from `README.md` and `CHANGELOG.md`. This is the only thing left in the way, and it is worth reporting to the AWS .NET team as a follow-up to the Core fix: that fix does not reach Aspire's DynamoDB Streams path while the tool carries its own copy of the SDK, and Aspire's install floor of 0.14.1 means a clean machine gets an even older one than the newest tool offers.
+1. **`Aspire.Hosting.AWS` raises `DefaultLambdaTestToolVersion` to 0.17.0 or later, and the package requires that release** → remove the version line from the Lambda playground, the section from the [guide](CONFIGURATION.md#lambda-event-sources-outside-us-east-1), the limitation from `README.md` and the notes from rows 41 and 42 of the [feature table](feature-table.md). `main` still named 0.14.1 on 2026-12-23.
 2. **A consumer reports wrong-region behavior from a bare SDK client** → check their resolved `AWSSDK.Core` against the tables above before assuming this package is at fault.
 
 ## Live: the CDK runtime leaves its folders in the temp directory

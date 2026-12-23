@@ -94,8 +94,7 @@ The sample runs **4 Lambda functions as 5 Lambda resources** (the `Redirector` p
 
 Supply `LOCALSTACK_AUTH_TOKEN` securely to the AppHost for the current runtime,
 or select the compatibility preset with `Playground__LocalStack__UseLegacy=true`.
-These settings do not replace AWS credentials or lift the Lambda Test Tool's
-`us-east-1` signing restriction. See [configuration](../../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
+These settings do not replace AWS credentials. See [configuration](../../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
 
 To run the same AppHost on Floci, set `Playground__Emulator=floci`. Only the declaration of the emulator changes, and
 Floci needs no activation token. Its own switch is `Aspire:Hosting:Floci:Aws:Enabled`; the LocalStack switch in
@@ -157,19 +156,19 @@ For advanced testing, you can use AWS CLI commands (get LocalStack endpoint from
 
 ```bash
 # Inspect URLs table
-aws dynamodb scan --table-name Urls --endpoint-url {LOCALSTACK_ENDPOINT} --region us-east-1
+aws dynamodb scan --table-name Urls --endpoint-url {LOCALSTACK_ENDPOINT} --region us-west-2
 
 # Check analytics events
-aws dynamodb scan --table-name UrlAnalytics --endpoint-url {LOCALSTACK_ENDPOINT} --region us-east-1
+aws dynamodb scan --table-name UrlAnalytics --endpoint-url {LOCALSTACK_ENDPOINT} --region us-west-2
 
 # List S3 objects
-aws s3api list-objects --bucket "qr-bucket" --endpoint-url {LOCALSTACK_ENDPOINT} --region us-east-1
+aws s3api list-objects --bucket "qr-bucket" --endpoint-url {LOCALSTACK_ENDPOINT} --region us-west-2
 
 # Check SQS queue (see pending messages)
-aws sqs get-queue-attributes --queue-url {ANALYTICS_QUEUE_URL} --attribute-names All --endpoint-url {LOCALSTACK_ENDPOINT} --region us-east-1
+aws sqs get-queue-attributes --queue-url {ANALYTICS_QUEUE_URL} --attribute-names All --endpoint-url {LOCALSTACK_ENDPOINT} --region us-west-2
 ```
 
-> **💡 Why `us-east-1`**: The AppHost pins the region to `us-east-1` because Amazon.Lambda.TestTool's bundled AWS SDK loses its signing region whenever `AWS_ENDPOINT_URL*` environment variables are set, so its DynamoDB Streams poller always signs for `us-east-1` regardless of the configured region.
+> **💡 Region**: The AppHost uses `us-west-2`. Outside `us-east-1` the event sources need one more line in the AppHost; see [Lambda event sources outside us-east-1](../../docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1).
 
 ## Request Flow
 

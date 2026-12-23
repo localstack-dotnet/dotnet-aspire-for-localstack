@@ -11,7 +11,7 @@ public sealed class FlociLambdaFixture() : LambdaPlaygroundFixture(ProbeScenario
 
 /// <summary>Starts the Lambda sample once for all tests that use the same emulator.</summary>
 public abstract class LambdaPlaygroundFixture(string emulatorName)
-    : CdkPlaygroundFixture(typeof(Projects.LocalStack_Lambda_AppHost), emulatorName, RegionEndpoint.USEast1, "lambda")
+    : CdkPlaygroundFixture(typeof(Projects.LocalStack_Lambda_AppHost), emulatorName, RegionEndpoint.USWest2, "lambda")
 {
     private LambdaWrappers? _wrappers;
 
