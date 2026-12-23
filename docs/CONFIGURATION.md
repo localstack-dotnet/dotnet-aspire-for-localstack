@@ -248,6 +248,38 @@ line you see:
 [Upstream Watch](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1)
 has the cause and says when the line can go.
 
+### A CDK stack with files fails with "The specified key does not exist"
+
+A stack that brings files, for example a Lambda function with `Code.FromAsset` or a `BucketDeployment`, ends in
+`Failed to Provision`. Its log says `CREATE_FAILED` and `The specified key does not exist`. A stack that only has an
+`Asset` deploys, but the address in its output points to nothing.
+
+`Aspire.Hosting.AWS` 17.0.0 [does not upload the files](upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack).
+Until it does, upload them yourself between two stacks. The first stack owns the bucket, the AWS CLI uploads the file, and
+the stack with the function waits for that upload and reads the code from the bucket:
+
+```csharp
+using Amazon.CDK.AWS.Lambda;
+using Amazon.CDK.AWS.S3;
+using Aspire.Hosting.AWS.CDK;
+
+var store = builder.AddAWSCDKStack("store");
+store.AddConstruct("bucket", scope => new Bucket(scope, "Bucket", new BucketProps { BucketName = "my-code" }));
+
+var upload = builder.AddExecutable("upload", "aws", ".", "s3", "cp", "function.zip", "s3://my-code/function.zip")
+    .WaitFor(store);
+
+var functions = builder.AddAWSCDKStack("functions").WaitForCompletion(upload);
+functions.AddConstruct("hello", scope => new Function(scope, "Hello", new FunctionProps
+{
+    Runtime = Runtime.NODEJS_22_X,
+    Handler = "index.handler",
+    Code = Code.FromBucket(Bucket.FromBucketName(scope, "Source", "my-code"), "function.zip"),
+}));
+```
+
+On LocalStack, a Lambda function inside the emulator also needs the [Docker socket](#docker-socket-access).
+
 ## Connection Styles
 
 Each auto-wired workload gets exactly one connection style. LocalStack.Client

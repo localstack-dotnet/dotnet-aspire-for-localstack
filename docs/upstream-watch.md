@@ -1,6 +1,6 @@
 # Upstream Watch
 
-Date: 2026-12-22
+Date: 2026-12-23
 
 Defects that live in upstream code, not in this package. Each entry records the evidence, what this repository does in the meantime, and the trigger that closes it. A workaround here is a holding position with an exit, never a design.
 
@@ -132,6 +132,26 @@ consumers from bare `WaitFor(stack)` through a public contract.
 passes the same recognition, ordinal-matching, and wait-vs-reference contract. Replace name
 recognition and the internal accessors, and update `AwsUpstreamTypesTests` to exercise
 that public seam.
+
+## Live: Aspire.Hosting.AWS does not upload the files of a CDK stack
+
+**Effect.** A CDK stack that brings files is deployed without them. On LocalStack 4.14.0 and Floci 2.5.0 a Lambda
+function with `Code.FromAsset` and a `BucketDeployment` fail with `The specified key does not exist`, and the bucket for
+the files stays empty. Nothing says that an upload is missing.
+
+**Owner and root cause.** `Aspire.Hosting.AWS` 17.0.0. The CDK runs in Node, and jsii gives a returned object only its
+declared type in .NET. The list of files comes back as `CloudArtifact`, so
+[`OfType<AssetManifestArtifact>()`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Provisioning/CDKStackResourceProvisioner.cs#L31)
+finds nothing. A program with one file asset shows it without an emulator, with `Amazon.CDK.Lib` 2.262.0 and 2.278.0:
+one dependency, manifest type `ASSET_MANIFEST`, and no match. By this code a real AWS account is affected too; that was
+not tried. `main` had the same line on 2026-12-23. The report for AWS is a draft.
+
+**Current handling.** None in the package. The guide has
+[a way around it](CONFIGURATION.md#a-cdk-stack-with-files-fails-with-the-specified-key-does-not-exist). The redirect
+in the next entry is ready for the upload but has nothing to redirect until then.
+
+**Closing trigger:** an `Aspire.Hosting.AWS` release uploads the files. Add a scenario with `Code.FromAsset` on both
+emulators, remove the section from the guide, and update row 36 of the [feature table](feature-table.md).
 
 ## Live: CDK asset uploads are redirected through process-global AWS SDK hooks
 
