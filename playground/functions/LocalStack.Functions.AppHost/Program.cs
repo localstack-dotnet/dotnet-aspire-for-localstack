@@ -30,6 +30,7 @@ var functions = builder.AddAzureFunctionsProject("functions", "../LocalStack.Fun
     // The three roles that Aspire gives by default, and the one that the host needs for its own storage.
     .WithRoleAssignments(storage, StorageBuiltInRole.StorageBlobDataContributor, StorageBuiltInRole.StorageQueueDataContributor,
         StorageBuiltInRole.StorageTableDataContributor, StorageBuiltInRole.StorageAccountContributor)
+    .WithHttpHealthCheck("/health")
     .WithExternalHttpEndpoints();
 
 // The page of the Lambda sample, with the Azure tables as its source.

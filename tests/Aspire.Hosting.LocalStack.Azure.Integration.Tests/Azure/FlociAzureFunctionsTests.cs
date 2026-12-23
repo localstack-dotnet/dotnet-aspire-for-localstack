@@ -30,8 +30,6 @@ public class FlociAzureFunctionsTests
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
         using var shortener = new HttpClient(handler) { BaseAddress = app.GetEndpoint(functions.Resource.Name, "http") };
 
-        // The page can read the tables as soon as the functions have created them.
-        await WaitForSnapshotAsync(page, static _ => true, "tables", ct);
         using var request = new StringContent(JsonSerializer.Serialize(new { Url = Target }), Encoding.UTF8, "application/json");
         using var created = await page.PostAsync(new Uri("/api/shorten", UriKind.Relative), request, ct);
         await Assert.That(created.StatusCode).IsEqualTo(HttpStatusCode.Created);

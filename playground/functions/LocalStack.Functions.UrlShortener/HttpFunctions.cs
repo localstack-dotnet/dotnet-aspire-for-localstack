@@ -10,9 +10,13 @@ using Microsoft.Azure.Functions.Worker;
 
 namespace LocalStack.Functions.UrlShortener;
 
-/// <summary>The three addresses of the shortener. In the Lambda sample an API gateway has them.</summary>
+/// <summary>The three addresses of the shortener, which an API gateway has in the Lambda sample, and one for the AppHost.</summary>
 public sealed class HttpFunctions(BlobServiceClient blobs, QueueServiceClient queues, TableServiceClient tables)
 {
+    /// <summary>Answers as soon as the functions run. The page starts only then.</summary>
+    [Function("health")]
+    public static IActionResult Health([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "health")] HttpRequest _) => new OkResult();
+
     [Function("shorten")]
     public async Task<IActionResult> ShortenAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "shorten")] HttpRequest request)

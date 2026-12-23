@@ -16,7 +16,7 @@ disk. This needs no token, no cloud account and no login:
 dotnet run --project playground/functions/LocalStack.Functions.AppHost
 ```
 
-1. Open the dashboard and wait until `frontend` runs. For the first seconds the page can say "Connection lost", until the functions have created their tables.
+1. Open the dashboard and wait until `frontend` runs.
 2. Open the address of `frontend` and shorten a URL. The QR code appears about a second later.
 3. Open the short URL. The page counts the hit.
 

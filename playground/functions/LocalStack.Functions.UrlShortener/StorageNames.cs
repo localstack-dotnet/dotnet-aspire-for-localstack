@@ -1,6 +1,6 @@
 namespace LocalStack.Functions.UrlShortener;
 
-/// <summary>The AppHost creates the container and the queues, <see cref="TableCreator"/> creates the tables.</summary>
+/// <summary>The AppHost creates the container and the queues, the start of this app creates the tables.</summary>
 internal static class StorageNames
 {
     internal const string QrImages = "qr-codes";
