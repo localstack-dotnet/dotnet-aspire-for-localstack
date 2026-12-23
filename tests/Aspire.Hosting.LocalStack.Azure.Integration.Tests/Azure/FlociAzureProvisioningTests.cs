@@ -131,7 +131,7 @@ public class FlociAzureProvisioningTests
         var jsonStart = summaryLine.IndexOf('{', StringComparison.Ordinal);
         using var summaryDoc = JsonDocument.Parse(summaryLine[jsonStart..]);
         await Assert.That(summaryDoc.RootElement.GetProperty("serviceUri").GetString())
-            .IsEqualTo($"https://{flociName}:{FlociAzureContainerImageTags.DefaultContainerPort}/{accountName}");
+            .IsEqualTo($"https://{flociName}.dev.internal:{FlociAzureContainerImageTags.DefaultContainerPort}/{accountName}");
         await Assert.That(summaryDoc.RootElement.GetProperty("crossReadLength").GetInt32()).IsEqualTo(4102);
         await Assert.That(summaryDoc.RootElement.GetProperty("crossReadHash").GetString()).IsEqualTo(expectedHostHash);
 

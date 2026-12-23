@@ -64,7 +64,7 @@ public class FlociAzureIdentityAndAddressTests
                 await RunNonRootContainerWorkloadAndAssertCrossReadAsync(
                     networkName, workloadDir, resolved.ContainerCaMountSource!, resolved.ContainerEnv, hostHash, ct);
 
-                await VerifyParsedFlociAccessLogsAsync(firstContainerId, emulatorName, hostObserver.ListenPort, accountName, ct);
+                await VerifyParsedFlociAccessLogsAsync(firstContainerId, wired.FlociResource.ContainerHostName, hostObserver.ListenPort, accountName, ct);
             }
             finally
             {
@@ -467,7 +467,7 @@ public class FlociAzureIdentityAndAddressTests
                 "-p", $"127.0.0.1:0:{FlociAzureContainerImageTags.DefaultContainerPort}",
                 "-e", $"{FlociAzureConfigurationKeys.TlsEnabled}=true",
                 "-e", $"{FlociAzureConfigurationKeys.Port}={FlociAzureContainerImageTags.DefaultContainerPort}",
-                "-e", $"{FlociAzureConfigurationKeys.Hostname}={alias}",
+                "-e", $"{FlociAzureConfigurationKeys.Hostname}={alias}.dev.internal",
                 "-e", $"{FlociAzureConfigurationKeys.ManagedIdentityHeaderSecret}={msiSecret}",
                 "-e", "QUARKUS_HTTP_ACCESS_LOG_ENABLED=true",
                 "-e", "QUARKUS_HTTP_ACCESS_LOG_PATTERN=ACCESS host=%{i,Host} method=%m uri=%U status=%s",
@@ -475,7 +475,7 @@ public class FlociAzureIdentityAndAddressTests
             ],
             cancellationToken: cancellationToken).ConfigureAwait(false);
         await AzureDockerProcess.DockerAsync(
-            ["network", "connect", "--alias", alias, networkName, containerId],
+            ["network", "connect", "--alias", $"{alias}.dev.internal", networkName, containerId],
             cancellationToken: cancellationToken).ConfigureAwait(false);
         return containerId;
     }

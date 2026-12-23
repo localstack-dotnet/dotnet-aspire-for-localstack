@@ -377,10 +377,10 @@ public class AzureWorkloadAutoWireTests
         var model = new DistributedApplicationModel(builder.Resources);
         AzureBridge.AdoptEligibleResources(model, floci.Resource);
         AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, logger, () => simulateWindows, () => simulateMacOs);
+            builder, model, floci.Resource, logger, () => simulateWindows, () => simulateMacOs, static () => false);
         // Repeat call must not emit a duplicate warning.
         AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, logger, () => simulateWindows, () => simulateMacOs);
+            builder, model, floci.Resource, logger, () => simulateWindows, () => simulateMacOs, static () => false);
 
         var warnings = GetWarningMessages(logger);
         await Assert.That(warnings).HasSingleItem();
@@ -395,6 +395,25 @@ public class AzureWorkloadAutoWireTests
             var scope = workerResource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().Last().Scope;
             await Assert.That(scope).IsEqualTo(CertificateTrustScope.None);
         }
+    }
+
+    [Test]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    public async Task Floci_Emits_No_Warning_For_A_DotNet_Program_When_The_System_Trusts_Its_Certificate(bool simulateWindows, bool simulateMacOs)
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var floci = builder.AddFlociForAzure("floci-az");
+        var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
+        builder.AddExecutable("host-app", "dotnet", ".").WithReference(blobs);
+        var logger = CreateWarningLogger();
+        var model = new DistributedApplicationModel(builder.Resources);
+        AzureBridge.AdoptEligibleResources(model, floci.Resource);
+
+        AzureWorkloadAutoWire.WireAndInspectModel(
+            builder, model, floci.Resource, logger, () => simulateWindows, () => simulateMacOs, static () => true);
+
+        await Assert.That(GetWarningMessages(logger)).IsEmpty();
     }
 
     [Test]
@@ -542,7 +561,7 @@ public class AzureWorkloadAutoWireTests
         await Assert.That(containerEnv[WorkloadIdentity.IdentityHeaderKey]).IsEqualTo(floci.ManagedIdentityHeaderSecret);
         await Assert.That(containerEnv[WorkloadIdentity.SslCertFileKey]).IsEqualTo(FlociAzureResource.ContainerScopedCaBundlePath);
         var containerExpr = (ReferenceExpression)containerEnv[WorkloadIdentity.IdentityEndpointKey];
-        await Assert.That(containerExpr.Format).IsEqualTo("https://floci-az:{0}/msi/token");
+        await Assert.That(containerExpr.Format).IsEqualTo("https://floci-az.dev.internal:{0}/msi/token");
         foreach (var key in WorkloadIdentity.AmbientAzureCredentialKeys)
         {
             await Assert.That(containerEnv.ContainsKey(key)).IsFalse();

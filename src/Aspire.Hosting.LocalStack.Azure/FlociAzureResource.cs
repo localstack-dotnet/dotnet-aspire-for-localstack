@@ -54,6 +54,9 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     internal CertificateAuthorityCollection CertificateAuthorityCollection { get; }
 
+    /// <summary>Gets the name that Aspire gives the container in its network. A developer certificate contains it, and not the bare name.</summary>
+    internal string ContainerHostName => $"{Name}.dev.internal";
+
     internal bool CaReadySubscribed { get; set; }
 
     internal string ScopedCaBundleDirectory

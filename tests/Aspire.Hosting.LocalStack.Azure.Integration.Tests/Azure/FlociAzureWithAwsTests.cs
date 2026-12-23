@@ -24,7 +24,9 @@ public class FlociAzureWithAwsTests
         var ct = timeout.Token;
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LocalStack_SqsToBlob_AppHost>(
             new DistributedApplicationTestingBuilderOptions { EnableDashboard = false },
-            [$"Playground:Emulator={awsEmulator}", "Playground:LocalStack:UseLegacy=true"],
+            [$"Playground:Emulator={awsEmulator}", "Playground:LocalStack:UseLegacy=true",
+                // One case always runs with Floci's own certificate, the other with the developer certificate where the machine trusts it.
+                $"ASPIRE_DEVELOPER_CERTIFICATE_DEFAULT_HTTPS_TERMINATION={awsEmulator is "floci"}"],
             ct);
 
         var floci = builder.Resources.OfType<FlociAzureResource>().Single();
@@ -44,6 +46,8 @@ public class FlociAzureWithAwsTests
 
         await AssertShowsWhatItIsAsync(app, awsEmulator, awsEmulator is "floci" ? "Floci for AWS" : "LocalStack for AWS", ct);
         await AssertShowsWhatItIsAsync(app, floci.Name, "Floci for Azure", ct);
+        using var served = X509Certificate2.CreateFromPem(await FlociAzureCaTrust.FetchCaCertificatePemAsync(floci.PrimaryEndpoint.Port, ct));
+        await Assert.That(served.Subject).IsEqualTo(FlociAzureDeveloperCertificate.IsUsed(floci, app.Services) ? "CN=localhost" : "CN=floci-az-ca");
 
         using var sqs = new AmazonSQSClient(new BasicAWSCredentials("test", "test"), new AmazonSQSConfig
         {
@@ -79,7 +83,7 @@ public class FlociAzureWithAwsTests
 
     /// <summary>Real AWS and real Azure are HTTPS. A request that wants to leave the machine ends at a closed port.</summary>
     internal static IResourceBuilder<T> KeepAwayFromRealClouds<T>(IResourceBuilder<T> app, FlociAzureResource floci) where T : IResourceWithEnvironment =>
-        app.WithEnvironment("HTTPS_PROXY", "http://127.0.0.1:1").WithEnvironment("NO_PROXY", $"127.0.0.1,localhost,{floci.Name}");
+        app.WithEnvironment("HTTPS_PROXY", "http://127.0.0.1:1").WithEnvironment("NO_PROXY", $"127.0.0.1,localhost,{floci.ContainerHostName}");
 
     private static async Task<string> QueueUrlAsync(DistributedApplication app, string stack, CancellationToken ct)
     {

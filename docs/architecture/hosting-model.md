@@ -526,13 +526,18 @@ container depends on. Floci listens on port 10000 in the container, because the 
 
 ### Why an app needs Floci's certificate, and who gives it
 
-Floci makes a new certificate authority each time its container starts. The app calls it over HTTPS, for the login and for the data, and refuses a certificate that it does not
-know. **The package gives it to each app that it wires,** and never changes the certificate stores of the machine or the user:
+The app calls Floci over HTTPS, for the login and for the data, and refuses a certificate that it does not know. When the machine trusts Aspire's developer certificate,
+`FlociAzureDeveloperCertificate` lets Floci serve that one. Otherwise Floci makes a new certificate authority each time its container starts. In both cases
+**the package gives the certificate to each app that it wires,** and never changes the certificate stores of the machine or the user:
 
 - **A program on the machine** gets it through Aspire's `CertificateAuthorityCollection`.
 - **A container** gets a file through a read-only mount, and `SSL_CERT_FILE` with its path. Every user can read the file, because many images do not run as root. .NET reads this
   variable; Node and Java do not.
-- **A .NET program on Windows or macOS** is the exception. It gets a warning instead. It trusts only the stores of the system.
+- **A .NET program on Windows or macOS** is the exception. It trusts only the stores of the system, so the developer certificate works there without any help. Without
+  it, the program gets a warning.
+
+A container calls Floci by the name `<resource>.dev.internal`, which Aspire gives every container in its network. The developer certificate has that name and
+not the bare name of the resource.
 
 The [guide](../CONFIGURATION.md#certificates-on-floci-azure) says what this means for certificates of your own.
 

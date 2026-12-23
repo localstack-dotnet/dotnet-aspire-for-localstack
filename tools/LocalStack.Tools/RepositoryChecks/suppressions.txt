@@ -91,6 +91,7 @@ generated-code src/Aspire.Hosting.LocalStack/Floci/FlociServiceCatalog.g.cs *
 generated-code src/Aspire.Hosting.LocalStack/LocalStack/LocalStackServiceCatalog.g.cs *
 pragma playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs IDE0130
 pragma playground/aws/lambda/LocalStack.Lambda.Redirector/S3UrlService.cs S5332
+pragma src/Aspire.Hosting.LocalStack.Azure/Floci/FlociAzureDeveloperCertificate.cs ASPIRECERTIFICATES001
 pragma src/Aspire.Hosting.LocalStack.Azure/FlociAzureHostingOptionsExtensions.cs IDE0130
 pragma src/Aspire.Hosting.LocalStack.Azure/FlociAzureResource.cs IDE0130
 pragma src/Aspire.Hosting.LocalStack.Azure/FlociAzureResourceBuilderExtensions.cs IDE0130
