@@ -573,8 +573,7 @@ For a manual legacy integration run:
 dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/runtime/legacy
 ```
 
-The command preserves native reporting and failure status. Runtime selection and
-activation requirements are described in [Configuration](CONFIGURATION.md#shared-runtime-validation-and-trusted-ci).
+[Quality gates](engineering/quality-gates.md#run-the-current-and-legacy-pair) has the rules for this command.
 
 Deleting a wrapper immediately after compilation is not safe: the running Lambda
 still needs its generated executable and dependencies. Cleanup must follow the

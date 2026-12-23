@@ -190,8 +190,8 @@ After, `WithAuthToken(secretParameter)` takes precedence over nonblank
 `LOCALSTACK_AUTH_TOKEN` in AppHost configuration, which takes precedence over
 a raw `WithEnvironment` value set during model construction or `BeforeStart`.
 When the package replaces a raw value, it logs one warning per resource start
-and never logs the value. For handlers that add a raw value later, see the
-[activation timing exceptions](CONFIGURATION.md#activation-is-not-aws-identity).
+and never logs the value. An event handler that adds
+a raw value later can be [too late](CONFIGURATION.md#where-to-put-the-activation-token).
 
 Before:
 

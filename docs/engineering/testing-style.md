@@ -127,7 +127,7 @@ Run the shared contract scenarios on each supported backend, including LocalStac
 Floci. Keep backend-specific capabilities, configuration, and
 assertions in dedicated cases. Scope each exception to the particular expected behavior.
 LocalStack current and legacy are runtime profiles of one backend. The checked-in
-[runtime validation](../CONFIGURATION.md#shared-runtime-validation-and-trusted-ci) covers
+[runtime validation](quality-gates.md#run-the-current-and-legacy-pair) covers
 that pair. Floci and composition coverage are delivery requirements for the corresponding
 support work.
 

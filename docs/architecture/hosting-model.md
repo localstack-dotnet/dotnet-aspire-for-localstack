@@ -81,8 +81,8 @@ Each CDK wait uses `WaitBehavior.StopOnResourceUnavailable`. The AWS subscriber
 reports `Failed to Provision`, which Aspire does not recognize as terminal.
 A one-shot observer translates that state to `FailedToStart`, exits on success,
 and stops on host shutdown. See [Upstream Watch](../upstream-watch.md) for both
-workarounds and [bootstrap behavior](../CONFIGURATION.md#cdk-bootstrap) for the
-upstream persistence rules.
+workarounds and [bootstrap behavior](../CONFIGURATION.md#cdk-bootstrap) for what a
+user sees on a persistent emulator.
 
 ## Activation is decided in the emulator's environment
 
@@ -428,8 +428,22 @@ For projects and executables, it also checks a shared startup classification of
 inherited endpoint settings. An environment violation stops the affected resource
 before Aspire creates its container or starts its process.
 
-See [what the guarantee covers](../CONFIGURATION.md#what-the-guarantee-covers)
-for the timing and inspection limits.
+Bind sources are compared without regard to case on Windows and macOS, and exactly on
+Linux. Container targets and volume names are compared exactly.
+
+The inherited endpoint settings are classified once: at the first evaluation of a host
+workload's environment that reaches the sentinel, or in the hosted `StartAsync` after
+every `StartingAsync` has finished, whichever comes first. All host workloads share the
+result, also after a restart. Aspire copies the AppHost environment into DCP's launch
+configuration later, during the orchestrator's `StartAsync`, after DCP and the
+certificates are prepared. A change between those two reads can make the classification
+differ from what a workload inherits. A change after Aspire's copy reaches no workload.
+
+A model setting with the same name wins over an inherited one. An empty string clears the
+inherited value. An empty literal reference expression does not, because Aspire drops it.
+
+[What the guarantee covers](../CONFIGURATION.md#what-the-guarantee-covers) has the limits
+that a user can meet.
 
 ## Azure model classification, caller isolation, and provisioner reuse
 
