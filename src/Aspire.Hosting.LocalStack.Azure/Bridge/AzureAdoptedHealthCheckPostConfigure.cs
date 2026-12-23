@@ -48,7 +48,7 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
             options.Registrations.Remove(existing);
             options.Registrations.Add(new HealthCheckRegistration(
                 existing.Name,
-                _ => emulator.CreateAdoptedStorageChildHealthCheck(resource),
+                _ => new AdoptedStorageChildHealthCheck(emulator, resource),
                 existing.FailureStatus,
                 existing.Tags,
                 existing.Timeout));

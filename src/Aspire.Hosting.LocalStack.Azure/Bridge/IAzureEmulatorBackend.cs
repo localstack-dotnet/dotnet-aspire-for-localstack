@@ -1,5 +1,4 @@
 using Aspire.Hosting.ApplicationModel;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
@@ -33,5 +32,6 @@ internal interface IAzureEmulatorBackend : IResource
     /// <summary>Gives the address of the emulator for the storage address that ARM advertised, as the host sees it.</summary>
     public Uri TranslateAdvertisedStorageEndpoint(string advertisedEndpoint, string expectedAccountName);
 
-    public IHealthCheck CreateAdoptedStorageChildHealthCheck(IResource childResource);
+    /// <summary>Asks the emulator for a token of its managed identity, over the transport of <see cref="CreateLocalArmTransportHandler"/>.</summary>
+    public HttpRequestMessage CreateTokenRequest(string audience);
 }

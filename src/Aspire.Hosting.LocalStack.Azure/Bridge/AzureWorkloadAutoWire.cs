@@ -2,6 +2,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
 using Aspire.Hosting.LocalStack.Azure.Floci;
+using Aspire.Hosting.LocalStack.Azure.LocalStack;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -127,11 +128,17 @@ internal static partial class AzureWorkloadAutoWire
             {
                 if (!context.ExecutionContext.IsPublishMode)
                 {
-                    WorkloadIdentity.MaskInheritedAmbientAzureKeys(context.EnvironmentVariables);
+                    WorkloadIdentity.MaskInheritedAmbientAzureKeys(context.EnvironmentVariables, isContainer);
                 }
 
                 return Task.CompletedTask;
             }));
+        }
+
+        if (isContainer && emulator is LocalStackAzureResource localStackEmulator)
+        {
+            resource.Annotations.Add(new ContainerRuntimeArgsCallbackAnnotation(
+                context => LocalStackAzureIdentityForwarder.AddHostEntriesAsync(context, resource, localStackEmulator)));
         }
 
         // Attach the sentinel AFTER workload identity/mask callbacks on Azure-path workloads.
@@ -147,7 +154,11 @@ internal static partial class AzureWorkloadAutoWire
 
                 // Only after the inspection: the sentinel must still reject EnvironmentCredential when the user selects it.
                 // Floci Azure workloads already have their local managed identity selected.
-                if (emulator is not FlociAzureResource)
+                if (emulator is LocalStackAzureResource localStack && (inheritsAppHostEnvironment || isContainer))
+                {
+                    WorkloadIdentity.SelectLocalStackManagedIdentity(context.EnvironmentVariables, localStack, isContainer);
+                }
+                else if (emulator is not FlociAzureResource)
                 {
                     WorkloadIdentity.SelectUnconfiguredCredential(context.EnvironmentVariables);
                 }
@@ -171,6 +182,27 @@ internal static partial class AzureWorkloadAutoWire
             .Any(relationship =>
                 string.Equals(relationship.Type, ReferenceRelationshipType, StringComparison.Ordinal)
                 && IsOrHasAdoptedAncestor(relationship.Resource, emulator));
+    }
+
+    internal static IEnumerable<AzureBicepResource> FindReferencedDeployments(IResource workload, IAzureEmulatorBackend emulator) =>
+        workload.Annotations.OfType<ResourceRelationshipAnnotation>()
+            .Where(static relationship => string.Equals(relationship.Type, ReferenceRelationshipType, StringComparison.Ordinal))
+            .Select(relationship => FindDeployment(relationship.Resource, emulator)).OfType<AzureBicepResource>().Distinct();
+
+    /// <summary>Gives the deployment on the emulator that a resource is, or belongs to.</summary>
+    internal static AzureBicepResource? FindDeployment(IResource resource, IAzureEmulatorBackend emulator) =>
+        SelfAndParents(resource).OfType<AzureBicepResource>().FirstOrDefault(deployment => IsAdopted(deployment, emulator));
+
+    private static bool IsAdopted(IResource resource, IAzureEmulatorBackend emulator) =>
+        resource.Annotations.OfType<AzureAdoptedResourceAnnotation>().Any(annotation => ReferenceEquals(annotation.Emulator, emulator));
+
+    private static IEnumerable<IResource> SelfAndParents(IResource resource)
+    {
+        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
+        for (var current = resource; current is not null && visited.Add(current); current = (current as IResourceWithParent)?.Parent)
+        {
+            yield return current;
+        }
     }
 
     private static bool InheritsAppHostEnvironment(IResource resource) =>
@@ -212,28 +244,8 @@ internal static partial class AzureWorkloadAutoWire
         || (resource is ExecutableResource executable
             && string.Equals(Path.GetFileNameWithoutExtension(executable.Command), "dotnet", StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsOrHasAdoptedAncestor(IResource target, IAzureEmulatorBackend emulator)
-    {
-        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
-        var current = target;
-        while (current is not null && visited.Add(current))
-        {
-            if (ReferenceEquals(current, emulator))
-            {
-                return true;
-            }
-
-            if (current.Annotations.OfType<AzureAdoptedResourceAnnotation>()
-                .Any(annotation => ReferenceEquals(annotation.Emulator, emulator)))
-            {
-                return true;
-            }
-
-            current = current is IResourceWithParent withParent ? withParent.Parent : null;
-        }
-
-        return false;
-    }
+    private static bool IsOrHasAdoptedAncestor(IResource target, IAzureEmulatorBackend emulator) =>
+        SelfAndParents(target).Any(resource => ReferenceEquals(resource, emulator) || IsAdopted(resource, emulator));
 
     private static void WireFlociWorkload(
         IDistributedApplicationBuilder builder,

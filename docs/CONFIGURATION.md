@@ -852,8 +852,8 @@ method instead where there is one: `WithAuthToken`, `WithEagerServices`, `WithLo
 The package `LocalStack.Aspire.Hosting.Azure` runs resources of `Aspire.Hosting.Azure` on an emulator. Your apps keep their code. It does not need the
 AWS package. So far, **we have deployed only Azure Storage**. Other resources are not blocked, but not tried.
 
-- `AddFlociForAzure` is the one to start with: an app can sign in, write and read.
-- `AddLocalStackForAzure` can deploy, but [an app cannot sign in yet](#what-works-on-localstack-azure-today). It needs an activation token, in one of the
+- `AddFlociForAzure` is the one to start with: it needs no token and starts faster.
+- `AddLocalStackForAzure` [needs the Docker socket for Storage](#what-works-on-localstack-azure-today) and an activation token, in one of the
   [same places](#where-to-put-the-activation-token) as LocalStack for AWS.
 
 ```csharp
@@ -979,22 +979,19 @@ These statements are for `localstack/localstack-azure:2026.12.0`.
       .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock");
   ```
 
-- **Applications cannot sign in yet.** The emulator gives out managed identity tokens only to requests that are addressed to
-  `169.254.169.254`, the fixed address of an Azure machine, and an app on your machine cannot reach it there. The package offers no
-  shared-key connection string for it either. An unchanged `AddAzureBlobServiceClient("blobs")` therefore fails on its first
-  request with `EnvironmentCredential authentication unavailable`. Use `AddFlociForAzure` when the application must
-  read or write data.
-- **A container gets the same storage address as a host process.** Only Floci Azure has an address rewrite for
-  containers. Inside a container the LocalStack address points to the container itself, so the client cannot reach the
-  emulator.
-- **`WaitFor` on a Storage child never completes.** The health check of an `AddBlobs` or `AddQueues` resource always
-  reports unhealthy on this backend.
-
-The sign-in error is deliberate. On every workload that references the emulator or an Azure resource that it serves, and selects
-no credential itself, the package sets `AZURE_TOKEN_CREDENTIALS=EnvironmentCredential` and leaves that credential without
-values. It also empties the `AZURE_*` identity keys that a container image can bring.
-`DefaultAzureCredential` then fails inside the process. It does not start Azure CLI, Azure Developer CLI or PowerShell,
-does not use a Visual Studio login, and does not ask the machine's managed identity endpoint for a token.
+- **An app signs in without a change,** on your machine and in a container, as on Floci. The emulator gives out managed identity tokens only to requests that are
+  addressed to `169.254.169.254`, the fixed address of an Azure machine. The package puts a small script into the emulator's container that passes the request of your app
+  on, and points the app at it. The token comes from LocalStack. The app needs a library that knows `AZURE_TOKEN_CREDENTIALS`; the versions are under
+  [Which apps get settings](#which-apps-get-settings).
+- **A container finds the storage through host entries.** The storage names of the emulator, such as `<account>.blob.core.azure.localhost.localstack.cloud`, point to
+  the machine itself. A container that refers to an Azure resource gets an entry (`--add-host`) for each name that the deployment gave out, with the address of the
+  emulator's container. When the emulator restarts, restart the container too. This was tried with Docker, not with Podman.
+- **Mount startup scripts of your own on `/etc/localstack/init/ready.d`.** The package puts its script into `start.d` beside it. With a read-only folder on
+  `/etc/localstack/init` or on `start.d`, the emulator does not start. With a writable one, the script lands in your folder and belongs to root.
+- **Behind a company proxy,** add `.localhost.localstack.cloud` to `NO_PROXY`. The storage addresses are names under it, and your app would send its requests to the
+  proxy. An app in a container that has a proxy also needs `.dev.internal` there, on LocalStack and on Floci: the emulator has a name under it for containers. The
+  package's own requests to the storage names do not use a proxy.
+- **`WaitFor` on a Storage child works.** It takes longer than on Floci, because the emulator starts a container for each Storage account.
 
 If your workload has its own local identity endpoint, set `AZURE_TOKEN_CREDENTIALS=ManagedIdentityCredential` together with
 `IDENTITY_ENDPOINT` and `IDENTITY_HEADER`. With only one of the last two, the client would ask the machine for its real
@@ -1002,8 +999,7 @@ identity, so the workload is rejected. It is also rejected when you set `AZURE_T
 `EnvironmentCredential` yourself, and when your shell has it with a value that leads to a real login, such as `dev`, `prod` or
 `AzureCliCredential`. Unset it in the shell then.
 
-This needs `Azure.Identity` 1.15 or later; older versions do not know this value. It does not cover code that creates
-one specific credential itself, such as `new AzureCliCredential()`.
+Code that creates one specific credential itself, such as `new AzureCliCredential()`, is not covered.
 
 ### What the Azure identity sentinel can read
 

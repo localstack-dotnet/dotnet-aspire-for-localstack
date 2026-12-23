@@ -87,6 +87,7 @@ and access to PyPI, the npm registry and the Go module proxy:
 
 ```sh
 dotnet tools/localstack-tool.cs -- run-azure-floci artifacts/gate/azure-floci
+dotnet tools/localstack-tool.cs -- run-azure-localstack artifacts/gate/azure-localstack
 dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/gate/legacy
 dotnet tools/localstack-tool.cs -- check-apphosts artifacts/gate/apphosts
 ```
@@ -170,8 +171,8 @@ fixed by a compatibility contract, explain why it stays separate.
 
 [`tests/test-roster.json`](../../tests/test-roster.json) lists, for each test pass, every test
 project and target framework that must run. It is written by hand, because a list derived from the
-projects would shrink together with the coverage it guards. `run-unit` and `run-azure-floci` compare
-their reports with it, and `verify-test-roster <pass> <results-directory>` does so for reports that
+projects would shrink together with the coverage it guards. `run-unit`, `run-azure-floci` and `run-azure-localstack`
+compare their reports with it, and `verify-test-roster <pass> <results-directory>` does so for reports that
 separate jobs produced. The check fails on a missing, unexpected or duplicate module, on a module
 that executed no test, and on a `*.Tests` project that no pass lists. Update the list in the change
 that adds or removes a test project or a target framework.
@@ -443,7 +444,7 @@ run without the LocalStack CI token. The trusted pair runs in the
 reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-current`
 GitHub environment. The calling workflows pass the organization's `LOCALSTACK_AUTH_TOKEN`
 secret, a LocalStack CI token, to the reusable workflow as `LOCALSTACK_CI_AUTH_TOKEN`;
-the jobs that run the profiles expose it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never uses a
+the jobs that run the profiles expose it to the current profile and to `run-azure-localstack` as `LOCALSTACK_AUTH_TOKEN`. It never uses a
 developer's personal token or a fork PR checkout. It runs on canonical pushes to `master` or a `release/**` branch,
 and on a manual run of the CI workflow or of `publish-nuget.yml` in the canonical
 repository whose `trusted_revision` input equals the selected ref's SHA. A SHA

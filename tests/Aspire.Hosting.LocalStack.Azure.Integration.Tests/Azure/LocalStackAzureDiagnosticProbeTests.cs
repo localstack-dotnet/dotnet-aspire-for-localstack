@@ -125,7 +125,7 @@ public class LocalStackAzureDiagnosticProbeTests
         await Assert.That(pathStyleBody).Contains("NoSuchBucket").And.Contains($"<BucketName>{accountName}</BucketName>");
     }
 
-    private static async Task RemoveSpawnedStorageContainersAsync(string accountName)
+    internal static async Task RemoveSpawnedStorageContainersAsync(string accountName)
     {
         var list = await AzureDockerProcess.RunAsync(
             "docker",

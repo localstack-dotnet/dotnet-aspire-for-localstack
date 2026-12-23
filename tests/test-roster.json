@@ -13,6 +13,10 @@
     "azure-floci": [
       "Aspire.Hosting.LocalStack.Azure.Integration.Tests/net10.0",
       "Aspire.Hosting.LocalStack.Azure.Integration.Tests/net11.0"
+    ],
+    "azure-localstack": [
+      "Aspire.Hosting.LocalStack.Azure.Integration.Tests/net10.0",
+      "Aspire.Hosting.LocalStack.Azure.Integration.Tests/net11.0"
     ]
   }
 }

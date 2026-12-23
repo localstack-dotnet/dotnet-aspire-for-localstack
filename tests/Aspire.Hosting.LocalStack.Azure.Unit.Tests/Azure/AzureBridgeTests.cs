@@ -314,11 +314,30 @@ public class AzureBridgeTests
     }
 
     [Test]
+    public async Task A_Container_Without_Azure_Storage_Gets_No_Host_Entry()
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var localStack = builder.AddLocalStackForAzure("ls-az");
+        builder.AddAzureStorage("storage");
+        var worker = builder.AddContainer("worker", "unused-image").WithReference(localStack);
+        await using var app = builder.Build();
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
+
+        var arguments = new ContainerRuntimeArgsCallbackContext([]);
+        foreach (var callback in worker.Resource.Annotations.OfType<ContainerRuntimeArgsCallbackAnnotation>())
+        {
+            await callback.Callback(arguments);
+        }
+
+        await Assert.That(arguments.Args).IsEmpty();
+    }
+
+    [Test]
     public async Task LocalStack_Azure_Advertises_Its_Host_Port()
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
         var localStack = builder.AddLocalStackForAzure("ls-az");
-        var endpoint = localStack.Resource.Annotations.OfType<EndpointAnnotation>().Single();
+        var endpoint = localStack.Resource.PrimaryEndpoint.EndpointAnnotation;
         endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(
             KnownNetworkIdentifiers.LocalhostNetwork, new AllocatedEndpoint(endpoint, "127.0.0.1", 43210));
         endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(
@@ -333,6 +352,9 @@ public class AzureBridgeTests
 
         var advertised = await ((IValueProvider)env.EnvironmentVariables["LOCALSTACK_HOST"]).GetValueAsync(
             new ValueProviderContext { ExecutionContext = builder.ExecutionContext, Caller = localStack.Resource });
+        var listens = await ((IValueProvider)env.EnvironmentVariables["GATEWAY_LISTEN"]).GetValueAsync(
+            new ValueProviderContext { ExecutionContext = builder.ExecutionContext, Caller = localStack.Resource });
+        await Assert.That(listens).IsEqualTo("0.0.0.0:4566,0.0.0.0:443,0.0.0.0:43210");
         await Assert.That(advertised).IsEqualTo("localhost.localstack.cloud:43210");
     }
 

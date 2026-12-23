@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aspire.Hosting.LocalStack.Azure.Floci;
 using Aspire.Hosting.Pipelines;
 using Azure;
 using Azure.Core;
@@ -698,11 +697,11 @@ public class AzureProvisioningTests
 
         var registrations = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
 
-        // Adopted Storage children are automatically replaced with FlociStorageChildHealthCheck (no DefaultAzureCredential).
+        // Adopted Storage children are automatically replaced with AdoptedStorageChildHealthCheck (no DefaultAzureCredential).
         var adoptedBlobReg = registrations.Single(reg => string.Equals(reg.Name, $"{adoptedBlobs.Resource.Name}_check", StringComparison.Ordinal));
         var adoptedQueueReg = registrations.Single(reg => string.Equals(reg.Name, $"{adoptedQueues.Resource.Name}_check", StringComparison.Ordinal));
-        await Assert.That(adoptedBlobReg.Factory(app.Services)).IsTypeOf<FlociStorageChildHealthCheck>();
-        await Assert.That(adoptedQueueReg.Factory(app.Services)).IsTypeOf<FlociStorageChildHealthCheck>();
+        await Assert.That(adoptedBlobReg.Factory(app.Services)).IsTypeOf<AdoptedStorageChildHealthCheck>();
+        await Assert.That(adoptedQueueReg.Factory(app.Services)).IsTypeOf<AdoptedStorageChildHealthCheck>();
 
         // Running the replaced check before Floci endpoint allocation returns Unhealthy cleanly (no DefaultAzureCredential).
         var healthService = app.Services.GetRequiredService<HealthCheckService>();
@@ -737,11 +736,11 @@ public class AzureProvisioningTests
         var registrations = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
         var adoptedBlobReg = registrations.Single(reg => string.Equals(reg.Name, $"{adoptedBlobs.Resource.Name}_check", StringComparison.Ordinal));
         var check = adoptedBlobReg.Factory(app.Services);
-        await Assert.That(check).IsTypeOf<LocalStackAzureUnsupportedHealthCheck>();
+        await Assert.That(check).IsTypeOf<AdoptedStorageChildHealthCheck>();
 
         var result = await check.CheckHealthAsync(new HealthCheckContext());
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Unhealthy);
-        await Assert.That(result.Description).Contains("DefaultAzureCredential fallback is blocked");
+        await Assert.That(result.Description).Contains("'adopted-blobs' is not provisioned on 'ls-az' yet");
     }
 
     [Test]
