@@ -82,7 +82,7 @@ dotnet tools/localstack-tool.cs -- run-unit artifacts/gate/unit
 
 Then run the container suites that [the diff needs](#choose-checks-for-the-diff). They need Docker, the
 [CDK tooling](../../.github/CONTRIBUTING.md#cdk-tooling-and-bootstrap-template), and for the programs in other languages
-`python3` with `pip` and `venv` (`python3-venv` on Debian and Ubuntu), the AWS CLI, Node.js with `npm`, Go 1.25,
+`python3` with `pip` and `venv` (`python3-venv` on Debian and Ubuntu), version 2 of the AWS CLI, Node.js with `npm`, Go 1.25,
 and access to PyPI, the npm registry and the Go module proxy:
 
 ```sh
