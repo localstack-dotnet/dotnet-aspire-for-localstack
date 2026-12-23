@@ -355,10 +355,9 @@ workload and an AWS local tool, which ignores styles; their errors only ask to
 remove the setting. On `AwsSdk`, a global `AWS_ENDPOINT_URL` equivalent to
 the emulator endpoint in the workload's network is accepted. A deferred value
 is resolved before comparison. A raw `null` or a deferred `null` counts as
-absent; an explicitly empty endpoint is invalid. For Windows host processes all
-case variants of `AWS_ENDPOINT_URL` and `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` are
-checked, and only the uppercase names are written. On Linux, macOS, and in
-containers the check is case-sensitive. Select `Contained` to keep a custom
+absent; an explicitly empty endpoint is invalid. A Windows host process
+reads these names in any case, so every spelling of them is checked there. On Linux, macOS, and in
+containers the check is case-sensitive. The package writes only the uppercase names. Select `Contained` to keep a custom
 global endpoint instead of receiving the emulator's. On `AwsSdk` and `Contained`,
 an `AWS_ENDPOINT_URL_<service>` that points elsewhere, for example at a MinIO
 container, is kept; on `LocalStackClient`, one that names the emulator is kept.

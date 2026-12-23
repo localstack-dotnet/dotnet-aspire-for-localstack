@@ -35,7 +35,7 @@ internal static class AwsConnectionSettings
         switch (style)
         {
             case AwsConnectionStyle.LocalStackClient:
-                await RejectForeignEndpointsAsync(context, emulator).ConfigureAwait(false);
+                await RejectForeignEndpointsAsync(context, emulator, ignoresKeyCase).ConfigureAwait(false);
                 await RejectIgnoredEndpointsAsync(context, emulator, style, ignoresKeyCase).ConfigureAwait(false);
                 WriteLocalStackClient(variables, emulator);
                 WriteStandardEndpoint(variables, emulator);
@@ -185,12 +185,13 @@ internal static class AwsConnectionSettings
         }
     }
 
-    private static async Task RejectForeignEndpointsAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator)
+    private static async Task RejectForeignEndpointsAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator, bool ignoresKeyCase)
     {
+        var comparison = ignoresKeyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         string? emulatorUrl = null;
         foreach (var (key, value) in context.EnvironmentVariables.ToArray())
         {
-            if (!IsEndpointKey(key) || string.Equals(key, AwsSdkSettings.BedrockAgentCoreEndpoint, StringComparison.Ordinal))
+            if (!IsEndpointKey(key, comparison) || string.Equals(key, AwsSdkSettings.BedrockAgentCoreEndpoint, comparison))
             {
                 continue;
             }
