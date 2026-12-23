@@ -103,7 +103,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 37 | When the bootstrap fails, the CDK stacks that need it stop instead of waiting forever | Proven | Partly [32] | LocalStack AWS: `CdkBootstrapProvisioningTests.Bootstrap_Provisioning_Failure_Faults_Both_Dependents_Before_They_Deploy` |
 | 38 | The dashboard does not link a local stack to the real AWS console | Proven | Proven | LocalStack AWS, Floci AWS: `AllowedCompositionTests.Cdk_Playground_Provisions_Bootstrap_Before_Stack_And_Routes_Frontend` |
 
-- [31] The redirect of the upload is tested without an emulator. No test uploads a file, and the one experiment so far left the bucket empty.
+- [31] `Aspire.Hosting.AWS` never uploads the files, so [a stack that needs them fails](CONFIGURATION.md#a-cdk-stack-with-files-fails-with-the-specified-key-does-not-exist). The [cause](upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack) is not in the emulator. The test covers our part, the redirect of that upload, without an emulator.
 - [32] The code is shared by both AWS backends, but the named test does not use Floci.
 
 ## AWS local tools
