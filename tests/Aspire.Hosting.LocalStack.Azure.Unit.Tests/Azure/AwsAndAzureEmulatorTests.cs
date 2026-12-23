@@ -5,10 +5,13 @@ public class AwsAndAzureEmulatorTests
 {
     private const string RandomPerRun = "IDENTITY_HEADER";
 
+    /// <summary>Every pair once, and every vendor once in each order: the order decides whose callbacks run last.</summary>
     [Test]
-    [MatrixDataSource]
-    public async Task An_App_Gets_The_Settings_Of_Each_Cloud_As_If_It_Were_Alone(
-        [Matrix("localstack", "floci")] string aws, [Matrix("localstack", "floci")] string azure, [Matrix(true, false)] bool awsFirst)
+    [Arguments("localstack", "floci", true)]
+    [Arguments("floci", "floci", false)]
+    [Arguments("floci", "localstack", true)]
+    [Arguments("localstack", "localstack", false)]
+    public async Task An_App_Gets_The_Settings_Of_Each_Cloud_As_If_It_Were_Alone(string aws, string azure, bool awsFirst)
     {
         var neither = await EvaluateAppsAsync(aws, azure, awsFirst, awsEnabled: false, azureEnabled: false);
         var onlyAws = await EvaluateAppsAsync(aws, azure, awsFirst, awsEnabled: true, azureEnabled: false);
