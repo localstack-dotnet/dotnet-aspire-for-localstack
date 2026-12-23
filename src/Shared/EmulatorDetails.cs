@@ -34,12 +34,12 @@ internal static partial class EmulatorDetails
     {
         List<ResourcePropertySnapshot> details =
         [
-            Detail("container-address", "Address for containers",
+            Detail(3, "container-address", "Address for containers",
                 new EndpointReference(emulator, edge, KnownNetworkIdentifiers.DefaultAspireContainerNetwork).Url),
         ];
         if (!requiredServices.IsEmpty)
         {
-            details.Add(Detail("required-services", "Required services", string.Join(", ", requiredServices)));
+            details.Add(Detail(2, "required-services", "Required services", string.Join(", ", requiredServices)));
         }
 
         try
@@ -47,10 +47,10 @@ internal static partial class EmulatorDetails
             using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient(httpClientName);
             var hostUrl = new EndpointReference(emulator, edge, KnownNetworkIdentifiers.LocalhostNetwork).Url;
             using var info = JsonDocument.Parse(await client.GetStringAsync(new Uri(new Uri(hostUrl), infoPath), cancellationToken).ConfigureAwait(false));
-            details.Add(Detail("version", "Version", info.RootElement.GetProperty("version").GetString()));
+            details.Add(Detail(0, "version", "Version", info.RootElement.GetProperty("version").GetString()));
             if (info.RootElement.TryGetProperty("is_license_activated", out var activated))
             {
-                details.Add(Detail("activated", "Activated", activated.GetBoolean() ? "Yes" : "No"));
+                details.Add(Detail(1, "activated", "Activated", activated.GetBoolean() ? "Yes" : "No"));
             }
         }
         catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
@@ -64,8 +64,9 @@ internal static partial class EmulatorDetails
         }).ConfigureAwait(false);
     }
 
-    private static ResourcePropertySnapshot Detail(string name, string displayName, string? value) =>
-        new($"emulator.{name}", value) { DisplayName = displayName, IsHighlighted = true };
+    /// <summary>The dashboard shows only the first details and sorts by name when they have no order.</summary>
+    private static ResourcePropertySnapshot Detail(int order, string name, string displayName, string? value) =>
+        new($"emulator.{name}", value) { DisplayName = displayName, IsHighlighted = true, SortOrder = order };
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The version of the emulator is not shown, because it could not be read: {Reason}")]
     private static partial void LogVersionUnknown(ILogger logger, string reason);
