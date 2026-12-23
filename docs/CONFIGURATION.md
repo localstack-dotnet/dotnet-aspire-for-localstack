@@ -922,8 +922,9 @@ These statements are for `localstack/localstack-azure:2026.12.0`.
       .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock");
   ```
 
-- **Applications cannot sign in yet.** The emulator has no managed identity endpoint, and the package offers no
-  shared-key connection string for it. An unchanged `AddAzureBlobServiceClient("blobs")` therefore fails on its first
+- **Applications cannot sign in yet.** The emulator gives out managed identity tokens only to requests that are addressed to
+  `169.254.169.254`, the fixed address of an Azure machine, and an app on your machine cannot reach it there. The package offers no
+  shared-key connection string for it either. An unchanged `AddAzureBlobServiceClient("blobs")` therefore fails on its first
   request with `EnvironmentCredential authentication unavailable`. Use `AddFlociForAzure` when the application must
   read or write data.
 - **A container gets the same storage address as a host process.** Only Floci Azure has an address rewrite for
