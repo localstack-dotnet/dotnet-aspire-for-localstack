@@ -15,17 +15,14 @@ internal static class AzureIdentitySentinel
     [
         "management.azure.com",
         "login.microsoftonline.com",
-        "login.windows.net",
-        "graph.windows.net",
         "graph.microsoft.com",
     ];
 
     private static readonly string[] ForbiddenPublicAzureSuffixes =
     [
-        ".core.windows.net",
+        ".windows.net",
         ".storage.azure.net",
         ".vault.azure.net",
-        ".servicebus.windows.net",
         ".azconfig.io",
         ".documents.azure.com",
     ];
@@ -214,8 +211,8 @@ internal static class AzureIdentitySentinel
             return IsForbiddenPublicAzureHost(uri.Host);
         }
 
-        // Without a scheme the text is a host name or, as in EndpointSuffix, only the end of one.
-        return IsForbiddenPublicAzureHost($"account.{candidate.Split(':')[0]}");
+        // Without a scheme the text is a host name or, as in EndpointSuffix, only the end of one. SQL writes tcp:host,port.
+        return candidate.Replace(',', ':').Split(':').Any(static part => IsForbiddenPublicAzureHost($"account.{part}"));
     }
 
     /// <summary>The Storage client sends an account without any endpoint setting to public Azure.</summary>

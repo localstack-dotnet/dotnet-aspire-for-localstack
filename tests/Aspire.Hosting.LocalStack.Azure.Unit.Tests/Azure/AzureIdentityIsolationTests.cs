@@ -16,6 +16,8 @@ public class AzureIdentityIsolationTests
     [Arguments("ConnectionStrings__blobs", "https://realacct.z01.blob.storage.azure.net/")]
     [Arguments("ConnectionStrings__cosmos", "AccountEndpoint='https://realacct.documents.azure.com:443/';AccountKey='cHJvYmU='")]
     [Arguments("ConnectionStrings__bus", "realacct.servicebus.windows.net")]
+    [Arguments("ConnectionStrings__db", "Server=tcp:realacct.database.windows.net,1433;Encrypt=True;Database=orders")]
+    [Arguments("ConnectionStrings__db", "Data Source=realacct.database.windows.net;Initial Catalog=orders")]
     [Arguments("Aspire__Azure__Storage__Blobs__blobs__ServiceUri", "https://realacct.blob.core.windows.net/")]
     public async Task Sentinel_Rejects_Public_Azure_Endpoints_Without_Leaking_Values(string key, string value)
     {

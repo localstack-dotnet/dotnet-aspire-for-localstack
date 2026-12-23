@@ -855,13 +855,13 @@ one specific credential itself, such as `new AzureCliCredential()`.
 ### What the Azure identity sentinel can read
 
 Before an app with settings from the package starts, the package looks for public Azure addresses in `ConnectionStrings__*`, `Aspire__Azure__*` and
-`IDENTITY_ENDPOINT`, and stops the app when it finds one. It knows the addresses of Storage, Service Bus, Key Vault, App Configuration, Cosmos DB, Azure Resource
-Manager and the Microsoft sign-in, and the address that gives an Azure machine its identity. A Storage connection string with an account name and no address
+`IDENTITY_ENDPOINT`, and stops the app when it finds one. It knows every address under `windows.net`, for example of Storage, Service Bus and Azure SQL, and the addresses of Key
+Vault, App Configuration, Cosmos DB, Azure Resource Manager and the Microsoft sign-in, and the address that gives an Azure machine its identity. A Storage connection string with an account name and no address
 counts too, because the client then uses the public one.
 
 **It does not find:**
 
-- an address under another name, of another service such as Azure SQL or Azure OpenAI, or in a national cloud;
+- an address under another name, of another service such as Azure OpenAI or Azure Database for PostgreSQL, or in a national cloud;
 - a value that is known only later, such as a deployment output, an endpoint or a parameter that you still have to enter. Deployment outputs have
   [a check of their own](#deployments-run-on-your-machine);
 - a connection string that names the address of one Storage service, for example queues, when the app then uses another one.
