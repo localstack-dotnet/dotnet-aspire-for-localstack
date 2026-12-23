@@ -149,7 +149,7 @@ public class FlociAzureIdentityAndAddressTests
     [Test]
     public async Task Floci_Unavailable_Issuer_Fails_Locally_Without_Data_Request_Or_Cli_Fallback()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var timeout = new CancellationTokenSource(AzureDockerProcess.UnreachableIssuerLimit + TimeSpan.FromSeconds(30));
         var ct = timeout.Token;
         var tempDir = Directory.CreateTempSubdirectory("floci-az-no-issuer-");
 
@@ -192,7 +192,7 @@ public class FlociAzureIdentityAndAddressTests
             procEnv["ConnectionStrings__blobs"] = $"https://127.0.0.1:{dataPort}/flociacct01";
             procEnv["PATH"] = $"{decoyBin}:{Environment.GetEnvironmentVariable("PATH")}";
 
-            var result = await AzureDockerProcess.RunAsync("dotnet", [workloadDll], procEnv, TimeSpan.FromSeconds(30), ct);
+            var result = await AzureDockerProcess.RunAsync("dotnet", [workloadDll], procEnv, AzureDockerProcess.UnreachableIssuerLimit, ct);
 
             await Assert.That(result.ExitCode).IsNotEqualTo(0);
             await Assert.That(Volatile.Read(ref dataConnections)).IsEqualTo(0);
