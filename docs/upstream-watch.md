@@ -228,12 +228,13 @@ both cases, give the app the way to sign in that works, and check with an unchan
 ## Live: AWS CLI version 1 ignores the endpoint for four services
 
 **What is broken.** Version 1 of the AWS CLI [has a list of addresses of its own](https://github.com/aws/aws-cli/blob/1.44.45/awscli/customizations/overridesslcommonname.py) for some services. When the command has
-no `--endpoint-url`, that address wins over `AWS_ENDPOINT_URL` and `AWS_ENDPOINT_URL_<SERVICE>`. On 1.44.45 we saw it for `sqs`, `rds`, `docdb` and `neptune`. S3, DynamoDB, STS, SNS,
+no `--endpoint-url`, that address wins over `AWS_ENDPOINT_URL` and `AWS_ENDPOINT_URL_<SERVICE>`. On 1.44.45 we saw it for `sqs`, `rds`, `docdb` and `neptune`, and on 1.46.3 for `sqs`. S3, DynamoDB, STS, SNS,
 Lambda and SSM use the variable. Version 2 (2.32.0) uses it for all of them. The report is [aws-cli 8737](https://github.com/aws/aws-cli/issues/8737), open since June 2024.
 
 **What a user sees.** The command calls real AWS although the emulator is on. AWS refuses the emulator's keys with `InvalidClientTokenId`.
 
-**What we do.** Nothing in code: no environment variable turns the list off. The [guide](CONFIGURATION.md#what-the-guarantee-covers) says to use version 2 or `--endpoint-url`. Our tests use version 2.
+**What we do.** Nothing in code: no environment variable turns the list off. The [guide](CONFIGURATION.md#what-the-guarantee-covers) says to use version 2 or `--endpoint-url`. Our tests
+need version 2. With version 1, `Python_And_The_Aws_Cli_Reach_The_Emulator` stops at a closed proxy instead of reaching AWS.
 
 **When it can go.** The issue is closed and a release of version 1 has the fix. Try it without a network, so that nothing can reach AWS:
 `docker run --rm --network none` with `AWS_ENDPOINT_URL=http://emulator.invalid` and `aws sqs list-queues`. The error names the address that the CLI wanted. Then delete the note in the guide.
