@@ -28,7 +28,7 @@ internal static class EmulatorCommands
                 Add(row, "send-message", "Send a message", "Sends a text to a queue.", "MailAdd", [Text("message", "Message", required: true)], SendMessageAsync);
                 break;
             case "s3":
-                Add(row, "upload", "Upload", "Stores a text as an object in a bucket. A file can be chosen only in the dashboard; for a picture from the command line, use 'aws s3 cp'.", "ArrowUpload",
+                Add(row, "upload", "Upload", "Stores a file or a text in a bucket. A file can be chosen only in the dashboard; for a picture from the command line, use 'aws s3 cp'.", "ArrowUpload",
                     [new InteractionInput { Name = "file", Label = "File", InputType = InputType.File }, Text("text", "Or a text"), Text("name", "Name", placeholder: "The name of the file")], UploadAsync, ValidateUpload);
                 break;
             case "lambda":
