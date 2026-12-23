@@ -746,6 +746,7 @@ if (floci.Resource.IsEnabled)
 {
     builder.AddContainer("floci-ui", "floci/floci-ui", "0.12.0")
         .WithHttpEndpoint(targetPort: 4500)
+        .WithHttpHealthCheck("/")
         .WithReference(floci)
         .WithEnvironment("FLOCI_ENDPOINT", floci.GetEndpoint("http"))
         .WithEnvironment("FLOCI_MCP_READ_ONLY", "true");

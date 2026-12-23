@@ -16,6 +16,7 @@ public class FlociDashboardTests
         var floci = builder.AddFlociForAws("floci");
         builder.AddContainer("floci-ui", "floci/floci-ui", "0.12.0").WithImageSHA256(PageDigest)
             .WithHttpEndpoint(targetPort: 4500)
+            .WithHttpHealthCheck("/")
             .WithReference(floci)
             .WithEnvironment("FLOCI_ENDPOINT", floci.GetEndpoint("http"))
             .WithEnvironment("FLOCI_MCP_READ_ONLY", "true")
@@ -32,6 +33,7 @@ public class FlociDashboardTests
             static update => KnownResourceStates.TerminalStates.Contains(update.Snapshot.State?.Text, StringComparer.Ordinal), cancellationToken);
         await Assert.That(ended.Snapshot.ExitCode).IsEqualTo(0);
 
+        await app.ResourceNotifications.WaitForResourceHealthyAsync("floci-ui", cancellationToken);
         using var page = app.CreateHttpClient("floci-ui", "http");
         await Assert.That(await AskAsync(page, "tools/call", """{"name":"list_resources","arguments":{"cloud":"aws","service":"messaging"}}""", cancellationToken))
             .Contains("from-the-shell");
