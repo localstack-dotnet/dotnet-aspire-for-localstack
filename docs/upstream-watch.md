@@ -23,6 +23,7 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | Aspire | [No hook before DCP starts](#live-no-supported-hook-between-hosted-startingasync-and-dcp-start) | `AwsIdentitySentinelTests`, `LocalStackActivationTests`, `AzureCompositionTests` |
 | Aspire | [Azure address in a private field](#live-aspires-azure-arm-client-options-are-internal-to-defaultarmclientprovider) | `AzureProvisioningTests` |
 | Aspire | [Azure deployment is not canceled](#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment) | none; try it as the entry says |
+| Aspire | [Generated file, two AppHosts](#live-two-apphosts-cannot-create-the-same-generated-file-at-once) | `EmulatorAwsFilesTests` guards our part; try it as the entry says |
 | Aspire | [Vulnerable YamlDotNet](#live-aspirehosting-depends-on-a-vulnerable-yamldotnet) | none; a restore without our pin, as the entry says |
 | Aspire | [`aspire add` does not find our packages](#live-aspire-add-does-not-find-our-packages) | none; try it as the entry says |
 | Aspire or `Aspire.Hosting.AWS` | [Template after the build](#live-aws-template-creation-after-apphost-build-needs-isolated-services), [failed provisioning](#live-aws-provisioning-failures-are-not-terminal-to-aspire-waits) | `DetachedResourceBuilderTests`, `CdkBootstrapProvisioningTests` |
@@ -359,6 +360,20 @@ when AWS fails while it writes the project.
 sign and no proof. **If a Windows runner is lost again, the explanation is wrong or not complete.** Do not only repeat the job.
 
 **When it can go.** The issue is fixed in the image that we use, and 20 runners in a row finish the unit tests three times without the setting.
+
+## Live: two AppHosts cannot create the same generated file at once
+
+**What is broken.** `IAspireStore.GetFileNameWithContent` of Aspire 17.0.0 [looks whether the file exists and then copies it](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ApplicationModel/AspireStore.cs#L66-L69),
+without a lock. When two processes do that for the same file at the same moment, one of them gets an `IOException` on Linux. On Windows the call returns a file that the other process still
+writes, and reading it fails. It is [reported](https://github.com/microsoft/aspire/issues/23528).
+
+**What a user sees.** Without our part, a program does not start, because its AWS files are "being used by another process". It needs one AppHost that starts twice at the same moment on a clean
+checkout, as the tests of two target frameworks do.
+
+**What we do.** `EmulatorAwsFiles` lets the processes take turns, with a named mutex for each store folder.
+
+**When it can go.** Take the mutex out of `EmulatorAwsFiles.Create` and run `Two_AppHosts_Can_Start_At_The_Same_Moment` five times on Linux and on Windows. When it passes every time, the
+store has a lock of its own.
 
 ## Live: Aspire.Hosting depends on a vulnerable YamlDotNet
 

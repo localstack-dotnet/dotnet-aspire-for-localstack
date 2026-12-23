@@ -322,7 +322,10 @@ credentials file with one profile, `default`, that holds the emulator's identity
 does not depend on the language of the program. Both `AWS_PROFILE` and `AWS_DEFAULT_PROFILE`
 are written, because `boto3` prefers the second one. The files are in Aspire's store, which
 names them by their content: the same identity gives the same file, so nothing has to be deleted. The
-store does not look into a file that exists, so the package restores one that a program has changed.
+store does not look into a file that exists, so the package restores one that a program has changed. Two AppHosts
+that start at the same moment [take turns](../upstream-watch.md#live-two-apphosts-cannot-create-the-same-generated-file-at-once),
+because the store has no lock. A folder for each run would need none, but its new path would restart a program that Aspire keeps with
+`WithPersistentLifetime` at every start of the AppHost.
 
 A workload that names one of the files itself is refused, because a profile that a program
 names wins over the keys in the environment. Only `Contained` keeps such a file; it has no endpoint of

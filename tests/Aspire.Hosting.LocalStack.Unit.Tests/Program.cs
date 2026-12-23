@@ -1,26 +1,16 @@
 using System.Globalization;
 using Aspire.Hosting.LocalStack.Unit.Tests;
+using Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 using Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 
-if (args is [CdkBootstrapProvisioningProcess.Command, var directory, var status, var changeSet, var failBootstrap])
+return args switch
 {
-    return await CdkBootstrapProvisioningProcess.RunInChildAsync(
-        directory, status.Length == 0 ? null : status, changeSet, bool.Parse(failBootstrap));
-}
-
-if (args is [CdkBootstrapProvisioningProcess.WarmJsiiPackageCacheCommand])
-{
-    return CdkBootstrapProvisioningProcess.LoadCdkPackagesInChild();
-}
-
-if (args is [CdkBootstrapChildDiagnosticsTests.Command, var exitCode])
-{
-    return await CdkBootstrapChildDiagnosticsTests.EmitUntrustedOutputAsync(int.Parse(exitCode, CultureInfo.InvariantCulture));
-}
-
-if (args is [CdkBootstrapChildEnvironmentTests.Command])
-{
-    return CdkBootstrapChildEnvironmentTests.VerifyProvisioningChildEnvironment();
-}
-
-return await MicrosoftTestingPlatformApplication.RunAsync(args);
+    [CdkBootstrapProvisioningProcess.Command, var directory, var status, var changeSet, var failBootstrap] =>
+        await CdkBootstrapProvisioningProcess.RunInChildAsync(directory, status.Length == 0 ? null : status, changeSet, bool.Parse(failBootstrap)),
+    [CdkBootstrapProvisioningProcess.WarmJsiiPackageCacheCommand] => CdkBootstrapProvisioningProcess.LoadCdkPackagesInChild(),
+    [CdkBootstrapChildDiagnosticsTests.Command, var exitCode] =>
+        await CdkBootstrapChildDiagnosticsTests.EmitUntrustedOutputAsync(int.Parse(exitCode, CultureInfo.InvariantCulture)),
+    [CdkBootstrapChildEnvironmentTests.Command] => CdkBootstrapChildEnvironmentTests.VerifyProvisioningChildEnvironment(),
+    [EmulatorAwsFilesTests.Command, var root, var self, var other] => await EmulatorAwsFilesTests.WriteInChildAsync(root, self, other),
+    _ => await MicrosoftTestingPlatformApplication.RunAsync(args),
+};

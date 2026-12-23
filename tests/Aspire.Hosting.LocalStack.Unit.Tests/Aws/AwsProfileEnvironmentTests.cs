@@ -98,16 +98,16 @@ public class AwsProfileEnvironmentTests
     public async Task A_File_That_A_Program_Changed_Is_Written_Again()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
-        var localStack = AwsConnectionSettingsTests.AddEmulator(builder, sessionToken: null);
+        // A region of its own gives the test a file of its own.
+        var localStack = builder.AddLocalStack("localstack", options => options.WithRegion("sa-east-1")).WithLegacyRuntime();
         var executable = builder.AddExecutable("worker", "not-run", ".");
         await using var app = await AutoWiredAppHost.StartAsync(builder, localStack);
-        var context = new EnvironmentCallbackContext(builder.ExecutionContext, executable.Resource);
-        var files = await EmulatorAwsFiles.WriteAsync(context, localStack.Resource.Identity);
+        var files = await EmulatorAwsFiles.WriteAsync(new EnvironmentCallbackContext(builder.ExecutionContext, executable.Resource), localStack.Resource.Identity);
         await File.AppendAllTextAsync(files.Config, "output = text\n");
 
         var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
 
-        await Assert.That(variables["AWS_CONFIG_FILE"]).IsEqualTo(OwnConfig);
+        await Assert.That(variables["AWS_CONFIG_FILE"]).IsEqualTo("[default]\nregion = sa-east-1\n");
     }
 
     private static IResource AddHostProcess(IDistributedApplicationBuilder builder, string kind) => kind switch
