@@ -34,14 +34,25 @@ internal static class ExportContractVerification
 
     internal static async Task<int> RunAsync(string root, string outputPath, CancellationToken cancellationToken)
     {
-        var snapshotPath = Path.Combine(root, "tools", "LocalStack.Tools", "ExportContractTargets.json");
+        var output = ToolApp.NewOutput(outputPath);
+        await VerifyPackageAsync(root, ToolApp.HostingProject, PackageVerification.Aws, typeof(LocalStackResource).Assembly,
+            "ExportContractTargets.json", Path.Combine(output, "aws"), cancellationToken).ConfigureAwait(false);
+        await VerifyPackageAsync(root, ToolApp.AzureHostingProject, PackageVerification.Azure, typeof(LocalStackAzureResource).Assembly,
+            "ExportContractTargets.Azure.json", Path.Combine(output, "azure"), cancellationToken).ConfigureAwait(false);
+        return 0;
+    }
+
+    private static async Task VerifyPackageAsync(string root, string projectPath, PackageContract contract, Assembly assembly, string snapshotFile,
+        string output, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(output);
+        var snapshotPath = Path.Combine(root, "tools", "LocalStack.Tools", snapshotFile);
         var snapshot = JsonNode.Parse(await File.ReadAllTextAsync(snapshotPath, cancellationToken).ConfigureAwait(false))?.AsObject()
             ?? throw new InvalidDataException($"Expected a JSON object in '{snapshotPath}'.");
-        var project = Path.Combine(root, ToolApp.HostingProject);
+        var project = Path.Combine(root, projectPath);
         var properties = await PackageVerification.ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
         var frameworks = properties.TargetFrameworks;
         var candidateVersion = $"{properties.VersionPrefix}-export.0";
-        var output = ToolApp.NewOutput(outputPath);
         var scratch = Directory.CreateTempSubdirectory("localstack-export-");
         try
         {
@@ -53,7 +64,7 @@ internal static class ExportContractVerification
             Directory.CreateDirectory(packages);
 
             var archive = await PackageVerification.PackAsync(root, project, feed, properties.PackageId, candidateVersion, output, cancellationToken).ConfigureAwait(false);
-            await PackageVerification.VerifyArchiveAsync(archive, PackageVerification.Aws, properties.PackageId, candidateVersion, frameworks, cancellationToken)
+            await PackageVerification.VerifyArchiveAsync(archive, contract, properties.PackageId, candidateVersion, frameworks, cancellationToken)
                 .ConfigureAwait(false);
             await RestoreStageAsync(stage, feed, packages, frameworks[0], properties.PackageId, candidateVersion, output, cancellationToken).ConfigureAwait(false);
 
@@ -64,7 +75,7 @@ internal static class ExportContractVerification
                 $"{properties.PackageId.ToLowerInvariant()}.{candidateVersion.ToLowerInvariant()}.nupkg.sha512");
             await ConsumerVerification.VerifyPackageHashAsync(archive, checksum, cancellationToken).ConfigureAwait(false);
 
-            var expected = DeriveExpectedContract(typeof(LocalStackResource).Assembly);
+            var expected = DeriveExpectedContract(assembly);
             var failures = new List<string>();
             var exportedFiles = new JsonObject();
             foreach (var language in SupportedLanguages)
@@ -99,7 +110,6 @@ internal static class ExportContractVerification
             await Console.Out.WriteLineAsync(
                 $"Verified TypeScript and Go ATS exports for {properties.PackageId}@{candidateVersion} ({expected.BuilderEntries.Count} entry, {expected.Resources.Count} resource, {expected.Enums.Count} enums).".AsMemory(),
                 cancellationToken).ConfigureAwait(false);
-            return 0;
         }
         finally
         {
@@ -506,6 +516,12 @@ internal static class ExportContractVerification
         JsonObject? snapshot,
         List<string> errors)
     {
+        // A package without generic extensions leaves the language out of its snapshot.
+        if (snapshot is null && extensions.Count == 0)
+        {
+            return;
+        }
+
         snapshot ??= [];
         if (snapshot.Count == 0 && extensions.Count == 0)
         {

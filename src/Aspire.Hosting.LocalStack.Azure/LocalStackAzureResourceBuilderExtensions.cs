@@ -1,5 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Azure;
+using Aspire.Hosting.LocalStack.Azure.Ats;
 using Aspire.Hosting.LocalStack.Azure.Bridge;
 using Aspire.Hosting.LocalStack.Azure.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
@@ -23,6 +24,7 @@ public static class LocalStackAzureResourceBuilderExtensions
     /// <param name="name">The resource name.</param>
     /// <param name="configure">Optional action applied after binding AppHost configuration.</param>
     /// <returns>A non-null resource builder, even when <see cref="LocalStackAzureResource.IsEnabled"/> is <see langword="false"/>.</returns>
+    [AspireExportIgnore(Reason = "AppHosts in TypeScript and Go use the internal addLocalStackForAzure export with AzureEmulatorOptions.")]
     public static IResourceBuilder<LocalStackAzureResource> AddLocalStackForAzure(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name = "localstack-azure",
@@ -64,6 +66,16 @@ public static class LocalStackAzureResourceBuilderExtensions
         return resourceBuilder;
     }
 
+    /// <summary>Declares a LocalStack Azure emulator and adds its container to the application model when enabled.</summary>
+    /// <param name="builder">The application builder.</param>
+    /// <param name="name">The resource name.</param>
+    /// <param name="options">Optional overrides applied after binding AppHost configuration.</param>
+    /// <returns>A resource builder, even when the emulator is disabled.</returns>
+    [AspireExport("addLocalStackForAzure")]
+    internal static IResourceBuilder<LocalStackAzureResource> AddLocalStackForAzureForPolyglot(
+        this IDistributedApplicationBuilder builder, [ResourceName] string name, AzureEmulatorOptions? options = null) =>
+        builder.AddLocalStackForAzure(name, bound => bound.Enabled = options?.Enabled ?? bound.Enabled);
+
     /// <summary>
     /// Makes a workload wait for the LocalStack Azure emulator and records the dashboard relationship once.
     /// Does nothing when the emulator is disabled or in publish mode.
@@ -72,6 +84,7 @@ public static class LocalStackAzureResourceBuilderExtensions
     /// <param name="builder">The workload resource builder.</param>
     /// <param name="emulator">The LocalStack Azure resource builder returned by <see cref="AddLocalStackForAzure"/>.</param>
     /// <returns>The workload resource builder.</returns>
+    [AspireExportIgnore(Reason = "AppHosts in TypeScript and Go use the core withReference dispatcher via IResourceWithCustomWithReference.")]
     public static IResourceBuilder<TDestination> WithReference<TDestination>(
         this IResourceBuilder<TDestination> builder,
         IResourceBuilder<LocalStackAzureResource> emulator)
@@ -95,6 +108,7 @@ public static class LocalStackAzureResourceBuilderExtensions
     /// <param name="builder">The LocalStack Azure resource builder.</param>
     /// <param name="authToken">A secret parameter resource supplying the LocalStack activation token.</param>
     /// <returns>The LocalStack Azure resource builder.</returns>
+    [AspireExport]
     public static IResourceBuilder<LocalStackAzureResource> WithAuthToken(
         this IResourceBuilder<LocalStackAzureResource> builder,
         IResourceBuilder<ParameterResource> authToken)

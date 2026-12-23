@@ -50,7 +50,6 @@ public static class ToolApp
                 ["update-catalog", var tag] => await UpdateCatalogAsync(root, tag, null, cancellation.Token).ConfigureAwait(false),
                 ["update-catalog", var tag, var expectedCommit] => await UpdateCatalogAsync(root, tag, expectedCommit, cancellation.Token).ConfigureAwait(false),
                 ["check-cdk-template"] => await CheckCdkTemplateAsync(root, cancellation.Token).ConfigureAwait(false),
-                ["check-azure-package", var output] => await PackageVerification.CheckAzureAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["check-export", var output] => await ExportContractVerification.RunAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["check-apphosts", var output] => await AppHostVerification.RunAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["check-image-drift"] => await CheckImageDriftAsync(cancellation.Token).ConfigureAwait(false),
@@ -74,7 +73,6 @@ public static class ToolApp
                       check-catalog
                       update-catalog <tag> [<expected-commit>]
                       check-cdk-template
-                      check-azure-package <output>
                       check-export <output>
                       check-apphosts <output>
                       check-image-drift

@@ -2,18 +2,21 @@ using System.Text.Json.Nodes;
 
 namespace LocalStack.Tools;
 
-/// <summary>Runs one TypeScript and one Go AppHost with the packed package, as the Aspire CLI runs them for a consumer.</summary>
+/// <summary>Runs one TypeScript and one Go AppHost with both packed packages, as the Aspire CLI runs them for a consumer.</summary>
 internal static class AppHostVerification
 {
     private const string Fixtures = "tests/compatibility/AppHosts";
     private const string Template = "queue.yaml";
     private const string EmptyAwsFile = "empty-aws";
-    private const string App = "app";
+    private const string BlobApp = "Aspire.Hosting.LocalStack.Azure.Integration.Workload";
+    private static readonly (string Emulator, string[] Apps)[] Runs = [("localstack", ["app"]), ("floci", ["app", "blob-app"])];
 
     internal static async Task<int> RunAsync(string root, string outputPath, CancellationToken cancellationToken)
     {
         var project = Path.Combine(root, ToolApp.HostingProject);
         var metadata = await PackageVerification.ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
+        var azureProject = Path.Combine(root, ToolApp.AzureHostingProject);
+        var azure = await PackageVerification.ReadProjectMetadataAsync(azureProject, cancellationToken).ConfigureAwait(false);
         var version = $"{metadata.VersionPrefix}-apphost.0";
         var output = ToolApp.NewOutput(outputPath);
         var scratch = Directory.CreateTempSubdirectory("localstack-apphosts-");
@@ -21,6 +24,8 @@ internal static class AppHostVerification
         {
             var feed = Directory.CreateDirectory(Path.Combine(scratch.FullName, "feed")).FullName;
             await PackageVerification.PackAsync(root, project, feed, metadata.PackageId, version, output, cancellationToken).ConfigureAwait(false);
+            await PackageVerification.PackAsync(root, azureProject, feed, azure.PackageId, version, output, cancellationToken).ConfigureAwait(false);
+            await BuildBlobAppAsync(root, scratch.FullName, output, cancellationToken).ConfigureAwait(false);
             await File.WriteAllTextAsync(Path.Combine(scratch.FullName, EmptyAwsFile), string.Empty, cancellationToken).ConfigureAwait(false);
             await ConsumerVerification.WriteCandidateSourcesAsync(scratch.FullName, feed, cancellationToken).ConfigureAwait(false);
             foreach (var (directory, language, file) in new[] { ("typescript", "typescript/nodejs", "apphost.mts"), ("go", "go", "apphost.go") })
@@ -32,13 +37,18 @@ internal static class AppHostVerification
                 {
                     ["appHost"] = new JsonObject { ["path"] = file, ["language"] = language },
                     ["sdk"] = new JsonObject { ["version"] = metadata.AspireVersion },
-                    ["packages"] = new JsonObject { [metadata.PackageId] = version },
+                    ["packages"] = new JsonObject
+                    {
+                        [metadata.PackageId] = version,
+                        [azure.PackageId] = version,
+                        ["Aspire.Hosting.Azure.Storage"] = metadata.AspireVersion,
+                    },
                 };
                 await File.WriteAllTextAsync(Path.Combine(appHost, "aspire.config.json"), config.ToJsonString(), cancellationToken).ConfigureAwait(false);
-                foreach (var emulator in new[] { "localstack", "floci" })
+                foreach (var (emulator, apps) in Runs)
                 {
-                    await VerifyAppAsync(new AspireCli(appHost, emulator, scratch.FullName, metadata.AspireVersion, output), cancellationToken).ConfigureAwait(false);
-                    await Console.Out.WriteLineAsync($"The app of the {directory} AppHost reached {emulator}.".AsMemory(), cancellationToken).ConfigureAwait(false);
+                    await VerifyAppsAsync(new AspireCli(appHost, emulator, scratch.FullName, metadata.AspireVersion, output), apps, cancellationToken).ConfigureAwait(false);
+                    await Console.Out.WriteLineAsync($"{directory} with {emulator}: {string.Join(" and ", apps)} passed.".AsMemory(), cancellationToken).ConfigureAwait(false);
                 }
             }
 
@@ -50,17 +60,31 @@ internal static class AppHostVerification
         }
     }
 
-    private static async Task VerifyAppAsync(AspireCli aspire, CancellationToken cancellationToken)
+    private static async Task BuildBlobAppAsync(string root, string scratch, string output, CancellationToken cancellationToken)
+    {
+        var info = ProcessRunner.Create("dotnet", root,
+            ["build", $"tests/{BlobApp}", "--configuration", ToolApp.Configuration, "--output", Path.Combine(scratch, BlobApp), "-nodeReuse:false"]);
+        var result = await ProcessRunner.RunAsync(info, null, Path.Combine(output, "blob-app.log"), echo: true, cancellationToken).ConfigureAwait(false);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException("Building the app that writes a blob failed; see blob-app.log.");
+        }
+    }
+
+    private static async Task VerifyAppsAsync(AspireCli aspire, string[] apps, CancellationToken cancellationToken)
     {
         await aspire.ExecuteAsync(["start", "--isolated"], cancellationToken).ConfigureAwait(false);
         try
         {
-            await aspire.ExecuteAsync(["wait", App, "--status", "down", "--timeout", "180"], cancellationToken).ConfigureAwait(false);
-            var state = await aspire.ExecuteAsync(["describe", App, "--format", "json"], cancellationToken).ConfigureAwait(false);
-            if (JsonNode.Parse(state)?["resources"]?[0]?["exitCode"]?.GetValue<int>() != 0)
+            foreach (var app in apps)
             {
-                var log = await aspire.ExecuteAsync(["logs", App], cancellationToken).ConfigureAwait(false);
-                throw new InvalidDataException($"The app did not end with exit code 0:{Environment.NewLine}{log}");
+                await aspire.ExecuteAsync(["wait", app, "--status", "down", "--timeout", "180"], cancellationToken).ConfigureAwait(false);
+                var state = await aspire.ExecuteAsync(["describe", app, "--format", "json"], cancellationToken).ConfigureAwait(false);
+                if (JsonNode.Parse(state)?["resources"]?[0]?["exitCode"]?.GetValue<int>() != 0)
+                {
+                    var log = await aspire.ExecuteAsync(["logs", app], cancellationToken).ConfigureAwait(false);
+                    throw new InvalidDataException($"'{app}' did not end with exit code 0:{Environment.NewLine}{log}");
+                }
             }
         }
         finally
@@ -80,6 +104,7 @@ internal static class AppHostVerification
             info.Environment["NUGET_PACKAGES"] = Path.Combine(Scratch, "packages");
             info.Environment["AWS_CONFIG_FILE"] = info.Environment["AWS_SHARED_CREDENTIALS_FILE"] = Path.Combine(Scratch, EmptyAwsFile);
             info.Environment["EMULATOR"] = Emulator;
+            info.Environment["BLOB_APP"] = Path.Combine(Scratch, BlobApp, $"{BlobApp}.dll");
             var log = Path.Combine(Output, $"{Path.GetFileName(AppHost)}-{Emulator}-{arguments[0]}.log");
             var result = await ProcessRunner.RunWithStreamsAsync(info, null, log, echo: false, timeout.Token).ConfigureAwait(false);
             return result.ExitCode == 0

@@ -110,11 +110,8 @@ jobs:
       - name: "Check the repository"
         run: dotnet tools/localstack-tool.cs -- check-repository
 
-      - name: "Verify the AWS package archive and its polyglot SDK export contract"
+      - name: "Verify the package archives and their exports for TypeScript and Go"
         run: dotnet tools/localstack-tool.cs -- check-export "$LINT_RESULTS_DIR/export-contract"
-
-      - name: "Verify the Azure package archive"
-        run: dotnet tools/localstack-tool.cs -- check-azure-package "$LINT_RESULTS_DIR/azure-package"
 
       - name: "Verify clones"
         run: dotnet tools/localstack-tool.cs -- verify-clones "$LINT_RESULTS_DIR/clones"
