@@ -33,9 +33,10 @@ public sealed class OtherLanguageProgramTests
                     .WithEnvironment("PYTHONPATH", Path.Combine(directory, "packages"))
                     .WaitForCompletion(install).WaitFor(emulator);
 
-                // The AWS CLI cannot check where it is about to send. It runs only after the Python program has.
+                // The AWS CLI cannot check where it is about to send, and version 1 calls real AWS for SQS whatever AWS_ENDPOINT_URL
+                // says (https://github.com/aws/aws-cli/issues/8737). The closed proxy stops that: real AWS is HTTPS, the emulator is not.
                 var cli = AddProgram(builder, "aws-cli", "aws", directory, "sqs", "create-queue", "--queue-name", "from-aws-cli")
-                    .WaitForCompletion(python);
+                    .WithEnvironment("HTTPS_PROXY", "http://127.0.0.1:1").WaitForCompletion(python);
                 return [install.Resource, python.Resource, cli.Resource];
             }, ["from-python", "from-aws-cli"], cancellationToken);
         }
