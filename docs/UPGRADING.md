@@ -105,7 +105,7 @@ the builder returned by `AddLocalStack`:
 | `ContainerRegistry = "mirror.example"` | `.WithImageRegistry("mirror.example")` |
 | `ContainerImage = "team/localstack"` | `.WithImage("team/localstack", "my-tag")`; omitting the tag selects Aspire's `latest` |
 | `ContainerImageTag = "my-tag"` | `.WithImageTag("my-tag")` |
-| `DebugLevel = 1` | `.WithEnvironment("DEBUG", "1")`; no `DEBUG` is set by default |
+| `DebugLevel = 1` | `.WithLogLevel(LogLevel.Debug)`; the package always sets `LS_LOG`, and LocalStack ignores `DEBUG` beside it |
 | `LogLevel = LocalStackLogLevel.Debug` | `.WithLogLevel(LogLevel.Debug)` |
 | `AdditionalEnvironmentVariables["PERSISTENCE"] = "1"` | `.WithEnvironment("PERSISTENCE", "1")` |
 | `EagerLoadedServices = [AwsService.Sqs]` | `.WithEagerServices(AwsEmulatorService.Sqs)` |

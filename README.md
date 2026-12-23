@@ -129,7 +129,6 @@ Configure container behavior on the returned resource builder:
 builder.AddLocalStack()
     .WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3)
     .WithLifetime(ContainerLifetime.Persistent)
-    .WithEnvironment("DEBUG", "1")
     .WithLogLevel(Microsoft.Extensions.Logging.LogLevel.Debug)
     .WithEndpoint("http", endpoint => endpoint.Port = 4566);
 ```
