@@ -77,22 +77,22 @@ and replace their registration-order tests with tests of the new seam.
 ## Live: Internal AWS hosting types recognized by name
 
 The AWS hosting integration declares its
-[`CloudFormationReferenceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationReferenceAnnotation.cs#L13-L19),
-[`ConstructReferenceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CDK/ConstructReferenceAnnotation.cs#L14-L25),
-[`SDKResourceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/SDKResourceAnnotation.cs#L5-L11),
-[`SQSEventSourceResource`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Lambda/SQSEventSourceResource.cs#L6-L8),
-and [`DynamoDBStreamsEventSourceResource`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Lambda/DynamoDBStreamsEventSourceResource.cs#L6-L8)
+[`CloudFormationReferenceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationReferenceAnnotation.cs#L13-L19),
+[`ConstructReferenceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/CDK/ConstructReferenceAnnotation.cs#L14-L25),
+[`SDKResourceAnnotation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/SDKResourceAnnotation.cs#L5-L11),
+[`SQSEventSourceResource`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/Lambda/SQSEventSourceResource.cs#L6-L8),
+and [`DynamoDBStreamsEventSourceResource`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/Lambda/DynamoDBStreamsEventSourceResource.cs#L6-L8)
 as internal types. Their concrete types cannot be referenced directly; the pollers'
 public `ExecutableResource` base also describes unrelated executables.
 
 In `Aspire.Hosting` 17.0.0,
 [`WaitForCore`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ResourceBuilderExtensions.cs#L2844-L2849)
-adds only a `WaitFor` relationship and `WaitAnnotation`. In `Aspire.Hosting.AWS` 13.7.4,
-[`WithEnvironment(name, StackOutputReference)`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationExtensions.cs#L104-L110)
+adds only a `WaitFor` relationship and `WaitAnnotation`. In `Aspire.Hosting.AWS` 17.0.0,
+[`WithEnvironment(name, StackOutputReference)`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationExtensions.cs#L104-L110)
 adds `CloudFormationReferenceAnnotation` on the stack with no wait or relationship,
-[`WithReference(stack)`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationExtensions.cs#L164-L172)
+[`WithReference(stack)`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationExtensions.cs#L164-L172)
 adds the same annotation plus `WaitFor`, and
-[`WithReference` / `WithEnvironment` for CDK constructs](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CDK/CDKExtensions.cs#L180-L217)
+[`WithReference` / `WithEnvironment` for CDK constructs](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/CDK/CDKExtensions.cs#L180-L217)
 add `ConstructReferenceAnnotation` on the construct and delegate to the stack output helper.
 Both annotations keep `TargetResource` internal, with no public interface or `ToString()` override.
 
@@ -136,10 +136,10 @@ that public seam.
 ## Live: CDK asset uploads are redirected through process-global AWS SDK hooks
 
 `Aspire.Hosting.AWS` uploads CDK file assets with its own
-[S3](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Provisioning/CDKAssetUploader.cs#L211-L222)
-and [STS](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Provisioning/CDKAssetUploader.cs#L235-L244)
+[S3](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/Provisioning/CDKAssetUploader.cs#L211-L222)
+and [STS](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/Provisioning/CDKAssetUploader.cs#L235-L244)
 clients. It builds them from the stack's
-[`IAWSSDKConfig`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/IAWSSDKConfig.cs#L29-L43),
+[`IAWSSDKConfig`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/IAWSSDKConfig.cs#L29-L43),
 which carries only a profile and a region, and from the default credential chain.
 `IAWSSDKConfig.CreateServiceConfig` and the uploader's client factories are
 internal, and the CDK provisioner constructs the uploader directly. There is
@@ -173,8 +173,8 @@ the process-global hooks and their tests.
 
 ## Live: AWS template creation after AppHost build needs isolated services
 
-The public [template factory](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationExtensions.cs#L24-L35)
-uses [unconditional keyed provisioner registration](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Provisioning/AWSProvisionerExtensions.cs#L21-L35)
+The public [template factory](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/CloudFormation/CloudFormationExtensions.cs#L24-L35)
+uses [unconditional keyed provisioner registration](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/Provisioning/AWSProvisionerExtensions.cs#L21-L35)
 even when the official CDK factory has already registered those provisioners.
 After `Build()`, the real service collection is read-only. The template's
 concrete resource type is internal, and AWS selects the provisioner using that
@@ -194,7 +194,7 @@ public detached template factory. Retain the ordered provisioning contract.
 
 ## Live: AWS provisioning failures are not terminal to Aspire waits
 
-The [AWS subscriber](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/AWSBeforeStartEventHandler.cs#L153-L161)
+The [AWS subscriber](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/AWSBeforeStartEventHandler.cs#L153-L161)
 publishes `Failed to Provision`, which is not in the
 [Aspire stop-wait state set](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs#L463-L472).
 A run-only observer translates that state for the bootstrap so its CDK dependents
@@ -216,24 +216,24 @@ registered and the AWS SDK can see a matching profile, including one from `~/.aw
 This is why the integration tests hide those files.
 
 **Mechanism**, read at `aws-integrations`
-[`0b95c3dc`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/tree/0b95c3dc429509c012112bd4b9e931cea999c1ab),
-tag `release_2026-11-17`, whose project file sets `Aspire.Hosting.AWS` 13.7.4:
+[`b7932fc9`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/tree/b7932fc94809151a155d0de066dc78e075e6e0a9),
+tag `release_2026-12-04`, whose project file sets `Aspire.Hosting.AWS` 17.0.0:
 
 - Two `BeforeStartEvent` subscribers call `SdkUtilities.BackgroundSDKDefaultConfigValidation`.
-  [`AWSBeforeStartEventHandler`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/AWSBeforeStartEventHandler.cs#L33)
+  [`AWSBeforeStartEventHandler`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/AWSBeforeStartEventHandler.cs#L33)
   makes the call before its check for AWS resources. It is registered by
-  [`AddAWSProvisioning()`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Provisioning/AWSProvisionerExtensions.cs#L23),
+  [`AddAWSProvisioning()`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/Provisioning/AWSProvisionerExtensions.cs#L23),
   which `AddAWSCloudFormationTemplate`, `AddAWSCloudFormationStack` and both `AddAWSCDKStack`
   overloads call.
-  [`LambdaBeforeStartEventHandler`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Lambda/LambdaBeforeStartEventHandler.cs#L40)
+  [`LambdaBeforeStartEventHandler`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/Lambda/LambdaBeforeStartEventHandler.cs#L40)
   makes it in run mode. `AddAWSLambdaServiceEmulator` registers it, and `AddAWSLambdaFunction`
   calls that method in run mode. `AddAWSSDKConfig()` alone registers neither.
-- [`BackgroundSDKDefaultConfigValidation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/SdkUtilities.cs#L79-L94)
+- [`BackgroundSDKDefaultConfigValidation`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/SdkUtilities.cs#L79-L94)
   lists the profiles that `CredentialProfileStoreChain` finds. It returns when there are
   none, or when none carries the name in `AWS_PROFILE` (otherwise `default`). Otherwise it
   starts an unawaited task that builds an `AmazonSecurityTokenServiceClient` from the
   default credential chain and
-  [calls `GetCallerIdentity`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/SdkUtilities.cs#L130).
+  [calls `GetCallerIdentity`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/SdkUtilities.cs#L130).
   A failure is logged as a warning and never thrown.
 - The validation of an explicit `IAWSSDKConfig` has an opt-out, `WithSdkValidation(false)`.
   The default-profile validation has none.
@@ -433,13 +433,13 @@ When writing such a probe: set `RegionEndpoint` **after** `ServiceURL` and the l
 
 | Tool version | Bundled `AWSSDK.Core` | Carries |
 | --- | --- | --- |
-| 0.14.1 — what `Aspire.Hosting.AWS` 13.7.2 and 13.7.3 install | 4.0.6.1 | both bugs |
+| 0.14.1 — what `Aspire.Hosting.AWS` 17.0.0 installs | 4.0.6.1 | both bugs |
 | 0.16.1 | 4.0.7.3 | both bugs |
 | 0.17.0 | 4.1.1.3 | neither |
 
 The first two sit below 4.0.7.5, so the `ServiceURL`-read bug is present as well as the signing bug. With tool 0.17.0, the SQS and DynamoDB Streams pollers signed for `eu-central-1` against a local listener when `AWS_REGION=eu-central-1` was set (measured 2026-12-22). The first trigger below is therefore met for a machine that has 0.17.0. A clean machine still gets 0.14.1.
 
-`Aspire.Hosting.AWS` does not track the newest tool. `Constants.DefaultLambdaTestToolVersion` is `"0.14.1"`, and `LambdaBeforeStartEventHandler` treats it as a floor: on a machine with nothing installed it runs `dotnet tool install -g Amazon.Lambda.TestTool --version 0.14.1`, and on a machine that already has something newer it leaves it alone. Verified in the shipped assembly rather than the default branch — the UTF-16 string heap of `Aspire.Hosting.AWS.dll` 13.7.2 holds `0.14.1` next to `tool install -g Amazon.Lambda.TestTool --version`. 13.7.3 (`release_2026-10-28`, `cd2d84cc`) changes no file under `src/` except the version line, so the floor is unchanged. The lever for overriding it is `OverrideMinimumInstallVersion` on the Lambda emulator annotation, which is what lets a consumer adopt a fixed tool without waiting for Aspire to raise the constant.
+`Aspire.Hosting.AWS` does not track the newest tool. `Constants.DefaultLambdaTestToolVersion` is `"0.14.1"`, and `LambdaBeforeStartEventHandler` treats it as a floor: on a machine with nothing installed it runs `dotnet tool install -g Amazon.Lambda.TestTool --version 0.14.1`, and on a machine that already has something newer it leaves it alone. Read at the 17.0.0 tag. The lever for overriding it is `OverrideMinimumInstallVersion` on the Lambda emulator annotation, which is what lets a consumer adopt a fixed tool without waiting for Aspire to raise the constant.
 
 When checking for a fixed tool, `Amazon.Lambda.TestTool 1.0.0` on NuGet is a decoy: it sorts highest but is **unlisted** and is the legacy netcoreapp2.1 library package that depends on `AWSSDK.Core 3.3.104.25`, not the tool at all. The tool line is the `0.x` one.
 
@@ -473,10 +473,10 @@ quota error with no kubeconfig on tmpfs and successful kubeconfig creation on
 disk; this establishes the mechanism, not the unrecorded native error of every
 earlier timeout.
 
-**Owner and root cause.** In `Aspire.Hosting.AWS` 13.7.4,
-[`ProjectUtilities.CreateExecutableWrapperProject`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Utils/ProjectUtilities.cs#L153-L189)
+**Owner and root cause.** In `Aspire.Hosting.AWS` 17.0.0,
+[`ProjectUtilities.CreateExecutableWrapperProject`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/Utils/ProjectUtilities.cs#L153-L189)
 writes a wrapper project under a GUID directory in the canonical process temp
-path. [`LambdaBeforeStartEventHandler`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/0b95c3dc429509c012112bd4b9e931cea999c1ab/src/Aspire.Hosting.AWS/Lambda/LambdaBeforeStartEventHandler.cs#L143-L155)
+path. [`LambdaBeforeStartEventHandler`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/Lambda/LambdaBeforeStartEventHandler.cs#L143-L155)
 assigns the path to the Lambda project metadata before building the wrapper. The
 creation path does not expose an owning temporary-directory lease.
 

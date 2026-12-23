@@ -21,6 +21,14 @@ internal static class IntegrationTestSession
         }
     }
 
+    /// <summary>
+    /// The CDK runtime refuses its default package cache when a parent of the home folder belongs to neither the user nor
+    /// root, as in a container without root. It accepts a folder that is named for it.
+    /// </summary>
+    [Before(TestSession)]
+    public static void UseOwnJsiiPackageCache() => Environment.SetEnvironmentVariable(
+        "JSII_RUNTIME_PACKAGE_CACHE_ROOT", Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "jsii-package-cache")));
+
     [After(TestSession)]
     public static void RestoreDeveloperCertificates()
     {
