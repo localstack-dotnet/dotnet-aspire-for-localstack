@@ -26,7 +26,7 @@ public abstract class CdkPlaygroundFixture(Type appHost, string emulatorName, Re
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cts.Token);
-        _builder = await DistributedApplicationTestingBuilder.CreateAsync(appHost, runtime.CreateSampleArguments(emulatorName), cts.Token);
+        _builder = await DistributedApplicationTestingBuilder.CreateAsync(appHost, [.. runtime.CreateSampleArguments(emulatorName), .. SampleArguments], cts.Token);
         OnAppHostCreated(_builder);
 
         // Configure logging to capture Aspire app logs
@@ -58,6 +58,9 @@ public abstract class CdkPlaygroundFixture(Type appHost, string emulatorName, Re
 
         GC.SuppressFinalize(this);
     }
+
+    /// <summary>The settings of the sample besides its emulator.</summary>
+    protected virtual string[] SampleArguments => [];
 
     /// <summary>Runs before the AppHost is built.</summary>
     protected virtual void OnAppHostCreated(IDistributedApplicationTestingBuilder builder)

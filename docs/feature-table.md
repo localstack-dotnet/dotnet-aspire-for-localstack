@@ -116,7 +116,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 43 | AWS's local tools get a local identity and no emulator address | Proven | Proven | LocalStack AWS, Floci AWS: `AllowedCompositionTests.Emulator_With_Aws_Local_Tools_Routes_Both_Sides` |
 | 44 | DynamoDB Local runs next to the emulator | Not offered [36] | Not offered [36] | LocalStack AWS: `ForbiddenCompositionTests.DynamoDb_Local_Fails_Before_Any_Container_Starts` |
 
-- [34] Outside `us-east-1` it works only when the AppHost [asks for Lambda test tool 0.17.0](CONFIGURATION.md#lambda-event-sources-outside-us-east-1), because `Aspire.Hosting.AWS` installs an older one. The tests run in `us-west-2` with that line.
+- [34] Outside `us-east-1` it works only when the AppHost [asks for Lambda test tool 0.17.0](CONFIGURATION.md#lambda-event-sources-outside-us-east-1), because `Aspire.Hosting.AWS` installs an older one. The tests run in `us-east-1` without that line on .NET 10, and in `us-west-2` with it on .NET 11.
 - [36] An app cannot send only its DynamoDB calls elsewhere, and the tables of a stack exist only in the emulator. The AppHost is refused before a container starts.
 
 ## Azure apps

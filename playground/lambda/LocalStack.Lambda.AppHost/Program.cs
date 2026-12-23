@@ -7,11 +7,15 @@ using Microsoft.Extensions.Logging;
 var builder = DistributedApplication.CreateBuilder(args);
 
 // Set up a configuration for the AWS .NET SDK.
-var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.USWest2);
+var region = RegionEndpoint.GetBySystemName(builder.Configuration["Playground:Region"] ?? "us-west-2");
+var awsConfig = builder.AddAWSSDKConfig().WithRegion(region);
 
 // Outside us-east-1 the SQS and DynamoDB Streams event sources need Lambda test tool 0.17.0 or later, and Aspire.Hosting.AWS
-// installs 0.14.1. This line has to stand before the first Lambda function.
-builder.AddAWSLambdaServiceEmulator(new LambdaEmulatorOptions { OverrideMinimumInstallVersion = "0.17.0" });
+// installs 0.14.1. This has to stand before the first Lambda function.
+if (region != RegionEndpoint.USEast1)
+{
+    builder.AddAWSLambdaServiceEmulator(new LambdaEmulatorOptions { OverrideMinimumInstallVersion = "0.17.0" });
+}
 
 // The emulator's declaration is the only part that depends on the vendor. Playground:Emulator selects it.
 switch (builder.Configuration["Playground:Emulator"]?.ToLowerInvariant())

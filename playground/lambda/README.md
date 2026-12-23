@@ -168,7 +168,7 @@ aws s3api list-objects --bucket "qr-bucket" --endpoint-url {LOCALSTACK_ENDPOINT}
 aws sqs get-queue-attributes --queue-url {ANALYTICS_QUEUE_URL} --attribute-names All --endpoint-url {LOCALSTACK_ENDPOINT} --region us-west-2
 ```
 
-> **💡 Region**: The AppHost uses `us-west-2`. Outside `us-east-1` the event sources need one more line in the AppHost; see [Lambda event sources outside us-east-1](../../docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1).
+> **💡 Region**: The AppHost uses `us-west-2`, or the region in `Playground__Region`. Outside `us-east-1` the event sources need one more line in the AppHost; see [Lambda event sources outside us-east-1](../../docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1).
 
 ## Request Flow
 

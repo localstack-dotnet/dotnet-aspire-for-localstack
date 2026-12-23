@@ -9,10 +9,20 @@ public sealed class LocalStackLambdaFixture() : LambdaPlaygroundFixture(ProbeSce
 /// <summary>The Lambda sample on Floci. One setting of the sample selects the emulator.</summary>
 public sealed class FlociLambdaFixture() : LambdaPlaygroundFixture(ProbeScenario.FlociName);
 
-/// <summary>Starts the Lambda sample once for all tests that use the same emulator.</summary>
+/// <summary>
+/// Starts the Lambda sample once for all tests that use the same emulator. .NET 10 runs it the way most users do: in us-east-1
+/// with the Lambda test tool that Aspire.Hosting.AWS installs. .NET 11 runs it in another region, which needs a newer tool.
+/// The CI runs each framework on a machine of its own, because the tool is installed once per machine.
+/// </summary>
 public abstract class LambdaPlaygroundFixture(string emulatorName)
-    : CdkPlaygroundFixture(typeof(Projects.LocalStack_Lambda_AppHost), emulatorName, RegionEndpoint.USWest2, "lambda")
+    : CdkPlaygroundFixture(typeof(Projects.LocalStack_Lambda_AppHost), emulatorName, SampleRegion, "lambda")
 {
+#if NET11_0_OR_GREATER
+    private static readonly RegionEndpoint SampleRegion = RegionEndpoint.USWest2;
+#else
+    private static readonly RegionEndpoint SampleRegion = RegionEndpoint.USEast1;
+#endif
+
     private LambdaWrappers? _wrappers;
 
     /// <summary>
@@ -28,6 +38,8 @@ public abstract class LambdaPlaygroundFixture(string emulatorName)
         _wrappers?.Delete();
         GC.SuppressFinalize(this);
     }
+
+    protected override string[] SampleArguments => [$"Playground:Region={RegionName}"];
 
     protected override void OnAppHostCreated(IDistributedApplicationTestingBuilder builder) =>
         _wrappers = new LambdaWrappers(builder.Resources, Path.GetTempPath());
