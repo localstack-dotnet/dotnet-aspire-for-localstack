@@ -18,8 +18,8 @@ public class FlociAzureIdentityAndAddressTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         var ct = timeout.Token;
 
-        var flociName = $"floci-p3-{Guid.NewGuid():N}"[..16];
-        var accountName = $"flocip3{Guid.NewGuid():N}"[..16];
+        var flociName = $"floci-tls-{Guid.NewGuid():N}"[..16];
+        var accountName = $"flocitls{Guid.NewGuid():N}"[..16];
         var workloadProjectPath = typeof(FlociAzureIdentityAndAddressTests).Assembly
             .GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(static attr => string.Equals(attr.Key, "WorkloadProjectPath", StringComparison.Ordinal))
@@ -36,7 +36,7 @@ public class FlociAzureIdentityAndAddressTests
 
         // Mark storage with EmulatorResourceAnnotation so Aspire's native Azure provisioner skips real Azure
         // while AzureModelClassifier still adopts it: the bare annotation does not conceal it.
-        var storage = builder.AddAzureStorage("storage-p3")
+        var storage = builder.AddAzureStorage("storage")
             .WithAnnotation(new EmulatorResourceAnnotation());
         var blobs = storage.AddBlobs("blobs");
 
@@ -53,9 +53,9 @@ public class FlociAzureIdentityAndAddressTests
 
         builder.AddDotnetProject("blob-workload", workloadProjectPath, static options => options.ExcludeLaunchProfile = true)
             .WithArgs(
-                "--container", "p3-box",
+                "--container", "project-box",
                 "--write-blob", "from-project.bin",
-                "--payload-seed", "p3-project-seed")
+                "--payload-seed", "project-seed")
             .WithEnvironment("AZURE_CLIENT_SECRET", "competing-dcp-host-secret")
             .WithReference(blobs);
 
@@ -117,7 +117,7 @@ public class FlociAzureIdentityAndAddressTests
                 await Assert.That(hostObserver.Connections.Select(static c => c.TlsServerName).Distinct(StringComparer.Ordinal).ToArray())
                     .IsEquivalentTo([(string?)null]);
 
-                // Non-root UID 65532:65532 proves 0755/0644 permissions on the caller-scoped CA mount (S5).
+                // Non-root UID 65532:65532 proves 0755/0644 permissions on the caller-scoped CA mount.
                 await RunNonRootContainerWorkloadAndAssertCrossReadAsync(
                     networkName, workloadDir, resolved.ContainerCaMountSource!, resolved.ContainerEnv, hostHash, ct);
 

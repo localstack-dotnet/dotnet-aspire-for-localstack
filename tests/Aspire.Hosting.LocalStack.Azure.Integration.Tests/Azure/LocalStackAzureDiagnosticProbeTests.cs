@@ -26,8 +26,8 @@ public class LocalStackAzureDiagnosticProbeTests
         var networkName = $"ls-az-net-{Guid.NewGuid():N}";
         string? firstContainerId = null;
         string? secondContainerId = null;
-        var accountName1 = $"lsaza10a{Guid.NewGuid():N}"[..16];
-        var accountName2 = $"lsaza10b{Guid.NewGuid():N}"[..16];
+        var accountName1 = $"lsazone{Guid.NewGuid():N}"[..16];
+        var accountName2 = $"lsaztwo{Guid.NewGuid():N}"[..16];
 
         try
         {

@@ -4,11 +4,11 @@ namespace LocalStack.Tools.RepositoryChecks;
 
 /// <summary>
 /// A comment states its reason where it stands: no code of a plan, task, question or finding, and no path of a
-/// document. The same codes stay out of test names, apart from the listed ones.
+/// document. The same codes stay out of test names.
 /// </summary>
 internal static partial class CommentResidueCheck
 {
-    internal static IEnumerable<Finding> Find(IReadOnlyList<RepositoryFile> files, TestInventory inventory, CommittedList names)
+    internal static IEnumerable<Finding> Find(IReadOnlyList<RepositoryFile> files, TestInventory inventory)
     {
         foreach (var file in files)
         {
@@ -24,15 +24,9 @@ internal static partial class CommentResidueCheck
             }
         }
 
-        var listed = names.Entries.ToDictionary(static entry => entry.Fields[0], StringComparer.Ordinal);
-        foreach (var test in inventory.Tests.Where(test => TestNameCode().IsMatch(test.Name) && !listed.Remove(test.Name)))
+        foreach (var test in inventory.Tests.Where(static test => TestNameCode().IsMatch(test.Name)))
         {
             yield return new Finding(test.File, test.Line, $"Comment residue: the test name {test.Name} carries a plan code. Name the behavior it protects.");
-        }
-
-        foreach (var entry in listed.Values)
-        {
-            yield return new Finding(names.Path, entry.Line, $"Comment residue: no test with a plan code is named {entry.Fields[0]}. Delete this line.");
         }
     }
 

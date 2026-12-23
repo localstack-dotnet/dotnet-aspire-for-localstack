@@ -85,7 +85,7 @@ public class AzureProvisioningTests
     }
 
     [Test]
-    public async Task FormatSanitizedCause_Q44_Reports_The_Package_Arm_Target_Rejection()
+    public async Task FormatSanitizedCause_Reports_The_Package_Arm_Target_Rejection()
     {
         var expectedEndpoint = new Uri("https://127.0.0.1:45123");
         var options = new ArmClientOptions
@@ -107,7 +107,7 @@ public class AzureProvisioningTests
     [Test]
     [Arguments(false)]
     [Arguments(true)]
-    public async Task FormatSanitizedCause_Q44_Reports_Seam_Drift_Without_Exception_Text(bool typeDrift)
+    public async Task FormatSanitizedCause_Reports_Seam_Drift_Without_Exception_Text(bool typeDrift)
     {
         Exception drift = typeDrift
             ? new TypeLoadException("provider-type-canary")
@@ -122,7 +122,7 @@ public class AzureProvisioningTests
     [Arguments(typeof(DllNotFoundException))]
     [Arguments(typeof(EntryPointNotFoundException))]
     [Arguments(typeof(MissingMethodException))]
-    public async Task FormatSanitizedCause_Q44_Does_Not_Report_Unrelated_Load_Failures_As_Seam_Drift(Type failureType)
+    public async Task FormatSanitizedCause_Does_Not_Report_Unrelated_Load_Failures_As_Seam_Drift(Type failureType)
     {
         var failure = (Exception)Activator.CreateInstance(failureType, "provider-load-canary")!;
 
@@ -167,7 +167,7 @@ public class AzureProvisioningTests
     }
 
     [Test]
-    public async Task CompilerPreflight_Q9_Skips_NonExecutable_Bicep_On_Unix()
+    public async Task CompilerPreflight_Skips_NonExecutable_Bicep_On_Unix()
     {
         if (OperatingSystem.IsWindows())
         {
@@ -201,7 +201,7 @@ public class AzureProvisioningTests
 
     [Test]
     [NotInParallel]
-    public async Task CompilerPreflight_Q9_Leaves_Proxy_Environment_To_The_Caller()
+    public async Task CompilerPreflight_Leaves_Proxy_Environment_To_The_Caller()
     {
         if (OperatingSystem.IsWindows())
         {
@@ -290,7 +290,7 @@ public class AzureProvisioningTests
     }
 
     [Test]
-    public async Task CompilerPreflight_Q9_Standalone_Only_Selects_Bicep_Without_Calling_Az()
+    public async Task CompilerPreflight_Standalone_Only_Selects_Bicep_Without_Calling_Az()
     {
         var azProbes = 0;
         var preflight = new AzureBicepCompilerPreflight(
@@ -309,7 +309,7 @@ public class AzureProvisioningTests
     }
 
     [Test]
-    public async Task CompilerPreflight_Q9_Both_Tools_Present_Prefers_Standalone_Bicep_Without_Calling_Az()
+    public async Task CompilerPreflight_Both_Tools_Present_Prefers_Standalone_Bicep_Without_Calling_Az()
     {
         var azProbes = 0;
         var preflight = new AzureBicepCompilerPreflight(
@@ -334,7 +334,7 @@ public class AzureProvisioningTests
 
     [Test]
     [NotInParallel]
-    public async Task CompilerPreflight_Q9_Already_Usable_AzureCli_Alone_Succeeds_And_Unusable_AzureCli_Fails_Without_Silent_Install()
+    public async Task CompilerPreflight_Already_Usable_AzureCli_Alone_Succeeds_And_Unusable_AzureCli_Fails_Without_Silent_Install()
     {
         var tempDir = Directory.CreateTempSubdirectory("az-q9-cli-");
         try
@@ -398,7 +398,7 @@ public class AzureProvisioningTests
     }
 
     [Test]
-    public async Task CompilerPreflight_Q9_Neither_Available_Rejects_Before_Deployment()
+    public async Task CompilerPreflight_Neither_Available_Rejects_Before_Deployment()
     {
         var preflight = new AzureBicepCompilerPreflight(_ => null, (_, _) => Task.FromResult(false));
 
@@ -413,7 +413,7 @@ public class AzureProvisioningTests
 
     [Test]
     [NotInParallel("ProcessPath")]
-    public async Task CompilerPreflight_Q9_Invalid_Template_Fails_With_Standalone_Bicep_And_Never_Retries_With_Az()
+    public async Task CompilerPreflight_Invalid_Template_Fails_With_Standalone_Bicep_And_Never_Retries_With_Az()
     {
         if (OperatingSystem.IsWindows())
         {
@@ -476,7 +476,7 @@ public class AzureProvisioningTests
     }
 
     [Test]
-    public async Task CompilerPreflight_Q9_Disabled_And_NonBicep_Paths_Never_Invoke_Compiler()
+    public async Task CompilerPreflight_Disabled_And_NonBicep_Paths_Never_Invoke_Compiler()
     {
         var preflightCalls = 0;
         var preflight = new AzureBicepCompilerPreflight(
@@ -519,10 +519,10 @@ public class AzureProvisioningTests
     }
 
     [Test]
-    public async Task Current_Provisioning_Task_Identity_Is_Distinct_From_Earlier_Completed_Task_AZ8()
+    public async Task Current_Provisioning_Task_Identity_Is_Distinct_From_Earlier_Completed_Task()
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
-        var storage = builder.AddAzureStorage("storage-az8");
+        var storage = builder.AddAzureStorage("storage");
         var blobs = storage.AddBlobs("blobs");
         builder.AddFlociForAzure("floci-az");
 
@@ -554,7 +554,7 @@ public class AzureProvisioningTests
 
     [Test]
     [NotInParallel("ProcessExitCode")]
-    public async Task Rejected_Deployment_Sanitizes_Canaries_Stops_Host_And_Preserves_Earlier_Outputs_Q50_Q52_Q53()
+    public async Task Rejected_Deployment_Sanitizes_Canaries_Stops_Host_And_Preserves_Earlier_Outputs()
     {
         var previousExitCode = Environment.ExitCode;
         try
@@ -621,7 +621,7 @@ public class AzureProvisioningTests
     }
 
     [Test]
-    public async Task FormatSanitizedCause_Covers_All_AZ9_Rejection_Categories_And_Cancellation_Does_Not_Reject_Q51()
+    public async Task FormatSanitizedCause_Covers_All_Rejection_Categories_And_Cancellation_Does_Not_Reject()
     {
         var missingCompiler = new AzureBicepCompilerUnavailableException("storage", "Floci Azure", "neither standalone 'bicep' nor 'az' was found");
         await Assert.That(AzureProvisioningObserver.FormatSanitizedCause(missingCompiler))
@@ -676,7 +676,7 @@ public class AzureProvisioningTests
     }
 
     [Test]
-    public async Task AddFlociForAzure_Automatically_Isolates_Adopted_Storage_Child_HealthChecks_Preserving_Azurite_And_User_Checks_AZ7()
+    public async Task AddFlociForAzure_Automatically_Isolates_Adopted_Storage_Child_HealthChecks_Preserving_Azurite_And_User_Checks()
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
         var userCheckCalls = 0;

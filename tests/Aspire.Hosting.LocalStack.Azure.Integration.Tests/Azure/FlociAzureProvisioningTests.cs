@@ -21,13 +21,13 @@ public class FlociAzureProvisioningTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var ct = timeout.Token;
 
-        var flociName = $"floci-az8-{Guid.NewGuid():N}"[..16];
+        var flociName = $"floci-task-{Guid.NewGuid():N}"[..16];
         var workloadProjectPath = typeof(FlociAzureProvisioningTests).Assembly
             .GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(static attr => string.Equals(attr.Key, "WorkloadProjectPath", StringComparison.Ordinal))
             .Value!;
         var workloadDir = AzureDockerProcess.LocateWorkloadOutputDirectory();
-        var expectedHostHash = ComputeExpectedPayloadHash("az8-host-seed");
+        var expectedHostHash = ComputeExpectedPayloadHash("both-host-seed");
 
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Azure_Integration_AppHost>(
             new DistributedApplicationTestingBuilderOptions { EnableDashboard = false },
@@ -38,7 +38,7 @@ public class FlociAzureProvisioningTests
         builder.Services.AddLogging(logging => logging.AddProvider(new CapturingLoggerProvider(containerLogs)));
 
         var floci = builder.AddFlociForAzure(flociName);
-        var storage = builder.AddAzureStorage("storage-az8");
+        var storage = builder.AddAzureStorage("storage");
         var blobs = storage.AddBlobs("blobs");
 
         // Control: an earlier completed task with a stale output must not release the workloads before provisioning starts.
@@ -48,7 +48,7 @@ public class FlociAzureProvisioningTests
         storage.Resource.ProvisioningTaskCompletionSource = earlierTcs;
 
         var hostWorkload = builder.AddDotnetProject("host-workload", workloadProjectPath, static options => options.ExcludeLaunchProfile = true)
-            .WithArgs("--container", "az8-box", "--write-blob", "from-host.bin", "--payload-seed", "az8-host-seed")
+            .WithArgs("--container", "both-box", "--write-blob", "from-host.bin", "--payload-seed", "both-host-seed")
             .WithEnvironment("AZURE_CLIENT_SECRET", "competing-dcp-host-secret")
             .WithReference(blobs);
 
@@ -56,8 +56,8 @@ public class FlociAzureProvisioningTests
             .WithBindMount(workloadDir, "/app", isReadOnly: true)
             .WithArgs(
                 "dotnet", "/app/Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll",
-                "--container", "az8-box", "--write-blob", "from-container.bin",
-                "--payload-seed", "az8-container-seed", "--cross-read-blob", "from-host.bin")
+                "--container", "both-box", "--write-blob", "from-container.bin",
+                "--payload-seed", "both-container-seed", "--cross-read-blob", "from-host.bin")
             .WithReference(blobs)
             .WaitForCompletion(hostWorkload);
 
@@ -85,7 +85,7 @@ public class FlociAzureProvisioningTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var ct = timeout.Token;
         var previousExitCode = Environment.ExitCode;
-        var tempDir = Directory.CreateTempSubdirectory("floci-az9-live-");
+        var tempDir = Directory.CreateTempSubdirectory("floci-az-rejected-");
 
         try
         {

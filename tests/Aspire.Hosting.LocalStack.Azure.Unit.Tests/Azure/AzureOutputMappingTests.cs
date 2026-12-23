@@ -117,7 +117,7 @@ public class AzureOutputMappingTests
     [Arguments("https://wrongacct.blob.core.windows.net/", "instead of expected")]
     [Arguments("https://flocistorage01.blob.core.windows.net/unexpected-path", "unexpected path")]
     [Arguments("https://user:secret@flocistorage01.blob.core.windows.net/", "userinfo, query, or fragment")]
-    public async Task LocalArmHandler_Rejects_Invalid_Output_Unrecognized_Public_Host_And_Lookalikes_AZ9(
+    public async Task LocalArmHandler_Rejects_Invalid_Output_Unrecognized_Public_Host_And_Lookalikes(
         string badBlobEndpoint,
         string expectedReasonFragment)
     {
@@ -147,7 +147,7 @@ public class AzureOutputMappingTests
     [Test]
     [Arguments("""{ "url": "https://public.invalid/" }""", "url")]
     [Arguments("""["https://public.invalid/"]""", "settings")]
-    public async Task LocalArmHandler_Rejects_Public_URIs_In_Objects_And_Arrays_AZ9(string value, string outputKey)
+    public async Task LocalArmHandler_Rejects_Public_URIs_In_Objects_And_Arrays(string value, string outputKey)
     {
         var armEndpoint = new Uri("https://127.0.0.1:41555");
         var json = $$"""
@@ -178,7 +178,7 @@ public class AzureOutputMappingTests
     [Arguments("http://127.0.0.1:41555/downgrade", "scheme downgrade")]
     [Arguments("https://management.azure.com/redirect", "different authority")]
     [Arguments("https://127.0.0.1:41555/same?token=leaked", "userinfo, query, or fragment")]
-    public async Task LocalArmHandler_Rejects_Unsafe_Redirects_And_Blocks_NonLocal_Outbound_Requests_AZ9(
+    public async Task LocalArmHandler_Rejects_Unsafe_Redirects_And_Blocks_NonLocal_Outbound_Requests(
         string redirectLocation,
         string expectedReasonFragment)
     {

@@ -1,4 +1,3 @@
-tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/FlociAzureIdentityAndAddressTests.cs	815
 tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureProvisioningTests.cs	880
 tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsConnectionSettingsTests.cs	826
 tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsIdentitySentinelTests.cs	1025
