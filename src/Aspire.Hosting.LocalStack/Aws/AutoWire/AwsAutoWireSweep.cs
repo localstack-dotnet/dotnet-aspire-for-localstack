@@ -11,7 +11,7 @@ internal static class AwsAutoWireSweep
     /// <summary>The workload-phase rules in order: the first rule that applies to a resource wins.</summary>
     internal static IReadOnlyList<IAwsAutoWireRule> WorkloadRules { get; } =
     [
-        new EventSourcePollerAutoWireRule(),
+        new EventSourcePollerAutoWireRule(LambdaTestToolWarning.Default),
         new AwsLocalToolAutoWireRule(),
         new HostProcessAutoWireRule(),
         new SignalledContainerAutoWireRule(),

@@ -227,7 +227,7 @@ dotnet add package LocalStack.Aspire.Hosting --prerelease --source github-locals
 ## Known Limitations
 
 - **DynamoDB Local cannot run alongside an enabled LocalStack AWS cloud emulator.** To keep DynamoDB Local, disable or remove the emulator. See [supported combinations](docs/CONFIGURATION.md#supported-combinations).
-- **Outside `us-east-1`, a Lambda function with a DynamoDB Streams event source needs one more line in the AppHost; on Floci also one with an SQS event source.** Without it, on a machine that has no Lambda test tool yet, the function never runs and hardly anything says so. See [Lambda event sources outside us-east-1](docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1).
+- **Outside `us-east-1`, a Lambda function with a DynamoDB Streams event source needs one more line in the AppHost; on Floci also one with an SQS event source.** Without it, on a machine that has no Lambda test tool yet, the function never runs; the package warns about it. See [Lambda event sources outside us-east-1](docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1).
 - **Each workload gets one connection style.** .NET projects get the LocalStack.Client settings together with an `AWS_ENDPOINT_URL` and `AWS_REGION` that name the same emulator and region, and every other auto-wired workload gets the standard `AWS_ENDPOINT_URL` settings; a workload that carries conflicting settings fails to start. See [connection styles](docs/CONFIGURATION.md#connection-styles).
 - **An environment callback appended after the package's callbacks can override its settings.** See [workload callback precedence](docs/CONFIGURATION.md#conflicting-settings-stop-the-workload).
 
