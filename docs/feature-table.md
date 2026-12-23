@@ -193,9 +193,14 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 
 | # | Capability | LocalStack AWS | Floci AWS | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
-| 70 | An AWS and an Azure emulator run in one AppHost, and a change to one does not affect the other | Planned | Planned | Planned | Planned | None |
-| 71 | One app takes a message from an SQS queue and writes it to an Azure blob, on every pair of vendors, on the machine and in a container | Planned | Planned | Planned | Planned | None |
+| 70 | An AWS and an Azure emulator run in one AppHost, and a change to one does not affect the other | Partly [71] | Partly [71] | Partly [72] | Partly [71] | LocalStack AWS, Floci AWS, LocalStack Azure, Floci Azure: `AwsAndAzureEmulatorTests.An_App_Gets_The_Settings_Of_Each_Cloud_As_If_It_Were_Alone`; LocalStack AWS, Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
+| 71 | One app takes a message from an SQS queue and writes it to an Azure blob, on every pair of vendors, on the machine and in a container | Partly [73] | Partly [73] | Partly [74] | Proven | LocalStack AWS, Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
 | 72 | One cloud is local while the other one is real, in both directions | Planned | Planned | Planned | Planned | None |
+
+- [71] No test restarts one emulator beside the other. Each side alone has one: `FlociEndpointContractTests.Restart_With_A_Different_Allocated_Port_Updates_Floci_Base_Url_And_Queue_Url` for AWS, and `FlociAzureProvisioningTests.Rejected_Deployment_Never_Releases_A_Successful_Output_And_Recovers_Fresh_After_Restart` for Azure.
+- [72] Only the settings of an app are compared. No test starts this image beside an AWS emulator.
+- [73] Tested with Floci Azure, and LocalStack AWS only on the older image.
+- [74] The queue side works. The app cannot sign in to the storage account, because this image has no managed identity endpoint. How it should sign in is an open decision.
 
 ## Dashboard, commands and agents
 
@@ -238,7 +243,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 89 | A preview package of the current state can be installed | Partly [67] | Partly [67] | Planned | Planned | None |
 | 90 | The released package is on NuGet.org: stable for AWS, preview for Azure | Planned | Planned | Planned | Planned | None |
 | 91 | A guide leads from 13.x to 17.0 with examples that compile | Partly [68] | Partly [68] | Not offered [69] | Not offered [69] | None |
-| 92 | An example application in the repository runs on the emulator | Proven | Proven | Planned | Planned | LocalStack AWS: `LocalStackLambdaFunctionalTests.Frontend_Should_Reach_LocalStack_DynamoDB`; Floci AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend` |
+| 92 | An example application in the repository runs on the emulator | Proven | Proven | Planned | Proven | LocalStack AWS: `LocalStackLambdaFunctionalTests.Frontend_Should_Reach_LocalStack_DynamoDB`; Floci AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`; Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
 
 - [66] The code exists, but no CI test starts this backend.
 - [67] Each push to the release branch publishes one to GitHub Packages. No test checks its version number.

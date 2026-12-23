@@ -234,6 +234,7 @@ dotnet add package LocalStack.Aspire.Hosting --prerelease --source github-locals
 
 - **[Provisioning Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning)** - SNS, SQS, DynamoDB with CloudFormation & CDK
 - **[Serverless Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/lambda)** - Lambda functions with API Gateway and hybrid emulators
+- **[AWS and Azure together](playground/sqs-to-blob/)** - One app takes messages from SQS and writes them to Azure Blob
 
 ## What is LocalStack?
 
