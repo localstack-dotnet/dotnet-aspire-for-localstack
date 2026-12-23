@@ -723,6 +723,55 @@ In a TypeScript AppHost, write `withLogLevel(LogLevel.Debug)`, and in Go `WithLo
 `WithEnvironment("LS_LOG", "trace-internal")` shows LocalStack's internal calls too. Do not use LocalStack's `DEBUG` setting: the package always sets
 `LS_LOG`, which wins, so `DEBUG` changes nothing. See the [LocalStack documentation](https://docs.localstack.cloud/aws/capabilities/config/logging/).
 
+## In the Dashboard
+
+### Which emulator is running
+
+The row of an emulator says what it is: "LocalStack for AWS", "Floci for AWS", "LocalStack for Azure" or "Floci for Azure". Its details show
+
+- the version that the running emulator reports,
+- on LocalStack, whether it is activated,
+- the services from [`WithEagerServices`](#service-loading-strategy),
+- the address that containers use.
+
+When the emulator does not answer the question for its version, the version is missing and its log says why. That changes neither its health nor the start of your apps.
+
+### Floci's own page
+
+Floci has a web page that shows what is in the emulator, also what your apps created later: queues, buckets, tables and more. It is a container of its own and needs no login:
+
+```csharp
+var floci = builder.AddFlociForAws();
+if (floci.Resource.IsEnabled)
+{
+    builder.AddContainer("floci-ui", "floci/floci-ui", "0.12.0")
+        .WithHttpEndpoint(targetPort: 4500)
+        .WithReference(floci)
+        .WithEnvironment("FLOCI_ENDPOINT", floci.GetEndpoint("http"))
+        .WithEnvironment("FLOCI_MCP_READ_ONLY", "true");
+}
+```
+
+Open the address of `floci-ui` in the dashboard.
+
+- **The page can also create, change and delete.** `FLOCI_MCP_READ_ONLY` does not change that. It limits only the address that the page has for AI agents, `/api/mcp`: they can read then, and nothing else.
+- **It does not show the Azure storage account of your AppHost.** The page looks at one account with a fixed name, and Aspire makes a new name at each start.
+- LocalStack has [a page of its own](https://docs.localstack.cloud/aws/connecting/console/resource-browser/) too. It needs a LocalStack account, and we have not found a link that opens exactly the emulator of your AppHost.
+
+### A shell with the emulator's settings
+
+Every program in the AppHost gets the settings of the AWS emulator, so a shell gets them too. It opens in the dashboard:
+
+```csharp
+builder.AddExecutable("aws-shell", "bash", ".")
+    .WithEnvironment("TERM", "xterm-256color")
+    .WithTerminal();
+```
+
+`aws sqs list-queues` in this shell asks the emulator. On Windows, use `pwsh` in place of `bash`. You need the AWS CLI in version 2, because [version 1 calls real AWS](#what-the-guarantee-covers) for some services.
+
+**When the emulator is off, this shell uses your real AWS login.** Put it into an `if` like the one above when you do not want that.
+
 ## Docker Socket Access
 
 A Lambda function that runs inside LocalStack needs Docker, because LocalStack starts a container for it:

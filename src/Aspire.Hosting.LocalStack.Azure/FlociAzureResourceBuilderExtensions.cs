@@ -3,6 +3,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Azure;
 using Aspire.Hosting.LocalStack.Azure.Bridge;
 using Aspire.Hosting.LocalStack.Azure.Floci;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -61,6 +62,7 @@ public static class FlociAzureResourceBuilderExtensions
             .ExcludeFromManifest();
 
         ConfigureHealthCheck(resourceBuilder, builder);
+        EmulatorDetails.Show(resourceBuilder, "Floci for Azure", resource.PrimaryEndpoint, FlociAzureConfigurationKeys.HealthClientName, "/_floci/info");
         return resourceBuilder;
     }
 

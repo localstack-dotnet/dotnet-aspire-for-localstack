@@ -2,6 +2,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Azure;
 using Aspire.Hosting.LocalStack.Azure.Bridge;
 using Aspire.Hosting.LocalStack.Azure.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -59,6 +60,7 @@ public static class LocalStackAzureResourceBuilderExtensions
             .ExcludeFromManifest();
 
         ConfigureHealthCheck(resourceBuilder, builder);
+        EmulatorDetails.Show(resourceBuilder, "LocalStack for Azure", resource.PrimaryEndpoint, LocalStackAzureConfigurationKeys.HealthClientName, "/_localstack/info");
         return resourceBuilder;
     }
 
