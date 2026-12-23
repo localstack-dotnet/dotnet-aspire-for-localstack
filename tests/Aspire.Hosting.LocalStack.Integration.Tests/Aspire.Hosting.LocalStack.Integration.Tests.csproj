@@ -24,11 +24,11 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Aspire.Hosting.LocalStack.Integration.AppHost\Aspire.Hosting.LocalStack.Integration.AppHost.csproj"/>
-        <ProjectReference Include="..\..\playground\lambda\LocalStack.Lambda.AppHost\LocalStack.Lambda.AppHost.csproj"/>
-        <ProjectReference Include="..\..\playground\provisioning\LocalStack.Provisioning.CDK.AppHost\LocalStack.Provisioning.CDK.AppHost.csproj"/>
-        <ProjectReference Include="..\..\playground\provisioning\LocalStack.Provisioning.CloudFormation.AppHost\LocalStack.Provisioning.CloudFormation.AppHost.csproj"/>
-        <ProjectReference Include="..\..\playground\provisioning\LocalStack.Provisioning.Frontend\LocalStack.Provisioning.Frontend.csproj"/>
-        <ProjectReference Include="..\..\playground\startup-init\LocalStack.StartupInit.AppHost\LocalStack.StartupInit.AppHost.csproj"/>
+        <ProjectReference Include="..\..\playground\aws\lambda\LocalStack.Lambda.AppHost\LocalStack.Lambda.AppHost.csproj"/>
+        <ProjectReference Include="..\..\playground\aws\provisioning\LocalStack.Provisioning.CDK.AppHost\LocalStack.Provisioning.CDK.AppHost.csproj"/>
+        <ProjectReference Include="..\..\playground\aws\provisioning\LocalStack.Provisioning.CloudFormation.AppHost\LocalStack.Provisioning.CloudFormation.AppHost.csproj"/>
+        <ProjectReference Include="..\..\playground\aws\provisioning\LocalStack.Provisioning.Frontend\LocalStack.Provisioning.Frontend.csproj"/>
+        <ProjectReference Include="..\..\playground\aws\startup-init\LocalStack.StartupInit.AppHost\LocalStack.StartupInit.AppHost.csproj"/>
         <ProjectReference Include="..\..\src\Aspire.Hosting.LocalStack\Aspire.Hosting.LocalStack.csproj"/>
         <!-- Built first; scenarios start it as a project and as an executable. -->
         <ProjectReference Include="..\Aspire.Hosting.LocalStack.Integration.Probe\Aspire.Hosting.LocalStack.Integration.Probe.csproj"

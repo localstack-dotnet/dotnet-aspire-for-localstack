@@ -839,7 +839,7 @@ localStack.WithDockerSocket();
 ```
 
 This mounts `/var/run/docker.sock` and sets `DOCKER_HOST` in the emulator. It gives the emulator full control over Docker on your machine, so the
-package never does it by itself. The [Lambda examples of the playground](../playground/lambda) run in AWS's local Lambda tool and do not need it.
+package never does it by itself. The [Lambda examples of the playground](../playground/aws/lambda) run in AWS's local Lambda tool and do not need it.
 
 ## Other Settings of the Emulator
 
@@ -990,7 +990,7 @@ replaces or removes these settings itself.
 ## Startup Initialization
 
 To create something in the emulator before your apps start, for example a verified email address or test data, use one of these two routes. Both are Aspire's
-own mechanisms; the package has no extra API for them. The [startup-init playground](../playground/startup-init/) shows both, on LocalStack and on Floci.
+own mechanisms; the package has no extra API for them. The [startup-init playground](../playground/aws/startup-init/) shows both, on LocalStack and on Floci.
 
 ### Route 1: Emulator Ready-Stage Init Scripts
 

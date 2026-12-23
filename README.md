@@ -160,7 +160,7 @@ var worker = builder.AddContainer("worker", "my-image")
 - **Init scripts on the emulator container:** mount scripts into `/etc/localstack/init/ready.d` with `WithBindMount` or `WithContainerFiles` on `IResourceBuilder<LocalStackResource>`. `WaitFor(localstack)` waits for the ready stage to complete successfully. A failed script keeps the resource unhealthy, and the dashboard names it. See [Startup Initialization](docs/CONFIGURATION.md#startup-initialization) for the `/_localstack/init/ready` evidence.
 - **User-owned one-shot workload:** declare a .NET project or container seeder, guard it so it stays absent when emulation is off and from publish output, and order consumers with `WaitForCompletion(seeder)`.
 
-See [Startup Initialization](docs/CONFIGURATION.md#startup-initialization) for behavior, caveats, and test links, the [startup-init playground](playground/startup-init/) for both routes, and the [upgrade guide](docs/UPGRADING.md#startup-initialization-callbacks) if migrating a 13.x `OnResourceReady` callback.
+See [Startup Initialization](docs/CONFIGURATION.md#startup-initialization) for behavior, caveats, and test links, the [startup-init playground](playground/aws/startup-init/) for both routes, and the [upgrade guide](docs/UPGRADING.md#startup-initialization-callbacks) if migrating a 13.x `OnResourceReady` callback.
 
 ### Client Configuration (Service Projects)
 
@@ -235,10 +235,10 @@ dotnet add package LocalStack.Aspire.Hosting --prerelease --source github-locals
 
 ### Complete Working Examples
 
-- **[Provisioning Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning)** - SNS, SQS, DynamoDB with CloudFormation & CDK
-- **[Serverless Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/lambda)** - Lambda functions with API Gateway and hybrid emulators
+- **[Provisioning Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning)** - SNS, SQS, DynamoDB with CloudFormation & CDK
+- **[Serverless Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/lambda)** - Lambda functions with API Gateway and hybrid emulators
+- **[Azure Functions](playground/azure/functions/)** - The URL shortener with QR codes on Azure Functions, with blobs, queues and tables
 - **[AWS and Azure together](playground/sqs-to-blob/)** - One app takes messages from SQS and writes them to Azure Blob
-- **[Azure Functions](playground/functions/)** - The URL shortener with QR codes on Azure Functions, with blobs, queues and tables
 
 ## What is LocalStack?
 

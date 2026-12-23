@@ -16,9 +16,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\playground\functions\LocalStack.Functions.AppHost\LocalStack.Functions.AppHost.csproj"/>
-    <ProjectReference Include="..\..\playground\functions\LocalStack.Functions.UrlShortener\LocalStack.Functions.UrlShortener.csproj;
-                               ..\..\playground\lambda\LocalStack.Lambda.Frontend\LocalStack.Lambda.Frontend.csproj"
+    <ProjectReference Include="..\..\playground\azure\functions\LocalStack.Functions.AppHost\LocalStack.Functions.AppHost.csproj"/>
+    <ProjectReference Include="..\..\playground\azure\functions\LocalStack.Functions.Frontend\LocalStack.Functions.Frontend.csproj;
+                               ..\..\playground\azure\functions\LocalStack.Functions.UrlShortener\LocalStack.Functions.UrlShortener.csproj"
                       ReferenceOutputAssembly="false"/>
     <ProjectReference Include="..\..\playground\sqs-to-blob\LocalStack.SqsToBlob.AppHost\LocalStack.SqsToBlob.AppHost.csproj"/>
     <ProjectReference Include="..\..\playground\sqs-to-blob\LocalStack.SqsToBlob.Archiver\LocalStack.SqsToBlob.Archiver.csproj"

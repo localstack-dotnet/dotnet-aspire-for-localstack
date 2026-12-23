@@ -5,7 +5,7 @@ using Aspire.Hosting.Testing;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
-/// <summary>Runs the sample in <c>playground/functions</c>.</summary>
+/// <summary>Runs the sample in <c>playground/azure/functions</c>.</summary>
 public class FlociAzureFunctionsTests
 {
     private const string Target = "https://example.com/ğüşİ?q=1";

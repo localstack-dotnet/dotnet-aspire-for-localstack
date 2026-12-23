@@ -90,7 +90,7 @@ generated-code src/Aspire.Hosting.LocalStack/AwsEmulatorService.g.cs *
 generated-code src/Aspire.Hosting.LocalStack/Floci/FlociServiceCatalog.g.cs *
 generated-code src/Aspire.Hosting.LocalStack/LocalStack/LocalStackServiceCatalog.g.cs *
 pragma playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs IDE0130
-pragma playground/lambda/LocalStack.Lambda.Redirector/S3UrlService.cs S5332
+pragma playground/aws/lambda/LocalStack.Lambda.Redirector/S3UrlService.cs S5332
 pragma src/Aspire.Hosting.LocalStack.Azure/FlociAzureHostingOptionsExtensions.cs IDE0130
 pragma src/Aspire.Hosting.LocalStack.Azure/FlociAzureResource.cs IDE0130
 pragma src/Aspire.Hosting.LocalStack.Azure/FlociAzureResourceBuilderExtensions.cs IDE0130
@@ -111,5 +111,5 @@ pragma tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/TestUtilities/AzureTestA
 pragma tests/Aspire.Hosting.LocalStack.Unit.Tests/Internal/ConstantsTests.cs TUNITASSERTIONS0005
 pragma tests/Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/TestApplicationBuilder.cs RS0030
 slopwatch-baseline .slopwatch/baseline.json [playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs] SW002 = 676af74c139067a2
-slopwatch-baseline .slopwatch/baseline.json [playground/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj] SW005 = 602b86e1f04356e3
-warning-list playground/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj ASPIRE004 = NoWarn
+slopwatch-baseline .slopwatch/baseline.json [playground/aws/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj] SW005 = 61f29ca9066a3c47
+warning-list playground/aws/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj ASPIRE004 = NoWarn
