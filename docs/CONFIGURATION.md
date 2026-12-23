@@ -394,9 +394,19 @@ can overwrite the settings of the package.
 These apply to plain AWS SDK code in a workload that receives `AWS_ENDPOINT_URL`:
 every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
 
-- **Signing.** A custom endpoint needs `AWSSDK.Core` 4.0.100.5 or later to sign
-  for the configured region; see
-  [Upstream Watch](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1).
+- **Signing.** `AWSSDK.Core` decides for which region a request to an emulator is signed. Use 4.0.100.5 or later:
+
+  | `AWSSDK.Core` | Signs for |
+  | --- | --- |
+  | up to 4.0.9.3 | `us-east-1` |
+  | 4.0.9.4 to 4.0.9.6 | the right region |
+  | 4.0.9.7 to 4.0.100.4 | `us-east-1` |
+  | 4.0.100.5 and later | the right region, when `AWS_REGION` or a profile names it |
+
+  With an older version, set `AuthenticationRegion` in the client configuration. LocalStack.Client in its default mode is not affected.
+- **Do not set `RegionEndpoint` and `ServiceURL` on one client.** The one that is set last clears the other. An app that the package wires still reaches the emulator, through
+  `AWS_ENDPOINT_URL`. **A client of your own in the AppHost or in a test does not have that variable: with `RegionEndpoint` after `ServiceURL`, it calls real AWS.** Use
+  `AuthenticationRegion` for the region.
 - **S3 addressing.** An emulator endpoint has no per-bucket host names. Set
   `ForcePathStyle = true` on S3 clients.
 - **Libraries with an S3 client of their own.** They may not read `AWS_ENDPOINT_URL` everywhere. `pyarrow` reads it for
@@ -505,8 +515,8 @@ inherits the variable and is rejected as `__dotnet-project-build`. Unset the var
 
 The package cannot see everything. These stay your responsibility:
 
-- **the AWS CLI in version 1.** For `sqs`, `rds`, `docdb` and `neptune` it [ignores `AWS_ENDPOINT_URL`](https://github.com/aws/aws-cli/issues/8737) and calls real
-  AWS, which refuses the emulator's keys with `InvalidClientTokenId`. Use version 2, or add `--endpoint-url "$AWS_ENDPOINT_URL"` to the command;
+- **the AWS CLI in version 1.** For `sqs`, and in some regions for `emr`, `rds`, `docdb`, `neptune` and `health`, it
+  [ignores `AWS_ENDPOINT_URL`](upstream-watch.md#live-aws-cli-version-1-ignores-the-endpoint-for-some-services) and calls real AWS, which refuses the emulator's keys, for SQS with `InvalidClientTokenId`. Use version 2, or add `--endpoint-url "$AWS_ENDPOINT_URL"` to the command;
 - a value that is known only later, such as a parameter or an endpoint reference;
 - a setting that an event handler adds after the package has wired the workload;
 - keys in the code or in a container image, and a profile that the code selects;
