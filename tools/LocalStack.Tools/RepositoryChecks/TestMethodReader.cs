@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace LocalStack.Tools.RepositoryChecks;
 
 /// <summary>
-/// Reads what a method checks, and when it skips, as text that two versions of a file can be compared by. An assertion is
+/// Reads what a method checks, and what can end it without its checks, as text that two versions of a file can be compared by. An assertion is
 /// an outermost call chain in which a name begins with <c>Assert</c>, that verifies a substitute, or that calls a helper
 /// which asserts. Its text starts with the conditions it stands under.
 /// </summary>
@@ -12,56 +12,67 @@ internal static class TestMethodReader
 {
     private const string Skip = "Skip";
 
-    internal static TestMethod Read(string file, MethodDeclarationSyntax method, TestHelpers helpers)
+    internal static TestMethod Read(string file, BaseMethodDeclarationSyntax method, TestHelpers helpers)
     {
         var skips = Calls(method).Where(IsSkip).ToArray();
+        var assertions = Assertions(method, helpers).ToArray();
         var role = RoleOf(method);
         var isSwitchedOff = skips.Any(call => IsUnconditional(call, method))
             || (role == TestMethodRole.Test && (HasAround(method, Skip) || HasAround(method, "Explicit") || Rows(method).Any(SkipsRow)));
-        return new TestMethod(file, RepositoryFile.LineOf(method.Identifier), TestHelpers.NameOf(method), role, isSwitchedOff,
-            [.. Rows(method).Select(TextOf), .. Assertions(method, helpers).Select(call => WithConditions(call, method))],
-            [.. skips.Select(call => WithConditions(call, method)), .. role == TestMethodRole.Test ? LimitingAttributes(method).Select(TextOf) : []],
+        return new TestMethod(file, RepositoryFile.LineOf(TestHelpers.IdentifierOf(method)), TestHelpers.NameOf(method), role, isSwitchedOff,
+            [.. Rows(method).Select(TextOf), .. assertions.Select(call => WithConditions(call, method))],
+            [
+                .. skips.Concat<SyntaxNode>(role == TestMethodRole.Hook ? [] : EarlyReturns(method, assertions)).Select(node => WithConditions(node, method)),
+                .. role == TestMethodRole.Test ? LimitingAttributes(method).Select(TextOf) : [],
+            ],
             [.. Calls(method).SelectMany(call => helpers.Resolve(call, TestHelpers.TypeOf(method))).Distinct(StringComparer.Ordinal)]);
     }
 
-    private static TestMethodRole RoleOf(MethodDeclarationSyntax method)
+    private static TestMethodRole RoleOf(BaseMethodDeclarationSyntax method)
     {
         if (IsTest(method))
         {
             return TestMethodRole.Test;
         }
 
-        return Has(method, "Before") || Has(method, "BeforeEvery") ? TestMethodRole.Hook : TestMethodRole.Helper;
+        return method is ConstructorDeclarationSyntax || Has(method, "Before") ? TestMethodRole.Hook : TestMethodRole.Helper;
     }
 
-    internal static bool IsTest(MethodDeclarationSyntax method) => Has(method, "Test");
+    internal static bool IsTest(BaseMethodDeclarationSyntax method) => Has(method, "Test");
 
-    /// <summary>Whether a method asserts or can skip, so that a call to it is part of what a test checks.</summary>
-    internal static bool Checks(MethodDeclarationSyntax method) => Assertions(method, TestHelpers.None).Any() || Calls(method).Any(IsSkip);
+    /// <summary>Whether a method asserts or skips without the help of another one.</summary>
+    internal static bool ChecksItself(BaseMethodDeclarationSyntax method) => Calls(method).Any(static call => IsSkip(call) || Asserts(call));
 
-    private static IEnumerable<InvocationExpressionSyntax> Calls(MethodDeclarationSyntax method) => method.DescendantNodes().OfType<InvocationExpressionSyntax>();
+    internal static IEnumerable<InvocationExpressionSyntax> Calls(BaseMethodDeclarationSyntax method) => method.DescendantNodes().OfType<InvocationExpressionSyntax>();
 
-    private static IEnumerable<InvocationExpressionSyntax> Assertions(MethodDeclarationSyntax method, TestHelpers helpers) =>
+    private static IEnumerable<InvocationExpressionSyntax> Assertions(BaseMethodDeclarationSyntax method, TestHelpers helpers) =>
         Calls(method).Where(call => IsOutermost(call)
-            && (NamesIn(call).Any(static name => name.StartsWith("Assert", StringComparison.Ordinal) || name is "Received" or "DidNotReceive")
-                || CallsIn(call).Any(inner => helpers.Resolve(inner, TestHelpers.TypeOf(method)).Any())));
+            && (Asserts(call) || CallsIn(call).Any(inner => helpers.Resolve(inner, TestHelpers.TypeOf(method)).Any())));
+
+    private static bool Asserts(InvocationExpressionSyntax call) =>
+        NamesIn(call).Any(static name => name.StartsWith("Assert", StringComparison.Ordinal) || name is "Received" or "DidNotReceive");
 
     private static bool IsSkip(InvocationExpressionSyntax call) =>
         call.Expression is MemberAccessExpressionSyntax member && TestHelpers.LastNameOf(member.Expression) == Skip;
 
+    /// <summary>A <c>return</c> before an assertion ends a test like a skip, and the test even counts as passed.</summary>
+    private static IEnumerable<ReturnStatementSyntax> EarlyReturns(BaseMethodDeclarationSyntax method, InvocationExpressionSyntax[] assertions) =>
+        method.DescendantNodes(static node => node is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)).OfType<ReturnStatementSyntax>()
+            .Where(statement => statement.Expression is null && assertions.Any(call => call.SpanStart > statement.SpanStart));
+
     /// <summary>The attributes that bring the data of a test.</summary>
-    private static IEnumerable<AttributeSyntax> Rows(MethodDeclarationSyntax method) =>
+    private static IEnumerable<AttributeSyntax> Rows(BaseMethodDeclarationSyntax method) =>
         Attributes(method).Where(static attribute => NameOf(attribute) is "Arguments" or "MethodDataSource");
 
     private static bool SkipsRow(AttributeSyntax row) =>
         row.ArgumentList?.Arguments.Any(static argument => argument.NameEquals?.Name.Identifier.ValueText == Skip) == true;
 
     /// <summary>The attributes, also those of the class, that let a test run on some systems only.</summary>
-    private static IEnumerable<AttributeSyntax> LimitingAttributes(MethodDeclarationSyntax method) =>
+    private static IEnumerable<AttributeSyntax> LimitingAttributes(BaseMethodDeclarationSyntax method) =>
         method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().SelectMany(Attributes).Where(static attribute => NameOf(attribute) is "RunOn" or "ExcludeOn");
 
     /// <summary><c>Skip.When</c> and <c>Skip.Unless</c> bring their condition with them.</summary>
-    private static bool IsUnconditional(InvocationExpressionSyntax skip, MethodDeclarationSyntax method) =>
+    private static bool IsUnconditional(InvocationExpressionSyntax skip, BaseMethodDeclarationSyntax method) =>
         NamesIn(skip).First() is not ("When" or "Unless") && !Conditions(skip, method).Any();
 
     /// <summary>The code without comments and layout. A line break inside a token is LF, so that every checkout gives the same text.</summary>
@@ -98,10 +109,10 @@ internal static class TestMethodReader
         }
     }
 
-    private static string WithConditions(SyntaxNode node, MethodDeclarationSyntax method) => string.Concat(Conditions(node, method).Reverse()) + TextOf(node);
+    private static string WithConditions(SyntaxNode node, BaseMethodDeclarationSyntax method) => string.Concat(Conditions(node, method).Reverse()) + TextOf(node);
 
     /// <summary>The conditions around a node, the innermost first. An assertion that moves under one checks less.</summary>
-    private static IEnumerable<string> Conditions(SyntaxNode node, MethodDeclarationSyntax method)
+    private static IEnumerable<string> Conditions(SyntaxNode node, BaseMethodDeclarationSyntax method)
     {
         for (var child = node; child != method && child.Parent is { } parent; child = parent)
         {
@@ -120,7 +131,7 @@ internal static class TestMethodReader
 
     private static bool Has(MemberDeclarationSyntax member, string attribute) => Attributes(member).Any(candidate => NameOf(candidate) == attribute);
 
-    private static bool HasAround(MethodDeclarationSyntax method, string attribute) =>
+    private static bool HasAround(BaseMethodDeclarationSyntax method, string attribute) =>
         method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().Any(member => Has(member, attribute));
 
     /// <summary>The simple name of an attribute, however the source spells it.</summary>

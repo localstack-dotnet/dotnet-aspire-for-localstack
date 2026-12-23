@@ -228,12 +228,13 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
 - **Switched-off tests.** No test and no row carries `[Skip]`, `[Explicit]`, or `Skip = "..."`, and no method under
   `tests/` calls `Skip.Test` without a condition. A test that can run on one platform only calls it with the reason inside an `if`.
 - **Published tests.** Every test of the latest stable release, and every helper that asserts for the tests, has the
-  same name, all its argument rows and all its assertions, and no new way to skip it, or it has a line in
-  `published-tests.txt`. The check reads the release from its Git tag and compares text. An assertion counts with the
-  conditions around it. A way to skip is a `Skip` call in the test, in a hook of its class, or in a helper that it calls, and
-  `[RunOn]` or `[ExcludeOn]`.
-  Review looks at what this comparison cannot show: a changed input or data method, an early `return`, an assertion
-  that could never fail, `#if` around a test, an `abstract` class, and a file that the project no longer compiles.
+  same name, all its argument rows and all its assertions, and no new way around them, or it has a line in
+  `published-tests.txt`. The check reads the release from its Git tag and compares text. An assertion counts with every
+  `if` around it. A way around the checks is a `Skip` call in the test, in a `[Before]` hook or constructor of its class, or in a
+  helper that it calls, a `return` without a value before an assertion in the test or helper, and `[RunOn]` or `[ExcludeOn]`.
+  Review looks at what this comparison cannot show: a changed input or data method, an assertion that could never
+  fail or moved into a `switch` or a loop, a `return` with a value or inside a lambda or a local function, `[BeforeEvery]`,
+  `#if` around a test, an `abstract` class, and a file that the project no longer compiles.
 - **Documentation examples.** Every `csharp` fence compiles against the packages as they are now, except in the
   changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out.
   `<!-- snippet: 13.x -->` does the same for an old example, in the upgrade guide only.

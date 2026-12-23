@@ -167,6 +167,9 @@ public class CloudFormationAutoWireRuleTests
         await Assert.That(config.Profile).IsNull();
         await Assert.That(config.Region).IsEqualTo(RegionEndpoint.EUCentral1);
         await Assert.That(config.SDKValidationEnabled).IsEqualTo(awsConfig.SDKValidationEnabled);
+        // The user's own configuration object can serve other resources, so it keeps its values.
+        await Assert.That(awsConfig.Profile).IsEqualTo("real-profile");
+        await Assert.That(awsConfig.Region).IsEqualTo(RegionEndpoint.USWest2);
         var credentials = await AWSConfigs.AWSCredentialsGenerators![0]().GetCredentialsAsync();
         await Assert.That(credentials.AccessKey).IsEqualTo("synthetic-id");
         await Assert.That(RedirectHandlers()).IsEqualTo(1);
