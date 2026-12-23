@@ -2,7 +2,7 @@
   "version": 2,
   "createdAt": "2026-11-28T16:47:18.0226297+00:00",
   "updatedAt": "2026-11-28T16:47:18.0241948+00:00",
-  "description": "Reviewed deviations: Aspire public namespaces, ServiceDefaults extension namespace, Lambda project metadata and bounded QR status polling.",
+  "description": "Reviewed deviations: Aspire public namespaces, ServiceDefaults extension namespace and Lambda project metadata.",
   "entries": [
     {
       "hash": "676af74c139067a2",
@@ -21,15 +21,6 @@
       "codeSnippet": "<NoWarn>$(NoWarn);ASPIRE004</NoWarn>",
       "message": "Adding warnings to NoWarn: ASPIRE004",
       "baselinedAt": "2026-11-28T16:47:18.024191+00:00"
-    },
-    {
-      "hash": "7c8949e1a45d1b9c",
-      "ruleId": "SW004",
-      "filePath": "tests/Aspire.Hosting.LocalStack.Integration.Tests/Playground/Lambda/LocalStackLambdaFunctionalTests.cs",
-      "lineNumber": 118,
-      "codeSnippet": "Task.Delay(TimeSpan.FromSeconds(1), cancellationToken)",
-      "message": "Test uses Task.Delay(TimeSpan.FromSeconds(1)) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-11-28T16:47:18.0240624+00:00"
     }
   ]
 }

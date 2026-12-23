@@ -22,8 +22,6 @@ public abstract class LambdaFunctionalTests(LambdaPlaygroundFixture fixture)
         PropertyNamingPolicy = null, // Use default PascalCase, not camelCase
     };
 
-    private string AnalyticsTableName => fixture.StackOutputs.GetOutput("AnalyticsTableName") ?? throw new InvalidOperationException("AnalyticsTableName not found");
-
     [Test]
     public async Task Frontend_Should_Reach_LocalStack_DynamoDB(CancellationToken cancellationToken)
     {
@@ -101,6 +99,7 @@ public abstract class LambdaFunctionalTests(LambdaPlaygroundFixture fixture)
         qrClient.Timeout = TimeSpan.FromSeconds(90);
 
         Uri? qrLocation = null;
+        using var poll = new PeriodicTimer(TimeSpan.FromSeconds(1));
         for (var attempt = 0; attempt < 60; attempt++)
         {
             var qrResponse = await qrClient.GetAsync(new Uri($"/{result.Id}/qr", UriKind.Relative), cancellationToken);
@@ -115,7 +114,7 @@ public abstract class LambdaFunctionalTests(LambdaPlaygroundFixture fixture)
             // Bounded polling interval, not a race mask: the QR pipeline is genuinely asynchronous
             // (DynamoDB Streams -> Lambda -> S3) and exposes no completion signal other than the
             // status route flipping from 202 to 302, so the test polls with an attempt cap.
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+            await poll.WaitForNextTickAsync(cancellationToken);
         }
 
         // Assert: the redirect points at the generated object and serves a real PNG
@@ -276,6 +275,9 @@ public abstract class LambdaFunctionalTests(LambdaPlaygroundFixture fixture)
 
         await TestOutputHelper.WriteLineAsync($"Successfully verified both url_created and url_accessed events for slug: {createResult.Id}");
     }
+
+    private string AnalyticsTableName => fixture.StackOutputs.GetOutput("AnalyticsTableName")
+        ?? throw new InvalidOperationException("AnalyticsTableName not found");
 
     private IAmazonDynamoDB CreateDynamoDbClient() => LocalStackTestHelpers.CreateDynamoDbClient(fixture.EmulatorEndpoint, fixture.RegionName);
 
