@@ -17,10 +17,10 @@ internal sealed class TestInventory
         var declarations =
             (from file in files
              where file.IsCSharp && file.Path.StartsWith("tests/", StringComparison.Ordinal)
-             from method in file.Regions[0].Root.DescendantNodes().OfType<MethodDeclarationSyntax>()
-             where method.Parent is TypeDeclarationSyntax
+             from method in file.Regions[0].Root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>()
+             where method is MethodDeclarationSyntax or ConstructorDeclarationSyntax && method.Parent is TypeDeclarationSyntax
              select (File: file.Path, Method: method)).ToArray();
-        var helpers = new TestHelpers([.. declarations.Select(static item => item.Method)]);
+        var helpers = new TestHelpers([.. declarations.Select(static item => item.Method).OfType<MethodDeclarationSyntax>()]);
         var methods = declarations.Select(item => TestMethodReader.Read(item.File, item.Method, helpers)).ToArray();
         _helpers = methods.Where(static method => method.Role == TestMethodRole.Helper).ToLookup(static method => method.Name, StringComparer.Ordinal);
         _hooks = methods.Where(static method => method.Role == TestMethodRole.Hook).ToLookup(static method => method.Name.Split('.')[0], StringComparer.Ordinal);
@@ -79,10 +79,10 @@ internal enum TestMethodRole
 /// <param name="File">The file it is in.</param>
 /// <param name="Line">The 1-based line of its name.</param>
 /// <param name="Name"><c>Class.Method</c>.</param>
-/// <param name="Role">What the test framework does with it.</param>
+/// <param name="Role">What it is for the test framework. A constructor is a hook.</param>
 /// <param name="IsSwitchedOff">Whether it, or one of its argument rows, never runs.</param>
 /// <param name="Checks">The text of each argument row and each assertion.</param>
-/// <param name="Limits">The text of each condition that can keep the test from running.</param>
+/// <param name="Limits">The text of each statement and attribute that can end or skip the test without its checks.</param>
 /// <param name="Calls">The helpers it calls that assert or skip, as <c>Class.Method</c>.</param>
 internal sealed record TestMethod(string File, int Line, string Name, TestMethodRole Role, bool IsSwitchedOff,
     IReadOnlyList<string> Checks, IReadOnlyList<string> Limits, IReadOnlyList<string> Calls);

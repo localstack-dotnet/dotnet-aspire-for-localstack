@@ -142,6 +142,7 @@ public sealed class RepositoryCheckTests
     [Arguments("[Test] public void Works() => Skip.Test(\"reason\");")]
     [Arguments("[Test] [Arguments(1)] [Arguments(2, Skip = \"reason\")] public void Works(int a) { }")]
     [Arguments("[Before(Test)] public void Works() => Skip.Test(\"reason\");")]
+    [Arguments("public Works() { Skip.Test(\"reason\"); }")]
     public async Task A_Test_That_Never_Runs_Is_Reported(string member)
     {
         var inventory = Inventory($"public class ATests {{ [Test] public void Other() {{ }}\n{member} }}");
@@ -215,6 +216,7 @@ public sealed class RepositoryCheckTests
     [Arguments("", "[RunOn(OS.Windows)]", "", "RunOn ( OS . Windows )")]
     [Arguments("[ExcludeOn(OS.Linux)]", "", "", "ExcludeOn ( OS . Linux )")]
     [Arguments("", "[Before(Test)] public void Prepare() { if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); } }", "", "if (OperatingSystem . IsLinux ( )) Skip . Test (")]
+    [Arguments("", "public ATests() { if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); } }", "", "if (OperatingSystem . IsLinux ( )) Skip . Test (")]
     [Arguments("", "private static void OnWindows() { if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); } }", "OnWindows();", "if (OperatingSystem . IsLinux ( )) Skip . Test (")]
     public async Task A_New_Way_Around_The_Checks_Of_A_Published_Test_Is_Reported(string onClass, string beforeTest, string firstStatement, string limit)
     {
@@ -225,11 +227,25 @@ public sealed class RepositoryCheckTests
     }
 
     [Test]
-    public async Task A_Return_That_Ends_Only_A_Lambda_Is_No_Way_Around_The_Checks()
+    [Arguments("", "Action b = () => { return; }; void C() { return; }", "")]
+    [Arguments("", "", "if (OperatingSystem.IsLinux()) { return; }")]
+    [Arguments("[Before(Test)] public void Prepare() { if (OperatingSystem.IsLinux()) { return; } Assert.Fail(\"\"); }", "", "")]
+    public async Task A_Return_That_Ends_No_Check_Is_No_Way_Around_Them(string hook, string firstStatement, string lastStatement)
     {
-        var today = Inventory($"public class ATests {{\n[Test] [Arguments(1)] [Arguments(2)] public async Task Works(int a) {{ Action b = () => {{ return; }}; void C() {{ return; }} await Assert.That(a).IsEqualTo(1); CheckAll(); }}\n{PublishedHelper} }}");
+        var today = Inventory($"public class ATests {{ {hook}\n[Test] [Arguments(1)] [Arguments(2)] public async Task Works(int a) {{ {firstStatement} await Assert.That(a).IsEqualTo(1); CheckAll(); {lastStatement} }}\n{PublishedHelper} }}");
 
         await Assert.That(PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", ""))).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("private void Start() { Assert.Fail(\"\"); }", "", 0)]
+    [Arguments("", "private class Fake { public void Start() { Assert.Fail(\"\"); } }", 0)]
+    [Arguments("public void Start() { Assert.Fail(\"\"); }", "", 1)]
+    public async Task A_Call_Reaches_No_Private_Method_Of_Another_Class(string method, string nestedType, int checks)
+    {
+        var inventory = Inventory($"public class ATests {{ [Test] public void Works() {{ app.Start(); }} }} public class BTests {{ {method} {nestedType} }}");
+
+        await Assert.That(inventory.Tests.Single().Checks.Count).IsEqualTo(checks);
     }
 
     [Test]
@@ -250,7 +266,7 @@ public sealed class RepositoryCheckTests
     {
         static TestInventory Today(string body) =>
             Inventory($"public class ATests {{ [Test] public async Task Works(int a) {{ await BTests.CheckNew(a); await Assert.That(a).IsEqualTo(3); }}\n{PublishedHelper} }} "
-                + $"public class BTests {{ private static Task CheckNew(int a) => CheckInner(a); private static async Task CheckInner(int a) {{ {body} }} }}");
+                + $"public class BTests {{ internal static Task CheckNew(int a) => CheckInner(a); private static async Task CheckInner(int a) {{ {body} }} }}");
         var release = Inventory(PublishedClass);
         var before = Today("await Assert.That(a).IsPositive();");
         var line = PublishedTestsCheck.Find(release, before, new CommittedList("list", "")).Single().Message.Split("this line in list: ")[1].Replace("<reason>", "The rows are gone.", StringComparison.Ordinal);

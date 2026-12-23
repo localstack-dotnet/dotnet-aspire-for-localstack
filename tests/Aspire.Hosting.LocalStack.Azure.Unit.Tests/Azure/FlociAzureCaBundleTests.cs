@@ -163,6 +163,7 @@ public class FlociAzureCaBundleTests
     {
         if (OperatingSystem.IsWindows())
         {
+            Skip.Test("Windows has no Unix file modes.");
             return;
         }
 

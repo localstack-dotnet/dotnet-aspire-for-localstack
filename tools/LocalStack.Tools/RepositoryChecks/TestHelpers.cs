@@ -41,8 +41,9 @@ internal sealed class TestHelpers
     {
         if (call.Expression is SimpleNameSyntax simple)
         {
-            var own = _byName[simple.Identifier.ValueText].Where(method => TypeOf(method) == callerType).ToArray();
-            return own.Length > 0 ? own : _byName[simple.Identifier.ValueText].Where(static method => !IsInstanceCall(method));
+            var visible = Visible(simple, call);
+            var own = visible.Where(method => TypeOf(method) == callerType).ToArray();
+            return own.Length > 0 ? own : visible.Where(static method => !IsInstanceCall(method));
         }
 
         if (call.Expression is not MemberAccessExpressionSyntax member)
@@ -50,15 +51,30 @@ internal sealed class TestHelpers
             return [];
         }
 
-        var candidates = _byName[member.Name.Identifier.ValueText].ToArray();
+        var candidates = Visible(member.Name, call);
         var receiver = LastNameOf(member.Expression);
         var named = candidates.Where(method => TypeOf(method) == receiver).ToArray();
         return named.Length > 0 ? named : candidates.Where(IsInstanceCall);
     }
 
-    internal static string TypeOf(MethodDeclarationSyntax method) => ((TypeDeclarationSyntax)method.Parent!).Identifier.ValueText;
+    internal static string TypeOf(BaseMethodDeclarationSyntax method) => ((TypeDeclarationSyntax)method.Parent!).Identifier.ValueText;
 
-    internal static string NameOf(MethodDeclarationSyntax method) => $"{TypeOf(method)}.{method.Identifier.ValueText}";
+    internal static string NameOf(BaseMethodDeclarationSyntax method) => $"{TypeOf(method)}.{IdentifierOf(method).ValueText}";
+
+    internal static SyntaxToken IdentifierOf(BaseMethodDeclarationSyntax method) =>
+        method is ConstructorDeclarationSyntax constructor ? constructor.Identifier : ((MethodDeclarationSyntax)method).Identifier;
+
+    /// <summary>The methods of a name without the private ones, and the ones in a private type, that the call stands outside of.</summary>
+    private MethodDeclarationSyntax[] Visible(SimpleNameSyntax name, InvocationExpressionSyntax call)
+    {
+        var scopes = call.Ancestors().OfType<TypeDeclarationSyntax>().Select(static type => type.Identifier.ValueText).ToArray();
+        return [.. _byName[name.Identifier.ValueText].Where(method => method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>()
+            .Where(IsPrivate).All(member => scopes.Contains(((TypeDeclarationSyntax)member.Parent!).Identifier.ValueText, StringComparer.Ordinal)))];
+    }
+
+    /// <summary>A member of a class or struct is private unless it says otherwise.</summary>
+    private static bool IsPrivate(MemberDeclarationSyntax member) => member.Parent is TypeDeclarationSyntax and not InterfaceDeclarationSyntax
+        && !member.Modifiers.Any(static modifier => modifier.Kind() is SyntaxKind.PublicKeyword or SyntaxKind.InternalKeyword or SyntaxKind.ProtectedKeyword);
 
     /// <summary>The last name of a plain name or path, as <c>Skip</c> in <c>TUnit.Core.Skip</c>. A call has none.</summary>
     internal static string? LastNameOf(ExpressionSyntax expression) => expression switch

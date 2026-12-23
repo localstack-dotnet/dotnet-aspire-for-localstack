@@ -6,7 +6,7 @@ namespace LocalStack.Tools.RepositoryChecks;
 
 /// <summary>
 /// Every test of the latest stable release still exists with all its argument rows and assertions and without a new way
-/// to skip it, or has a line in the list. A line says what the test became, holds the fingerprint of that, and gives the
+/// around them, or has a line in the list. A line says what the test became, holds the fingerprint of that, and gives the
 /// reason. The same holds for a helper that asserts for the tests.
 /// </summary>
 internal static partial class PublishedTestsCheck
@@ -70,10 +70,10 @@ internal static partial class PublishedTestsCheck
     {
         var line = string.Join('\t', name, current is null ? "<names today, or removed>" : name, current is null ? "<fingerprint, or ->" : Fingerprint([name], today), "<reason>");
         return new Finding(current?.File ?? list.Path, current?.Line ?? 1,
-            $"Published tests: {name} {difference}. Restore it. Only the maintainer decides about removing, weakening or skipping it. {SameInOtherWords} A rename, other words, or a change after that decision needs this line in {list.Path}: {line}");
+            $"Published tests: {name} {difference}. Restore it. Only the maintainer decides about removing or weakening it, or about a way around it. {SameInOtherWords} A rename, other words, or a change after that decision needs this line in {list.Path}: {line}");
     }
 
-    /// <summary>What the test of today lacks, or what can newly skip it. Null when it protects what it protected.</summary>
+    /// <summary>What the test of today lacks, or a new way around its checks. Null when it protects what it protected.</summary>
     private static string? Difference(string name, TestInventory release, TestInventory today)
     {
         if (!today.Checking.Contains(name))
@@ -129,7 +129,7 @@ internal static partial class PublishedTestsCheck
     }
 
     /// <summary>
-    /// A short digest of everything the named tests and the helpers they call check, and of what can skip them, in an order
+    /// A short digest of everything the named tests and the helpers they call check, and of the ways around that, in an order
     /// that does not depend on the file.
     /// </summary>
     private static string Fingerprint(IEnumerable<string> names, TestInventory today)
