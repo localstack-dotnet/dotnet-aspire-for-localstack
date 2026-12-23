@@ -22,7 +22,7 @@ internal static class LocalStackAzureIdentityForwarder
         nohup python3 - > /tmp/aspire-identity.log 2>&1 <<'PYTHON' &
         import http.server, socket, urllib.error, urllib.parse, urllib.request
 
-        # Docker gives a container the proxy of the developer. A request for a token must not leave the emulator.
+        # A precaution: LocalStack excludes its own machine from a proxy before it runs this. A request for a token must not depend on that.
         local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
         class Forwarder(http.server.BaseHTTPRequestHandler):

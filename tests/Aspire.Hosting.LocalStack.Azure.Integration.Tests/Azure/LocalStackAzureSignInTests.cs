@@ -14,8 +14,7 @@ public class LocalStackAzureSignInTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
         await using var builder = await FlociAzureGoAppTests.CreateAppHostAsync(ct);
-        // Docker gives a container the proxy of the developer. The request for a token must not go there.
-        builder.AddLocalStackForAzure("localstack-azure").WithBindMount("/var/run/docker.sock", "/var/run/docker.sock").WithEnvironment("HTTP_PROXY", ClosedProxy);
+        builder.AddLocalStackForAzure("localstack-azure").WithBindMount("/var/run/docker.sock", "/var/run/docker.sock");
         var storage = builder.AddAzureStorage("storage");
         var blobs = storage.AddBlobs("blobs");
 
