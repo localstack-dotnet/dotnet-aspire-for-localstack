@@ -44,7 +44,7 @@ internal static class LocalStackInventory
                 var items = await ReadAllPagesAsync(client, identity, listing, cancellationToken).ConfigureAwait(false);
                 inventory.Add(new ServiceInventory(service, [.. items.Select(item => new InventoryItem(service.Kind, item.Name, item.Address))]));
             }
-            catch (Exception failure) when (EmulatorRequest.IsFailure(failure, cancellationToken))
+            catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
             {
                 inventory.Add(new ServiceInventory(service, [], failure.Message));
             }

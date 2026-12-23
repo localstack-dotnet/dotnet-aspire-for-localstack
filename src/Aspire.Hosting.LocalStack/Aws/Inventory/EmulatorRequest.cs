@@ -1,6 +1,4 @@
 using System.Net.Http.Headers;
-using System.Text.Json;
-using System.Xml;
 
 namespace Aspire.Hosting.LocalStack.Aws.Inventory;
 
@@ -36,11 +34,6 @@ internal static class EmulatorRequest
             return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         }
     }
-
-    /// <summary>True when the emulator did not answer, or not in the expected form.</summary>
-    internal static bool IsFailure(Exception exception, CancellationToken cancellationToken) =>
-        !cancellationToken.IsCancellationRequested &&
-        exception is HttpRequestException or TaskCanceledException or JsonException or XmlException or KeyNotFoundException or InvalidOperationException;
 
     private static HttpRequestMessage WithScope(HttpRequestMessage request, AwsEmulatorIdentity identity, string signingName)
     {

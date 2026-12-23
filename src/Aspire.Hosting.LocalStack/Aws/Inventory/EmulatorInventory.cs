@@ -26,7 +26,7 @@ internal static class EmulatorInventory
                 var inventory = await ReadAsync(builder.Resource, context.Services.GetRequiredService<IHttpClientFactory>(), context.CancellationToken).ConfigureAwait(false);
                 return CommandResults.Success(string.Empty, ToMarkdown(inventory, builder.Resource.Identity.Region), CommandResultFormat.Markdown, displayImmediately: true);
             }
-            catch (Exception failure) when (EmulatorRequest.IsFailure(failure, context.CancellationToken))
+            catch (Exception failure) when (!context.CancellationToken.IsCancellationRequested)
             {
                 return CommandResults.Failure($"The emulator could not list its resources: {failure.Message}");
             }

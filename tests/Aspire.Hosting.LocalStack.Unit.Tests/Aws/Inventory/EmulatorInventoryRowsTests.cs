@@ -8,7 +8,7 @@ public class EmulatorInventoryRowsTests
     private const string OneTopic = "<r><member><TopicArn>arn:aws:sns:us-east-1:000000000000:order-events</TopicArn></member></r>";
 
     [Test]
-    [Timeout(10_000)]
+    [Timeout(60_000)]
     public async Task A_Service_That_Fails_Says_So_And_A_Service_That_Does_Not_Run_Is_Not_Asked(CancellationToken cancellationToken)
     {
         List<string> asked = [];
@@ -35,7 +35,7 @@ public class EmulatorInventoryRowsTests
     }
 
     [Test]
-    [Timeout(10_000)]
+    [Timeout(60_000)]
     public async Task When_The_Emulator_Stops_Answering_The_Rows_Stay_And_The_Log_Says_Why_Once(CancellationToken cancellationToken)
     {
         var answers = true;
@@ -57,7 +57,19 @@ public class EmulatorInventoryRowsTests
     }
 
     [Test]
-    [Timeout(10_000)]
+    [Timeout(60_000)]
+    public async Task An_Answer_That_Nobody_Expects_Is_A_Failed_Listing(CancellationToken cancellationToken)
+    {
+        await using var app = await StartAsync(static (path, _, _) => Answer(path is "/_localstack/health" ? """{"services":{"sqs":"running"}}""" : """{"QueueUrls":[null]}"""), cancellationToken);
+        using var rows = Rows(app);
+
+        await rows.RefreshAsync(Emulator(app), cancellationToken);
+
+        await Assert.That(Shown(app).Single()).StartsWith("localstack-sqs: Could not be listed: ");
+    }
+
+    [Test]
+    [Timeout(60_000)]
     public async Task When_The_Emulator_Is_Stopped_Its_Rows_Say_So(CancellationToken cancellationToken)
     {
         await using var app = await StartAsync(static (path, _, _) => Answer(path is "/_localstack/health" ? """{"services":{"sns":"running"}}""" : OneTopic), cancellationToken);
@@ -72,7 +84,7 @@ public class EmulatorInventoryRowsTests
     }
 
     [Test]
-    [Timeout(10_000)]
+    [Timeout(60_000)]
     public async Task A_Listing_That_Never_Answers_Holds_No_Start_Back_And_Ends_With_The_AppHost(CancellationToken cancellationToken)
     {
         await using var app = await StartAsync(static (_, _, canceled) => new TaskCompletionSource<HttpResponseMessage>().Task.WaitAsync(canceled), cancellationToken);

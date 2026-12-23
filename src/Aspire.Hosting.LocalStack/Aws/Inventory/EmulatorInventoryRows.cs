@@ -74,8 +74,9 @@ internal sealed partial class EmulatorInventoryRows(
             inventory = await EmulatorInventory.ReadAsync(emulator, clients, cancellationToken).ConfigureAwait(false);
             _reported = null;
         }
-        catch (Exception failure) when (EmulatorRequest.IsFailure(failure, cancellationToken))
+        catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
         {
+            // An exception that leaves a background service ends the AppHost.
             if (_reported != failure.Message)
             {
                 _reported = failure.Message;
