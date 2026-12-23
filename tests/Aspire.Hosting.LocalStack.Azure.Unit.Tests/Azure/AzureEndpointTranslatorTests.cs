@@ -3,91 +3,21 @@ namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 public class AzureEndpointTranslatorTests
 {
     [Test]
-    public async Task Floci_Host_View_Translates_Storage_Endpoints_To_Loopback_Path_Style_On_Dynamic_Port()
+    [Arguments("https://myacct01.blob.core.windows.net/", "https://127.0.0.1:41234/myacct01")]
+    [Arguments("https://myacct01.dfs.core.windows.net/", "https://127.0.0.1:41234/myacct01")]
+    [Arguments("https://myacct01.queue.core.windows.net/", "https://127.0.0.1:41234/myacct01-queue")]
+    [Arguments("https://myacct01.table.core.windows.net/", "https://127.0.0.1:41234/myacct01-table")]
+    public async Task Floci_Storage_Endpoints_Become_Loopback_Path_Style_On_The_Dynamic_Port(string advertised, string expected)
     {
-        var blob = AzureEndpointTranslator.TranslateForFloci(
-            "https://myacct01.blob.core.windows.net/",
-            expectedAccountName: "myacct01",
-            emulatorResourceName: "floci-az",
-            allocatedHostPort: 41234,
-            containerPort: 10000,
-            AzureEndpointView.Host);
-        var queue = AzureEndpointTranslator.TranslateForFloci(
-            "https://myacct01.queue.core.windows.net/",
-            expectedAccountName: "myacct01",
-            emulatorResourceName: "floci-az",
-            allocatedHostPort: 41234,
-            containerPort: 10000,
-            AzureEndpointView.Host);
-        var table = AzureEndpointTranslator.TranslateForFloci(
-            "https://myacct01.table.core.windows.net/",
-            expectedAccountName: "myacct01",
-            emulatorResourceName: "floci-az",
-            allocatedHostPort: 41234,
-            containerPort: 10000,
-            AzureEndpointView.Host);
-
-        await Assert.That(blob.LogicalUri).IsEqualTo(new Uri("https://127.0.0.1:41234/myacct01"));
-        await Assert.That(blob.ExpectedHostHeader).IsEqualTo("127.0.0.1:41234");
-        await Assert.That(blob.TlsServerName).IsEqualTo("127.0.0.1");
-        await Assert.That(blob.ActualPeerHost).IsEqualTo("127.0.0.1");
-        await Assert.That(blob.ActualPeerPort).IsEqualTo(41234);
-        await Assert.That(blob.AccountName).IsEqualTo("myacct01");
-        await Assert.That(blob.ServiceKind).IsEqualTo("blob");
-        await Assert.That(blob.RequiresCustomCaTrust).IsTrue();
-        await Assert.That(blob.IsLocallyConfinedWithoutPublicDns).IsTrue();
-
-        await Assert.That(queue.LogicalUri).IsEqualTo(new Uri("https://127.0.0.1:41234/myacct01-queue"));
-        await Assert.That(table.LogicalUri).IsEqualTo(new Uri("https://127.0.0.1:41234/myacct01-table"));
+        await Assert.That(AzureEndpointTranslator.TranslateForFloci(advertised, "myacct01", 41234)).IsEqualTo(new Uri(expected));
     }
 
     [Test]
-    public async Task Floci_Container_View_Translates_To_Container_Service_Name_On_PathStyle_Port()
+    public async Task LocalStack_Storage_Endpoint_Keeps_Its_Https_Authority_And_Port()
     {
-        var blob = AzureEndpointTranslator.TranslateForFloci(
-            "https://myacct01.blob.core.windows.net/",
-            expectedAccountName: "myacct01",
-            emulatorResourceName: "floci-az",
-            allocatedHostPort: 41234,
-            containerPort: 10000,
-            AzureEndpointView.Container);
+        const string advertised = "https://lsacct01.blob.core.azure.localhost.localstack.cloud:52917/";
 
-        await Assert.That(blob.LogicalUri).IsEqualTo(new Uri("https://floci-az:10000/myacct01"));
-        await Assert.That(blob.ExpectedHostHeader).IsEqualTo("floci-az:10000");
-        await Assert.That(blob.TlsServerName).IsEqualTo("floci-az");
-        await Assert.That(blob.ActualPeerHost).IsEqualTo("floci-az");
-        await Assert.That(blob.ActualPeerPort).IsEqualTo(10000);
-        await Assert.That(blob.RequiresCustomCaTrust).IsTrue();
-        await Assert.That(blob.IsLocallyConfinedWithoutPublicDns).IsTrue();
-    }
-
-    [Test]
-    public async Task LocalStack_Preserves_Https_Authority_With_Dynamic_Port_And_Distinguishes_Dns_Confinement()
-    {
-        var hostView = AzureEndpointTranslator.TranslateForLocalStack(
-            "https://lsacct01.blob.core.azure.localhost.localstack.cloud:52917/",
-            expectedAccountName: "lsacct01",
-            emulatorResourceName: "ls-az",
-            expectedPort: 52917,
-            AzureEndpointView.Host);
-        var containerWithAlias = AzureEndpointTranslator.TranslateForLocalStack(
-            "https://lsacct01.blob.core.azure.localhost.localstack.cloud:52917/",
-            expectedAccountName: "lsacct01",
-            emulatorResourceName: "ls-az",
-            expectedPort: 52917,
-            AzureEndpointView.Container,
-            containerAliasRegistered: true);
-
-        await Assert.That(hostView.LogicalUri).IsEqualTo(new Uri("https://lsacct01.blob.core.azure.localhost.localstack.cloud:52917/"));
-        await Assert.That(hostView.ExpectedHostHeader).IsEqualTo("lsacct01.blob.core.azure.localhost.localstack.cloud:52917");
-        await Assert.That(hostView.TlsServerName).IsEqualTo("lsacct01.blob.core.azure.localhost.localstack.cloud");
-        await Assert.That(hostView.ActualPeerHost).IsEqualTo("127.0.0.1");
-        await Assert.That(hostView.ActualPeerPort).IsEqualTo(52917);
-        await Assert.That(hostView.RequiresCustomCaTrust).IsFalse();
-        await Assert.That(hostView.IsLocallyConfinedWithoutPublicDns).IsFalse();
-
-        await Assert.That(containerWithAlias.ActualPeerHost).IsEqualTo("ls-az");
-        await Assert.That(containerWithAlias.IsLocallyConfinedWithoutPublicDns).IsTrue();
+        await Assert.That(AzureEndpointTranslator.TranslateForLocalStack(advertised, "lsacct01", 52917)).IsEqualTo(new Uri(advertised));
     }
 
     [Test]
@@ -101,13 +31,7 @@ public class AzureEndpointTranslatorTests
     public async Task Floci_Translator_Rejects_Lookalikes_Wrong_Account_And_Invalid_Uris(string invalidAddress)
     {
         await Assert.ThrowsAsync<DistributedApplicationException>(() => Task.FromResult(
-            AzureEndpointTranslator.TranslateForFloci(
-                invalidAddress,
-                expectedAccountName: "myacct01",
-                emulatorResourceName: "floci-az",
-                allocatedHostPort: 41234,
-                containerPort: 10000,
-                AzureEndpointView.Host)));
+            AzureEndpointTranslator.TranslateForFloci(invalidAddress, "myacct01", 41234)));
     }
 
     [Test]
@@ -119,12 +43,7 @@ public class AzureEndpointTranslatorTests
     public async Task LocalStack_Translator_Rejects_NonHttps_Stale_Port_And_Lookalikes(string invalidAddress)
     {
         await Assert.ThrowsAsync<DistributedApplicationException>(() => Task.FromResult(
-            AzureEndpointTranslator.TranslateForLocalStack(
-                invalidAddress,
-                expectedAccountName: "lsacct01",
-                emulatorResourceName: "ls-az",
-                expectedPort: 52917,
-                AzureEndpointView.Host)));
+            AzureEndpointTranslator.TranslateForLocalStack(invalidAddress, "lsacct01", 52917)));
     }
 
     [Test]

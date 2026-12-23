@@ -81,8 +81,6 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     bool IAzureEmulatorBackend.IsEnabled => IsEnabled;
 
-    EndpointReference IAzureEmulatorBackend.ArmEndpoint => PrimaryEndpoint;
-
     string IAzureEmulatorBackend.BackendDisplayName => "Floci Azure";
 
     string IAzureEmulatorBackend.EnabledConfigurationKey => FlociAzureConfigurationKeys.Enabled;
@@ -126,10 +124,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         return FlociAzureCaTrust.CreateScopedTlsHandler(caPem);
     }
 
-    AzureResolvedEndpoint IAzureEmulatorBackend.TranslateAdvertisedStorageEndpoint(
-        string advertisedEndpoint,
-        string expectedAccountName,
-        AzureEndpointView view)
+    Uri IAzureEmulatorBackend.TranslateAdvertisedStorageEndpoint(string advertisedEndpoint, string expectedAccountName)
     {
         if (!PrimaryEndpoint.IsAllocated)
         {
@@ -137,14 +132,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
                 $"Floci Azure endpoint '{PrimaryEndpointName}' must be allocated before translating storage outputs.");
         }
 
-        return AzureEndpointTranslator.TranslateForFloci(
-            advertisedEndpoint,
-            expectedAccountName,
-            Name,
-            PrimaryEndpoint.Port,
-            FlociAzureContainerImageTags.DefaultContainerPort,
-            view,
-            useHttps: true);
+        return AzureEndpointTranslator.TranslateForFloci(advertisedEndpoint, expectedAccountName, PrimaryEndpoint.Port);
     }
 
     Microsoft.Extensions.Diagnostics.HealthChecks.IHealthCheck IAzureEmulatorBackend.CreateAdoptedStorageChildHealthCheck(IResource childResource) =>

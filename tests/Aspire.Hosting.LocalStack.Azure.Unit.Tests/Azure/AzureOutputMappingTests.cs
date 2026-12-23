@@ -41,22 +41,8 @@ public class AzureOutputMappingTests
             }
             """;
 
-        using var stub = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent(armResponseJson, Encoding.UTF8, "application/json"),
-        });
-        using var handler = new LocalArmDelegatingHandler(
-            stub,
-            armEndpoint,
-            "Floci Azure",
-            (advertised, expectedAccount) => AzureEndpointTranslator.TranslateForFloci(
-                advertised,
-                expectedAccount,
-                "floci-az",
-                hostPort,
-                FlociAzureContainerImageTags.DefaultContainerPort,
-                AzureEndpointView.Host,
-                useHttps: true));
+        using var stub = new StubHttpHandler(_ => Json(armResponseJson));
+        using var handler = new LocalArmDelegatingHandler(stub, armEndpoint, "Floci Azure", (address, name) => AzureEndpointTranslator.TranslateForFloci(address, name, hostPort));
         using var client = new HttpClient(handler);
 
         using var response = await client.GetAsync(new Uri(armEndpoint, DeploymentPath));
@@ -103,16 +89,8 @@ public class AzureOutputMappingTests
             """;
 
         // Matching port succeeds and preserves logical authority.
-        using (var validStub = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent(BuildDeploymentJson(expectedPort), Encoding.UTF8, "application/json"),
-        }))
-        using (var validHandler = new LocalArmDelegatingHandler(
-            validStub,
-            armEndpoint,
-            "LocalStack Azure",
-            (advertised, expectedAccount) => AzureEndpointTranslator.TranslateForLocalStack(
-                advertised, expectedAccount, "localstack-azure", expectedPort, AzureEndpointView.Host)))
+        using (var validStub = new StubHttpHandler(_ => Json(BuildDeploymentJson(expectedPort))))
+        using (var validHandler = new LocalArmDelegatingHandler(validStub, armEndpoint, "LocalStack Azure", (address, name) => AzureEndpointTranslator.TranslateForLocalStack(address, name, expectedPort)))
         using (var client = new HttpClient(validHandler))
         {
             using var response = await client.GetAsync(new Uri(armEndpoint, DeploymentPath));
@@ -123,16 +101,8 @@ public class AzureOutputMappingTests
         }
 
         // Mismatched port (e.g. hardcoded :4566 when allocated port is 44888) is rejected.
-        using var wrongPortStub = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent(BuildDeploymentJson(4566), Encoding.UTF8, "application/json"),
-        });
-        using var wrongPortHandler = new LocalArmDelegatingHandler(
-            wrongPortStub,
-            armEndpoint,
-            "LocalStack Azure",
-            (advertised, expectedAccount) => AzureEndpointTranslator.TranslateForLocalStack(
-                advertised, expectedAccount, "localstack-azure", expectedPort, AzureEndpointView.Host));
+        using var wrongPortStub = new StubHttpHandler(_ => Json(BuildDeploymentJson(4566)));
+        using var wrongPortHandler = new LocalArmDelegatingHandler(wrongPortStub, armEndpoint, "LocalStack Azure", (address, name) => AzureEndpointTranslator.TranslateForLocalStack(address, name, expectedPort));
         using var wrongPortClient = new HttpClient(wrongPortHandler);
 
         var ex = await Assert.ThrowsAsync<AzureOutputValidationException>(() =>
@@ -165,16 +135,8 @@ public class AzureOutputMappingTests
             }
             """;
 
-        using var stub = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent(json, Encoding.UTF8, "application/json"),
-        });
-        using var handler = new LocalArmDelegatingHandler(
-            stub,
-            armEndpoint,
-            "Floci Azure",
-            (advertised, expectedAccount) => AzureEndpointTranslator.TranslateForFloci(
-                advertised, expectedAccount, "floci-az", hostPort, FlociAzureContainerImageTags.DefaultContainerPort, AzureEndpointView.Host));
+        using var stub = new StubHttpHandler(_ => Json(json));
+        using var handler = new LocalArmDelegatingHandler(stub, armEndpoint, "Floci Azure", (address, name) => AzureEndpointTranslator.TranslateForFloci(address, name, hostPort));
         using var client = new HttpClient(handler);
 
         var ex = await Assert.ThrowsAsync<AzureOutputValidationException>(() =>
@@ -198,10 +160,7 @@ public class AzureOutputMappingTests
               }
             }
             """;
-        using var stub = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Content = new StringContent(json, Encoding.UTF8, "application/json"),
-        });
+        using var stub = new StubHttpHandler(_ => Json(json));
         using var handler = new LocalArmDelegatingHandler(
             stub, armEndpoint, "Floci Azure", (_, _) => throw new InvalidOperationException("Not a Storage endpoint"));
         using var client = new HttpClient(handler);
@@ -234,12 +193,7 @@ public class AzureOutputMappingTests
             response.Headers.Location = new Uri(redirectLocation);
             return response;
         });
-        using var handler = new LocalArmDelegatingHandler(
-            stub,
-            armEndpoint,
-            "Floci Azure",
-            (advertised, expectedAccount) => AzureEndpointTranslator.TranslateForFloci(
-                advertised, expectedAccount, "floci-az", hostPort, FlociAzureContainerImageTags.DefaultContainerPort, AzureEndpointView.Host));
+        using var handler = new LocalArmDelegatingHandler(stub, armEndpoint, "Floci Azure", (address, name) => AzureEndpointTranslator.TranslateForFloci(address, name, hostPort));
         using var client = new HttpClient(handler);
 
         // Unsafe redirect from ARM fails immediately.
@@ -291,6 +245,9 @@ public class AzureOutputMappingTests
         var references = ((IValueWithReferences)connStringProvider).References.ToArray();
         await Assert.That(references).IsNotEmpty();
     }
+
+    private static HttpResponseMessage Json(string content) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(content, Encoding.UTF8, "application/json") };
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {

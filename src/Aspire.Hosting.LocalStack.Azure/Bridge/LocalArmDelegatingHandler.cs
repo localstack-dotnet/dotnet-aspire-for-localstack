@@ -37,13 +37,13 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
 
     private readonly Uri _expectedArmEndpoint;
     private readonly string _backendDisplayName;
-    private readonly Func<string, string, AzureResolvedEndpoint> _translateStorageEndpoint;
+    private readonly Func<string, string, Uri> _translateStorageEndpoint;
 
     internal LocalArmDelegatingHandler(
         HttpMessageHandler innerHandler,
         Uri expectedArmEndpoint,
         string backendDisplayName,
-        Func<string, string, AzureResolvedEndpoint> translateStorageEndpoint)
+        Func<string, string, Uri> translateStorageEndpoint)
         : base(innerHandler)
     {
         ArgumentNullException.ThrowIfNull(expectedArmEndpoint);
@@ -253,8 +253,7 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
 
             try
             {
-                var translated = _translateStorageEndpoint(rawValue, expectedAccountName);
-                return translated.LogicalUri.AbsoluteUri;
+                return _translateStorageEndpoint(rawValue, expectedAccountName).AbsoluteUri;
             }
             catch (DistributedApplicationException ex)
             {

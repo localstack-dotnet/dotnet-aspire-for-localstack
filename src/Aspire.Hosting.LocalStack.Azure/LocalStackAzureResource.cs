@@ -40,8 +40,6 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
 
     bool IAzureEmulatorBackend.IsEnabled => IsEnabled;
 
-    EndpointReference IAzureEmulatorBackend.ArmEndpoint => PrimaryEndpoint;
-
     string IAzureEmulatorBackend.BackendDisplayName => "LocalStack Azure";
 
     string IAzureEmulatorBackend.EnabledConfigurationKey => LocalStackAzureConfigurationKeys.Enabled;
@@ -108,10 +106,7 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
         };
     }
 
-    AzureResolvedEndpoint IAzureEmulatorBackend.TranslateAdvertisedStorageEndpoint(
-        string advertisedEndpoint,
-        string expectedAccountName,
-        AzureEndpointView view)
+    Uri IAzureEmulatorBackend.TranslateAdvertisedStorageEndpoint(string advertisedEndpoint, string expectedAccountName)
     {
         if (!PrimaryEndpoint.IsAllocated)
         {
@@ -119,12 +114,7 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
                 $"LocalStack Azure endpoint '{PrimaryEndpointName}' must be allocated before translating storage outputs.");
         }
 
-        return AzureEndpointTranslator.TranslateForLocalStack(
-            advertisedEndpoint,
-            expectedAccountName,
-            Name,
-            PrimaryEndpoint.Port,
-            view);
+        return AzureEndpointTranslator.TranslateForLocalStack(advertisedEndpoint, expectedAccountName, PrimaryEndpoint.Port);
     }
 
     IHealthCheck IAzureEmulatorBackend.CreateAdoptedStorageChildHealthCheck(IResource childResource) =>
