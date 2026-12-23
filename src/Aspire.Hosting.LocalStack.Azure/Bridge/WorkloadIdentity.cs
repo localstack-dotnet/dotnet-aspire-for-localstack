@@ -89,7 +89,8 @@ internal static partial class WorkloadIdentity
     /// masked or rejected, so an unchanged <c>DefaultAzureCredential</c> client fails inside the process. It starts no
     /// developer tool and does not ask the machine's managed identity endpoint for a token.
     /// </summary>
-    internal static void SelectUnconfiguredCredential(IDictionary<string, object> environmentVariables)
+    /// <returns>Whether the workload had selected none.</returns>
+    internal static bool SelectUnconfiguredCredential(IDictionary<string, object> environmentVariables)
     {
         ArgumentNullException.ThrowIfNull(environmentVariables);
 
@@ -102,7 +103,26 @@ internal static partial class WorkloadIdentity
             || (selected is string text && string.IsNullOrWhiteSpace(text)))
         {
             environmentVariables[key] = "EnvironmentCredential";
+            return true;
         }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Hides the Azure identity that the program would inherit, and only that: an empty value would also hide one from a <c>.env</c> file.
+    /// What the AppHost sets on the program stays.
+    /// </summary>
+    /// <returns>Whether the login is off. It is not when the AppHost selects a credential for the program.</returns>
+    internal static bool TakeLogin(IDictionary<string, object> environmentVariables)
+    {
+        foreach (var key in AmbientAzureCredentialKeys.Where(key =>
+            !environmentVariables.ContainsKey(key) && Environment.GetEnvironmentVariable(key) is not null))
+        {
+            environmentVariables[key] = string.Empty;
+        }
+
+        return SelectUnconfiguredCredential(environmentVariables);
     }
 
     private static void ClearOrMaskAmbientAzureKeys(Dictionary<string, object> environmentVariables, bool isContainer)

@@ -516,9 +516,10 @@ machine is emptied for a program and removed for a container (`WorkloadIdentity`
 **Which apps:** those with a reference to the emulator, or to a marked resource or a child of one (`AzureWorkloadAutoWire`). A resource that is used only inside a
 callback leaves no trace in the model. The app then needs `WithReference(emulator)`.
 
-**An app without a reference is neither changed nor checked.** It keeps the Azure login of the developer and can reach real Azure. This is a choice, so that an app can work
-with another Azure account beside the emulator. On AWS it is different: there, every program on the machine is [wired](#auto-wire-by-reach). The maintainer has not
-confirmed the choice yet (note 54 of the [feature table](../feature-table.md)).
+**A program without a reference loses the login of the developer.** Azure has no variable that moves a program to the emulator, so it cannot be
+[wired](#auto-wire-by-reach) as on AWS. `AzurePreOrchestratorGuard` therefore gives it `AZURE_TOKEN_CREDENTIALS=EnvironmentCredential`, and empties the inherited
+identity keys, so that `DefaultAzureCredential` finds nothing. A value that the AppHost sets on the program wins, and nothing here stops a program. A container without a
+reference is left alone, because it inherits nothing from the developer.
 
 **Two addresses.** The outputs of a deployment hold the address that works on the machine. For a container, `FlociContainerEndpointValueProvider` wraps each value that
 comes from a marked resource and replaces the address when the value is read. It does that for environment variables, not for the arguments of the container. It passes on the references of the value, so that Aspire still knows what the
