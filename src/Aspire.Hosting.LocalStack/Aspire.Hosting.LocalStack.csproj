@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\EmulatorDetails.cs" Link="Hosting\EmulatorDetails.cs"/>
+    <Compile Include="..\Shared\EmulatorReference.cs" Link="Hosting\EmulatorReference.cs"/>
   </ItemGroup>
 
 </Project>

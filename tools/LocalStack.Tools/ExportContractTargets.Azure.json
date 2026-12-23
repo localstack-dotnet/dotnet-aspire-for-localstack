@@ -1,0 +1,11 @@
+{
+  "capabilityIds": [
+    "Aspire.Hosting.ApplicationModel/FlociAzureResource.isEnabled",
+    "Aspire.Hosting.ApplicationModel/FlociAzureResource.primaryEndpoint",
+    "Aspire.Hosting.ApplicationModel/LocalStackAzureResource.isEnabled",
+    "Aspire.Hosting.ApplicationModel/LocalStackAzureResource.primaryEndpoint",
+    "Aspire.Hosting.LocalStack.Azure/addFlociForAzure",
+    "Aspire.Hosting.LocalStack.Azure/addLocalStackForAzure",
+    "Aspire.Hosting.LocalStack.Azure/withAuthToken"
+  ]
+}

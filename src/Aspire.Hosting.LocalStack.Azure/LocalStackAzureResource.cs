@@ -14,7 +14,8 @@ namespace Aspire.Hosting.ApplicationModel;
 /// A resource that represents a LocalStack Azure container. It is an endpoint resource: workloads reach
 /// adopted Azure resources through their typed references rather than an emulator connection string.
 /// </summary>
-public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorBackend
+[AspireExport(ExposeProperties = true)]
+public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorBackend, IResourceWithCustomWithReference<LocalStackAzureResource>
 {
     internal const string PrimaryEndpointName = "http";
 
@@ -37,6 +38,10 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
     /// Gets the primary endpoint for the LocalStack Azure gateway port.
     /// </summary>
     public EndpointReference PrimaryEndpoint => _primaryEndpoint ??= new EndpointReference(this, PrimaryEndpointName);
+
+    static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<LocalStackAzureResource>.TryWithReference<TDestination>(
+        IResourceBuilder<TDestination> builder, IResourceBuilder<IResource> source, string? connectionName, bool optional, string? name) =>
+        AzureCloudEmulatorReference.TryWithReference<LocalStackAzureResource, TDestination>(builder, source, connectionName, optional, name);
 
     bool IAzureEmulatorBackend.IsEnabled => IsEnabled;
 

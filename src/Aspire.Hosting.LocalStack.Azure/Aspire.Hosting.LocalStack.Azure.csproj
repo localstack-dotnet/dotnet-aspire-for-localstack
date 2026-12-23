@@ -5,7 +5,8 @@
     <PackageId>LocalStack.Aspire.Hosting.Azure</PackageId>
     <VersionPrefix>17.0.0</VersionPrefix>
     <IsPackable>true</IsPackable>
-    <PackageTags>aspire hosting,aspire,localstack,floci,azure,integration,docker,cloud</PackageTags>
+    <EnableAspireIntegrationAnalyzers>true</EnableAspireIntegrationAnalyzers>
+    <PackageTags>aspire hosting,aspire,localstack,floci,azure,integration,docker,cloud polyglot</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Description>
       .NET Aspire Azure hosting integration for LocalStack Azure and Floci Azure - enables local Azure resource
@@ -26,6 +27,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\EmulatorDetails.cs" Link="Hosting\EmulatorDetails.cs"/>
+    <Compile Include="..\Shared\EmulatorReference.cs" Link="Hosting\EmulatorReference.cs"/>
   </ItemGroup>
 
 </Project>

@@ -19,4 +19,13 @@ await builder
     .withStackOutputs(stack)
     .withStackOutput('QUEUE', stack, 'QueueName');
 
+if (process.env.EMULATOR === 'floci') {
+    const azure = await builder.addFlociForAzure('azure');
+    const blobs = await builder.addAzureStorage('storage').addBlobs('blobs');
+    await builder
+        .addExecutable('blob-app', 'dotnet', '.', [process.env.BLOB_APP!, '--container', 'box', '--write-blob', 'from-typescript'])
+        .withReference(blobs)
+        .withReference(azure);
+}
+
 await builder.build().run();

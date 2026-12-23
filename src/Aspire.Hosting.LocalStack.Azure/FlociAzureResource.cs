@@ -12,7 +12,8 @@ namespace Aspire.Hosting.ApplicationModel;
 /// A resource that represents a Floci Azure container. It is an endpoint resource: workloads reach
 /// adopted Azure resources through their typed references rather than an emulator connection string.
 /// </summary>
-public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBackend
+[AspireExport(ExposeProperties = true)]
+public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBackend, IResourceWithCustomWithReference<FlociAzureResource>
 {
     internal const string PrimaryEndpointName = "http";
     internal const string ContainerScopedCaMountPath = "/run/aspire-localstack-azure/certs";
@@ -78,6 +79,10 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
             }
         }
     }
+
+    static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<FlociAzureResource>.TryWithReference<TDestination>(
+        IResourceBuilder<TDestination> builder, IResourceBuilder<IResource> source, string? connectionName, bool optional, string? name) =>
+        AzureCloudEmulatorReference.TryWithReference<FlociAzureResource, TDestination>(builder, source, connectionName, optional, name);
 
     bool IAzureEmulatorBackend.IsEnabled => IsEnabled;
 

@@ -75,7 +75,6 @@ dotnet format style --verify-no-changes --no-restore --severity warn
 dotnet build --configuration Release --no-restore
 dotnet tools/localstack-tool.cs -- check-repository
 dotnet tools/localstack-tool.cs -- check-export artifacts/gate/export-contract
-dotnet tools/localstack-tool.cs -- check-azure-package artifacts/gate/azure-package
 dotnet tools/localstack-tool.cs -- verify-clones
 dotnet tools/localstack-tool.cs -- run-unit artifacts/gate/unit
 ```
@@ -373,9 +372,8 @@ validation, which rejects an API that one target framework has and a later one l
 
 The [archive check](../../tools/LocalStack.Tools/PackageVerification.cs) verifies the packed
 archive: `AllTargetFrameworks` assets, required files, tags and the exact set of dependency IDs, not their versions.
-CI runs it for the AWS package in `check-export` and on the archive it publishes. It runs it
-for the Azure package with `check-azure-package`. Both commands pack into a temporary directory
-and publish nothing.
+CI runs it for both packages in `check-export`, which packs into a temporary directory and publishes nothing, and for the AWS package on
+the archive it publishes.
 
 The [packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) runs the
 archive check, builds the
@@ -396,18 +394,19 @@ Run it on one locally packed archive with
 `dotnet tools/localstack-tool.cs -- verify-consumer <package-directory> <new-output-directory>`.
 
 Run `dotnet tools/localstack-tool.cs -- check-export <new-output-directory>` to verify
-the packed candidate's archive and its TypeScript and Go API exports.
+the packed archives of both packages and their TypeScript and Go API exports.
 The check compares the public C# graph with each language's projected API,
 including foreign enum declarations and the options on each entry point. It
 also compares the exact set of capability IDs and each generic extension's exported
-targets with the [approved snapshot](../../tools/LocalStack.Tools/ExportContractTargets.json).
+targets with the approved snapshots for [AWS](../../tools/LocalStack.Tools/ExportContractTargets.json) and
+[Azure](../../tools/LocalStack.Tools/ExportContractTargets.Azure.json).
 When an Aspire upgrade or an export change alters the snapshot, review the
 actual export and list the snapshot changes in the pull request.
 
 Run `dotnet tools/localstack-tool.cs -- check-apphosts <new-output-directory>` to start the
 [TypeScript and the Go AppHost](../../tests/compatibility/AppHosts/) with the packed candidate and the Aspire command
-line, once with LocalStack and once with Floci. In each run a CloudFormation template creates a queue, and a program has to find it. It takes about two minutes and needs
-Docker, Node.js with `npm`, Go and version 2 of the AWS CLI. Aspire runs these AppHosts on its own server, so the target
+line, once with LocalStack and once with Floci. In each run a CloudFormation template creates a queue, and a program has to find it. The Floci run also writes a blob to Floci Azure. It takes about three minutes and needs
+Docker, the Bicep compiler, Node.js with `npm`, Go and version 2 of the AWS CLI. Aspire runs these AppHosts on its own server, so the target
 framework makes no difference.
 
 Keep failing diagnostics available through the route's report handling. Review the outcome

@@ -1,11 +1,13 @@
 namespace Aspire.Hosting.ApplicationModel
 {
-    public sealed class FlociAzureResource : Aspire.Hosting.ApplicationModel.ContainerResource, Aspire.Hosting.ApplicationModel.IResource
+    [Aspire.Hosting.AspireExport(ExposeProperties=true)]
+    public sealed class FlociAzureResource : Aspire.Hosting.ApplicationModel.ContainerResource, Aspire.Hosting.ApplicationModel.IResource, Aspire.Hosting.ApplicationModel.IResourceWithCustomWithReference<Aspire.Hosting.ApplicationModel.FlociAzureResource>
     {
         public bool IsEnabled { get; }
         public Aspire.Hosting.ApplicationModel.EndpointReference PrimaryEndpoint { get; }
     }
-    public sealed class LocalStackAzureResource : Aspire.Hosting.ApplicationModel.ContainerResource, Aspire.Hosting.ApplicationModel.IResource
+    [Aspire.Hosting.AspireExport(ExposeProperties=true)]
+    public sealed class LocalStackAzureResource : Aspire.Hosting.ApplicationModel.ContainerResource, Aspire.Hosting.ApplicationModel.IResource, Aspire.Hosting.ApplicationModel.IResourceWithCustomWithReference<Aspire.Hosting.ApplicationModel.LocalStackAzureResource>
     {
         public bool IsEnabled { get; }
         public Aspire.Hosting.ApplicationModel.EndpointReference PrimaryEndpoint { get; }
@@ -19,7 +21,11 @@ namespace Aspire.Hosting
     }
     public static class FlociAzureResourceBuilderExtensions
     {
+        [Aspire.Hosting.AspireExportIgnore(Reason="AppHosts in TypeScript and Go use the internal addFlociForAzure export with Azure" +
+            "EmulatorOptions.")]
         public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAzureResource> AddFlociForAzure(this Aspire.Hosting.IDistributedApplicationBuilder builder, [Aspire.Hosting.ApplicationModel.ResourceName] string name = "floci-azure", System.Action<Aspire.Hosting.LocalStack.Azure.FlociAzureHostingOptions>? configure = null) { }
+        [Aspire.Hosting.AspireExportIgnore(Reason="AppHosts in TypeScript and Go use the core withReference dispatcher via IResource" +
+            "WithCustomWithReference.")]
         public static Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> builder, Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.FlociAzureResource> emulator)
             where TDestination : Aspire.Hosting.ApplicationModel.IResourceWithEnvironment, Aspire.Hosting.ApplicationModel.IResourceWithWaitSupport { }
     }
@@ -29,8 +35,13 @@ namespace Aspire.Hosting
     }
     public static class LocalStackAzureResourceBuilderExtensions
     {
+        [Aspire.Hosting.AspireExportIgnore(Reason="AppHosts in TypeScript and Go use the internal addLocalStackForAzure export with " +
+            "AzureEmulatorOptions.")]
         public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackAzureResource> AddLocalStackForAzure(this Aspire.Hosting.IDistributedApplicationBuilder builder, [Aspire.Hosting.ApplicationModel.ResourceName] string name = "localstack-azure", System.Action<Aspire.Hosting.LocalStack.Azure.LocalStackAzureHostingOptions>? configure = null) { }
+        [Aspire.Hosting.AspireExport]
         public static Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackAzureResource> WithAuthToken(this Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackAzureResource> builder, Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.ParameterResource> authToken) { }
+        [Aspire.Hosting.AspireExportIgnore(Reason="AppHosts in TypeScript and Go use the core withReference dispatcher via IResource" +
+            "WithCustomWithReference.")]
         public static Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> WithReference<TDestination>(this Aspire.Hosting.ApplicationModel.IResourceBuilder<TDestination> builder, Aspire.Hosting.ApplicationModel.IResourceBuilder<Aspire.Hosting.ApplicationModel.LocalStackAzureResource> emulator)
             where TDestination : Aspire.Hosting.ApplicationModel.IResourceWithEnvironment, Aspire.Hosting.ApplicationModel.IResourceWithWaitSupport { }
     }

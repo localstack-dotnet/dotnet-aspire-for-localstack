@@ -8,39 +8,17 @@ namespace LocalStack.Tools;
 /// <param name="Library">The assembly that every target framework folder holds.</param>
 /// <param name="Dependencies">The complete set of package IDs that every dependency group declares.</param>
 /// <param name="Tags">Search tags that must be present.</param>
-/// <param name="IsPolyglot">Whether the package exports an API to TypeScript and Go AppHosts.</param>
-internal sealed record PackageContract(string Library, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Tags, bool IsPolyglot);
+internal sealed record PackageContract(string Library, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Tags);
 
 internal static class PackageVerification
 {
     internal static readonly PackageContract Aws = new(
-        "Aspire.Hosting.LocalStack.dll", ["Aspire.Hosting", "Aspire.Hosting.AWS"], ["aspire", "localstack", "aws"], IsPolyglot: true);
+        "Aspire.Hosting.LocalStack.dll", ["Aspire.Hosting", "Aspire.Hosting.AWS"], ["aspire", "localstack", "aws"]);
 
     internal static readonly PackageContract Azure = new(
-        "Aspire.Hosting.LocalStack.Azure.dll", ["Aspire.Hosting", "Aspire.Hosting.Azure"], ["aspire", "localstack", "floci", "azure"], IsPolyglot: false);
+        "Aspire.Hosting.LocalStack.Azure.dll", ["Aspire.Hosting", "Aspire.Hosting.Azure"], ["aspire", "localstack", "floci", "azure"]);
 
     private static readonly string[] RequiredAssets = ["README.md", "LICENSE", "localstack-dotnet-square.png"];
-
-    internal static async Task<int> CheckAzureAsync(string root, string outputPath, CancellationToken cancellationToken)
-    {
-        var project = Path.Combine(root, ToolApp.AzureHostingProject);
-        var metadata = await ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
-        var version = $"{metadata.VersionPrefix}-check.0";
-        var output = ToolApp.NewOutput(outputPath);
-        // The archive stays in scratch, away from every directory that a workflow publishes from.
-        var scratch = Directory.CreateTempSubdirectory("localstack-azure-package-");
-        try
-        {
-            var archive = await PackAsync(root, project, scratch.FullName, metadata.PackageId, version, output, cancellationToken).ConfigureAwait(false);
-            await VerifyArchiveAsync(archive, Azure, metadata.PackageId, version, metadata.TargetFrameworks, cancellationToken).ConfigureAwait(false);
-            await Console.Out.WriteLineAsync($"Verified the packed archive of {metadata.PackageId}.".AsMemory(), cancellationToken).ConfigureAwait(false);
-            return 0;
-        }
-        finally
-        {
-            scratch.Delete(recursive: true);
-        }
-    }
 
     internal static async Task VerifyArchiveAsync(
         string archive, PackageContract contract, string packageId, string version, IReadOnlyList<string> frameworks, CancellationToken cancellationToken)
@@ -70,9 +48,9 @@ internal static class PackageVerification
 
         // With its polyglot filter on, the Aspire CLI offers only packages with this tag to a TypeScript or Go AppHost. For a
         // local package source it splits the tags only at spaces.
-        if (tags.Split(' ').Contains("polyglot", StringComparer.Ordinal) != contract.IsPolyglot)
+        if (!tags.Split(' ').Contains("polyglot", StringComparer.Ordinal))
         {
-            throw new InvalidDataException($"The packed nuspec must {(contract.IsPolyglot ? "carry" : "not carry")} the 'polyglot' tag: '{tags}'.");
+            throw new InvalidDataException($"The packed nuspec must carry the 'polyglot' tag: '{tags}'.");
         }
 
         VerifyDependencies(metadata, contract.Dependencies, frameworks);

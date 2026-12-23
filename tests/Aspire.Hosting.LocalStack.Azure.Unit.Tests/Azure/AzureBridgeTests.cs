@@ -1,3 +1,4 @@
+using Aspire.Hosting.LocalStack.Azure.Ats;
 using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
@@ -229,6 +230,35 @@ public class AzureBridgeTests
         await Assert.That(relationshipTypes).IsEquivalentTo(["WaitFor", "Reference"], CollectionOrdering.Matching);
         await Assert.That(typeof(IResourceWithConnectionString).IsAssignableFrom(typeof(FlociAzureResource))).IsFalse();
         await Assert.That(typeof(IResourceWithConnectionString).IsAssignableFrom(typeof(LocalStackAzureResource))).IsFalse();
+    }
+
+    [Test]
+    [Arguments("localstack", true)]
+    [Arguments("localstack", false)]
+    [Arguments("floci", true)]
+    [Arguments("floci", false)]
+    public async Task The_Options_And_The_Reference_Of_TypeScript_And_Go_Follow_The_Switch(string backendKind, bool enabled)
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var opposite = enabled ? "false" : "true";
+        builder.Configuration["Aspire:Hosting:LocalStack:Azure:Enabled"] = opposite;
+        builder.Configuration["Aspire:Hosting:Floci:Azure:Enabled"] = opposite;
+        var options = new AzureEmulatorOptions { Enabled = enabled };
+        var worker = builder.AddContainer("worker", "unused-image");
+
+        if (backendKind == "localstack")
+        {
+            AzureCloudEmulatorReference.TryWithReference<LocalStackAzureResource, ContainerResource>(
+                worker, builder.AddLocalStackForAzureForPolyglot("emulator", options), connectionName: null, optional: false, name: null);
+        }
+        else
+        {
+            AzureCloudEmulatorReference.TryWithReference<FlociAzureResource, ContainerResource>(
+                worker, builder.AddFlociForAzureForPolyglot("emulator", options), connectionName: null, optional: false, name: null);
+        }
+
+        await Assert.That(builder.Resources.Any(static resource => resource.Name == "emulator")).IsEqualTo(enabled);
+        await Assert.That(worker.Resource.Annotations.OfType<WaitAnnotation>().Any(static wait => wait.Resource.Name == "emulator")).IsEqualTo(enabled);
     }
 
     [Test]

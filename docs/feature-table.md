@@ -222,12 +222,13 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 
 | # | Capability | LocalStack AWS | Floci AWS | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
-| 80 | An AppHost in TypeScript or Go can declare the emulator with the same options and methods as in C# | Proven | Proven | Planned | Planned | LocalStack AWS: `check-export`, `LocalStackAtsExportTests.Options_Dto_Properties_Are_All_Nullable_Init_Only_And_Match_Hosting_Options`, `LocalStackAtsExportTests.TryWithReference_Accepts_WaitCapable_Workload_And_Dispatches_Through_Core_Polyglot_WithReference`; Floci AWS: `check-export`, `LocalStackAtsExportTests.Floci_Options_Override_Only_Supplied_Values_And_Match_The_CSharp_Callback`, `LocalStackAtsExportTests.Floci_Uses_Core_WithReference_Dispatch_Only_When_Enabled` |
-| 81 | A TypeScript AppHost runs, and its app reaches the emulator like in C# | Proven | Proven | Planned | Planned | LocalStack AWS, Floci AWS: `check-apphosts` |
-| 82 | A Go AppHost runs, and its app reaches the emulator like in C# | Proven | Proven | Planned | Planned | LocalStack AWS, Floci AWS: `check-apphosts` |
-| 83 | An AppHost in TypeScript or Go can declare the cloud's resources, such as a CloudFormation template or Azure Storage, and deploy them to the emulator | Partly [78] | Partly [78] | Planned | Planned | LocalStack AWS, Floci AWS: `check-apphosts` |
+| 80 | An AppHost in TypeScript or Go can declare the emulator with the same options and methods as in C# | Proven | Proven | Proven | Proven | LocalStack AWS: `check-export`, `LocalStackAtsExportTests.Options_Dto_Properties_Are_All_Nullable_Init_Only_And_Match_Hosting_Options`, `LocalStackAtsExportTests.TryWithReference_Accepts_WaitCapable_Workload_And_Dispatches_Through_Core_Polyglot_WithReference`; Floci AWS: `check-export`, `LocalStackAtsExportTests.Floci_Options_Override_Only_Supplied_Values_And_Match_The_CSharp_Callback`, `LocalStackAtsExportTests.Floci_Uses_Core_WithReference_Dispatch_Only_When_Enabled`; LocalStack Azure, Floci Azure: `check-export`, `AzureBridgeTests.The_Options_And_The_Reference_Of_TypeScript_And_Go_Follow_The_Switch` |
+| 81 | A TypeScript AppHost runs, and its app reaches the emulator like in C# | Proven | Proven | Partly [79] | Proven | LocalStack AWS, Floci AWS, Floci Azure: `check-apphosts` |
+| 82 | A Go AppHost runs, and its app reaches the emulator like in C# | Proven | Proven | Partly [79] | Proven | LocalStack AWS, Floci AWS, Floci Azure: `check-apphosts` |
+| 83 | An AppHost in TypeScript or Go can declare the cloud's resources, such as a CloudFormation template or Azure Storage, and deploy them to the emulator | Partly [78] | Partly [78] | Planned | Proven | LocalStack AWS, Floci AWS, Floci Azure: `check-apphosts` |
 
 - [78] A CloudFormation template works, with parameters and outputs. A CDK stack does not: the stack of a TypeScript or Go program lives in that program, and Aspire can hand only plain values and Aspire's own resources to the .NET process that deploys. The [guide](CONFIGURATION.md#a-cloudformation-template-in-typescript-or-go) shows the way with `cdk synth` for a stack without files, which was tried once by hand on 2026-12-23, on Floci 2.5.0 and LocalStack 4.14.0.
+- [79] No CI test starts this image. Tried once by hand on 2026-12-23, in TypeScript with version 2026.12.0: the token came from a secret parameter, and the app started after the emulator was healthy.
 
 ## Publish
 

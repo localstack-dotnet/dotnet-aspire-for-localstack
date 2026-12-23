@@ -27,6 +27,12 @@ func main() {
 	if os.Getenv("EMULATOR") == "floci" {
 		options := aspire.AddFlociForAwsOptionsValue(&aspire.FlociAwsOptions{Region: region})
 		program.WithReference(builder.AddFlociForAws("emulator", options).WithEagerServices(services))
+
+		azure := builder.AddFlociForAzure("azure")
+		blobs := builder.AddAzureStorage("storage").AddBlobs("blobs")
+		builder.AddExecutable("blob-app", "dotnet", ".", []string{os.Getenv("BLOB_APP"), "--container", "box", "--write-blob", "from-go"}).
+			WithReference(blobs).
+			WithReference(azure)
 	} else {
 		options := aspire.AddLocalStackOptionsValue(&aspire.LocalStackOptions{Region: region})
 		program.WithReference(builder.AddLocalStack("emulator", options).WithLegacyRuntime().WithEagerServices(services))

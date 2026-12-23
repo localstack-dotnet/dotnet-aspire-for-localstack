@@ -149,7 +149,18 @@ builder.AddExecutable("app", "node", "./app", []string{"main.js"}).WithReference
 ```
 
 `addLocalStack` and `AddLocalStack` do the same for LocalStack. Two complete AppHosts, which CI runs, are in
-[`tests/compatibility/AppHosts`](../tests/compatibility/AppHosts/). The Azure package is not available in these languages yet.
+[`tests/compatibility/AppHosts`](../tests/compatibility/AppHosts/).
+
+The [Azure package](#azure-emulators-preview) works the same way. Add `LocalStack.Aspire.Hosting.Azure` and the packages of your Azure services, such as `Aspire.Hosting.Azure.Storage`:
+
+```typescript
+const azure = await builder.addFlociForAzure('azure');
+const blobs = await builder.addAzureStorage('storage').addBlobs('blobs');
+await builder.addExecutable('app', 'node', './app', ['main.js']).withReference(blobs).withReference(azure);
+```
+
+LocalStack Azure needs its token as a secret parameter: `addLocalStackForAzure('azure').withAuthToken(token)`, with
+`const token = await builder.addParameter('token', { secret: true })`.
 
 ### A CloudFormation template in TypeScript or Go
 
