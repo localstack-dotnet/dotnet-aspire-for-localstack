@@ -77,7 +77,7 @@ public static partial class FlociAwsResourceBuilderExtensions
 
         resourceBuilder.ConfigureHealthCheck(builder);
         EmulatorDetails.Show(resourceBuilder, "Floci for AWS", resource.PrimaryEndpoint, AwsEmulatorHealthClient.ClientName, "/_floci/info", resource.ResolveRequiredServiceKeys);
-        EmulatorInventory.AddCommand(resourceBuilder);
+        EmulatorInventory.AddCommands(resourceBuilder);
         return resourceBuilder;
     }
 

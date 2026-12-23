@@ -794,18 +794,20 @@ To have no rows, and no question to the emulator every five seconds, set `ShowRe
 (`Aspire:Hosting:LocalStack:ShowResources` or `Aspire:Hosting:Floci:Aws:ShowResources`), or in the options of a TypeScript or Go AppHost. **List resources** stays; the commands on the
 rows go with the rows.
 
-### Look at messages, send, upload and invoke
+### Work with what is inside the emulator
 
-The rows of SQS, S3 and Lambda have commands. In the dashboard you choose the queue, the bucket or the function from a list:
+The emulator and its rows of SQS, S3 and Lambda have commands. In the dashboard you choose an existing queue, bucket or function from a list:
 
 | Row | Command | What it does |
 | --- | --- | --- |
+| The emulator | `create-queue`, `create-bucket` | Creates an SQS queue or an S3 bucket. A name that ends in `.fifo` makes a FIFO queue. |
 | SQS | `look-at-messages` | Shows up to 20 messages of a queue, also those that an app is working on. Looking does not take them and does not count as a receive. |
 | SQS | `send-message` | Sends a text to a queue. |
+| SQS | `empty-queue` | Deletes all messages of a queue, after a question. Only in the dashboard: called from anywhere else, it refuses. |
 | S3 | `upload` | Stores a file or a text in a bucket. |
 | Lambda | `invoke` | Runs a function that is in the emulator, with a JSON payload. A Lambda project of your AppHost runs in AWS's own test tool, not here. |
 
-The command line and AI agents use the same commands, and `list-resources` gives them the names:
+The command line and AI agents use the same commands except `empty-queue`, and `list-resources` gives them the names:
 
 ```sh
 aspire resource localstack-sqs send-message --queue orders --message hello

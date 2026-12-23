@@ -92,7 +92,7 @@ public static partial class LocalStackResourceBuilderExtensions
 
         resourceBuilder.ConfigureHealthCheck(builder);
         EmulatorDetails.Show(resourceBuilder, "LocalStack for AWS", resource.PrimaryEndpoint, AwsEmulatorHealthClient.ClientName, "/_localstack/info", resource.ResolveRequiredServiceKeys);
-        EmulatorInventory.AddCommand(resourceBuilder);
+        EmulatorInventory.AddCommands(resourceBuilder);
         return resourceBuilder;
     }
 

@@ -137,9 +137,14 @@ public class EmulatorInventoryRowsTests
     internal static Task<HttpResponseMessage> Answer(string text) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text) });
 
     /// <summary>A model whose emulator counts as healthy. Nothing runs.</summary>
-    internal static async Task<DistributedApplication> StartAsync(Func<string, string, CancellationToken, Task<HttpResponseMessage>> answer, CancellationToken cancellationToken)
+    internal static async Task<DistributedApplication> StartAsync(Func<string, string, CancellationToken, Task<HttpResponseMessage>> answer, CancellationToken cancellationToken, IInteractionService? person = null)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
+        if (person is not null)
+        {
+            builder.Services.AddSingleton(person);
+        }
+
         builder.AddLocalStack().WithLegacyRuntime();
         builder.Services.AddHttpClient(AwsEmulatorHealthClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => new AnswerHandler(answer));
         var app = builder.Build();

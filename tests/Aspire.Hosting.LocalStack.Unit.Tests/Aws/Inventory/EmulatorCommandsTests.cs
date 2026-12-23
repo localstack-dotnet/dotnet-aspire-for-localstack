@@ -1,3 +1,4 @@
+using System.Reflection;
 using Aspire.Hosting.LocalStack.Aws.Inventory;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Inventory;
@@ -52,6 +53,49 @@ public class EmulatorCommandsTests
 
         await Assert.That(result.Success).IsEqualTo(!functionFails);
         await Assert.That(result.Data!.Value).IsEqualTo($"{new string('x', 10_000)}\n(cut here: 10000 of 10001 characters)");
+    }
+
+    [Test]
+    [Timeout(60_000)]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_Queue_Is_Emptied_Only_After_A_Person_Has_Said_Yes(bool yes, CancellationToken cancellationToken)
+    {
+        var emptied = 0;
+        var person = DispatchProxy.Create<IInteractionService, Person>();
+        ((Person)person).Yes = yes;
+        await using var app = await EmulatorInventoryRowsTests.StartAsync((path, body, _) =>
+        {
+            emptied += body.StartsWith("{\"QueueUrl\"", StringComparison.Ordinal) ? 1 : 0;
+            return EmulatorInventoryRowsTests.Answer(path is "/_localstack/health"
+                ? """{"services":{"sqs":"running"}}"""
+                : """{"QueueUrls":["http://localhost/000000000000/orders"],"QueueUrl":"http://localhost/000000000000/orders"}""");
+        }, cancellationToken, person);
+
+        var result = await RunAsync(app, "sqs", "empty-queue", cancellationToken, ("queue", "orders"));
+
+        await Assert.That(((Person)person).Question).Contains("'orders' in 'localstack'");
+        await Assert.That(result.Success).IsEqualTo(yes);
+        await Assert.That(emptied).IsEqualTo(yes ? 1 : 0);
+    }
+
+    /// <summary>Sits in front of the dashboard and gives one answer.</summary>
+    public class Person : DispatchProxy
+    {
+        internal bool Yes { get; set; }
+
+        internal string? Question { get; private set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name is not nameof(IInteractionService.PromptConfirmationAsync))
+            {
+                return true; // IsAvailable
+            }
+
+            Question = (string?)args![1];
+            return Task.FromResult(InteractionResult.Ok(Yes));
+        }
     }
 
     private static EmulatorServiceRow Row(DistributedApplication app, string service) =>
