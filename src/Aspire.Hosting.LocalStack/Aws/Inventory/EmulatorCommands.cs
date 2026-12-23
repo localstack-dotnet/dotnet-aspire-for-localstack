@@ -77,7 +77,11 @@ internal static class EmulatorCommands
             ValidateArguments = context =>
             {
                 var input = context.Inputs[service.Kind];
-                if (input.Options is { } options && !options.Any(option => option.Key == input.Value))
+                if (input.Options is not { } options)
+                {
+                    context.AddValidationError(input, "The names could not be loaded. Close the dialog and try again.");
+                }
+                else if (!options.Any(option => option.Key == input.Value))
                 {
                     context.AddValidationError(input, $"There is no {service.Kind} '{input.Value}'. There are: {Cut(string.Join(", ", options.Select(static option => option.Key)))}");
                 }
