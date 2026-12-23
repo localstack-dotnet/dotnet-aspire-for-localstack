@@ -25,6 +25,7 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | Aspire | [Azure address in a private field](#live-aspires-azure-arm-client-options-are-internal-to-defaultarmclientprovider) | `AzureProvisioningTests` |
 | Aspire | [Azure deployment is not canceled](#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment) | none; try it as the entry says |
 | Aspire | [Vulnerable YamlDotNet](#live-aspirehosting-depends-on-a-vulnerable-yamldotnet) | none; a restore without our pin, as the entry says |
+| Aspire | [`aspire add` does not find our packages](#live-aspire-add-does-not-find-our-packages) | none; try it as the entry says |
 | Aspire or `Aspire.Hosting.AWS` | [Template after the build](#live-aws-template-creation-after-apphost-build-needs-isolated-services), [failed provisioning](#live-aws-provisioning-failures-are-not-terminal-to-aspire-waits) | `DetachedResourceBuilderTests`, `CdkBootstrapProvisioningTests` |
 | `Aspire.Hosting.AWS` | [Internal types known by name](#live-internal-aws-hosting-types-recognized-by-name) | `AwsUpstreamTypesTests`, `WorkloadAutoWireTests`, `EventSourcePollerAutoWireRuleTests` |
 | `Aspire.Hosting.AWS` | [Files of a CDK stack](#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack) | none; try it as the entry says |
@@ -361,6 +362,19 @@ sign and no proof. **If a Windows runner is lost again, the explanation is wrong
 **What we do.** `Directory.Build.props` raises it to 18.1.2 for our own builds only. The published packages do not carry this.
 
 **When it can go.** Remove the pin and restore. When NuGet reports nothing, Aspire brings 18.1.2 or later.
+
+## Live: aspire add does not find our packages
+
+**What is broken.** The Aspire command line knows only packages whose names start with `Aspire.Hosting.` or `CommunityToolkit.Aspire.Hosting.`
+([the filter](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Cli/NuGet/NuGetPackageCache.cs#L62-L80)). Ours start with `LocalStack.`. Others have
+[asked for it](https://github.com/microsoft/aspire/issues/16878), and a [pull request](https://github.com/microsoft/aspire/pull/16882) is open. It would find a package with the tags
+`aspire` and `hosting` that depends on `Aspire.Hosting`. Our packages have both.
+
+**What a user sees.** `aspire add LocalStack.Aspire.Hosting` says that no exact match was found, also for a published version.
+
+**What we do.** The [README](../README.md#installation) and the [guide](CONFIGURATION.md#apphosts-in-typescript-and-go) show the ways that work: `dotnet add package`, or one line in `aspire.config.json`.
+
+**When it can go.** With a new Aspire command line, run `aspire add LocalStack.Aspire.Hosting` in an empty TypeScript AppHost. When it adds the package, change both pages and delete this entry.
 
 ## Live: Floci advertises one base URL
 
