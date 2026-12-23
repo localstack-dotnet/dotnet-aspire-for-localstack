@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
+    <OutputType>Library</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsAspireSharedProject>true</IsAspireSharedProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AWS.Messaging.Telemetry.OpenTelemetry"/>
+    <PackageReference Include="OpenTelemetry.Instrumentation.AWS"/>
+    <PackageReference Include="OpenTelemetry.Instrumentation.AWSLambda"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\LocalStack.Playground.ServiceDefaults\LocalStack.Playground.ServiceDefaults.csproj"/>
+  </ItemGroup>
+
+</Project>

@@ -3,6 +3,7 @@ using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using LocalStack.Client.Extensions;
 using LocalStack.Lambda.Frontend;
+using LocalStack.Playground.Aws.ServiceDefaults;
 using OpenTelemetry.Instrumentation.AspNetCore;
 using OpenTelemetry.Trace;
 
@@ -11,7 +12,7 @@ const int maxFeedItems = 25;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.AddServiceDefaults(options => options.ConfigureTracingBeforeDefaults(static tracing => tracing.SetSampler(new CommandCenterRefreshSampler())));
+builder.AddAwsServiceDefaults(options => options.ConfigureTracingBeforeDefaults(static tracing => tracing.SetSampler(new CommandCenterRefreshSampler())));
 
 builder.Services.Configure<AspNetCoreTraceInstrumentationOptions>(options =>
 {

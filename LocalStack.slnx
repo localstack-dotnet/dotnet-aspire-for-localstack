@@ -5,6 +5,9 @@
   <Folder Name="/playground/">
     <Project Path="playground/LocalStack.Playground.ServiceDefaults/LocalStack.Playground.ServiceDefaults.csproj" />
   </Folder>
+  <Folder Name="/playground/aws/">
+    <Project Path="playground/aws/LocalStack.Playground.Aws.ServiceDefaults/LocalStack.Playground.Aws.ServiceDefaults.csproj" />
+  </Folder>
   <Folder Name="/playground/aws/lambda/">
     <Project Path="playground/aws/lambda/LocalStack.Lambda.Analyzer/LocalStack.Lambda.Analyzer.csproj" />
     <Project Path="playground/aws/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj" />

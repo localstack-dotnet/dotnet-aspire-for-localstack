@@ -1,10 +1,11 @@
 using Amazon.SQS;
 using Azure.Storage.Blobs;
 using LocalStack.SqsToBlob.Archiver;
+using OpenTelemetry.Trace;
 
 // The normal clients of AWS and Azure. Nothing here knows that there is an emulator.
 var builder = WebApplication.CreateBuilder(args);
-builder.AddServiceDefaults();
+builder.AddServiceDefaults(static options => options.ConfigureTracingAfterDefaults(static tracing => tracing.AddAWSInstrumentation()));
 builder.Services.AddDefaultAWSOptions(builder.Configuration.GetAWSOptions());
 builder.Services.AddAWSService<IAmazonSQS>();
 builder.AddAzureBlobServiceClient("blobs");

@@ -7,7 +7,8 @@ using Amazon.Lambda.DynamoDBEvents;
 using Amazon.S3;
 using Amazon.S3.Model;
 using LocalStack.Client.Extensions;
-using LocalStack.Playground.ServiceDefaults.ActivitySources;
+using LocalStack.Playground.Aws.ServiceDefaults;
+using LocalStack.Playground.Aws.ServiceDefaults.ActivitySources;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Net.Codecrete.QrCodeGenerator;
@@ -31,7 +32,7 @@ public class Function
     {
         var builder = new HostApplicationBuilder();
 
-        builder.AddServiceDefaults();
+        builder.AddAwsServiceDefaults();
         builder.Services.AddLocalStack(builder.Configuration);
         builder.Services.AddAwsService<IAmazonDynamoDB>();
         builder.Services.AddAwsService<IAmazonS3>();

@@ -110,6 +110,6 @@ pragma src/Aspire.Hosting.LocalStack/LocalStackResourceBuilderExtensions.cs IDE0
 pragma tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/TestUtilities/AzureTestApplicationBuilder.cs RS0030
 pragma tests/Aspire.Hosting.LocalStack.Unit.Tests/Internal/ConstantsTests.cs TUNITASSERTIONS0005
 pragma tests/Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/TestApplicationBuilder.cs RS0030
-slopwatch-baseline .slopwatch/baseline.json [playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs] SW002 = 676af74c139067a2
+slopwatch-baseline .slopwatch/baseline.json [playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs] SW002 = c81dfb6df30fc6a6
 slopwatch-baseline .slopwatch/baseline.json [playground/aws/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj] SW005 = 61f29ca9066a3c47
 warning-list playground/aws/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj ASPIRE004 = NoWarn

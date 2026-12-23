@@ -7,6 +7,7 @@ using Amazon.SimpleNotificationService;
 using Amazon.SQS;
 using LocalStack.Client.Extensions;
 using LocalStack.Client.Options;
+using LocalStack.Playground.Aws.ServiceDefaults;
 using LocalStack.Provisioning.Frontend;
 using LocalStack.Provisioning.Frontend.Components;
 using LocalStack.Provisioning.Frontend.Handlers;
@@ -17,7 +18,7 @@ using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.AddServiceDefaults(options => options.ConfigureTracingBeforeDefaults(static tracing => tracing.SetSampler(new BlazorNoiseSampler())));
+builder.AddAwsServiceDefaults(options => options.ConfigureTracingBeforeDefaults(static tracing => tracing.SetSampler(new BlazorNoiseSampler())));
 
 builder.Services.AddLocalStack(builder.Configuration);
 builder.Services.AddAWSServiceLocalStack<IAmazonDynamoDB>();
