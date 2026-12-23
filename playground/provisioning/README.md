@@ -62,6 +62,14 @@ var awsResources = builder.AddAWSCloudFormationTemplate("resources", "app-resour
     .WithReference(awsConfig);
 ```
 
+To run the same AppHost on Floci, set `Playground__Emulator=floci`. Only the declaration
+of the emulator changes. The stacks, the template and the Frontend stay the same, and
+Floci needs no activation token:
+
+```csharp
+builder.AddFlociForAws("floci").WithReference(awsConfig);
+```
+
 The Frontend reads the stack outputs, so it also receives the LocalStack.Client
 settings. See [what auto-wiring covers](../../docs/CONFIGURATION.md#what-auto-wiring-covers).
 

@@ -160,16 +160,18 @@ public class PersistentLifetimeTests
 
     [Test]
     [Timeout(420_000)]
-    public async Task Persistent_Emulator_Reuses_The_Cdk_Bootstrap_When_The_Digest_Matches(CancellationToken cancellationToken)
+    [Arguments(ProbeScenario.LocalStackName)]
+    [Arguments(ProbeScenario.FlociName)]
+    public async Task Persistent_Emulator_Reuses_The_Cdk_Bootstrap_When_The_Digest_Matches(string emulatorName, CancellationToken cancellationToken)
     {
-        var directory = Directory.CreateTempSubdirectory("localstack-cdk-restart-");
+        var directory = Directory.CreateTempSubdirectory("cdk-restart-");
         var name = "cdk-restart-" + Guid.NewGuid().ToString("N");
         try
         {
             var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
             var secrets = Path.Combine(directory.FullName, "secrets.json");
-            var first = await RunCdkAppHostAsync(runtime, name, secrets, writeReceipt: true, cancellationToken);
-            var second = await RunCdkAppHostAsync(runtime, name, secrets, writeReceipt: false, cancellationToken);
+            var first = await RunCdkAppHostAsync(runtime, emulatorName, name, secrets, writeReceipt: true, cancellationToken);
+            var second = await RunCdkAppHostAsync(runtime, emulatorName, name, secrets, writeReceipt: false, cancellationToken);
 
             await Assert.That(second.ContainerId).IsEqualTo(first.ContainerId);
             await Assert.That(second.Bootstrap.StackId).IsEqualTo(first.Bootstrap.StackId);
@@ -198,21 +200,23 @@ public class PersistentLifetimeTests
 
     /// <summary>Runs an AppHost with a persistent emulator and one CDK stack, and reads the bootstrap stack it ends with.</summary>
     private static async Task<(string ContainerId, Stack Bootstrap, string BootstrapLog)> RunCdkAppHostAsync(RuntimeTestConfiguration runtime,
-        string name, string secrets, bool writeReceipt, CancellationToken cancellationToken)
+        string emulatorName, string name, string secrets, bool writeReceipt, CancellationToken cancellationToken)
     {
         await using var builder = await DistributedApplicationTestingBuilder
             .CreateAsync<Projects.Aspire_Hosting_LocalStack_Integration_AppHost>(
                 [.. runtime.CreateAppHostArguments(), $"ASPIRE_SECRETS_FILE={secrets}"], cancellationToken);
         builder.Configuration["DcpPublisher:RandomizePorts"] = "false";
-        runtime.ConfigureContainer(builder.AddLocalStack(name,
-                options => options.WithEnabled(true).WithRegion("us-east-1").WithCredentials("test", "test")))
+        runtime.AddEmulator(builder, emulatorName, name, "us-east-1")
             .WithContainerName(name).WithLifetime(ContainerLifetime.Persistent);
         var cdk = builder.AddAWSCDKStack("restart-stack", scope => new QueueStack(scope, "RestartQueueStack"));
         await using var app = await builder.BuildAsync(cancellationToken);
-        await app.StartAsync(cancellationToken);
         if (writeReceipt)
         {
-            await runtime.WriteStartedImageReceiptAsync(app, name, "cdk-bootstrap-restart", cancellationToken);
+            await ProbeScenario.StartAndRecordImageAsync(app, "cdk-bootstrap-restart", cancellationToken);
+        }
+        else
+        {
+            await app.StartAsync(cancellationToken);
         }
 
         var outputs = await LocalStackTestHelpers.WaitForStackOutputsAsync(app.ResourceNotifications, cdk.Resource.Name, cancellationToken);

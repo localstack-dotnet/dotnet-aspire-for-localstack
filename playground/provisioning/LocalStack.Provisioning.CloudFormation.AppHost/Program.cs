@@ -12,22 +12,31 @@ var builder = DistributedApplication.CreateBuilder(args);
 var regionEndpoint = RegionEndpoint.USWest2;
 var awsConfig = builder.AddAWSSDKConfig().WithProfile("default").WithRegion(regionEndpoint);
 
-// Bootstrap the localstack container with enhanced configuration
-var localstack = builder
-    .AddLocalStack("localstack")
-    .WithReference(awsConfig)
-    .WithLifetime(ContainerLifetime.Session)
-    .WithEnvironment("DEBUG", "1")
-    .WithLogLevel(LogLevel.Debug);
-if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
+// The emulator's declaration is the only part that depends on the vendor. Playground:Emulator=floci selects Floci.
+if (string.Equals(builder.Configuration["Playground:Emulator"], "floci", StringComparison.OrdinalIgnoreCase))
 {
-    localstack.WithLegacyRuntime();
+    builder.AddFlociForAws("floci")
+        .WithReference(awsConfig)
+        .WithLogLevel(LogLevel.Debug);
+}
+else
+{
+    var localstack = builder
+        .AddLocalStack("localstack")
+        .WithReference(awsConfig)
+        .WithLifetime(ContainerLifetime.Session)
+        .WithEnvironment("DEBUG", "1")
+        .WithLogLevel(LogLevel.Debug);
+    if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
+    {
+        localstack.WithLegacyRuntime();
+    }
 }
 
 // Provision application level resources like SQS queues and SNS topics defined in the CloudFormation template file app-resources.template.
 var awsResources = builder.AddAWSCloudFormationTemplate("AspireSampleDevResources", "app-resources.template")
     .WithParameter("DefaultVisibilityTimeout", "30")
-    // The LocalStack declaration above auto-wires this template.
+    // The emulator's declaration above auto-wires this template.
     // Add the SDK configuration so the AppHost knows what account/region to provision the resources.
     .WithReference(awsConfig);
 
