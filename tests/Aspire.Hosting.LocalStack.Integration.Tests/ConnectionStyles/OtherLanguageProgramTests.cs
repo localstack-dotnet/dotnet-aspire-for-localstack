@@ -67,6 +67,20 @@ public sealed class OtherLanguageProgramTests
 
     [Test]
     [Timeout(300_000)]
+    public async Task Go_App_Uses_The_Emulator_Beside_A_Profile_In_The_Shell(CancellationToken cancellationToken)
+    {
+        using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
+        await RunAsync(ProbeScenario.FlociName, (builder, emulator, directory) =>
+        {
+            CopyFiles(FixturePath("OtherLanguageFixturePath", "go-sdk"), directory);
+            var app = builder.AddGoApp("go-app", directory).WithAppArgs("from-go-app", "test").WaitFor(emulator);
+            KeepActivationTokenAway(builder);
+            return [app.Resource];
+        }, ["from-go-app"], cancellationToken);
+    }
+
+    [Test]
+    [Timeout(300_000)]
     public async Task JavaScript_Takes_No_Keys_From_A_Profile_In_The_Shell(CancellationToken cancellationToken)
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);

@@ -19,6 +19,7 @@
     <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Azure.Storage.Blobs" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.Dotnet" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Hosting.Go" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.JavaScript" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.Python" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.AWS" Version="17.0.0"/>
