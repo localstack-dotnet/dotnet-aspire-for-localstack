@@ -1,6 +1,6 @@
 # Feature table
 
-Date: 2026-12-22
+Date: 2026-12-23
 
 **The same AppHost and the same application code run on a local emulator or on real AWS and Azure by changing one setting, and with the emulator on, nothing silently reaches the real cloud.** ([Vision](VISION.md))
 
@@ -23,15 +23,13 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | One line in the AppHost starts the emulator and points its cloud's resources and apps at it | Proven | Proven | Partly [1] | Proven | LocalStack AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`; Floci AWS: `FlociEndpointContractTests.Host_And_Container_Compare_Endpoints_With_Returned_QueueUrl_And_Round_Trip`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
 | 2 | One setting switches the emulator off; the AppHost is then as if it had never been declared, so resources and app code stay as they are | Proven | Proven | Proven | Proven | LocalStack AWS: `AddLocalStackTests.AddLocalStack_Returns_A_Builder_When_Disabled_And_Adds_No_Resource`, `CloudFormationAutoWireRuleTests.Nothing_Is_AutoWired_When_Disabled`; Floci AWS: `AddFlociForAwsTests.AddFlociForAws_Returns_A_Builder_When_Disabled_And_Adds_No_Resource`; LocalStack Azure, Floci Azure: `AzureBridgeTests.Disabled_And_Publish_Preserve_The_Original_Model` |
-| 3 | Changing the vendor means changing only the emulator's declaration | Partly [2] | Partly [2] | Partly [3] | Partly [3] | LocalStack AWS, Floci AWS: `AddFlociForAwsTests.Disabled_Reference_Does_Not_Select_The_Enabled_Sibling`; LocalStack Azure, Floci Azure: `AzureBridgeTests.Nested_Configuration_Keys_Bind_Independently_For_Each_Azure_Vendor` |
-| 4 | The order of the declarations in the AppHost does not matter | Proven | Partly [4] | Proven | Proven | LocalStack AWS: `AllowedCompositionTests.Lambda_Playground_Stack_And_Tools_Before_Emulator_Route_Both_Sides`; LocalStack Azure, Floci Azure: `AzureProvisioningTests.Enabled_Backend_Wires_InMemory_State_And_Synthetic_Credential_Regardless_Of_Declaration_Order`, `AzureBridgeTests.Only_Eligible_Resources_Are_Adopted` |
+| 3 | Changing the vendor means changing only the emulator's declaration | Proven | Proven | Partly [3] | Partly [3] | LocalStack AWS, Floci AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`; LocalStack Azure, Floci Azure: `AzureBridgeTests.Nested_Configuration_Keys_Bind_Independently_For_Each_Azure_Vendor` |
+| 4 | The order of the declarations in the AppHost does not matter | Proven | Proven | Proven | Proven | LocalStack AWS: `AllowedCompositionTests.Lambda_Playground_Stack_And_Tools_Before_Emulator_Route_Both_Sides`; Floci AWS: `AllowedCompositionTests.Cdk_Playground_Stack_Before_Emulator_Provisions`; LocalStack Azure, Floci Azure: `AzureProvisioningTests.Enabled_Backend_Wires_InMemory_State_And_Synthetic_Credential_Regardless_Of_Declaration_Order`, `AzureBridgeTests.Only_Eligible_Resources_Are_Adopted` |
 | 5 | An app can refer to the emulator; it then waits for it, and the dashboard shows the link | Proven | Proven | Partly [5] | Proven | LocalStack AWS: `CloudEmulatorReferenceExtensionsTests.Reference_Is_Idempotent`; Floci AWS: `AddFlociForAwsTests.Disabled_Reference_Does_Not_Select_The_Enabled_Sibling`; Floci Azure: `AzureBridgeTests.Enabled_WithReference_Adds_Wait_And_Relationship_Once` |
 | 6 | A reference to a switched-off emulator, or a wait for it, neither blocks an app nor sends it to another emulator | Proven | Proven | Proven | Proven | LocalStack AWS: `AwsBridgeTests.Disabled_Emulator_Drops_User_Waits_And_Logs_Once`, `AddFlociForAwsTests.Disabled_Reference_Does_Not_Select_The_Enabled_Sibling`; Floci AWS: `AddFlociForAwsTests.Disabled_Reference_Does_Not_Select_The_Enabled_Sibling`; LocalStack Azure, Floci Azure: `AzureBridgeTests.Disabled_Emulator_Drops_User_Waits_And_Logs_Once_With_Its_Configuration_Key`, `AzureBridgeTests.Disabled_And_Publish_Preserve_The_Original_Model` |
 
 - [1] The code exists, but no CI test starts this backend. A Storage account needs the Docker socket, which the AppHost has to mount itself.
-- [2] Only the enabled vendor is used, and the same .NET app runs on both. No test runs the same stacks on both vendors.
 - [3] Each vendor has its own switch, but no test runs the same resources and apps on both vendors.
-- [4] The code is shared by both AWS backends, but the named test runs only on LocalStack.
 - [5] The code is shared by both Azure backends, but the named test declares only Floci.
 
 ## Emulator container
@@ -43,7 +41,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 9 | The activation token comes from configuration or a secret parameter; without one, no container starts and the message says what to do | Proven | Not offered [9] | Partly [10] | Not offered [9] | LocalStack AWS: `ActivationGuardStartupTests.Blank_Activation_Fails_Before_A_Container_Is_Created`, `LocalStackActivationTests.Caller_Token_Wins_Over_Configuration_And_A_Raw_Environment_Value`; LocalStack Azure: `AzureBridgeTests.LocalStack_Azure_Requires_Activation_Token_For_Pinned_Image_And_Redacts_Errors` |
 | 10 | An older image runs without a token | Proven | Not offered [11] | Not offered [11] | Not offered [11] | LocalStack AWS: `PersistentLifetimeTests.Persistent_Explicit_Start_With_A_Late_Legacy_Selection_Reaches_Healthy_Without_A_Token` |
 | 11 | Another image, tag or registry can be chosen with Aspire's own methods | Proven | Partly [12] | Partly [12] | Partly [12] | LocalStack AWS: `LocalStackContainerTests.Native_Image_Overrides_Win_Over_The_Legacy_Preset_In_Either_Order` |
-| 12 | The container can stay between two runs of the AppHost | Proven | Partly [13] | Partly [13] | Partly [13] | LocalStack AWS: `PersistentLifetimeTests.Persistent_Emulator_Reuses_The_Cdk_Bootstrap_When_The_Digest_Matches`; Floci AWS: `FlociContainerTests.Lifetime_Is_Native_And_Does_Not_Fix_A_Host_Port` |
+| 12 | The container can stay between two runs of the AppHost | Proven | Proven | Partly [13] | Partly [13] | LocalStack AWS, Floci AWS: `PersistentLifetimeTests.Persistent_Emulator_Reuses_The_Cdk_Bootstrap_When_The_Digest_Matches` |
 | 13 | Data survives when the container is replaced | Not offered [14] | Proven | Not offered [15] | Not offered [15] | Floci AWS: `FlociEndpointContractTests.Data_Volume_Survives_Container_Replacement` |
 | 14 | The emulator's log level is set with the standard `LogLevel` | Partly [16] | Partly [16] | Not offered [17] | Not offered [17] | LocalStack AWS: `LocalStackLogLevelTests.WithLogLevel_Emits_The_Expected_Native_Level_Accepted_By_LocalStack_4_14`; Floci AWS: `FlociContainerTests.Floci_Log_Level_Maps_To_Quarkus` |
 | 15 | The emulator gets the Docker socket when the AppHost asks for it, and only then | Partly [18] | Partly [18] | Not offered [19] | Not offered [20] | LocalStack AWS: `LocalStackContainerTests.Docker_Host_Is_Set_Only_With_The_Socket`; Floci AWS: `FlociContainerTests.Docker_Socket_Mounts_Only_The_Socket_Without_Docker_Host_Or_Root` |
@@ -96,16 +94,14 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 
 | # | Capability | LocalStack AWS | Floci AWS | Proof |
 | --- | --- | --- | --- | --- |
-| 32 | A CloudFormation template deploys to the emulator, and apps receive its outputs | Proven | Partly [29] | LocalStack AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`, `ConnectionStyleScenarioTests.AwsCli_Container_With_A_Stack_Reference_Lists_Buckets`; Floci AWS: `FlociEndpointContractTests.Host_And_Container_Compare_Endpoints_With_Returned_QueueUrl_And_Round_Trip` |
-| 33 | An existing CloudFormation stack in the emulator can be imported; it is only read | Proven | Partly [30] | LocalStack AWS: `ExplicitReferenceContractTests.Imported_Stack_Is_Read_Only_And_Auto_Wired_By_Presence` |
-| 34 | A CDK stack deploys to the emulator, and apps receive its outputs | Proven | Partly [30] | LocalStack AWS: `AllowedCompositionTests.Cdk_Playground_Provisions_Bootstrap_Before_Stack_And_Routes_Frontend`, `LocalStackLambdaFunctionalTests.Frontend_Should_Reach_LocalStack_DynamoDB` |
-| 35 | The CDK bootstrap is added by itself, and a kept emulator does not deploy it again | Proven | Partly [30] | LocalStack AWS: `PersistentLifetimeTests.Persistent_Emulator_Reuses_The_Cdk_Bootstrap_When_The_Digest_Matches` |
+| 32 | A CloudFormation template deploys to the emulator, and apps receive its outputs | Proven | Proven | LocalStack AWS, Floci AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend` |
+| 33 | An existing CloudFormation stack in the emulator can be imported; it is only read | Proven | Proven | LocalStack AWS, Floci AWS: `ExplicitReferenceContractTests.Imported_Stack_Is_Read_Only_And_Auto_Wired_By_Presence` |
+| 34 | A CDK stack deploys to the emulator, and apps receive its outputs | Proven | Proven | LocalStack AWS, Floci AWS: `AllowedCompositionTests.Cdk_Playground_Provisions_Bootstrap_Before_Stack_And_Routes_Frontend` |
+| 35 | The CDK bootstrap is added by itself, and a kept emulator does not deploy it again | Proven | Proven | LocalStack AWS, Floci AWS: `PersistentLifetimeTests.Persistent_Emulator_Reuses_The_Cdk_Bootstrap_When_The_Digest_Matches` |
 | 36 | Files and ZIP archives that belong to a CDK stack are uploaded to the emulator by themselves | Partly [31] | Partly [31] | LocalStack AWS, Floci AWS: `CdkAssetUploadRedirectTests.Region_Configured_Client_Redirects_Despite_An_Ambient_Endpoint` |
 | 37 | When the bootstrap fails, the CDK stacks that need it stop instead of waiting forever | Proven | Partly [32] | LocalStack AWS: `CdkBootstrapProvisioningTests.Bootstrap_Provisioning_Failure_Faults_Both_Dependents_Before_They_Deploy` |
-| 38 | The dashboard does not link a local stack to the real AWS console | Proven | Partly [30] | LocalStack AWS: `LocalStackCdkResourceTests.CloudFormation_Resources_Have_No_Real_Aws_Console_Url` |
+| 38 | The dashboard does not link a local stack to the real AWS console | Proven | Proven | LocalStack AWS, Floci AWS: `AllowedCompositionTests.Cdk_Playground_Provisions_Bootstrap_Before_Stack_And_Routes_Frontend` |
 
-- [29] A template with one queue deploys. No app reads one of its outputs.
-- [30] The code is shared by both AWS backends, but the named test runs only on LocalStack.
 - [31] The redirect of the upload is tested without an emulator. No test uploads a file, and the one experiment so far left the bucket empty.
 - [32] The code is shared by both AWS backends, but the named test does not use Floci.
 
@@ -241,7 +237,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 89 | A preview package of the current state can be installed | Partly [67] | Partly [67] | Planned | Planned | None |
 | 90 | The released package is on NuGet.org: stable for AWS, preview for Azure | Planned | Planned | Planned | Planned | None |
 | 91 | A guide leads from 13.x to 17.0 with examples that compile | Partly [68] | Partly [68] | Not offered [69] | Not offered [69] | None |
-| 92 | An example application in the repository runs on the emulator | Proven | Planned | Planned | Planned | LocalStack AWS: `LocalStackLambdaFunctionalTests.Frontend_Should_Reach_LocalStack_DynamoDB` |
+| 92 | An example application in the repository runs on the emulator | Proven | Proven | Planned | Planned | LocalStack AWS: `LocalStackLambdaFunctionalTests.Frontend_Should_Reach_LocalStack_DynamoDB`; Floci AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend` |
 
 - [66] The code exists, but no CI test starts this backend.
 - [67] Each push to the release branch publishes one to GitHub Packages. No test checks its version number.
