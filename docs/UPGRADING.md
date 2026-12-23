@@ -39,24 +39,32 @@ When the restore fails on an AWS package, [raise its pin](#raise-pinned-aws-pack
 
 ### Raise pinned AWS packages
 
-`LocalStack.Aspire.Hosting` 17.0 requires `Aspire.Hosting.AWS` 17.0.0, which needs newer AWS packages than its 13.x
-releases. When the AppHost pins an older version, `dotnet restore` stops with `NU1605` and names the package. Raise
-the pin to at least:
+`LocalStack.Aspire.Hosting` 17.0 requires `Aspire.Hosting.AWS` 17.0.0, which needs newer packages than its 13.x releases. When the
+AppHost pins an older version, `dotnet restore` stops with `NU1605`, or with `NU1109` under central transitive pinning,
+and names the package. Raise the pin to at least:
 
 | Package | Minimum |
 | --- | --- |
 | `Aspire.Hosting.AWS` | 17.0.0 |
+| `Aspire.Hosting.Redis`, `Aspire.Hosting.Valkey` | 17.0.0 |
 | `Amazon.CDK.Lib` | 2.278.0 |
 | `AWSSDK.Core` | 4.1.1.2 |
+| `AWSSDK.Extensions.NETCore.Setup` | 4.1.0.3 |
+| `AWSSDK.SSO`, `AWSSDK.SSOOIDC` | 4.1.0.3 |
 | `AWSSDK.S3` | 4.1.2.1 |
 | `AWSSDK.CloudFormation` | 4.1.3 |
 | `AWSSDK.SecurityToken` | 4.1.1.1 |
 | `AWSSDK.Lambda` | 4.1.4 |
+| `AWSSDK.BedrockAgentCore` | 4.1.3 |
 
-An AppHost that deploys to AWS with `aspire deploy` also needs AWS CDK CLI 2.1148.2 or later. Local runs do not.
+The `Microsoft.Extensions.*` packages that it uses start at 10.0.15, and the OpenTelemetry ones at 1.18.0.
 
-The newer CDK runtime refuses its default package cache when a parent of the home folder belongs to neither the current
-user nor root, as in some containers without root. Set `JSII_RUNTIME_PACKAGE_CACHE_ROOT` to a folder of your own there.
+An AppHost that deploys to AWS through `AddAWSCDKEnvironment` also needs AWS CDK CLI 2.1148.2 or later, for `aspire deploy` and for
+`aspire publish`, which runs `cdk synth` when the environment has an AWS account and region. Local runs do not need it.
+
+On Linux and macOS, the newer CDK runtime refuses its default package cache in the home folder when another user could change it:
+when the folder or a parent belongs to somebody other than the current user or root, as in some containers without root, or
+when the group or others may write to it. Set `JSII_RUNTIME_PACKAGE_CACHE_ROOT` to a folder of your own there.
 
 ### One AddLocalStack entry
 
