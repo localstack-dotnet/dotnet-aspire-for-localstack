@@ -276,7 +276,7 @@ emulator proxy and signs with `RegionName`. The identical endpoint settings
 still send requests to the same emulator.
 
 [Upstream Watch](../upstream-watch.md#live-localstackclient-identical-value-contract)
-holds the measurements and tracks the identical-value contract test.
+says what happened in our measurements when the values differed.
 
 The callback first compares what is already in the environment dictionary and
 throws for a conflicting credential, a foreign endpoint on the LocalStack.Client
