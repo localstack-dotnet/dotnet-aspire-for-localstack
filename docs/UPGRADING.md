@@ -540,11 +540,14 @@ builder.AddProject<Projects.Api>("api")
 ```
 
 After, the workload fails to start with an error that names the setting. Remove
-the setting, or keep the workload away from both the emulator and the real
-cloud:
+a key: beside an enabled emulator, a workload cannot use keys of its own. An
+endpoint of its own is possible when you keep the workload away from both the
+emulator and the real cloud:
 
 ```csharp
-builder.AddProject<Projects.Api>("api").WithAwsConnectionStyle(AwsConnectionStyle.Contained);
+builder.AddProject<Projects.Api>("api")
+    .WithEnvironment("AWS_ENDPOINT_URL", "http://localhost:9000")
+    .WithAwsConnectionStyle(AwsConnectionStyle.Contained);
 ```
 
 See [conflicting settings](CONFIGURATION.md#conflicting-settings-stop-the-workload).
