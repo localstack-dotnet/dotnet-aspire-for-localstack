@@ -8,12 +8,14 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 public class ExplicitReferenceContractTests
 {
     [Test]
-    public async Task Imported_Stack_Is_Read_Only_And_Auto_Wired_By_Presence(CancellationToken cancellationToken)
+    [Arguments(ProbeScenario.LocalStackName)]
+    [Arguments(ProbeScenario.FlociName)]
+    public async Task Imported_Stack_Is_Read_Only_And_Auto_Wired_By_Presence(string emulatorName, CancellationToken cancellationToken)
     {
         var directory = Directory.CreateTempSubdirectory("explicit-reference-");
         try
         {
-            await VerifyExplicitContractsAsync(directory.FullName, cancellationToken);
+            await VerifyExplicitContractsAsync(emulatorName, directory.FullName, cancellationToken);
         }
         finally
         {
@@ -21,15 +23,14 @@ public class ExplicitReferenceContractTests
         }
     }
 
-    private static async Task VerifyExplicitContractsAsync(string directory, CancellationToken cancellationToken)
+    private static async Task VerifyExplicitContractsAsync(string emulatorName, string directory, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(timeout.Token);
         await using var builder = await runtime.CreateTestAppHostAsync(timeout.Token);
-        var localStack = runtime.ConfigureContainer(builder.AddLocalStack("localstack",
-            options => options.WithEnabled(true).WithRegion("eu-central-1").WithCredentials("test", "test", "test")));
-        await Assert.That(localStack).IsNotNull();
+        var emulator = runtime.AddEmulator(builder, emulatorName, emulatorName, "eu-central-1", "test");
+        await Assert.That(emulator).IsNotNull();
         var template = Path.Combine(directory, "seed.json");
         await File.WriteAllTextAsync(template, """
             {"Resources":{"Marker":{"Type":"AWS::S3::Bucket"}},"Outputs":{"Witness":{"Value":"local-import-witness"}}}
@@ -37,11 +38,14 @@ public class ExplicitReferenceContractTests
         // Neither stack references the emulator: declaring it auto-wires both.
         var seed = builder.AddAWSCloudFormationTemplate("seed-" + Guid.NewGuid().ToString("N"), template);
         var imported = builder.AddAWSCloudFormationStack("imported", seed.Resource.StackName).WaitFor(seed);
-        var worker = builder.AddExecutable("bare-worker", "dotnet", directory, "--info").WithReference(localStack)
+        var worker = builder.AddExecutable("bare-worker", "dotnet", directory, "--info")
             .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
+        worker = emulator is IResourceBuilder<LocalStackResource> localStack
+            ? worker.WithReference(localStack)
+            : worker.WithReference((IResourceBuilder<FlociAwsResource>)emulator);
         ReadOnlyCloudFormationRecorder? recorder = null;
         // The package selects the client when the emulator's endpoints are allocated, before the emulator starts.
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(localStack.Resource, (_, _) =>
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(emulator.Resource, (_, _) =>
         {
             var client = imported.Resource.CloudFormationClient
                 ?? throw new InvalidOperationException("The imported stack has no auto-wired emulator client.");
@@ -52,8 +56,7 @@ public class ExplicitReferenceContractTests
             return Task.CompletedTask;
         });
         await using var app = await builder.BuildAsync(timeout.Token);
-        await app.StartAsync(timeout.Token);
-        await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "explicit-reference", timeout.Token);
+        await ProbeScenario.StartAndRecordImageAsync(app, "explicit-reference", timeout.Token);
         var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
         await notifications.WaitForResourceAsync("imported", KnownResourceStates.Running, timeout.Token);
 
@@ -61,7 +64,7 @@ public class ExplicitReferenceContractTests
             .IsEqualTo("local-import-witness");
         await Assert.That(recorder).IsNotNull();
         await Assert.That(recorder!.Operations.ToArray()).IsEquivalentTo(["DescribeStacksAsync"]);
-        var connection = app.GetEndpoint("localstack", "http").ToString();
+        var connection = app.GetEndpoint(emulatorName, "http").ToString();
         await VerifyWorkerAsync(builder, worker.Resource, connection, timeout.Token);
         await VerifyImportFailureControlsAsync(connection, timeout.Token);
     }

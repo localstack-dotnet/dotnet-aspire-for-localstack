@@ -48,13 +48,15 @@ public sealed class AllowedCompositionTests
     [Test]
     [Timeout(600_000)]
     [ClassDataSource<LocalStackCdkFixture>(Shared = SharedType.PerTestSession)]
-    public async Task Cdk_Playground_Provisions_Bootstrap_Before_Stack_And_Routes_Frontend(LocalStackCdkFixture fixture, CancellationToken cancellationToken)
+    [ClassDataSource<FlociCdkFixture>(Shared = SharedType.PerTestSession)]
+    public async Task Cdk_Playground_Provisions_Bootstrap_Before_Stack_And_Routes_Frontend(CdkPlaygroundFixture fixture, CancellationToken cancellationToken)
     {
         var model = fixture.App.Services.GetRequiredService<DistributedApplicationModel>();
         var resources = model.Resources.ToList();
         await AssertBootstrapPrecedesStackAsync(fixture.App, resources, "CDKBootstrap", "custom", cancellationToken);
+        await LocalStackTestHelpers.AssertNoAwsConsoleLinkAsync(fixture.App, ["custom", "CDKBootstrap"], cancellationToken);
 
-        var endpoint = fixture.App.GetEndpoint("localstack", "http").ToString().TrimEnd('/');
+        var endpoint = ProbeScenario.GetEmulatorEndpoint(fixture.App).ToString().TrimEnd('/');
         var frontend = resources.Single(resource => string.Equals(resource.Name, "Frontend", StringComparison.Ordinal));
         var frontendEnv = await ProbeScenario.GetStartedEnvironmentAsync(fixture.App, frontend, cancellationToken);
         await Assert.That(frontendEnv["LocalStack__UseLocalStack"]).IsEqualTo("True");
@@ -63,30 +65,32 @@ public sealed class AllowedCompositionTests
 
         var queueUrl = fixture.StackOutputs.GetOutput("ChatMessagesQueueUrl")
             ?? throw new InvalidOperationException("ChatMessagesQueueUrl output not found.");
-        using var sqs = LocalStackTestHelpers.CreateSqsClient(fixture.LocalStackEndpoint, fixture.RegionName);
+        await Assert.That(frontendEnv["AWS__Resources__ChatMessagesQueueUrl"]).IsEqualTo(queueUrl);
+        using var sqs = LocalStackTestHelpers.CreateSqsClient(endpoint, fixture.RegionName);
         var attributes = await sqs.GetQueueAttributesAsync(queueUrl, ["QueueArn"], cancellationToken);
         await Assert.That(attributes.Attributes).ContainsKey("QueueArn");
     }
 
     [Test]
     [Timeout(300_000)]
-    public async Task CloudFormation_Playground_Provisions_And_Routes_Frontend(CancellationToken cancellationToken)
+    [Arguments(ProbeScenario.LocalStackName)]
+    [Arguments(ProbeScenario.FlociName)]
+    public async Task CloudFormation_Playground_Provisions_And_Routes_Frontend(string emulatorName, CancellationToken cancellationToken)
     {
         var region = RegionEndpoint.USWest2.SystemName;
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
         await using var builder = await DistributedApplicationTestingBuilder
             .CreateAsync<Projects.LocalStack_Provisioning_CloudFormation_AppHost>(
-                runtime.CreateAppHostArguments(region), cancellationToken);
+                runtime.CreateSampleArguments(emulatorName, region), cancellationToken);
         await using var app = await builder.BuildAsync(cancellationToken);
-        await app.StartAsync(cancellationToken);
-        await runtime.WriteStartedImageReceiptAsync(app, "localstack", "allowed-composition-cf", cancellationToken);
+        await ProbeScenario.StartAndRecordImageAsync(app, "allowed-composition-cf", cancellationToken);
 
         var notifications = app.ResourceNotifications;
-        await notifications.WaitForResourceHealthyAsync("localstack", cancellationToken);
+        await notifications.WaitForResourceHealthyAsync(emulatorName, cancellationToken);
         await notifications.WaitForResourceAsync("AspireSampleDevResources", KnownResourceStates.Running, cancellationToken);
         await notifications.WaitForResourceHealthyAsync("Frontend", cancellationToken);
 
-        var endpoint = app.GetEndpoint("localstack", "http");
+        var endpoint = app.GetEndpoint(emulatorName, "http");
         using var egress = EmulatorEgressGuard.Allow(endpoint);
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
         var frontend = model.Resources.Single(resource => string.Equals(resource.Name, "Frontend", StringComparison.Ordinal));
@@ -100,9 +104,14 @@ public sealed class AllowedCompositionTests
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         await Assert.That(await response.Content.ReadAsStringAsync(cancellationToken)).Contains("Provisioning");
 
+        // The app answers OK only when its own client finds the table that the template created.
+        using var table = await http.GetAsync(new Uri("/healthcheck/dynamodb", UriKind.Relative), cancellationToken);
+        await Assert.That(table.StatusCode).IsEqualTo(HttpStatusCode.OK);
+
         var outputs = await LocalStackTestHelpers.WaitForStackOutputsAsync(notifications, "AspireSampleDevResources", cancellationToken);
         var queueUrl = outputs.GetOutput("ChatMessagesQueueUrl")
             ?? throw new InvalidOperationException("ChatMessagesQueueUrl output not found.");
+        await Assert.That(frontendEnv["AWS__Resources__ChatMessagesQueueUrl"]).IsEqualTo(queueUrl);
         using var sqs = LocalStackTestHelpers.CreateSqsClient(endpoint.ToString(), region);
         var attributes = await sqs.GetQueueAttributesAsync(queueUrl, ["QueueArn"], cancellationToken);
         await Assert.That(attributes.Attributes).ContainsKey("QueueArn");
@@ -110,7 +119,9 @@ public sealed class AllowedCompositionTests
 
     [Test]
     [Timeout(300_000)]
-    public async Task Cdk_Playground_Stack_Before_Emulator_Provisions(CancellationToken cancellationToken)
+    [Arguments(ProbeScenario.LocalStackName)]
+    [Arguments(ProbeScenario.FlociName)]
+    public async Task Cdk_Playground_Stack_Before_Emulator_Provisions(string emulatorName, CancellationToken cancellationToken)
     {
         var region = RegionEndpoint.USWest2.SystemName;
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
@@ -120,18 +131,24 @@ public sealed class AllowedCompositionTests
             .WithReference(awsConfig);
         stack.AddOutput("ChatMessagesQueueUrl", s => s.ChatMessagesQueue.QueueUrl);
         var frontend = builder.AddProbeProject("frontend").WithReference(stack);
-        var localStack = runtime.ConfigureContainer(builder.AddLocalStack("localstack",
-                options => options.WithEnabled(true).WithRegion(region).WithCredentials("test", "test")))
-            .WithReference(awsConfig);
+        if (string.Equals(emulatorName, ProbeScenario.FlociName, StringComparison.Ordinal))
+        {
+            builder.AddFlociForAws(emulatorName).WithReference(awsConfig);
+        }
+        else
+        {
+            runtime.ConfigureContainer(builder.AddLocalStack(emulatorName,
+                    options => options.WithEnabled(true).WithRegion(region).WithCredentials("test", "test")))
+                .WithReference(awsConfig);
+        }
 
         await using var app = await builder.BuildAsync(cancellationToken);
-        await app.StartAsync(cancellationToken);
-        await runtime.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "allowed-composition-cdk-reverse", cancellationToken);
+        await ProbeScenario.StartAndRecordImageAsync(app, "allowed-composition-cdk-reverse", cancellationToken);
 
         var model = app.Services.GetRequiredService<DistributedApplicationModel>();
         await AssertBootstrapPrecedesStackAsync(app, [.. model.Resources], "CDKBootstrap", "custom", cancellationToken);
 
-        var endpoint = app.GetEndpoint(localStack.Resource.Name, "http");
+        var endpoint = app.GetEndpoint(emulatorName, "http");
         using var egress = EmulatorEgressGuard.Allow(endpoint);
         var frontendEnv = await ProbeScenario.GetStartedEnvironmentAsync(app, frontend.Resource, cancellationToken);
         await Assert.That(frontendEnv["LocalStack__UseLocalStack"]).IsEqualTo("True");

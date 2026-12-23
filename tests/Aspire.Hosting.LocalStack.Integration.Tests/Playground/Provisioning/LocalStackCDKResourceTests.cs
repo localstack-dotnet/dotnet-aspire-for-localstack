@@ -42,16 +42,7 @@ public class LocalStackCdkResourceTests(LocalStackCdkFixture fixture)
     [Test]
     public async Task CloudFormation_Resources_Have_No_Real_Aws_Console_Url(CancellationToken cancellationToken)
     {
-        var notifications = fixture.App.Services.GetRequiredService<ResourceNotificationService>();
-        foreach (var name in new[] { "custom", "CDKBootstrap" })
-        {
-            var resource = await notifications.WaitForResourceAsync(name,
-                update => update.Snapshot.State?.Text == KnownResourceStates.Running, cancellationToken);
-            var urls = resource.Snapshot.Urls.Select(url => url.Url).ToArray();
-
-            await Assert.That(urls.Any(url => url.Contains("console.aws.amazon.com", StringComparison.OrdinalIgnoreCase))).IsFalse()
-                .Because($"Resource '{name}' must not link to the real AWS console: {string.Join(' ', urls)}");
-        }
+        await LocalStackTestHelpers.AssertNoAwsConsoleLinkAsync(fixture.App, ["custom", "CDKBootstrap"], cancellationToken);
     }
 
     [Test]

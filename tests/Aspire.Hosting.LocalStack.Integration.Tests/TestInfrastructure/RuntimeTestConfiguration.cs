@@ -38,6 +38,18 @@ internal sealed class RuntimeTestConfiguration
     internal IResourceBuilder<LocalStackResource> ConfigureContainer(IResourceBuilder<LocalStackResource> builder) =>
         Profile == RuntimeTestProfile.Legacy ? builder.WithLegacyRuntime() : builder;
 
+    /// <summary>
+    /// Adds the emulator of a shared scenario that names the resource and sets the region and session token itself.
+    /// Both backends get the same identity.
+    /// </summary>
+    internal IResourceBuilder<ContainerResource> AddEmulator(IDistributedApplicationBuilder builder, string emulatorName,
+        string resourceName, string region, string? sessionToken = null) =>
+        string.Equals(emulatorName, ProbeScenario.FlociName, StringComparison.Ordinal)
+            ? builder.AddFlociForAws(resourceName,
+                options => options.WithRegion(region).WithCredentials("test", "test", sessionToken))
+            : ConfigureContainer(builder.AddLocalStack(resourceName,
+                options => options.WithEnabled(true).WithRegion(region).WithCredentials("test", "test", sessionToken)));
+
     internal string[] CreateAppHostArguments(string? regionName = null) =>
     [
         "Aspire:Hosting:LocalStack:Enabled=true",
@@ -46,6 +58,10 @@ internal sealed class RuntimeTestConfiguration
             : "Playground:LocalStack:UseLegacy=false",
         .. regionName is null ? [] : new[] { $"Aspire:Hosting:LocalStack:Region={regionName}" },
     ];
+
+    /// <summary>The arguments of a sample AppHost that lets one setting choose its emulator.</summary>
+    internal string[] CreateSampleArguments(string emulatorName, string regionName) =>
+        [.. CreateAppHostArguments(regionName), $"Playground:Emulator={emulatorName}"];
 
     internal Task<IDistributedApplicationTestingBuilder> CreateTestAppHostAsync(CancellationToken cancellationToken) =>
         DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Integration_AppHost>(

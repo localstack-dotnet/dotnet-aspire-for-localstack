@@ -1,10 +1,19 @@
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
+/// <summary>The CDK sample on LocalStack.</summary>
+public sealed class LocalStackCdkFixture() : CdkPlaygroundFixture(ProbeScenario.LocalStackName)
+{
+    public string LocalStackEndpoint => ProbeScenario.GetEmulatorEndpoint(App).ToString();
+}
+
+/// <summary>The CDK sample on Floci. One setting of the sample selects the emulator.</summary>
+public sealed class FlociCdkFixture() : CdkPlaygroundFixture(ProbeScenario.FlociName);
+
 /// <summary>
-/// Test fixture for LocalStack CDK provisioning integration tests.
-/// Starts the AppHost once and shares it across all tests in the class.
+/// Test fixture for CDK provisioning integration tests.
+/// Starts the AppHost once and shares it across all tests that use the same emulator.
 /// </summary>
-public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
+public abstract class CdkPlaygroundFixture(string emulatorName) : IAsyncInitializer, IAsyncDisposable
 {
     private DistributedApplication? _app;
     private IDisposable? _emulatorRegistration;
@@ -12,8 +21,6 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
     private CloudFormationStackOutputs? _stackOutputs;
 
     public DistributedApplication App => _app ?? throw new InvalidOperationException("App not initialized");
-
-    public string LocalStackEndpoint { get; private set; } = string.Empty;
 
     /// <summary>
     /// AWS region used by the AppHost and by the assertion clients.
@@ -28,7 +35,7 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cts.Token);
 
         var appHost = await DistributedApplicationTestingBuilder
-            .CreateAsync<Projects.LocalStack_Provisioning_CDK_AppHost>(runtime.CreateAppHostArguments(RegionName), cts.Token);
+            .CreateAsync<Projects.LocalStack_Provisioning_CDK_AppHost>(runtime.CreateSampleArguments(emulatorName, RegionName), cts.Token);
         _builder = appHost;
 
         // Configure logging to capture Aspire app logs
@@ -39,20 +46,16 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
         });
 
         _app = await appHost.BuildAsync(cts.Token);
-        await _app.StartAsync(cts.Token);
-        await runtime.WriteStartedImageReceiptAsync(_app, "localstack", "cdk", cts.Token);
+        await ProbeScenario.StartAndRecordImageAsync(_app, "cdk", cts.Token);
 
         var resourceNotificationService = _app.Services.GetRequiredService<ResourceNotificationService>();
 
-        // Wait for LocalStack to be healthy
-        await resourceNotificationService.WaitForResourceHealthyAsync("localstack", cts.Token);
+        await resourceNotificationService.WaitForResourceHealthyAsync(emulatorName, cts.Token);
         await resourceNotificationService.WaitForResourceAsync("custom", KnownResourceStates.Running, cts.Token);
         await resourceNotificationService.WaitForResourceAsync("CDKBootstrap", KnownResourceStates.Running, cts.Token);
 
         // The emulator is an endpoint resource; tests reach it through its host endpoint.
-        var endpoint = _app.GetEndpoint("localstack", "http");
-        _emulatorRegistration = EmulatorEgressGuard.Allow(endpoint);
-        LocalStackEndpoint = endpoint.ToString();
+        _emulatorRegistration = EmulatorEgressGuard.Allow(ProbeScenario.GetEmulatorEndpoint(_app));
 
         // Extract CloudFormation outputs
         _stackOutputs = await LocalStackTestHelpers.WaitForStackOutputsAsync(
@@ -68,5 +71,7 @@ public sealed class LocalStackCdkFixture : IAsyncInitializer, IAsyncDisposable
         {
             await _builder.DisposeAsync();
         }
+
+        GC.SuppressFinalize(this);
     }
 }
