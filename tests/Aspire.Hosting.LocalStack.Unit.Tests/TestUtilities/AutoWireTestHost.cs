@@ -35,7 +35,8 @@ internal static class AutoWireTestHost
     /// <summary>
     /// The identity settings of a host process beside an emulator declared with <c>eu-central-1</c>, <c>synthetic-id</c> and
     /// <c>synthetic-key</c>. They are the same for every connection style.
-    /// A program that is no .NET project gets the empty <c>AWS_PROFILE</c> only when the AppHost environment selects a profile.
+    /// A program that is neither a .NET project nor a JavaScript app of Aspire gets the empty <c>AWS_PROFILE</c> only when the
+    /// AppHost environment selects a profile.
     /// </summary>
     internal static Dictionary<string, string> HostIdentity(string sessionToken) => new(StringComparer.Ordinal)
     {

@@ -23,7 +23,7 @@ internal static class AwsCompositionGuard
         }
 
         var toolkitEmulators = model.Resources
-            .Where(resource => CommunityToolkitTypes.IsOrDerivesFrom(resource, CommunityToolkitTypes.FlociAwsContainerResource))
+            .Where(resource => TypesKnownByName.IsOrDerivesFrom(resource, TypesKnownByName.FlociAwsContainerResource))
             .ToArray();
         if (toolkitEmulators.Length > 0)
         {
