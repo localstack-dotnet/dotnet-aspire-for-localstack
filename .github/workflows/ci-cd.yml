@@ -361,14 +361,15 @@ jobs:
     permissions: {} # The jobs of a public repository can be read without a permission.
     steps:
       # Without a runner, the job's conclusion is "cancelled" and its result here is "abandoned", which GitHub does not document.
-      # A job that exceeds its time limit is cancelled too, so the API has to say that no runner took the job.
+      # A job that exceeds its time limit is cancelled too, so the API has to say that no runner took the job. It says 0, and null when only
+      # other jobs were restarted.
       - name: "Accept a macOS job without a result only if GitHub had no runner for it"
         if: contains(fromJSON('["cancelled", "abandoned"]'), needs.build-and-test-macos.result)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           without_runner=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-            --jq '[.jobs[] | select(.name == "Build & Test (macOS)" and .runner_id == 0 and .conclusion == "cancelled")] | length')
+            --jq '[.jobs[] | select(.name == "Build & Test (macOS)" and (.runner_id // 0) == 0 and .conclusion == "cancelled")] | length')
           if [ "$without_runner" != 1 ]; then
             echo "::error title=macOS stopped early::The macOS job had a runner and did not finish."
             exit 1
