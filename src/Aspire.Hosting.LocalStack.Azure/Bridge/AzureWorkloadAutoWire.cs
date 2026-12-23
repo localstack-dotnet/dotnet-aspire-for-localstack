@@ -23,7 +23,8 @@ internal static partial class AzureWorkloadAutoWire
         IAzureEmulatorBackend emulator,
         ILogger? startupLogger = null,
         Func<bool>? isWindows = null,
-        Func<bool>? isMacOs = null)
+        Func<bool>? isMacOs = null,
+        Func<bool>? systemTrustsFloci = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(model);
@@ -34,9 +35,11 @@ internal static partial class AzureWorkloadAutoWire
             return;
         }
 
+        var checkSystemTrust = systemTrustsFloci;
         if (emulator is FlociAzureResource floci)
         {
             EnsureFlociCaReadySubscription(builder, floci);
+            checkSystemTrust ??= () => FlociAzureDeveloperCertificate.IsUsed(floci, builder.ExecutionContext.Services);
         }
 
         var checkWindows = isWindows ?? OperatingSystem.IsWindows;
@@ -53,7 +56,7 @@ internal static partial class AzureWorkloadAutoWire
                 continue;
             }
 
-            WireSingleWorkload(builder, resource, emulator, startupLogger, checkWindows(), checkMacOs());
+            WireSingleWorkload(builder, resource, emulator, startupLogger, checkWindows(), checkMacOs(), checkSystemTrust);
         }
     }
 
@@ -86,13 +89,14 @@ internal static partial class AzureWorkloadAutoWire
         IAzureEmulatorBackend emulator,
         ILogger? startupLogger,
         bool isWindows,
-        bool isMacOs)
+        bool isMacOs,
+        Func<bool>? systemTrustsFloci)
     {
         var isContainer = resource.IsContainer();
         var inheritsAppHostEnvironment = InheritsAppHostEnvironment(resource);
         if (emulator is FlociAzureResource flociEmulator)
         {
-            WireFlociWorkload(builder, resource, flociEmulator, isContainer, startupLogger, isWindows, isMacOs);
+            WireFlociWorkload(builder, resource, flociEmulator, isContainer, startupLogger, isWindows, isMacOs, systemTrustsFloci!);
         }
         else if (inheritsAppHostEnvironment || isContainer)
         {
@@ -217,7 +221,8 @@ internal static partial class AzureWorkloadAutoWire
         bool isContainer,
         ILogger? startupLogger,
         bool isWindows,
-        bool isMacOs)
+        bool isMacOs,
+        Func<bool> systemTrustsFloci)
     {
         if (workload is IResourceWithWaitSupport
             && !workload.Annotations.OfType<WaitAnnotation>().Any(wait => ReferenceEquals(wait.Resource, floci)))
@@ -236,6 +241,10 @@ internal static partial class AzureWorkloadAutoWire
                     ContainerMountType.BindMount,
                     isReadOnly: true));
             }
+        }
+        else if ((isWindows || isMacOs) && IsDotnetHostResource(workload) && systemTrustsFloci())
+        {
+            // The system trusts Floci then, and .NET asks only the system here.
         }
         else if (TryGetUnsupportedHostTrustReason(workload, isWindows, isMacOs, out var unsupportedReason))
         {

@@ -29,4 +29,4 @@ Only the declaration of the emulator changes, never the app.
 
 Azure always runs on Floci here. On LocalStack Azure, [an app cannot sign in yet](../../docs/CONFIGURATION.md#what-works-on-localstack-azure-today).
 
-On Windows and macOS, a .NET app outside a container [does not trust Floci's certificate](../../docs/CONFIGURATION.md#certificates-on-floci-azure), so this sample needs Linux for now.
+On Windows and macOS, the sample needs [Aspire's developer certificate](../../docs/CONFIGURATION.md#certificates-on-floci-azure) as a trusted certificate. `aspire run` sets it up at its first start, or run `dotnet dev-certs https --trust` once.

@@ -8,8 +8,8 @@ share is `LocalStack.Playground.ServiceDefaults`, with the usual telemetry and h
 | [Lambda](aws/lambda/) | AWS | A URL shortener with QR codes: Lambda, API Gateway, DynamoDB, S3 and SQS | LocalStack, Floci | Node.js and the AWS CDK CLI |
 | [Provisioning](aws/provisioning/) | AWS | Messages through SNS, SQS and DynamoDB, once with a CloudFormation template and once with a CDK stack | LocalStack, Floci | Node.js and the AWS CDK CLI, for the CDK stack |
 | [Startup initialization](aws/startup-init/) | AWS | Data that exists before the apps start, from a script in the emulator or from a program of your own | LocalStack, Floci | |
-| [Azure Functions](azure/functions/) | Azure | The URL shortener with QR codes: Functions, blobs, queues and tables | Floci | Linux, the Bicep compiler and the Azure Functions Core Tools 4 |
-| [From SQS to Azure Blob](sqs-to-blob/) | Both | One app that takes messages from AWS and writes them to Azure | LocalStack or Floci for AWS, Floci for Azure | Linux and the Bicep compiler |
+| [Azure Functions](azure/functions/) | Azure | The URL shortener with QR codes: Functions, blobs, queues and tables | Floci | The Bicep compiler and the Azure Functions Core Tools 4. Tried on Linux only |
+| [From SQS to Azure Blob](sqs-to-blob/) | Both | One app that takes messages from AWS and writes them to Azure | LocalStack or Floci for AWS, Floci for Azure | The Bicep compiler, and on Windows and macOS a trusted developer certificate |
 
 ## Choose the emulator
 

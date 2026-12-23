@@ -50,7 +50,7 @@ internal static partial class WorkloadIdentity
 
         var endpointExpression = isContainer
             ? ReferenceExpression.Create(
-                $"https://{emulator.Name}:{emulator.PrimaryEndpoint.Property(EndpointProperty.TargetPort)}{FlociAzureConfigurationKeys.ManagedIdentityTokenPath}")
+                $"https://{emulator.ContainerHostName}:{emulator.PrimaryEndpoint.Property(EndpointProperty.TargetPort)}{FlociAzureConfigurationKeys.ManagedIdentityTokenPath}")
             : ReferenceExpression.Create(
                 $"https://127.0.0.1:{emulator.PrimaryEndpoint.Property(EndpointProperty.Port)}{FlociAzureConfigurationKeys.ManagedIdentityTokenPath}");
 

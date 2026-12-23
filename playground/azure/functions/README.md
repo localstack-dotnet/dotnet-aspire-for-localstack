@@ -39,4 +39,4 @@ The functions, their triggers and the Functions host sign in with a managed iden
 To use real Azure, turn the emulator off with `Aspire__Hosting__Floci__Azure__Enabled=false`. `aspire deploy` puts the two apps into Azure Container Apps. We checked the
 files that it generates, but never deployed them.
 
-On Windows and macOS, a .NET app outside a container [does not trust Floci's certificate](../../../docs/CONFIGURATION.md#certificates-on-floci-azure), so this sample needs Linux for now.
+On Windows and macOS, the sample needs [Aspire's developer certificate](../../../docs/CONFIGURATION.md#certificates-on-floci-azure) as a trusted certificate. We have tried this sample on Linux only.

@@ -241,7 +241,7 @@ public class AzureOutputMappingTests
             await Assert.That(connStringProvider).IsTypeOf<FlociContainerEndpointValueProvider>();
 
             var resolved = await connStringProvider!.GetValueAsync();
-            await Assert.That(resolved).IsEqualTo($"https://floci-az:{FlociAzureContainerImageTags.DefaultContainerPort}/flociacct01");
+            await Assert.That(resolved).IsEqualTo($"https://floci-az.dev.internal:{FlociAzureContainerImageTags.DefaultContainerPort}/flociacct01");
 
             // Underlying references must remain intact so DCP tracks storage provisioning dependency.
             var references = ((IValueWithReferences)connStringProvider).References.ToArray();

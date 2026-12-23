@@ -57,12 +57,13 @@ public static class FlociAzureResourceBuilderExtensions
             .WithHttpEndpoint(targetPort: FlociAzureContainerImageTags.DefaultContainerPort, name: FlociAzureResource.PrimaryEndpointName)
             .WithEnvironment(FlociAzureConfigurationKeys.TlsEnabled, "true")
             .WithEnvironment(FlociAzureConfigurationKeys.Port, FlociAzureContainerImageTags.DefaultContainerPort.ToString(CultureInfo.InvariantCulture))
-            .WithEnvironment(FlociAzureConfigurationKeys.Hostname, name)
+            .WithEnvironment(FlociAzureConfigurationKeys.Hostname, resource.ContainerHostName)
             .WithEnvironment(FlociAzureConfigurationKeys.ManagedIdentityHeaderSecret, resource.ManagedIdentityHeaderSecret)
             .WithLifetime(ContainerLifetime.Session)
             .WithExternalHttpEndpoints()
             .ExcludeFromManifest();
 
+        FlociAzureDeveloperCertificate.Configure(resourceBuilder);
         ConfigureHealthCheck(resourceBuilder, builder);
         EmulatorDetails.Show(resourceBuilder, "Floci for Azure", resource.PrimaryEndpoint, FlociAzureConfigurationKeys.HealthClientName, "/_floci/info");
         return resourceBuilder;

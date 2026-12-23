@@ -127,7 +127,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | # | Capability | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- |
 | 45 | A .NET app with the unchanged `AddAzureBlobServiceClient` writes and reads blobs, on a Linux machine and in a container | Partly [37] | Proven | Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
-| 46 | The same app does this when it runs directly on Windows or macOS | Partly [37] | Not offered [38] | Floci Azure: `AzureWorkloadAutoWireTests.Floci_Emits_One_Startup_Warning_And_Skips_Ca_Attachment_When_Host_Trust_Is_Unsupported` |
+| 46 | The same app does this when it runs directly on Windows or macOS | Partly [37] | Partly [38] | Floci Azure: `AzureWorkloadAutoWireTests.Floci_Emits_One_Startup_Warning_And_Skips_Ca_Attachment_When_Host_Trust_Is_Unsupported` |
 | 47 | An app sends and receives messages in an Azure Storage queue | Planned | Proven | Floci Azure: `FlociAzureFunctionsTests.Link_Gets_Its_Qr_Image_And_Its_Analytics_Through_Queues_And_Tables` |
 | 48 | An app writes and reads entities in an Azure Storage table | Planned | Proven | Floci Azure: `FlociAzureFunctionsTests.Link_Gets_Its_Qr_Image_And_Its_Analytics_Through_Queues_And_Tables` |
 | 49 | An app uses at least one Azure service other than Storage | Planned | Planned | None |
@@ -137,7 +137,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 53 | An access rule that Azure would enforce is enforced locally too | Not offered [43] | Not offered [43] | None |
 
 - [37] The app has no way to sign in, because this image gives out managed identity tokens only at `169.254.169.254`, which the app cannot reach. How it should sign in is an open decision.
-- [38] Floci creates its own certificate, and a .NET program on Windows or macOS cannot be told to trust it without a change to the machine. The package logs a warning at the start. The maintainer has not confirmed this limit yet.
+- [38] It works when the machine trusts Aspire's developer certificate, which Floci then serves. CI tests both certificates on Linux only. On macOS and Windows 11 the `sqs-to-blob` sample ran from start to end once by hand; without the developer certificate the app on the machine stops with `UntrustedRoot`. Both machines already had a trusted certificate, so these runs do not show what a user sees at the very first `aspire run`.
 - [39] The check always reports unhealthy on this backend, so an app that waits for the blobs never starts.
 - [40] Only the healthy case is proven. No test stops the emulator and starts it again.
 - [41] The model leaves the Azurite account alone. No test stores data in both accounts of one AppHost.

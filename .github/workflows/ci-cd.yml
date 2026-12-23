@@ -176,7 +176,11 @@ jobs:
 
       - name: "Run secret-free Floci Azure integration suite"
         if: runner.os == 'Linux'
-        run: dotnet tools/localstack-tool.cs -- run-azure-floci "$BASE_TEST_RESULTS_DIR/azure-floci"
+        run: |
+          # Floci serves the developer certificate only where the machine trusts it. OpenSSL finds that trust through this folder.
+          export SSL_CERT_DIR="$HOME/.aspnet/dev-certs/trust:/etc/ssl/certs"
+          dotnet dev-certs https --trust
+          dotnet tools/localstack-tool.cs -- run-azure-floci "$BASE_TEST_RESULTS_DIR/azure-floci"
 
       - name: "Run the TypeScript and Go AppHosts"
         if: runner.os == 'Linux'
