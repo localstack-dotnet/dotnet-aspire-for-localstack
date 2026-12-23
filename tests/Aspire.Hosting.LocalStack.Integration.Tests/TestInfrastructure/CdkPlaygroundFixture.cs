@@ -13,6 +13,8 @@ public abstract class CdkPlaygroundFixture(Type appHost, string emulatorName, Re
 
     public DistributedApplication App => _app ?? throw new InvalidOperationException("App not initialized");
 
+    public string EmulatorEndpoint => ProbeScenario.GetEmulatorEndpoint(App).ToString();
+
     /// <summary>
     /// AWS region used by the AppHost and by the assertion clients.
     /// </summary>

@@ -13,16 +13,25 @@ var builder = DistributedApplication.CreateBuilder(args);
 // find the stream until the tool ships a fixed SDK.
 var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.USEast1);
 
-// Bootstrap the localstack container with enhanced configuration
-var localstack = builder
-    .AddLocalStack("localstack")
-    .WithReference(awsConfig)
-    .WithLifetime(ContainerLifetime.Session)
-    .WithEnvironment("DEBUG", "1")
-    .WithLogLevel(LogLevel.Debug);
-if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
+// The emulator's declaration is the only part that depends on the vendor. Playground:Emulator=floci selects Floci.
+if (string.Equals(builder.Configuration["Playground:Emulator"], "floci", StringComparison.OrdinalIgnoreCase))
 {
-    localstack.WithLegacyRuntime();
+    builder.AddFlociForAws("floci")
+        .WithReference(awsConfig)
+        .WithLogLevel(LogLevel.Debug);
+}
+else
+{
+    var localstack = builder
+        .AddLocalStack("localstack")
+        .WithReference(awsConfig)
+        .WithLifetime(ContainerLifetime.Session)
+        .WithEnvironment("DEBUG", "1")
+        .WithLogLevel(LogLevel.Debug);
+    if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
+    {
+        localstack.WithLegacyRuntime();
+    }
 }
 
 var urlShortenerStack = builder

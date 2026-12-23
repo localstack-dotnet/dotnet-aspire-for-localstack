@@ -1,12 +1,22 @@
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda;
 
+/// <summary>The functional tests of the Lambda playground on LocalStack.</summary>
+[InheritsTests]
+[NotInParallel("IntegrationTests")]
+[ClassDataSource<LocalStackLambdaFixture>(Shared = SharedType.PerTestSession)]
+public sealed class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture) : LambdaFunctionalTests(fixture);
+
+/// <summary>The functional tests of the Lambda playground on Floci.</summary>
+[InheritsTests]
+[NotInParallel("IntegrationTests")]
+[ClassDataSource<FlociLambdaFixture>(Shared = SharedType.PerTestSession)]
+public sealed class FlociLambdaFunctionalTests(FlociLambdaFixture fixture) : LambdaFunctionalTests(fixture);
+
 /// <summary>
 /// End-to-end functional tests for the Lambda playground.
 /// These tests validate the complete URL shortener and analytics flow.
 /// </summary>
-[NotInParallel("IntegrationTests")]
-[ClassDataSource<LocalStackLambdaFixture>(Shared = SharedType.PerTestSession)]
-public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
+public abstract class LambdaFunctionalTests(LambdaPlaygroundFixture fixture)
 {
     /// <summary>
     /// Cached JSON serializer options for reading Lambda responses with case-insensitive property matching.
@@ -23,6 +33,9 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
     {
         PropertyNamingPolicy = null, // Use default PascalCase, not camelCase
     };
+
+    private string AnalyticsTableName => fixture.StackOutputs.GetOutput("AnalyticsTableName")
+        ?? throw new InvalidOperationException("AnalyticsTableName not found");
 
     [Test]
     public async Task Frontend_Should_Reach_LocalStack_DynamoDB(CancellationToken cancellationToken)
@@ -176,9 +189,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         using var httpClient = fixture.CreateApiGatewayClient();
         httpClient.Timeout = TimeSpan.FromSeconds(90);
 
-        using var dynamoDbClient = LocalStackTestHelpers.CreateDynamoDbClient(fixture.LocalStackEndpoint, fixture.RegionName);
-        var analyticsTableName = fixture.StackOutputs.GetOutput("AnalyticsTableName")
-                                 ?? throw new InvalidOperationException("AnalyticsTableName not found");
+        using var dynamoDbClient = CreateDynamoDbClient();
 
         var testUrl = $"https://analyzer-test.example.com/{Guid.NewGuid()}";
         var payload = $$"""{ "Url": "{{testUrl}}" }""";
@@ -195,7 +206,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         // Assert: Verify event was written to AnalyticsTable by Analyzer Lambda
         var scanResponse = await WaitForAnalyticsAsync(dynamoDbClient, new Amazon.DynamoDBv2.Model.ScanRequest
         {
-            TableName = analyticsTableName,
+            TableName = AnalyticsTableName,
             FilterExpression = "Slug = :slug AND EventType = :eventType",
             ExpressionAttributeValues = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>(
                 StringComparer.OrdinalIgnoreCase)
@@ -229,9 +240,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         using var httpClient = fixture.CreateApiGatewayClient();
         httpClient.Timeout = TimeSpan.FromSeconds(90);
 
-        using var dynamoDbClient = LocalStackTestHelpers.CreateDynamoDbClient(fixture.LocalStackEndpoint, fixture.RegionName);
-        var analyticsTableName = fixture.StackOutputs.GetOutput("AnalyticsTableName")
-                                 ?? throw new InvalidOperationException("AnalyticsTableName not found");
+        using var dynamoDbClient = CreateDynamoDbClient();
 
         var testUrl = $"https://redirect-analytics-test.example.com/{Guid.NewGuid()}";
         var createRequest = new
@@ -247,7 +256,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
 
         var scanRequest = new Amazon.DynamoDBv2.Model.ScanRequest
         {
-            TableName = analyticsTableName,
+            TableName = AnalyticsTableName,
             FilterExpression = "Slug = :slug",
             ExpressionAttributeValues = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>(StringComparer.OrdinalIgnoreCase)
             {
@@ -280,6 +289,8 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
 
         await TestOutputHelper.WriteLineAsync($"Successfully verified both url_created and url_accessed events for slug: {createResult.Id}");
     }
+
+    private IAmazonDynamoDB CreateDynamoDbClient() => LocalStackTestHelpers.CreateDynamoDbClient(fixture.EmulatorEndpoint, fixture.RegionName);
 
     private static async Task<Amazon.DynamoDBv2.Model.ScanResponse> WaitForAnalyticsAsync(
         IAmazonDynamoDB client, Amazon.DynamoDBv2.Model.ScanRequest request, int expectedCount,

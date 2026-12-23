@@ -4,7 +4,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 public sealed class LocalStackCdkFixture()
     : CdkPlaygroundFixture(typeof(Projects.LocalStack_Provisioning_CDK_AppHost), ProbeScenario.LocalStackName, RegionEndpoint.USWest2, "cdk")
 {
-    public string LocalStackEndpoint => ProbeScenario.GetEmulatorEndpoint(App).ToString();
+    public string LocalStackEndpoint => EmulatorEndpoint;
 }
 
 /// <summary>The CDK provisioning sample on Floci. One setting of the sample selects the emulator.</summary>

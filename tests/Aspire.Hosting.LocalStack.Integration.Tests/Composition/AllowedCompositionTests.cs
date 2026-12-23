@@ -17,13 +17,14 @@ public sealed class AllowedCompositionTests
     [Test]
     [Timeout(600_000)]
     [ClassDataSource<LocalStackLambdaFixture>(Shared = SharedType.PerTestSession)]
-    public async Task LocalStack_With_Aws_Local_Tools_Routes_Both_Sides(LocalStackLambdaFixture fixture, CancellationToken cancellationToken)
+    [ClassDataSource<FlociLambdaFixture>(Shared = SharedType.PerTestSession)]
+    public async Task Emulator_With_Aws_Local_Tools_Routes_Both_Sides(LambdaPlaygroundFixture fixture, CancellationToken cancellationToken)
     {
         var model = fixture.App.Services.GetRequiredService<DistributedApplicationModel>();
         var resources = model.Resources.ToList();
         await AssertBootstrapPrecedesStackAsync(fixture.App, resources, "CDKBootstrap", "custom", cancellationToken);
 
-        var endpoint = fixture.App.GetEndpoint("localstack", "http").ToString().TrimEnd('/');
+        var endpoint = fixture.EmulatorEndpoint.TrimEnd('/');
         var defaults = new LocalStackHostingOptions();
 
         var lambdaNames = new[] { "UrlShortenerLambda", "RedirectorLambda", "QrStatusLambda", "AnalyzerLambda", "QrCodeGeneratorLambda" };
