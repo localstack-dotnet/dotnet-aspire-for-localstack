@@ -35,6 +35,9 @@
     <!-- The integration suite runs the same profile check on Linux; one source drives both. -->
     <Compile Include="../Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/ProfileOverrideCheck.cs"
              Link="Aws/ProfileOverrideCheck.cs"/>
+    <!-- Both suites start the CDK runtime in the test host. -->
+    <Compile Include="../Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/JsiiRuntimeSession.cs"
+             Link="TestUtilities/JsiiRuntimeSession.cs"/>
   </ItemGroup>
 
   <Import Project="../IntegrationProcessPaths.props"/>

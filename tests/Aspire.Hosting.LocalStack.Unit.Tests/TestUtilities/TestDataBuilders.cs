@@ -3,13 +3,6 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
 
 internal static class TestDataBuilders
 {
-    public static IAWSSDKConfig CreateMockAWSConfig(string regionName = "us-west-2")
-    {
-        var mockConfig = Substitute.For<IAWSSDKConfig>();
-        mockConfig.Region.Returns(Amazon.RegionEndpoint.GetBySystemName(regionName));
-        return mockConfig;
-    }
-
     public static LocalStackHostingOptions CreateHostingOptions(
         bool enabled = true,
         string regionName = "us-east-1",

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Sockets;
 using Amazon;
 using Amazon.Runtime.CredentialManagement;
+using Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 using CdkApp = Amazon.CDK.App;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
@@ -14,7 +15,6 @@ internal static class CdkBootstrapProvisioningProcess
     internal const string FailureDetailsFileName = "child-failure.txt";
     private const string CredentialsFileName = "credentials";
     private const string HomeDirectoryName = "home";
-    private const string JsiiPackageCacheRootKey = "JSII_RUNTIME_PACKAGE_CACHE_ROOT";
     private static readonly string[] RuntimeEnvironmentKeys =
     [
         "PATH", "PATHEXT", "SystemRoot",
@@ -34,16 +34,6 @@ internal static class CdkBootstrapProvisioningProcess
         SyntheticParentVariableMissing,
         SyntheticParentVariableInherited,
     }
-
-    /// <summary>
-    /// Extracting the CDK packages is slow on a Windows runner, and two extractions at once take minutes. Every process of
-    /// the test run uses this one cache in the build output, for each target framework. The tests that start jsii share the
-    /// <c>Jsii</c> <see cref="NotInParallelAttribute"/> key, and the frameworks run one after the other, so one process fills it.
-    /// </summary>
-    private static string JsiiPackageCachePath { get; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "jsii-package-cache"));
-
-    [Before(HookType.Assembly)]
-    public static void UseSharedJsiiPackageCache() => Environment.SetEnvironmentVariable(JsiiPackageCacheRootKey, JsiiPackageCachePath);
 
     internal static async Task VerifyAsync(string? existingStatus, string expectedChangeSet, bool failBootstrap)
     {
@@ -147,8 +137,10 @@ internal static class CdkBootstrapProvisioningProcess
         start.Environment["TMPDIR"] = directory.FullName;
         start.Environment["TMP"] = directory.FullName;
         start.Environment["TEMP"] = directory.FullName;
-        // jsii keeps its package cache under the home or local app data folder, which is new for every child.
-        start.Environment[JsiiPackageCacheRootKey] = JsiiPackageCachePath;
+        // Extracting the CDK packages is slow on a Windows runner, and two extractions at once take minutes. A child has a new
+        // home folder, so it gets the shared cache by name. The tests that start jsii share the Jsii NotInParallel key,
+        // and the frameworks run one after the other, so one process fills it.
+        start.Environment[JsiiRuntimeSession.PackageCacheRootKey] = JsiiRuntimeSession.PackageCachePath;
     }
 
     private static async Task<int> RunToExitAsync(ProcessStartInfo start, TimeSpan limit)
