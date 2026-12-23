@@ -119,7 +119,7 @@ files and the root `LICENSE` change, it runs `check-repository` and nothing else
   and the macOS tests must run on a Mac or in a rerun before the merge. A macOS job that started and did
   not finish fails the result.
 - **Trusted current and legacy runtime evidence** runs on trusted revisions only
-  ([routes](../CONFIGURATION.md#shared-runtime-validation-and-trusted-ci)).
+  ([routes](#trusted-ci-and-publication)).
 
 A preview needs all of them, macOS included. The [stable release workflow](../../.github/workflows/publish-nuget.yml) runs the
 source check, the build, the unit tests and the trusted pair itself, so release only a revision for which this
@@ -321,10 +321,8 @@ the frameworks, runtime profiles, and call paths it covers. Follow the
 
 ## Package and runtime evidence
 
-The [runtime procedure and CI routes](../CONFIGURATION.md#shared-runtime-validation-and-trusted-ci)
-own command syntax, credential handling, report formats, and publication triggers. Keep
-those details at their owner. Report which route ran. Secret-free PR checks and the
-authenticated runtime pair provide different evidence.
+Report which route ran. Secret-free PR checks and the authenticated
+[runtime pair](#run-the-current-and-legacy-pair) provide different evidence.
 
 - Image receipts compare the image registry, name and tag with the
   [repository-owned pins](../../src/Aspire.Hosting.LocalStack/LocalStack/LocalStackContainerImageTags.cs).
@@ -391,6 +389,9 @@ earlier release. No check sweeps the entire previous-release surface or exercise
 both assets at runtime. Review enforces the extra comparisons needed for broader claims.
 Do not call a package compatible with a runtime or consumer path that was not exercised.
 
+Run it on one locally packed archive with
+`dotnet tools/localstack-tool.cs -- verify-consumer <package-directory> <new-output-directory>`.
+
 Run `dotnet tools/localstack-tool.cs -- check-export <new-output-directory>` to verify
 the packed candidate's archive and its TypeScript and Go API exports.
 The check compares the public C# graph with each language's projected API,
@@ -403,6 +404,66 @@ actual export and list the snapshot changes in the pull request.
 Keep failing diagnostics available through the route's report handling. Review the outcome
 and the case inventory before signing off. Use [workflow](workflow.md#review-delivery-and-release)
 for the delivery decision and [slop review](slop-review.md#apply-the-rubric-to-the-diff) for the diff review.
+
+### Run the current and legacy pair
+
+A `current` or `legacy` run executes the whole integration project on each framework in `AllTargetFrameworks`:
+
+```sh
+dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/runtime/legacy
+dotnet tools/localstack-tool.cs -- run-runtime current artifacts/runtime/current
+dotnet tools/localstack-tool.cs -- validate-runtime artifacts/runtime/current artifacts/runtime/legacy
+```
+
+- Use new or empty output directories. To look at one framework only, pass it as the last argument to `run-runtime` and `validate-runtime`. Publication always
+  uses the full set.
+- `current` needs `LOCALSTACK_AUTH_TOKEN` in the environment of the process, never in an argument.
+- Each run writes `profile-run.json` with the revision, whether the source was clean, and the hashes of its results. `validate-runtime` accepts a pair only when
+  both runs passed completely, on the same clean revision and configuration, with the same tests, and with files that match the hashes. The hashes prove that one
+  folder is consistent. They do not prove who wrote it.
+- A canceled run and a run with local changes never count as evidence for a release. A `current` run without a token does not start; a `legacy` run needs none.
+- With a token, every report is masked and then checked for the token before it leaves the private folder of the run. If the tool cannot read a report safely, the
+  run fails.
+
+### Trusted CI and publication
+
+The CI and dependency review workflows cover PRs targeting `master` and `release/**`.
+The CI build, unit tests and legacy integration suite
+run without the LocalStack CI token. The trusted pair runs in the
+reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-current`
+GitHub environment. The calling workflows pass the organization's `LOCALSTACK_AUTH_TOKEN`
+secret, a LocalStack CI token, to the reusable workflow as `LOCALSTACK_CI_AUTH_TOKEN`;
+the jobs that run the profiles expose it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never uses a
+developer's personal token or a fork PR checkout. It runs on canonical pushes to `master` or a `release/**` branch,
+and on a manual run of the CI workflow or of `publish-nuget.yml` in the canonical
+repository whose `trusted_revision` input equals the selected ref's SHA. A SHA
+mismatch skips the pair and publication. Every publication path
+needs the passing pair for the same SHA, plus a `verify-consumer` pass on the packed
+archive:
+
+- the CI workflow's continuous deployment;
+- the manual `publish-nuget.yml` workflow.
+
+The trust decision is the owner's: a manual run names the exact SHA, and master
+receives only what the owner merges. The environment's protection rules are not an
+additional approval gate.
+
+The CI token is an organization secret, so GitHub supplies it to every workflow run in
+this repository except fork pull requests. A pull request from a branch of this
+repository runs its own edited workflow files and can therefore read it. The model
+assumes that only the owner has write access; giving others write access requires
+moving the token to an environment-only secret first.
+
+Because only the owner has write access, pushes to a canonical `release/**` branch publish a GitHub Packages preview after the same-SHA checks pass, except when only Markdown files or the root `LICENSE` change.
+To publish a preview manually, run **CI/CD Pipeline** on the release branch
+in the canonical repository. Set `trusted_revision` to the full SHA of the reviewed
+commit at the selected branch tip and enable `publish_packages`. The build, both
+runtime profiles and the packed-consumer check must pass for that revision before CI
+pushes `<VersionPrefix>-preview.N` to GitHub Packages. `VersionPrefix` is the hosting project's evaluated MSBuild value; `N` is the workflow run number. Rerunning
+the same run reuses the version, and the package push skips duplicates. Pull requests do not publish previews.
+
+The environment and its protection rules are repository settings, and the CI token is an
+organization secret; the owner maintains both.
 
 ## Watch for newer LocalStack releases
 

@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost"/>
+    <PackageReference Include="Aspire.Hosting.Azure.Storage"/>
     <PackageReference Include="Aspire.Hosting.Dotnet"/>
     <PackageReference Include="Aspire.Hosting.Testing"/>
     <PackageReference Include="AWSSDK.DynamoDBv2"/>

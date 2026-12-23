@@ -134,9 +134,9 @@ builder.AddLocalStack()
     .WithEndpoint("http", endpoint => endpoint.Port = 4566);
 ```
 
-> **Enabled, preloaded and health-required services are different sets.** The package emits `EAGER_SERVICE_LOADING=1` and `SERVICES=<list>`, and requires every requested service to report `running`. Backend provider availability, mandatory dependencies and strict-loading settings can change the enabled set; this is not a guarantee that every unlisted service is unavailable. See [service loading](docs/CONFIGURATION.md#service-loading-strategy).
+> **On LocalStack, `WithEagerServices` switches off every service that you do not name,** except what a named one needs. See [service loading](docs/CONFIGURATION.md#service-loading-strategy).
 
-For detailed configuration guide and best practices, see [Configuration Documentation](docs/CONFIGURATION.md).
+The [configuration guide](docs/CONFIGURATION.md) has every option.
 
 #### Explicit References
 
