@@ -229,6 +229,8 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
   each note is defined and used, a `Proven` backend names its proof, and each named test exists.
 - **Switched-off tests.** No test and no row carries `[Skip]`, `[Explicit]`, or `Skip = "..."`, and no method under
   `tests/` calls `Skip.Test` without a condition. A test that can run on one platform only calls it with the reason inside an `if`.
+- **Runtime tests.** `common_runtime_tests.json` names every test of the AWS integration project and no other. Its rows and
+  its scenario groups are checked by a complete run only.
 - **Published tests.** Every test of the latest stable release, and every helper that asserts for the tests, has the
   same name, all its argument rows and all its assertions, and no new way around them, or it has a line in
   `published-tests.txt`. A line holds the test of today with a fingerprint of what it and its new helpers check. A helper that

@@ -25,6 +25,7 @@ internal static class RepositoryCheck
             .. CommentResidueCheck.Find(files, inventory),
             .. FeatureTableCheck.Find(Single(files, FeatureTableCheck.Path), inventory),
             .. SwitchedOffTestsCheck.Find(inventory),
+            .. RuntimeTestsCheck.Find(Single(files, RuntimeTestsCheck.Path), inventory),
             .. PublishedTestsCheck.Find(release, inventory, publishedTests),
             .. PublishedTestsCheck.FindNewerRelease(publishedTests, (await ToolApp.GitAsync(root, "tag", "--list").ConfigureAwait(false)).Split('\n', StringSplitOptions.TrimEntries)),
             .. await FindInSnippetsAsync(root, files, cancellationToken).ConfigureAwait(false),
