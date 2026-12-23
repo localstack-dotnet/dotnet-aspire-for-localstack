@@ -1,6 +1,16 @@
 # LocalStack Configuration Guide
 
-This guide covers LocalStack configuration for Aspire AppHosts. The 13.x hosting integration no longer receives updates. See the [upgrade guide](UPGRADING.md) to migrate an existing AppHost. Declaring an enabled emulator [auto-wires the AWS resources](#what-auto-wiring-covers) and every workload that could reach AWS, each with one [connection style](#connection-styles).
+This guide is for the package `LocalStack.Aspire.Hosting`. It adds an AWS emulator, LocalStack or Floci, to an Aspire AppHost and points the AWS resources and
+[every program that could reach AWS](#what-auto-wiring-covers) at it. The [Azure package](#azure-emulators-preview) has a section of its own.
+
+Some words that come up often:
+
+- **LocalStack.Client** is our .NET library for apps that talk to LocalStack. You do not need it: an app that uses only the AWS SDK works too.
+- **A workload** is a project, a program or a container that the AppHost starts.
+- **An AWS local tool** is AWS's own Lambda test tool or API Gateway emulator, which `Aspire.Hosting.AWS` starts on your machine.
+- **`awsConfig`** in the examples is `var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUWest1);`.
+
+The 13.x versions get no updates any more. The [upgrade guide](UPGRADING.md) shows how to move.
 
 ## Quick Reference
 
@@ -24,7 +34,8 @@ Host-level LocalStack settings control whether the LocalStack resource is create
 `Aspire:Hosting:LocalStack:Enabled=false` or call `options.WithEnabled(false)` to turn
 it off. The returned resource then has `IsEnabled == false` and is not added to
 the model. No container or health check is registered, nothing is auto-wired, and
-`WithReference(localStack)` does nothing.
+`WithReference(localStack)` does nothing. **Your programs and AWS resources then use real
+AWS,** with the profile and the keys that they find.
 
 ### Canonical Configuration
 
@@ -143,7 +154,7 @@ they are declared in. No call on the resource is needed:
 | Imported CloudFormation stack (`AddAWSCloudFormationStack`) | The same client; the stack is read, not changed. |
 | CDK stack (`AddAWSCDKStack`) | The same client, a profileless AWS SDK configuration pinned to the emulator region, and the CDK bootstrap stack described below. |
 | Lambda SQS and DynamoDB Streams event-source pollers | Wait for the emulator and receive `AWS_ENDPOINT_URL` (plus the DynamoDB and DynamoDB Streams service endpoints for the Streams poller), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_REGION` and `AWS_DEFAULT_REGION` for the emulator, and `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`. |
-| Every project and executable, and containers with a signal | One [connection style](#connection-styles) each, chosen by [reach](#auto-wire-by-reach). |
+| Every project and executable, Lambda function projects included, and containers with a signal | One [connection style](#connection-styles) each, chosen by [reach](#auto-wire-by-reach). |
 | The Lambda test tool and the API Gateway emulator | Credentials, region, `AWS_EC2_METADATA_DISABLED=true`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`, no profile that the AppHost or its shell selects, and an empty `AWS_SESSION_TOKEN` when none is configured; no endpoint and no `LocalStack__` settings. They ignore `WithAwsConnectionStyle`. |
 | A workload with `WithReference(localStack)` | Waits for the emulator and shows the reference on the dashboard. A container is auto-wired by the reference. No connection string is added. |
 
@@ -209,7 +220,7 @@ A stack that brings files, for example a Lambda function with `Code.FromAsset` o
 `Asset` deploys, but the address in its output points to nothing.
 
 `Aspire.Hosting.AWS` 17.0.0 [does not upload the files](upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack).
-Until it does, upload them yourself between two stacks. The first stack owns the bucket, the AWS CLI uploads the file, and
+Until it does, upload them yourself between two stacks. You need the AWS CLI on your machine and a `function.zip` that you have built. The first stack owns the bucket, the AWS CLI uploads the file, and
 the stack with the function waits for that upload and reads the code from the bucket. The name `my-code` is enough for an
 emulator; for real AWS choose one that is unique in the world:
 
@@ -266,7 +277,7 @@ gets the emulator's container-network address and container port.
 | `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
 | `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
 | `AWS_EC2_METADATA_DISABLED` | `true` | `true` | `true` | `true` |
-| `AWS_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName` | On host processes, `AWS_PROFILE` is empty for .NET projects and Aspire's JavaScript apps; for every other program it is removed, or empty when the AppHost's environment has it; `AWS__Profile` and any present spelling of `AWS:Profile` or `AWS:AWSProfileName` are empty. On containers, every present spelling is removed | the same | the same | masked like host processes |
+| `AWS_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName` | no profile is selected, see [Profiles](#aws-sdk-style-notes) | the same | the same | the same |
 
 Every region setting the package writes, `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` and
 `LocalStack__Session__RegionName`, has the same value: the emulator region. `boto3` reads only `AWS_DEFAULT_REGION`. The
@@ -276,18 +287,12 @@ takes the S3 bucket location from `AWS_REGION` or the profile, not from the
 client, so a missing `AWS_REGION` would let an ambient region decide where
 buckets are created. The endpoint value is never empty.
 
-`AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` makes AWS SDKs ignore
-`AWS_ENDPOINT_URL` and call real AWS. The package writes `false` to every
-workload it auto-wires, unless the workload may choose and does. This overrides a value inherited from the AppHost
-environment and the `ignore_configured_endpoint_urls` field of an AWS profile, so
-a custom endpoint on a `Contained` workload also stays in force. A value that a
-`Contained` workload or an AWS local tool sets in the model is kept. A .NET client
-that uses `GetAWSOptions` also reads `AWS__IgnoreConfiguredEndpointUrls`. When a
-host process would inherit that name, in any case and with `:` or `__`, the package
-writes `false` to it too, or the workload's own choice when it may choose.
+`AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` makes AWS SDKs ignore `AWS_ENDPOINT_URL` and call real AWS. The package therefore writes `false`, also over
+a value from your shell or from an AWS profile. The same holds for `AWS__IgnoreConfiguredEndpointUrls`, which .NET clients read through `GetAWSOptions`. Only a
+`Contained` workload and an AWS local tool keep the value that you set on them.
 
 The package never writes `LocalStack__Config__UseLegacyPorts`; LocalStack.Client
-uses its own default, and the edge port setting carries the allocated port.
+uses its own default, and `LocalStack__Config__EdgePort` has the port of the emulator.
 
 ### One emulator in both setting families
 
@@ -310,8 +315,7 @@ the AppHost's environment and the developer's identity; containers inherit none.
   JavaScript, Python, Go, Java and Rust app resources. The package adds no wait
   and no dashboard relationship, so such a workload starts even while the
   emulator is unhealthy.
-  Aspire's hidden docked-terminal host is auto-wired as a host process; an AWS CLI
-  running in an attached host shell uses that shell's emulator settings, except
+  This includes a terminal that you open in the dashboard: the AWS CLI in it uses the emulator, except
   [with `AWS_PROFILE` in the AppHost's shell](#python-or-the-aws-cli-stops-with-the-config-profile--could-not-be-found).
 - **A container** is auto-wired only on a signal: `WithReference(localStack)`,
   `WithAwsConnectionStyle(...)`, `WithReference(awsConfig)`, a reference to a
@@ -368,9 +372,11 @@ that workload's start when one of them conflicts:
 - on `LocalStackClient` and `AwsSdk`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true`,
   or its .NET configuration form `AWS__IgnoreConfiguredEndpointUrls=true`.
 
-The error names the resource and the setting, never the value. Remove the setting. If the workload has to keep it, call
-`WithAwsConnectionStyle(AwsConnectionStyle.Contained)`: the workload keeps its own endpoint and gets no address of the emulator. A workload that is
-already `Contained` and an AWS local tool have only the first way.
+The error names the resource and the setting, never the value.
+
+- **A key:** remove it. No connection style keeps keys of the workload.
+- **An endpoint:** remove it, or call `WithAwsConnectionStyle(AwsConnectionStyle.Contained)`. The workload then keeps its endpoint and gets no address of the
+  emulator. An AWS local tool has no connection style, so there you can only remove the setting.
 
 These settings are no conflict:
 
@@ -388,7 +394,7 @@ can overwrite the settings of the package.
 These apply to plain AWS SDK code in a workload that receives `AWS_ENDPOINT_URL`:
 every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
 
-- **Signing.** A custom endpoint needs `AWSSDK.Core` 4.0.102.6 or later to sign
+- **Signing.** A custom endpoint needs `AWSSDK.Core` 4.0.100.5 or later to sign
   for the configured region; see
   [Upstream Watch](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1).
 - **S3 addressing.** An emulator endpoint has no per-bucket host names. Set
@@ -422,11 +428,8 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
 - **Service-specific endpoints.** The package relies on the global
   `AWS_ENDPOINT_URL`. The only service-specific keys it writes are
   `AWS_ENDPOINT_URL_DYNAMODB` and `AWS_ENDPOINT_URL_DYNAMODB_STREAMS`, for the
-  DynamoDB Streams poller, next to the global key. The AWS SDK for .NET builds
-  `AWS_ENDPOINT_URL_<service>` names with culture-sensitive case conversion:
-  under the `tr-TR` or `az` culture a service id with a lowercase `i`, such as
-  `Kinesis`, yields a dotted capital `İ`, and the SDK silently does not read your
-  `AWS_ENDPOINT_URL_KINESIS`. The global key is not affected.
+  DynamoDB Streams poller, next to the global key. On a machine with Turkish settings, `AWSSDK.Core`
+  before 4.1.1.3 does not find a key with an `i` in the service name, such as `AWS_ENDPOINT_URL_KINESIS`, and says nothing.
 
 ### Python or the AWS CLI stops with "The config profile () could not be found"
 
@@ -484,12 +487,15 @@ to real AWS. When it finds one, the workload does not start: it ends in `FailedT
 
 | Where | What is rejected |
 | --- | --- |
-| A container that is not auto-wired | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE`, `AWS__Profile` and `AWS__AWSProfileName`, even with an empty value. Also a mounted `.aws` folder and a volume named `.aws`. |
+| A container that is not auto-wired | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE`, `AWS__Profile` and `AWS__AWSProfileName`, even with an empty value. Also a mounted `.aws` folder and a volume named `.aws`: these stop the AppHost. |
 | Every workload | An address of real AWS (`amazonaws.com`, `amazonaws.com.cn`, `api.aws`) in `AWS_ENDPOINT_URL`, `AWS_ENDPOINT_URL_<SERVICE>` or `AWS__ServiceURL`. |
-| A program on your machine | The same addresses, when it would inherit them from the shell of the AppHost. `WithEnvironment(name, "")` with a literal `""` clears one. |
+| A program on your machine | The same addresses, when it would inherit them from the shell of the AppHost. Unset the variable there. |
 
 `AWS__ServiceURL` is the address that `GetAWSOptions` gives a .NET client, and it wins over `AWS_ENDPOINT_URL`. The package leaves it alone when it is
 not an address of real AWS.
+
+If you cannot unset a variable in the shell, `WithEnvironment(name, "")` with a literal `""` clears `AWS__ServiceURL`, and on `AwsSdk` and `Contained` also
+an `AWS_ENDPOINT_URL_<SERVICE>`. On `LocalStackClient`, an empty endpoint is a [conflict](#conflicting-settings-stop-the-workload).
 
 The package cannot see everything. These stay your responsibility:
 
@@ -537,15 +543,15 @@ exists wins:
 
    The parameter has to be secret. If it has no value, the package does not look in the other places.
 
-2. **`LOCALSTACK_AUTH_TOKEN` in the configuration of the AppHost,** for example as an environment variable or in the user secrets. The package makes a
-   secret parameter named `<emulator name>-auth-token` from it. If your AppHost has a resource with that name already, the start fails; use
+2. **`LOCALSTACK_AUTH_TOKEN` in the configuration of the AppHost.** The user secrets are the best place. An environment variable works too, but then every
+   program that the AppHost starts inherits the token. The package makes a secret parameter named `<emulator name>-auth-token` from it. If your AppHost has a resource with that name already, the start fails; use
    `WithAuthToken` then.
 3. **`WithEnvironment("LOCALSTACK_AUTH_TOKEN", ...)` on the emulator.** It counts only when the first two are missing. Otherwise the package
    replaces it and writes a warning to the emulator's log at each start.
 
 Set the token while you build the AppHost. A handler of an Aspire event can be too late.
 
-**Without a token,** the package does not create the container. The emulator ends in `FailedToStart`, and its log names `LOCALSTACK_AUTH_TOKEN` and
+**Without a token,** the package does not create the container. The emulator ends in `FailedToStart`, and its log in the dashboard names `LOCALSTACK_AUTH_TOKEN` and
 lists your options. The AppHost keeps running. An empty value counts as missing. The package does not test the token itself; LocalStack does that when
 the container starts.
 
@@ -570,10 +576,13 @@ services changes nothing.
   `WithEagerServices`, all of these work.
 - **A service that this version does not have is refused before the start,** for example `ApiGatewayV2` on the legacy image. On Floci this also
   holds for `Sts`, `Signin` and `Ec2InstanceConnect`: they work, but Floci does not report their state.
-- **On LocalStack, do not set `SERVICES` or `EAGER_SERVICE_LOADING` yourself.** The package writes both, and the start fails with a conflict.
+- **On LocalStack, name every service that you use. The others are switched off,** except what a named one needs itself. A CloudFormation or CDK stack needs
+  `CloudFormation` in the list, and the services of its resources too. `WithEnvironment("STRICT_SERVICE_LOADING", "0")` leaves the others on (tried on LocalStack
+  4.14.0).
 - **On Floci, nothing is switched on or off.** The call only adds the condition for the health.
-- **It is no list of the only allowed services.** LocalStack can start others that these need. `running` also does not promise that your LocalStack
-  plan includes the service.
+- **On LocalStack, do not set `SERVICES` or `EAGER_SERVICE_LOADING` yourself.** The package writes both. The emulator then fails to start with a message about this
+  conflict. In the two cases at the top of this list, the whole AppHost stops.
+- `running` does not promise that your LocalStack plan includes the service.
 
 To see the state of each service, open `/_localstack/health` on the emulator, or `/_floci/health` on Floci.
 
@@ -617,12 +626,12 @@ No setting for saving and loading that we tried changed this. That is why the pa
 [Upstream Watch](upstream-watch.md#live-localstack-does-not-return-s3-object-bytes-after-a-graceful-container-replacement) has the details, and
 LocalStack describes the setting in [its own documentation](https://docs.localstack.cloud/aws/capabilities/state-management/persistence/).
 
-The safe way on both emulators is to create your test data at the start. See [startup initialization](#startup-initialization).
+The safe way is to create your test data at the start. See [startup initialization](#startup-initialization), which is tested on LocalStack.
 
 ## Port Configuration
 
-Aspire chooses a free port on your machine, also for a persistent container. It writes the port into the user secrets of the AppHost and uses it again
-in the next run. If it cannot save the port, it warns, and the container can be created again at the next start.
+Aspire chooses a free port on your machine. For a [persistent](#container-lifetime) container, it writes the port into the user secrets of the AppHost and uses it
+again in the next run. If it cannot save the port, it warns, and the container can be created again at the next start.
 
 Set a fixed port when a tool outside of the AppHost has to find the emulator:
 
@@ -638,15 +647,21 @@ reuse off.
 ## Advertised Addresses
 
 An emulator puts its own address into some answers, for example into the `QueueUrl` of an SQS queue. An app that sends a request to such a URL needs an
-address that works from where it runs. An app that uses the AWS SDK with the settings of the package is not affected: its requests go to the address that it got
-from the package.
+address that works from where it runs. The AWS SDK for .NET and `boto3` send to the address that they got from the package, whatever the URL says.
+
+**The SQS client of the JavaScript SDK is different.** It sends to the host in the `QueueUrl`, unless its address is set in code. Set `endpoint` or
+`useQueueUrlAsEndpoint: false` when you create the client:
+
+```js
+new SQSClient({ endpoint: process.env.AWS_ENDPOINT_URL });
+```
 
 **LocalStack** builds a `QueueUrl` from the request, so a program on your machine and a container each get an address that works for them. The package sets
 `SQS_ENDPOINT_STRATEGY=dynamic` for that; `WithEnvironment("SQS_ENDPOINT_STRATEGY", "standard")` changes it. Other URLs, such as those with the bucket in the
 host name, contain `localhost.localstack.cloud:4566`. They may not work outside of the emulator's container.
 
 **Floci** has [one address for all callers](upstream-watch.md#live-floci-advertises-one-base-url). The package sets it to the address on your machine. A
-container that follows a returned URL cannot reach it. When only containers follow such URLs, give Floci its address in the container network:
+container that follows a returned URL cannot reach it, and neither can the JavaScript SQS client in a container without the setting above. When only containers follow such URLs, give Floci its address in the container network:
 
 ```csharp
 floci.WithEnvironment("FLOCI_BASE_URL", floci.GetEndpoint("http"));
@@ -666,7 +681,7 @@ builder.AddLocalStack()
 ```
 
 Without them, the image is `docker.io/localstack/localstack` in the [version of the package](#runtime-selection-and-container-activation). Docker or
-Podman on your machine does the login, so log in to the registry before you start the AppHost.
+Podman on your machine does the login, so log in to the registry before you start the AppHost. `WithEagerServices` does not work with another image.
 
 ## Logging
 
@@ -684,8 +699,10 @@ localStack.WithLogLevel(LogLevel.Debug);
 | `Critical` | error at the call | `FATAL` |
 | `None` | error at the call | `OFF` |
 
+In a TypeScript AppHost, write `withLogLevel(LogLevel.Debug)`, and in Go `WithLogLevel(LogLevelDebug)`.
+
 LocalStack has two more settings. `WithEnvironment("LS_LOG", "trace-internal")` shows its internal calls. `WithEnvironment("DEBUG", "1")` asks for more
-output, but `LS_LOG` wins over it. See the [LocalStack documentation](https://docs.localstack.cloud/aws/capabilities/config/logging/).
+output. `WithLogLevel` wins over it, so use one of them. See the [LocalStack documentation](https://docs.localstack.cloud/aws/capabilities/config/logging/).
 
 ## Docker Socket Access
 
@@ -700,14 +717,14 @@ package never does it by itself. The [Lambda examples of the playground](../play
 
 ## Other Settings of the Emulator
 
-`WithEnvironment` passes any [setting of LocalStack](https://docs.localstack.cloud/aws/capabilities/config/configuration/) to the container. Three
-settings have a method of their own: `WithAuthToken` for the token, and `WithEagerServices` for `SERVICES` and `EAGER_SERVICE_LOADING`.
+`WithEnvironment` passes any [setting of LocalStack](https://docs.localstack.cloud/aws/capabilities/config/configuration/) to the container. Use the
+method instead where there is one: `WithAuthToken`, `WithEagerServices`, `WithLogLevel` and `WithDockerSocket`.
 `LOCALSTACK_API_KEY` does not activate LocalStack any more; use the [token](#where-to-put-the-activation-token).
 
 ## Azure Emulators (Preview)
 
-The package `LocalStack.Aspire.Hosting.Azure` runs the resources of `Aspire.Hosting.Azure` on an emulator. Your apps keep their code. It does not need the
-AWS package.
+The package `LocalStack.Aspire.Hosting.Azure` runs resources of `Aspire.Hosting.Azure` on an emulator. Your apps keep their code. It does not need the
+AWS package. So far, **we have deployed only Azure Storage**. Other resources are not blocked, but not tried.
 
 - `AddFlociForAzure` is the one to start with: an app can sign in, write and read.
 - `AddLocalStackForAzure` can deploy, but [an app cannot sign in yet](#what-works-on-localstack-azure-today). It needs an activation token, in one of the
@@ -745,6 +762,9 @@ An app gets the settings of the emulator when it has a reference: to an Azure re
 emulator itself with `WithReference(floci)`. `WaitFor` alone is not enough. A resource that you use only inside a `WithEnvironment(context => ...)` or
 `WithArgs(context => ...)` callback is not seen either; add `WithReference(floci)` then.
 
+**An app without such a reference is not changed and not checked. It keeps your real Azure login and can reach real Azure.** This is different from AWS, where every
+program on your machine gets the settings of the emulator.
+
 On Floci, `DefaultAzureCredential` signs in with a managed identity of the emulator. The package hides the `AZURE_*` identity of your machine from the app.
 
 ### Deployments run on your machine
@@ -754,8 +774,8 @@ Aspire deploys your Azure resources to the emulator, with its own provisioning. 
 - **You need the Bicep compiler:** `bicep` on the `PATH`, or an Azure CLI in which Bicep is already installed. The package does not install it.
 - **Every start deploys again.** The package keeps the state of the deployment in memory. It neither reads nor changes the Azure deployment state in your
   user secrets.
-- **When a deployment fails, the AppHost stops** with exit code 1. The log names the resource and the reason. This also happens when the emulator returns an
-  address that is not on your machine.
+- **When a deployment fails, the AppHost stops** with exit code 1. The log names the resource and the reason. This also happens when an
+  output of the deployment contains a public Azure address that the package cannot translate. It can do that for Storage only.
 - On Floci, the health checks of `AddBlobs` and `AddQueues` ask the emulator, not Azure. On LocalStack they always report unhealthy.
 
 ### Certificates on Floci Azure
@@ -765,10 +785,10 @@ machine or your user.
 
 | Where the app runs | Does it trust Floci? |
 | --- | --- |
-| On Linux | Yes. |
-| In a container | Yes. The package mounts the certificate and sets `SSL_CERT_FILE`. If you had set it, a warning says that it was replaced. |
-| A .NET app on Windows or macOS | No. A warning at the start says so. |
-| Another program on Windows or macOS | It gets the same settings as on Linux. We have not tried it. |
+| A .NET app on Linux | Yes. |
+| A .NET app in a container | Yes. The package mounts the certificate and sets `SSL_CERT_FILE`. If you had set it, a warning says that it was replaced. |
+| A .NET app on Windows or macOS | No. A warning at the start says so. Nothing we have tested helps there yet; the container is worth a try. |
+| An app in another language | Not tried. It gets the certificate through `SSL_CERT_FILE` or `SSL_CERT_DIR`. Node and Java do not read these two. Aspire's own methods, such as `AddNodeApp`, set what those need. |
 
 **After a restart of Floci,** its resources are gone and the certificate is new. Run the **Reprovision** command on the Azure resources in the dashboard, then
 restart the apps.
@@ -815,31 +835,25 @@ does not use a Visual Studio login, and does not ask the machine's managed ident
 If your workload has its own local identity endpoint, set `AZURE_TOKEN_CREDENTIALS=ManagedIdentityCredential` together with
 `IDENTITY_ENDPOINT` and `IDENTITY_HEADER`. With only one of the last two, the client would ask the machine for its real
 identity, so the workload is rejected. It is also rejected when you set `AZURE_TOKEN_CREDENTIALS` to
-`EnvironmentCredential` yourself.
+`EnvironmentCredential` yourself, and when your shell has it with a value that leads to a real login, such as `dev`, `prod` or
+`AzureCliCredential`. Unset it in the shell then.
 
 This needs `Azure.Identity` 1.15 or later; older versions do not know this value. It does not cover code that creates
 one specific credential itself, such as `new AzureCliCredential()`.
 
 ### What the Azure identity sentinel can read
 
-The sentinel checks a workload's settings when Aspire collects them. It stops the workload when it finds a public Azure
-address in `ConnectionStrings__*`, `Aspire__Azure__*` or `IDENTITY_ENDPOINT`. A public address under any other key is not
-found.
+Before an app with settings from the package starts, the package looks for public Azure addresses in `ConnectionStrings__*`, `Aspire__Azure__*` and
+`IDENTITY_ENDPOINT`, and stops the app when it finds one. It knows the addresses of Storage, Service Bus, Key Vault, App Configuration, Cosmos DB, Azure Resource
+Manager and the Microsoft sign-in, and the address that gives an Azure machine its identity. A Storage connection string with an account name and no address
+counts too, because the client then uses the public one.
 
-It knows the public addresses of Storage, Service Bus, Key Vault, App Configuration, Cosmos DB, Azure Resource Manager
-and the Microsoft sign-in services in the public Azure cloud. Addresses of other services, such as Azure SQL or Azure
-OpenAI, and of the national clouds are not checked. It finds them as a URL, as a host name, and in every part of a
-connection string, such as `EndpointSuffix=core.windows.net`. It also knows the metadata address that gives an Azure
-machine its real identity. A Storage connection string with an account name and no endpoint is rejected too, because
-the client then uses `core.windows.net`. When a connection string has an endpoint for only one Storage service, such as
-queues, a client for another service still uses the public address. The sentinel does not find this case.
+**It does not find:**
 
-It reads plain strings, `Uri` values, parameters and connection strings whose value is already known, and the fixed text
-of a `ReferenceExpression`.
-
-It never waits for a value. A deployment output, an endpoint, a parameter that you still have to enter, a conditional
-expression and any other value that Aspire computes later are not checked. Deployment outputs are validated separately,
-before Aspire publishes them.
+- an address under another name, of another service such as Azure SQL or Azure OpenAI, or in a national cloud;
+- a value that is known only later, such as a deployment output, an endpoint or a parameter that you still have to enter. Deployment outputs have
+  [a check of their own](#deployments-run-on-your-machine);
+- a connection string that names the address of one Storage service, for example queues, when the app then uses another one.
 
 A credential setting is stricter. `AZURE_TOKEN_CREDENTIALS` must be a plain string. A parameter or an expression in
 `AZURE_CLIENT_SECRET` or another `AZURE_*` identity key is rejected like a plain value. On Floci Azure the package
@@ -893,7 +907,7 @@ if (localStack.Resource.IsEnabled && builder.ExecutionContext.IsRunMode)
 
 - The program gets the emulator's settings like every .NET project. A container needs `WithReference(localStack)` for that.
 - The apps start only when it ends with exit code 0. Otherwise they end in `FailedToStart`, and their log names the program and its exit code.
-- With a new container, the program runs again at the next start of the AppHost.
+- The program runs at every start of the AppHost, also when a persistent container still has the data. It has to cope with that.
 
 ### Guarding Seeders When Emulation Is Off or Publishing
 
@@ -907,22 +921,9 @@ routes. The [upgrade guide](UPGRADING.md#startup-initialization-callbacks) shows
 
 ## Troubleshooting
 
-### Environment Variable Conflicts
+### Cannot set 'SERVICES' when using WithEagerServices
 
-If startup reports an environment variable conflict:
-
-```text
-InvalidOperationException: Cannot set 'SERVICES' when using WithEagerServices. This environment variable is managed automatically.
-```
-
-The message names `SERVICES` or `EAGER_SERVICE_LOADING`, whichever was set with
-`WithEnvironment`.
-
-**Solution:** Pass `AwsEmulatorService` values to `WithEagerServices` instead of setting those variables:
-
-```csharp
-localStack.WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3);
-```
+Remove `SERVICES` or `EAGER_SERVICE_LOADING` from `WithEnvironment`. [`WithEagerServices`](#service-loading-strategy) writes both.
 
 ### A Workload Fails With a Connection Style Conflict
 
@@ -933,15 +934,12 @@ Resource 'worker' sets 'AWS_ACCESS_KEY_ID', which holds a credential that differ
 Resource 'worker' sets 'AWS_ENDPOINT_URL', which points at an endpoint other than the emulator.
 ```
 
-remove the setting from the workload, or select `Contained` with
-`WithAwsConnectionStyle(AwsConnectionStyle.Contained)`. See
+remove the setting. An endpoint, but not a key, can stay when you select `Contained`. See
 [conflicting settings](#conflicting-settings-stop-the-workload).
 
 ### The Identity Sentinel Rejects AWS Settings
 
-The environment-setting cases below leave the workload in `FailedToStart` when
-detected during resource startup. An [early environment gather](#what-the-guarantee-covers)
-throws instead and can abort AppHost startup.
+The identity sentinel is the check that [keeps settings for real AWS out](#what-the-guarantee-covers).
 
 - **A container outside auto-wiring sets a credential or profile key.**
   Remove the key. If the container uses AWS
@@ -954,8 +952,7 @@ throws instead and can abort AppHost startup.
 - **A workload sets an endpoint on a real AWS host.** Remove the setting so its
   connection style can supply the endpoint, or point the service at a local
   endpoint. To run against real AWS, disable the emulator for the AppHost.
-- **A host process inherits a real AWS endpoint.** Unset the named key in the
-  AppHost environment or set the key in the AppHost model.
+- **A program inherits a real AWS endpoint.** Unset the variable in the shell that starts the AppHost.
 
 ### Container Health Checks Fail
 
@@ -964,12 +961,12 @@ If health checks fail after container starts:
 1. **Enable verbose logging:**
 
    ```csharp
-   localStack.WithEnvironment("DEBUG", "1").WithLogLevel(LogLevel.Debug);
+   localStack.WithLogLevel(LogLevel.Debug);
    ```
 
 2. **Check Aspire Dashboard:** Health check details name failing services and ready-stage scripts.
 
-3. **Review `WithEagerServices`:** The check requires every requested service to report `running`. Backend-enabled services can also include dependencies; this is not an exact cross-image allow-list. Correct the required list to match the workload rather than hiding a service failure merely to obtain a green check.
+3. **Review `WithEagerServices`:** The check requires every requested service to report `running`. On LocalStack, a service that is missing in the list is switched off.
 
 4. **Inspect `/_localstack/init/ready`:** Even without eager services, `WaitFor(localstack)` waits for init completion and successful scripts. Check `completed` and each script's state; see [Startup Initialization](#startup-initialization).
 

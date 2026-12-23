@@ -418,7 +418,7 @@ dotnet tools/localstack-tool.cs -- validate-runtime artifacts/runtime/current ar
 - Each run writes `profile-run.json` with the revision, whether the source was clean, and the hashes of its results. `validate-runtime` accepts a pair only when
   both runs passed completely, on the same clean revision and configuration, with the same tests, and with files that match the hashes. The hashes prove that one
   folder is consistent. They do not prove who wrote it.
-- A canceled run, a run with local changes, and a run without a credential never count as evidence for a release.
+- A canceled run and a run with local changes never count as evidence for a release. A `current` run without a token does not start; a `legacy` run needs none.
 - With a token, every report is masked and then checked for the token before it leaves the private folder of the run. If the tool cannot read a report safely, the
   run fails.
 
