@@ -210,7 +210,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 74 | The dashboard shows the vendor, version, activation, addresses and required services of the emulator | Proven | Proven | Partly [75] | Proven | LocalStack AWS: `EmulatorDetailsTests.A_Ready_Emulator_Shows_What_It_Is_Even_When_It_Does_Not_Describe_Itself`, `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container`; Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
 | 75 | Commands list resources, look at messages without taking them, and send, upload or invoke | Planned | Planned | Planned | Planned | None |
 | 76 | Commands that delete data exist only in the dashboard and ask for a confirmation | Planned | Planned | Planned | Planned | None |
-| 77 | The command line and AI agents use the same commands; an agent writes only when the developer allows it | Planned | Planned | Planned | Planned | None |
+| 77 | The command line and AI agents use the same commands, also those that write; neither can delete | Planned | Planned | Planned | Planned | None |
 | 78 | A link opens the vendor's own management page for exactly this emulator | Planned | Partly [76] | Planned | Planned | Floci AWS: `FlociDashboardTests.Floci_Page_Shows_What_The_Shell_Created_And_Agents_Can_Only_Read` |
 | 79 | A local shell has the emulator's settings and no real login | Partly [77] | Partly [77] | Planned | Planned | Floci AWS: `FlociDashboardTests.Floci_Page_Shows_What_The_Shell_Created_And_Agents_Can_Only_Read` |
 

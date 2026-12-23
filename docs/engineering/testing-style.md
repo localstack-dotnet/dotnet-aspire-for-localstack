@@ -149,13 +149,13 @@ expected outcomes. Include mixed AWS local tools and a cloud emulator, and coexi
 AWS and Azure emulators in one AppHost. Record the selected combinations in the design and
 document supported behavior when it ships. See [documentation ownership](documentation.md).
 
-- For each allowed combination, run at least one end-to-end AppHost scenario that exercises
-  both sides. Check routing, identities, and isolation at the actual callers, including any
-  ordering or readiness guarantee the design makes.
-- For each forbidden combination, assert the actionable rejection before starting the
-  application. Use recording boundaries or an equivalent guard to prove no provisioning
-  attempt or cloud call occurred. Keep network access local for both positive and negative
-  scenarios.
+- Test a combination when it can show a defect that no other test catches. Name that defect. Do not start every allowed combination,
+  and do not repeat a rejection for each pair that the same rule refuses.
+- A test of an allowed combination starts the AppHost and exercises both sides. Check routing, identities, and isolation at the
+  actual callers, including any ordering or readiness guarantee the design makes.
+- A test of a forbidden combination asserts the actionable rejection before the application starts, and that no provisioning
+  attempt or cloud call occurred.
+- Keep network access local for both.
 
 Check the executed totals and identities for the selected frameworks, runtime profiles, and
 backend cases. A skip or an empty run leaves that case unverified. See

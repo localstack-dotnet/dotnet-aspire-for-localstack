@@ -13,4 +13,4 @@ Terms follow the [glossary](../../GLOSSARY.md).
 | [0005](0005-one-connection-style-per-workload.md) | Each auto-wired AWS workload has one AWS connection style |
 | [0006](0006-auto-wire-by-reach-inspect-everything.md) | Auto-wire by reach and inspect every workload |
 | [0007](0007-emulators-are-endpoint-resources.md) | Cloud emulators are endpoint resources, not connection strings |
-| [0008](0008-emulator-inventory-and-command-access.md) | Group emulator resources by service and limit commands by caller |
+| [0008](0008-emulator-inventory-and-command-access.md) | Group emulator resources by service and delete only from the dashboard |
