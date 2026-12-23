@@ -12,7 +12,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 - `Partly [n]`: only a part works, or the capability exists without enough proof. Note `n` below the table says what is missing.
 - `Planned`: the 17.0 plan includes it, and nothing has shown it yet.
 - `Not offered [n]`: 17.0 does not have it. Note `n` says why. Only the maintainer decides this state; the note says so while a decision is still open.
-- The proof names the backend and then its tests as `Class.Method`. `check-export` and `verify-consumer` are commands of `tools/localstack-tool.cs` that CI runs. A proof on a `Partly` or `Not offered` state covers only the part that exists.
+- The proof names the backend and then its tests as `Class.Method`. `check-export`, `check-apphosts` and `verify-consumer` are commands of `tools/localstack-tool.cs` that CI runs. A proof on a `Partly` or `Not offered` state covers only the part that exists.
 - CI runs the tests with containers on Linux only, on both target frameworks. LocalStack AWS runs them on the older image and on the current one.
 - A pull request runs the older LocalStack image and Floci. The current LocalStack image and `verify-consumer` run on pushes to the integration branch and on manual runs.
 - The change that adds, breaks or proves a capability, or removes its proof, updates its row.
@@ -223,8 +223,8 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | # | Capability | LocalStack AWS | Floci AWS | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
 | 80 | An AppHost in TypeScript or Go can declare the emulator with the same options and methods as in C# | Proven | Proven | Planned | Planned | LocalStack AWS: `check-export`, `LocalStackAtsExportTests.Options_Dto_Properties_Are_All_Nullable_Init_Only_And_Match_Hosting_Options`, `LocalStackAtsExportTests.TryWithReference_Accepts_WaitCapable_Workload_And_Dispatches_Through_Core_Polyglot_WithReference`; Floci AWS: `check-export`, `LocalStackAtsExportTests.Floci_Options_Override_Only_Supplied_Values_And_Match_The_CSharp_Callback`, `LocalStackAtsExportTests.Floci_Uses_Core_WithReference_Dispatch_Only_When_Enabled` |
-| 81 | A TypeScript AppHost runs, and its app reaches the emulator like in C# | Planned | Planned | Planned | Planned | None |
-| 82 | A Go AppHost runs, and its app reaches the emulator like in C# | Planned | Planned | Planned | Planned | None |
+| 81 | A TypeScript AppHost runs, and its app reaches the emulator like in C# | Proven | Proven | Planned | Planned | LocalStack AWS, Floci AWS: `check-apphosts` |
+| 82 | A Go AppHost runs, and its app reaches the emulator like in C# | Proven | Proven | Planned | Planned | LocalStack AWS, Floci AWS: `check-apphosts` |
 | 83 | An AppHost in TypeScript or Go can declare the cloud's resources, such as a CloudFormation template or Azure Storage, and deploy them to the emulator | Planned | Planned | Planned | Planned | None |
 
 ## Publish

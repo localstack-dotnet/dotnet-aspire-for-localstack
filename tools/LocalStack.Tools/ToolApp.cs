@@ -52,6 +52,7 @@ public static class ToolApp
                 ["check-cdk-template"] => await CheckCdkTemplateAsync(root, cancellation.Token).ConfigureAwait(false),
                 ["check-azure-package", var output] => await PackageVerification.CheckAzureAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["check-export", var output] => await ExportContractVerification.RunAsync(root, output, cancellation.Token).ConfigureAwait(false),
+                ["check-apphosts", var output] => await AppHostVerification.RunAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["check-image-drift"] => await CheckImageDriftAsync(cancellation.Token).ConfigureAwait(false),
                 ["package-version", var gitRef, var defaultBranch, var run, var output] =>
                     await PackageBuildVersion.WriteAsync(root, gitRef, defaultBranch, run, output, cancellation.Token).ConfigureAwait(false),
@@ -75,6 +76,7 @@ public static class ToolApp
                       check-cdk-template
                       check-azure-package <output>
                       check-export <output>
+                      check-apphosts <output>
                       check-image-drift
                       package-version <git-ref> <default-branch> <run-number> <output-file>
                       run-runtime <current|legacy> <output-root> [<framework>]

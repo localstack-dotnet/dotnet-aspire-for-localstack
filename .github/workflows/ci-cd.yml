@@ -180,6 +180,10 @@ jobs:
         if: runner.os == 'Linux'
         run: dotnet tools/localstack-tool.cs -- run-azure-floci "$BASE_TEST_RESULTS_DIR/azure-floci"
 
+      - name: "Run the TypeScript and Go AppHosts"
+        if: runner.os == 'Linux'
+        run: dotnet tools/localstack-tool.cs -- check-apphosts "$BASE_TEST_RESULTS_DIR/apphosts"
+
       - name: "Upload Test Artifacts"
         uses: actions/upload-artifact@v7
         if: always()

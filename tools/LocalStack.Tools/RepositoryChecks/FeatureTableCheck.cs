@@ -9,7 +9,7 @@ namespace LocalStack.Tools.RepositoryChecks;
 internal static partial class FeatureTableCheck
 {
     internal const string Path = "docs/feature-table.md";
-    private static readonly string[] CommandProofs = ["check-export", "verify-consumer"];
+    private static readonly string[] CommandProofs = ["check-export", "check-apphosts", "verify-consumer"];
 
     internal static IEnumerable<Finding> Find(RepositoryFile table, TestInventory inventory)
     {

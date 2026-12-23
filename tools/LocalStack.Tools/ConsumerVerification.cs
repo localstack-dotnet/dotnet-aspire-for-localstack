@@ -222,6 +222,14 @@ internal static class ConsumerVerification
     internal static async Task<ProcessStartInfo> CreateCandidateRestoreAsync(
         string directory, string feed, string packages, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
+        var configPath = await WriteCandidateSourcesAsync(directory, feed, cancellationToken).ConfigureAwait(false);
+        var info = ProcessRunner.Create("dotnet", directory, ["restore", .. arguments, "--configfile", configPath]);
+        info.Environment["NUGET_PACKAGES"] = packages;
+        return info;
+    }
+
+    internal static async Task<string> WriteCandidateSourcesAsync(string directory, string feed, CancellationToken cancellationToken)
+    {
         var configPath = Path.Combine(directory, "NuGet.Config");
         var config = new XDocument(
             new XElement("configuration",
@@ -230,10 +238,7 @@ internal static class ConsumerVerification
                     new XElement("add", new XAttribute("key", "candidate"), new XAttribute("value", feed)),
                     new XElement("add", new XAttribute("key", "nuget.org"), new XAttribute("value", "https://api.nuget.org/v3/index.json")))));
         await File.WriteAllTextAsync(configPath, config.ToString(), cancellationToken).ConfigureAwait(false);
-
-        var info = ProcessRunner.Create("dotnet", directory, ["restore", .. arguments, "--configfile", configPath]);
-        info.Environment["NUGET_PACKAGES"] = packages;
-        return info;
+        return configPath;
     }
 
     private static async Task<string> ReadPackageVersionAsync(string packagesPropsPath, string packageId, CancellationToken cancellationToken)
