@@ -26,5 +26,8 @@ internal interface IAwsEmulatorBackend : IResourceWithEndpoints, IResourceWithWa
     /// <summary>Lists what is inside the emulator, in its region.</summary>
     public Task<ImmutableArray<ServiceInventory>> ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken);
 
+    /// <summary>Reads the answer of <c>/_aws/sqs/messages</c>. Both emulators have this address, each with a form of its own.</summary>
+    public ImmutableArray<QueueMessage> ReadMessages(string answer);
+
     public void ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent);
 }

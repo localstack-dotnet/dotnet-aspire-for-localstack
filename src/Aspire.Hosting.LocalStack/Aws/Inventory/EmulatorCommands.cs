@@ -1,0 +1,197 @@
+using System.Text;
+using System.Text.Json;
+using Aspire.Hosting.ApplicationModel;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+
+namespace Aspire.Hosting.LocalStack.Aws.Inventory;
+
+/// <summary>
+/// What a person or an agent can do with the resources of a row. The content of a message, an object or a result belongs to the
+/// developer: it goes into the data of the answer. Aspire writes the message of a failed command into the log.
+/// </summary>
+internal static class EmulatorCommands
+{
+    private const int MaxMessages = 20;
+    private const int MaxShownLength = 10_000;
+
+    /// <summary>The largest SQS message. Without a limit of ours, Aspire takes 8,000 characters.</summary>
+    private const int MaxInputLength = 1_048_576;
+
+    internal static void AddTo(IResourceBuilder<EmulatorServiceRow> row)
+    {
+        switch (row.Resource.Service.Key)
+        {
+            case "sqs":
+                Add(row, "look-at-messages", "Look at messages", $"Shows up to {MaxMessages} messages of a queue. Looking does not take them.", "MailRead", [], LookAtMessagesAsync);
+                Add(row, "send-message", "Send a message", "Sends a text to a queue.", "MailAdd", [Text("message", "Message", required: true)], SendMessageAsync);
+                break;
+            case "s3":
+                Add(row, "upload", "Upload", "Stores a text as an object in a bucket. A file can be chosen only in the dashboard; for a picture from the command line, use 'aws s3 cp'.", "ArrowUpload",
+                    [new InteractionInput { Name = "file", Label = "File", InputType = InputType.File }, Text("text", "Or a text"), Text("name", "Name", placeholder: "The name of the file")], UploadAsync);
+                break;
+            case "lambda":
+                Add(row, "invoke", "Invoke", "Runs a function that is in the emulator and shows its result. A Lambda project of the AppHost has its own test tool.", "Play",
+                    [Text("payload", "Payload", placeholder: "{}")], InvokeAsync);
+                break;
+        }
+    }
+
+    private static InteractionInput Text(string name, string label, bool required = false, string? placeholder = null) =>
+        new() { Name = name, Label = label, InputType = InputType.Text, Required = required, Placeholder = placeholder, MaxLength = MaxInputLength };
+
+    /// <summary>Adds a command whose first input is one of the resources of the row.</summary>
+    private static void Add(IResourceBuilder<EmulatorServiceRow> row, string name, string displayName, string description, string icon, InteractionInput[] inputs, Func<Call, Task<ExecuteCommandResult>> run)
+    {
+        var (service, emulator) = (row.Resource.Service, row.Resource.Parent);
+        row.WithCommand(name, displayName, async context =>
+        {
+            try
+            {
+                using var client = EmulatorInventory.Connect(emulator, context.Services.GetRequiredService<IHttpClientFactory>());
+                client.Timeout = Timeout.InfiniteTimeSpan; // A function can run for minutes. The user can cancel.
+                return await run(new Call(client, emulator, context.Arguments.GetString(service.Kind)!, context.Arguments, context.CancellationToken)).ConfigureAwait(false);
+            }
+            catch (Exception failure) when (!context.CancellationToken.IsCancellationRequested)
+            {
+                return CommandResults.Failure($"The emulator did not answer as expected: {failure.Message}");
+            }
+        }, new CommandOptions
+        {
+            Description = $"{description} The command {EmulatorInventory.CommandName} of '{emulator.Name}' gives the names.",
+            IconName = icon,
+            IsHighlighted = true,
+            Arguments =
+            [
+                // Aspire's own check of a choice does not say which values there are.
+                new InteractionInput
+                {
+                    Name = service.Kind, Label = $"{char.ToUpperInvariant(service.Kind[0])}{service.Kind[1..]}", InputType = InputType.Choice, Required = true, AllowCustomChoice = true,
+                    DynamicLoading = new InputLoadOptions { LoadCallback = context => LoadNamesAsync(service, emulator, context) },
+                },
+                .. inputs,
+            ],
+            ValidateArguments = context =>
+            {
+                var input = context.Inputs[service.Kind];
+                if (input.Options is { } options && !options.Any(option => option.Key == input.Value))
+                {
+                    context.AddValidationError(input, $"There is no {service.Kind} '{input.Value}'. There are: {Cut(string.Join(", ", options.Select(static option => option.Key)))}");
+                }
+
+                return Task.CompletedTask;
+            },
+            UpdateState = static context => context.ResourceSnapshot.HealthStatus is HealthStatus.Healthy ? ResourceCommandState.Enabled : ResourceCommandState.Disabled,
+        });
+    }
+
+    private static async Task LoadNamesAsync(AwsService service, IAwsEmulatorBackend emulator, LoadInputContext context)
+    {
+        var inventory = await EmulatorInventory.ReadAsync(emulator, context.Services.GetRequiredService<IHttpClientFactory>(), context.CancellationToken).ConfigureAwait(false);
+        var found = inventory.FirstOrDefault(entry => entry.Service.Key == service.Key);
+        if (found?.Failure is { } failure)
+        {
+            throw new InvalidOperationException($"{service.Title} could not be listed: {failure}");
+        }
+
+        context.Input.Options = [.. (found?.Items ?? []).Where(item => item.Kind == service.Kind).Select(static item => KeyValuePair.Create(item.Name, item.Name))];
+    }
+
+    private static async Task<ExecuteCommandResult> LookAtMessagesAsync(Call call)
+    {
+        var queueUrl = await GetQueueUrlAsync(call).ConfigureAwait(false);
+        // Not ReceiveMessage: it counts as a receive, and can move a message to the dead-letter queue.
+        var request = EmulatorRequest.Get(call.Emulator.Identity, "sqs", $"/_aws/sqs/messages?QueueUrl={Uri.EscapeDataString(queueUrl)}&ShowInvisible=true&ShowDelayed=true");
+        return await AnswerAsync(call, request, (_, answer) =>
+        {
+            var messages = call.Emulator.ReadMessages(answer);
+            var text = new StringBuilder().Append(call.Name).Append(" holds ").Append(messages.Length).Append(messages.Length == 1 ? " message." : " messages.")
+                .AppendLine(messages.Length > MaxMessages ? $" These are the first {MaxMessages}." : string.Empty);
+            foreach (var message in messages.Take(MaxMessages))
+            {
+                text.AppendLine().Append("--- ").AppendLine(message.Id).AppendLine(Cut(message.Body));
+            }
+
+            return Show(text.ToString());
+        }).ConfigureAwait(false);
+    }
+
+    private static async Task<ExecuteCommandResult> SendMessageAsync(Call call)
+    {
+        var body = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["QueueUrl"] = await GetQueueUrlAsync(call).ConfigureAwait(false),
+            ["MessageBody"] = call.Arguments.GetString("message")!,
+        };
+        if (call.Name.EndsWith(".fifo", StringComparison.Ordinal))
+        {
+            body["MessageGroupId"] = "aspire-dashboard";
+            body["MessageDeduplicationId"] = Guid.NewGuid().ToString();
+        }
+
+        return await AnswerAsync(call, Sqs(call, "SendMessage", body), static (_, answer) =>
+        {
+            using var sent = JsonDocument.Parse(answer);
+            return Show($"Sent. The id of the message is {sent.RootElement.GetProperty("MessageId").GetString()}.");
+        }).ConfigureAwait(false);
+    }
+
+    private static async Task<ExecuteCommandResult> UploadAsync(Call call)
+    {
+        using var files = call.Arguments["file"].GetFiles();
+        var text = call.Arguments.GetString("text");
+        if (files.Count == 0 == string.IsNullOrEmpty(text))
+        {
+            return CommandResults.Failure("Give either a file or a text. A file can be chosen only in the dashboard.");
+        }
+
+        var name = call.Arguments.GetString("name") is { Length: > 0 } given ? given : files.FirstOrDefault()?.Name;
+        if (name is null)
+        {
+            return CommandResults.Failure("A text needs the name of the object.");
+        }
+
+        HttpContent content = files.Count > 0 ? new StreamContent(files[0].OpenRead()) : new StringContent(text!);
+        var path = string.Join('/', name.Split('/').Select(Uri.EscapeDataString));
+        return await AnswerAsync(call, EmulatorRequest.Put(call.Emulator.Identity, "s3", $"/{call.Name}/{path}", content), (_, _) => Show($"Stored as s3://{call.Name}/{name}")).ConfigureAwait(false);
+    }
+
+    private static Task<ExecuteCommandResult> InvokeAsync(Call call)
+    {
+        var payload = call.Arguments.GetString("payload") is { Length: > 0 } given ? given : "{}";
+        var request = EmulatorRequest.Post(call.Emulator.Identity, "lambda", $"/2015-03-31/functions/{Uri.EscapeDataString(call.Name)}/invocations", payload, "application/json");
+        return AnswerAsync(call, request, (response, result) => response.Headers.Contains("X-Amz-Function-Error")
+            ? CommandResults.Failure($"The function '{call.Name}' failed.", Cut(result))
+            : Show(result.Length == 0 ? "The function returned nothing." : Cut(result)));
+    }
+
+    private static async Task<string> GetQueueUrlAsync(Call call)
+    {
+        var request = Sqs(call, "GetQueueUrl", new Dictionary<string, string>(StringComparer.Ordinal) { ["QueueName"] = call.Name });
+        using var answer = JsonDocument.Parse(await EmulatorRequest.SendAsync(call.Client, request, call.CancellationToken).ConfigureAwait(false));
+        return answer.RootElement.GetProperty("QueueUrl").GetString()!;
+    }
+
+    private static HttpRequestMessage Sqs(Call call, string operation, Dictionary<string, string> body) =>
+        EmulatorRequest.Post(call.Emulator.Identity, "sqs", "/", JsonSerializer.Serialize(body), "application/x-amz-json-1.0", $"AmazonSQS.{operation}");
+
+    private static async Task<ExecuteCommandResult> AnswerAsync(Call call, HttpRequestMessage request, Func<HttpResponseMessage, string, ExecuteCommandResult> read)
+    {
+        using (request)
+        {
+            using var response = await call.Client.SendAsync(request, call.CancellationToken).ConfigureAwait(false);
+            var answer = await response.Content.ReadAsStringAsync(call.CancellationToken).ConfigureAwait(false);
+            return response.IsSuccessStatusCode ? read(response, answer) : CommandResults.Failure($"The emulator refused it with status {(int)response.StatusCode}.", Cut(answer));
+        }
+    }
+
+    private static ExecuteCommandResult Show(string text) => CommandResults.Success(string.Empty, text, CommandResultFormat.Text, displayImmediately: true);
+
+    private static string Cut(string text) => text.Length <= MaxShownLength ? text : $"{text[..MaxShownLength]}\n(cut here: {MaxShownLength} of {text.Length} characters)";
+
+    /// <param name="Client">Connected to the emulator, without a time limit.</param>
+    /// <param name="Name">The chosen queue, bucket or function.</param>
+    private sealed record Call(HttpClient Client, IAwsEmulatorBackend Emulator, string Name, InteractionInputCollection Arguments, CancellationToken CancellationToken);
+}
+
+internal sealed record QueueMessage(string Id, string Body);

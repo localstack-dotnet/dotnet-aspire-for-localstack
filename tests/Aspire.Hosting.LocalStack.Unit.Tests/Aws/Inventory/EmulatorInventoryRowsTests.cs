@@ -134,10 +134,10 @@ public class EmulatorInventoryRowsTests
         await Assert.That(EmulatorServiceRow.Create(AwsService.Find("sqs"), new LocalStackResource("localstack", new LocalStackHostingOptions()), builder.Resources).Name).IsEqualTo("localstack-sqs-resources");
     }
 
-    private static Task<HttpResponseMessage> Answer(string text) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text) });
+    internal static Task<HttpResponseMessage> Answer(string text) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text) });
 
     /// <summary>A model whose emulator counts as healthy. Nothing runs.</summary>
-    private static async Task<DistributedApplication> StartAsync(Func<string, string, CancellationToken, Task<HttpResponseMessage>> answer, CancellationToken cancellationToken)
+    internal static async Task<DistributedApplication> StartAsync(Func<string, string, CancellationToken, Task<HttpResponseMessage>> answer, CancellationToken cancellationToken)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
         builder.AddLocalStack().WithLegacyRuntime();

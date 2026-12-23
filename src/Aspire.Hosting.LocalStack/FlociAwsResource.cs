@@ -59,6 +59,8 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
     Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
         FlociInventory.ReadAsync(client, Identity, cancellationToken);
 
+    ImmutableArray<QueueMessage> IAwsEmulatorBackend.ReadMessages(string answer) => FlociInventory.ReadMessages(answer);
+
     string IAwsEmulatorBackend.BackendDisplayName => "Floci";
 
     string IAwsEmulatorBackend.EnabledConfigurationKey => FlociConfigurationKeys.Enabled;

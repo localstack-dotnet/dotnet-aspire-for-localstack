@@ -23,7 +23,7 @@ internal sealed partial class EmulatorInventoryRows(
     private string? _reported;
 
     /// <summary>Rows in the model follow the state of the emulator, and the command line and agents see them.</summary>
-    internal static void AddTo(DistributedApplicationModel model, IAwsEmulatorBackend emulator)
+    internal static void AddTo(IDistributedApplicationBuilder builder, DistributedApplicationModel model, IAwsEmulatorBackend emulator)
     {
         if (model.Resources.OfType<EmulatorServiceRow>().Any())
         {
@@ -32,7 +32,9 @@ internal sealed partial class EmulatorInventoryRows(
 
         foreach (var service in AwsService.Known)
         {
-            model.Resources.Add(EmulatorServiceRow.Create(service, emulator, model.Resources));
+            var row = EmulatorServiceRow.Create(service, emulator, model.Resources);
+            EmulatorCommands.AddTo(builder.CreateResourceBuilder(row));
+            model.Resources.Add(row);
         }
     }
 

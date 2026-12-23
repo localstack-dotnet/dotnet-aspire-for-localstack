@@ -53,6 +53,9 @@ internal static class LocalStackInventory
         return [.. inventory];
     }
 
+    internal static ImmutableArray<QueueMessage> ReadMessages(string answer) =>
+        [.. XDocument.Parse(answer).Descendants().Where(static entry => entry.Name.LocalName is "Message").Select(static message => new QueueMessage(Text(message, "MessageId"), Text(message, "Body")))];
+
     private static async Task<List<(string Name, string Address)>> ReadAllPagesAsync(HttpClient client, AwsEmulatorIdentity identity, Listing listing, CancellationToken cancellationToken)
     {
         List<(string Name, string Address)> entries = [];

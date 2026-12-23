@@ -30,6 +30,12 @@ internal static class FlociInventory
         return [.. found.GroupBy(static resource => resource.Service, static resource => resource.Item).Select(static group => new ServiceInventory(group.Key, [.. group]))];
     }
 
+    internal static ImmutableArray<QueueMessage> ReadMessages(string answer)
+    {
+        using var document = JsonDocument.Parse(answer);
+        return [.. document.RootElement.GetProperty("messages").EnumerateArray().Select(static message => new QueueMessage(message.GetProperty("MessageId").GetString()!, message.GetProperty("Body").GetString()!))];
+    }
+
     /// <summary>Real AWS has the network parts and the event bus too. The bucket holds the code of Lambda functions.</summary>
     private static bool IsMadeByFloci(InventoryItem item, string region) => item.Kind switch
     {

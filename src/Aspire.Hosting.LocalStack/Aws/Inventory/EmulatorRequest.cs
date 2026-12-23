@@ -25,6 +25,9 @@ internal static class EmulatorRequest
         return WithScope(request, identity, signingName);
     }
 
+    internal static HttpRequestMessage Put(AwsEmulatorIdentity identity, string signingName, string path, HttpContent content) =>
+        WithScope(new HttpRequestMessage(HttpMethod.Put, path) { Content = content }, identity, signingName);
+
     internal static async Task<string> SendAsync(HttpClient client, HttpRequestMessage request, CancellationToken cancellationToken)
     {
         using (request)
