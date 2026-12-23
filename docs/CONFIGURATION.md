@@ -963,8 +963,7 @@ replaces or removes these settings itself.
 ## Startup Initialization
 
 To create something in the emulator before your apps start, for example a verified email address or test data, use one of these two routes. Both are Aspire's
-own mechanisms; the package has no extra API for them. The [startup-init playground](../playground/startup-init/) shows both. They are tested on LocalStack,
-[not yet on Floci](feature-table.md).
+own mechanisms; the package has no extra API for them. The [startup-init playground](../playground/startup-init/) shows both, on LocalStack and on Floci.
 
 ### Route 1: Emulator Ready-Stage Init Scripts
 
@@ -985,9 +984,22 @@ var localStack = builder.AddLocalStack("localstack")
     ]);
 ```
 
+**On Floci** the same folder and the same script work, but the script needs the image that contains the AWS CLI. It has the version of the normal one with
+`-compat` at the end:
+
+```csharp
+var floci = builder.AddFlociForAws("floci");
+if (floci.Resource.IsEnabled)
+{
+    var version = floci.Resource.Annotations.OfType<ContainerImageAnnotation>().Last().Tag;
+    floci.WithImageTag($"{version}-compat");
+}
+```
+
 You can also mount a folder with `WithBindMount`. A script needs LF line endings and, on Linux and macOS, the permission to run (`chmod +x`).
 
-`WaitFor(localStack)` waits until every script has succeeded. When one fails, the emulator stays unhealthy, and the dashboard names the script.
+`WaitFor(localStack)` waits until every script has succeeded. When one fails, LocalStack stays unhealthy, and the dashboard names the script.
+Floci stops instead, and its log names the script. In both cases the apps that wait do not start.
 
 ### Route 2: User-Owned One-Shot Workload
 

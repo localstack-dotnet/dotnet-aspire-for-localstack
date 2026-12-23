@@ -6,27 +6,50 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.USWest2);
 
-var localstack = builder.AddLocalStack("localstack")
-    .WithReference(awsConfig)
-    .WithLifetime(ContainerLifetime.Session)
-    .WithLogLevel(LogLevel.Information);
-
-if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
+// The emulator's declaration is the only part that depends on the vendor. Playground:Emulator selects it.
+IResourceBuilder<ContainerResource> emulator;
+bool isEnabled;
+switch (builder.Configuration["Playground:Emulator"]?.ToLowerInvariant())
 {
-    localstack.WithLegacyRuntime();
+    case null or "localstack":
+        var localstack = builder.AddLocalStack("localstack")
+            .WithReference(awsConfig)
+            .WithLifetime(ContainerLifetime.Session)
+            .WithLogLevel(LogLevel.Information);
+        if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
+        {
+            localstack.WithLegacyRuntime();
+        }
+
+        (emulator, isEnabled) = (localstack, localstack.Resource.IsEnabled);
+        break;
+    case "floci":
+        var floci = builder.AddFlociForAws("floci")
+            .WithReference(awsConfig)
+            .WithLogLevel(LogLevel.Information);
+        if (floci.Resource.IsEnabled)
+        {
+            // The script of route 1 calls the AWS CLI. Of the two images of each Floci version, only this one has it.
+            floci.WithImageTag($"{floci.Resource.Annotations.OfType<ContainerImageAnnotation>().Last().Tag}-compat");
+        }
+
+        (emulator, isEnabled) = (floci, floci.Resource.IsEnabled);
+        break;
+    case var unknown:
+        throw new InvalidOperationException($"Playground:Emulator is '{unknown}'. Use 'localstack' or 'floci'.");
 }
 
-// Route 1: LocalStack ready-stage init script copied with executable permissions.
+// Route 1: ready-stage init script copied with executable permissions.
 // WithBindMount can be used instead on Linux/macOS when the host script is already executable.
-// WaitFor(localstack) also waits for the ready-stage scripts to finish successfully.
+// WaitFor(emulator) also waits for the ready-stage scripts to finish successfully. Floci reads the same folder as LocalStack.
 // Route 2: User-owned one-shot seeder workload with WaitForCompletion ordering.
 // Guard on IsEnabled and IsRunMode so the seeder is absent when emulation is off and from publish output.
-// A prebuilt container seeder uses WithReference(localstack) instead of WaitFor(localstack) so auto-wiring applies.
-if (localstack.Resource.IsEnabled && builder.ExecutionContext.IsRunMode)
+// A prebuilt container seeder uses WithReference(emulator) instead of WaitFor(emulator) so auto-wiring applies.
+if (isEnabled && builder.ExecutionContext.IsRunMode)
 {
     var initScriptPath = Path.Combine(builder.AppHostDirectory, "init", "ready.d", "01-verify-email.sh");
     var initScript = (await File.ReadAllTextAsync(initScriptPath).ConfigureAwait(false)).Replace("\r\n", "\n", StringComparison.Ordinal);
-    localstack.WithContainerFiles("/etc/localstack/init/ready.d",
+    emulator.WithContainerFiles("/etc/localstack/init/ready.d",
     [
         new ContainerFile
         {
@@ -40,7 +63,7 @@ if (localstack.Resource.IsEnabled && builder.ExecutionContext.IsRunMode)
 
     var seeder = builder.AddDotnetProject("ses-seeder", "../LocalStack.StartupInit.Seeder/LocalStack.StartupInit.Seeder.csproj")
         .WithArgs("seeder@example.com")
-        .WaitFor(localstack);
+        .WaitFor(emulator);
 
     builder.AddDotnetProject("ses-consumer", "../LocalStack.StartupInit.Seeder/LocalStack.StartupInit.Seeder.csproj")
         .WithArgs("--check", "seeder@example.com")
