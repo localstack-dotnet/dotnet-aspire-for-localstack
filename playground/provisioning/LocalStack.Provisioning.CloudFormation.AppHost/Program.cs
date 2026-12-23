@@ -36,7 +36,7 @@ else
 // Provision application level resources like SQS queues and SNS topics defined in the CloudFormation template file app-resources.template.
 var awsResources = builder.AddAWSCloudFormationTemplate("AspireSampleDevResources", "app-resources.template")
     .WithParameter("DefaultVisibilityTimeout", "30")
-    // The LocalStack declaration above auto-wires this template.
+    // The emulator's declaration above auto-wires this template.
     // Add the SDK configuration so the AppHost knows what account/region to provision the resources.
     .WithReference(awsConfig);
 

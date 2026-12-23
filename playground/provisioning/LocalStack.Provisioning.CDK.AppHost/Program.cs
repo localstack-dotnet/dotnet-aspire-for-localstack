@@ -29,7 +29,7 @@ else
     }
 }
 
-// The LocalStack declaration above auto-wires this CDK stack and adds the CDK bootstrap stack it needs.
+// The emulator's declaration above auto-wires this CDK stack and adds the CDK bootstrap stack it needs.
 var customStack = builder
     .AddAWSCDKStack("custom", scope => new CustomStack(scope, "Aspire-custom"))
     .WithReference(awsConfig);
