@@ -67,6 +67,8 @@ PNG (served by RedirectorFn as QrStatusLambda)    │     (Lambda)        │
 
 > **Note on tracing**: DynamoDB stream records don't propagate trace context, so `QrCodeGeneratorFn`'s activities always start as new root traces in the Aspire Dashboard rather than continuing the `POST /shorten` trace. This is a DynamoDB Streams limitation, not a bug in the sample.
 
+> **Note on tests**: Each function sends its traces at the end of a call and waits for that. In a test with `Aspire.Hosting.Testing` nobody receives them, and every call takes seconds longer. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to an empty value on the functions there, as [our own fixture](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/blob/master/tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/LocalStackLambdaFixture.cs) does.
+
 ## Resource Inventory
 
 The sample runs **4 Lambda functions as 5 Lambda resources** (the `Redirector` project backs two API Gateway routes, so it is registered as both `RedirectorLambda` and `QrStatusLambda`), an API Gateway emulator, a Frontend project, LocalStack, and a CDK stack. Two independent event paths run side by side: **SQS** (analytics) and **DynamoDB Streams** (QR generation).

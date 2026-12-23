@@ -41,6 +41,15 @@ public abstract class LambdaPlaygroundFixture(string emulatorName)
 
     protected override string[] SampleArguments => [$"Playground:Region={RegionName}"];
 
-    protected override void OnAppHostCreated(IDistributedApplicationTestingBuilder builder) =>
+    protected override void OnAppHostCreated(IDistributedApplicationTestingBuilder builder)
+    {
         _wrappers = new LambdaWrappers(builder.Resources, Path.GetTempPath());
+
+        // The functions send their traces at the end of each call and wait for that. Without a dashboard Aspire gives them an
+        // address where nobody listens, which costs seconds per call.
+        foreach (var project in builder.Resources.OfType<ProjectResource>())
+        {
+            builder.CreateResourceBuilder(project).WithEnvironment("OTEL_EXPORTER_OTLP_ENDPOINT", string.Empty);
+        }
+    }
 }
