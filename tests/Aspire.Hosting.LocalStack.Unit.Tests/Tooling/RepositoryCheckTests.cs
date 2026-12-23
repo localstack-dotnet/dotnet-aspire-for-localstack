@@ -180,6 +180,19 @@ public sealed class RepositoryCheckTests
     }
 
     [Test]
+    public async Task A_Container_Test_Outside_The_Runtime_List_And_A_Listed_Name_Without_A_Test_Are_Reported()
+    {
+        var inventory = new TestInventory([new RepositoryFile("tests/Aspire.Hosting.LocalStack.Integration.Tests/ATests.cs", TestClass)]);
+        var list = new RepositoryFile("list", """{"scenarios":[{"class":"Example.ATests","method":"Renamed","case":null}],"exclusions":[]}""");
+
+        var findings = RuntimeTestsCheck.Find(list, inventory).Select(static finding => finding.Message).ToArray();
+
+        await Assert.That(findings.Length).IsEqualTo(2);
+        await Assert.That(findings[0]).StartsWith("Runtime tests: ATests.Works is missing.");
+        await Assert.That(findings[1]).StartsWith("Runtime tests: ATests.Renamed does not exist");
+    }
+
+    [Test]
     [Arguments("[Test] public void Renamed() { }")]
     [Arguments("[Test, Skip(\"reason\")] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }")]
     [Arguments("\n#if NEVER\n[Test] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }\n#endif\n")]
