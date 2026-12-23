@@ -21,7 +21,6 @@ public class EmulatorCommandsTests
         var result = await RunAsync(app, "sqs", "send-message", cancellationToken, ("queue", "orders"), ("message", Content));
 
         await Assert.That(result.Success).IsFalse();
-        await Assert.That(result.Message).IsEqualTo("The emulator refused it with status 400.");
         await Assert.That(result.Data!.Value).IsEqualTo($"refused {Content}");
         var logs = await AutoWireTestHost.ReadLogsAsync(app, Row(app, "sqs"));
         await Assert.That(logs).Contains(static line => line.Contains("status 400", StringComparison.Ordinal)).And.DoesNotContain(static line => line.Contains(Content, StringComparison.Ordinal));

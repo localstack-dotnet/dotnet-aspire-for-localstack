@@ -13,7 +13,8 @@ namespace Aspire.Hosting.LocalStack.Aws.Inventory;
 internal static class EmulatorCommands
 {
     private const int MaxMessages = 20;
-    private const int MaxShownLength = 10_000;
+    private const int MaxShownMessageLength = 2_000;
+    private const int MaxShownResultLength = 10_000;
 
     /// <summary>The largest SQS message. Without a limit of ours, Aspire takes 8,000 characters.</summary>
     private const int MaxInputLength = 1_048_576;
@@ -54,7 +55,8 @@ internal static class EmulatorCommands
             }
             catch (Exception failure) when (!context.CancellationToken.IsCancellationRequested)
             {
-                return CommandResults.Failure($"The emulator did not answer as expected: {failure.Message}");
+                // A parser quotes a piece of the answer in its message.
+                return CommandResults.Failure("The emulator did not answer as expected.", failure.Message);
             }
         }, new CommandOptions
         {
@@ -109,7 +111,7 @@ internal static class EmulatorCommands
                 .AppendLine(messages.Length > MaxMessages ? $" These are the first {MaxMessages}." : string.Empty);
             foreach (var message in messages.Take(MaxMessages))
             {
-                text.AppendLine().Append("--- ").AppendLine(message.Id).AppendLine(Cut(message.Body));
+                text.AppendLine().Append("--- ").AppendLine(message.Id).AppendLine(Cut(message.Body, MaxShownMessageLength));
             }
 
             return Show(text.ToString());
@@ -156,8 +158,14 @@ internal static class EmulatorCommands
             name = files[0].Name;
         }
 
+        var parts = name.Split('/');
+        if (parts.Any(static part => part is "." or ".."))
+        {
+            return CommandResults.Failure("The name of an object cannot have '.' or '..' between slashes: the address would lead to another place.");
+        }
+
         HttpContent content = files.Count > 0 ? new StreamContent(files[0].OpenRead()) : new StringContent(text!);
-        var path = string.Join('/', name.Split('/').Select(Uri.EscapeDataString));
+        var path = string.Join('/', parts.Select(Uri.EscapeDataString));
         using var request = EmulatorRequest.Put(call.Emulator.Identity, "s3", $"/{call.Name}/{path}", content);
         return await AnswerAsync(call, request, (_, _) => Show($"Stored as s3://{call.Name}/{name}")).ConfigureAwait(false);
     }
@@ -199,7 +207,7 @@ internal static class EmulatorCommands
 
     private static ExecuteCommandResult Show(string text) => CommandResults.Success(string.Empty, text, CommandResultFormat.Text, displayImmediately: true);
 
-    private static string Cut(string text) => text.Length <= MaxShownLength ? text : $"{text[..MaxShownLength]}\n(cut here: {MaxShownLength} of {text.Length} characters)";
+    private static string Cut(string text, int length = MaxShownResultLength) => text.Length <= length ? text : $"{text[..length]}\n(cut here: {length} of {text.Length} characters)";
 
     /// <summary>The client is connected to the emulator and has no time limit. The name is the chosen queue, bucket or function.</summary>
     private sealed record Call(HttpClient Client, IAwsEmulatorBackend Emulator, string Name, InteractionInputCollection Arguments, CancellationToken CancellationToken);

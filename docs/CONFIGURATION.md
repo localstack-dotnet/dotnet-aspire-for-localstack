@@ -813,7 +813,8 @@ aspire resource localstack-sqs send-message --queue orders --message '{"id":1}'
 
 They cannot choose a file. They give `upload` a text and the name of the object. For a picture, use `aws s3 cp`.
 
-The content of messages, files and results is only in the answer of the command, never in a log. An answer longer than 10,000 characters is cut and says so.
+The content of messages, files and results is only in the answer of the command, never in a log. A message is cut after 2,000 characters and a result after 10,000,
+and the answer says so. Aspire removes spaces and line ends at the start and the end of a text that you give.
 
 ### Floci's own page
 

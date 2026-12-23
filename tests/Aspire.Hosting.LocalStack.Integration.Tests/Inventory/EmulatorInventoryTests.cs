@@ -81,6 +81,8 @@ public class EmulatorInventoryTests
         await Assert.That((await RunAsync(app, "s3", "upload", cancellationToken, ("bucket", "uploads"), ("text", "hello"), ("name", "notes/to do.txt"))).Success).IsTrue();
         await Assert.That(await SendAsync(client, EmulatorRequest.Get(identity, "s3", "/uploads/notes/to%20do.txt"), cancellationToken)).IsEqualTo("hello");
 
+        await Assert.That((await RunAsync(app, "s3", "upload", cancellationToken, ("bucket", "uploads"), ("text", "hello"), ("name", "../elsewhere/file"))).Success).IsFalse();
+
         HttpRequestMessage Sqs(string operation, string body) => EmulatorRequest.Post(identity, "sqs", "/", body, "application/x-amz-json-1.0", $"AmazonSQS.{operation}");
     }
 
