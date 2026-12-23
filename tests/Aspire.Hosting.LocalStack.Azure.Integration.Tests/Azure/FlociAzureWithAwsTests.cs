@@ -42,6 +42,9 @@ public class FlociAzureWithAwsTests
         await using var app = await builder.BuildAsync(ct);
         await app.StartAsync(ct);
 
+        await AssertShowsWhatItIsAsync(app, awsEmulator, awsEmulator is "floci" ? "Floci for AWS" : "LocalStack for AWS", ct);
+        await AssertShowsWhatItIsAsync(app, floci.Name, "Floci for Azure", ct);
+
         using var sqs = new AmazonSQSClient(new BasicAWSCredentials("test", "test"), new AmazonSQSConfig
         {
             ServiceURL = app.GetEndpoint(awsEmulator, "http").AbsoluteUri,
@@ -59,6 +62,19 @@ public class FlociAzureWithAwsTests
 
         await Assert.That(archived).Contains(sent[0]).And.Contains(sent[1]);
         await Assert.That(archived.Except(sent, StringComparer.Ordinal).Single()).StartsWith("Hello, it is ");
+    }
+
+    /// <summary>The version comes from the running emulator, and has to be the one of its image.</summary>
+    private static async Task AssertShowsWhatItIsAsync(DistributedApplication app, string emulator, string typeName, CancellationToken ct)
+    {
+        var shown = await app.ResourceNotifications.WaitForResourceAsync(
+            emulator, static update => update.Snapshot.Properties.Any(static property => property.Name is "emulator.version"), ct);
+        var version = shown.Snapshot.Properties.Single(static property => property.Name is "emulator.version").Value?.ToString()?.Split(':')[0];
+        var image = shown.Snapshot.Properties.Single(static property => property.Name is "container.image").Value?.ToString();
+
+        await Assert.That(shown.Snapshot.ResourceTypeDisplayName).IsEqualTo(typeName);
+        await Assert.That(version).IsNotNull().And.IsNotEmpty();
+        await Assert.That(image).Contains(version!);
     }
 
     /// <summary>Real AWS and real Azure are HTTPS. A request that wants to leave the machine ends at a closed port.</summary>

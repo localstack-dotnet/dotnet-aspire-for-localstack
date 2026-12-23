@@ -8,6 +8,7 @@ using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Floci;
 using Aspire.Hosting.LocalStack.Internal;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -74,6 +75,7 @@ public static partial class FlociAwsResourceBuilderExtensions
             .ExcludeFromManifest(); // Floci is for local development only
 
         resourceBuilder.ConfigureHealthCheck(builder);
+        EmulatorDetails.Show(resourceBuilder, "Floci for AWS", resource.PrimaryEndpoint, AwsEmulatorHealthClient.ClientName, "/_floci/info", resource.ResolveRequiredServiceKeys);
         return resourceBuilder;
     }
 

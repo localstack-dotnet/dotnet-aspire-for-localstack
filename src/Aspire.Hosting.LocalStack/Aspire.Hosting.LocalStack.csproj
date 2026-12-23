@@ -30,4 +30,8 @@
     <EmbeddedResource Include="Aws\Cdk\cdk-bootstrap.template"/>
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\EmulatorDetails.cs" Link="Hosting\EmulatorDetails.cs"/>
+  </ItemGroup>
+
 </Project>

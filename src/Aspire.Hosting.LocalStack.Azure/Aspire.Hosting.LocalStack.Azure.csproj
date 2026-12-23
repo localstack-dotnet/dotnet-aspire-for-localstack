@@ -24,4 +24,8 @@
     <PackageReference Include="Aspire.Hosting.Azure"/>
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\EmulatorDetails.cs" Link="Hosting\EmulatorDetails.cs"/>
+  </ItemGroup>
+
 </Project>

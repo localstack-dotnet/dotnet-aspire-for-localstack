@@ -9,6 +9,7 @@ using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Internal;
 using Aspire.Hosting.LocalStack.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -89,6 +90,7 @@ public static partial class LocalStackResourceBuilderExtensions
             .ExcludeFromManifest(); // LocalStack is for local development only
 
         resourceBuilder.ConfigureHealthCheck(builder);
+        EmulatorDetails.Show(resourceBuilder, "LocalStack for AWS", resource.PrimaryEndpoint, AwsEmulatorHealthClient.ClientName, "/_localstack/info", resource.ResolveRequiredServiceKeys);
         return resourceBuilder;
     }
 
