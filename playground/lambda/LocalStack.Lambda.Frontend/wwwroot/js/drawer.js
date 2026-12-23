@@ -71,7 +71,7 @@ export function sync(latest, context) {
       close();
       return;
     }
-    renderIfChanged(JSON.stringify(event), () => renderEvent(event));
+    renderIfChanged(JSON.stringify(event), () => renderEvent(event, context));
   }
 }
 
@@ -236,10 +236,10 @@ function renderLink(link, events, context) {
   }
   content.appendChild(lifecycle);
 
-  content.appendChild(rawSection("Raw DynamoDB item (Urls)", link.rawItem));
+  content.appendChild(rawSection(context.names.rawLink, link.rawItem));
 }
 
-function renderEvent(event) {
+function renderEvent(event, context) {
   title.textContent = `${String(event.eventType ?? "unknown").replace(/_/g, " ")} /${event.slug}`;
   content.replaceChildren();
 
@@ -254,7 +254,7 @@ function renderEvent(event) {
   );
   content.appendChild(meta);
 
-  content.appendChild(rawSection("Raw DynamoDB item (UrlAnalytics)", event.rawItem));
+  content.appendChild(rawSection(context.names.rawAnalyticsEvent, event.rawItem));
 }
 
 closeButton.addEventListener("click", close);

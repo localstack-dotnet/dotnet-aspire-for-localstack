@@ -156,6 +156,7 @@ jobs:
       - uses: ./.github/actions/setup-build
         with:
           integration: ${{ runner.os == 'Linux' }}
+          azure-functions: ${{ runner.os == 'Linux' }}
 
       - name: "Build"
         run: dotnet build --configuration Release

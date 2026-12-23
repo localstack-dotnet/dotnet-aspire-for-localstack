@@ -9,12 +9,17 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.Azure"/>
+    <PackageReference Include="Aspire.Hosting.Azure.Functions"/>
     <PackageReference Include="Aspire.Hosting.Azure.Storage"/>
     <PackageReference Include="Aspire.Hosting.Dotnet"/>
     <PackageReference Include="AWSSDK.SQS"/>
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\playground\functions\LocalStack.Functions.AppHost\LocalStack.Functions.AppHost.csproj"/>
+    <ProjectReference Include="..\..\playground\functions\LocalStack.Functions.UrlShortener\LocalStack.Functions.UrlShortener.csproj;
+                               ..\..\playground\lambda\LocalStack.Lambda.Frontend\LocalStack.Lambda.Frontend.csproj"
+                      ReferenceOutputAssembly="false"/>
     <ProjectReference Include="..\..\playground\sqs-to-blob\LocalStack.SqsToBlob.AppHost\LocalStack.SqsToBlob.AppHost.csproj"/>
     <ProjectReference Include="..\..\playground\sqs-to-blob\LocalStack.SqsToBlob.Archiver\LocalStack.SqsToBlob.Archiver.csproj"
                       ReferenceOutputAssembly="false"/>

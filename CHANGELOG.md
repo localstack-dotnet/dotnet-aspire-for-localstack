@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The [identity sentinel](docs/CONFIGURATION.md#what-the-guarantee-covers) rejects AWS credential keys and `.aws` mounts on containers outside auto-wiring, and real AWS endpoint settings on workloads, while an emulator is enabled.
 - The dashboard names each emulator, for example "LocalStack for AWS" or "Floci for Azure" in place of "Container". Its details show [the version, whether LocalStack is activated, the required services and the address for containers](docs/CONFIGURATION.md#in-the-dashboard).
 - The [`sqs-to-blob` example](playground/sqs-to-blob/) runs an AWS and an Azure emulator in one AppHost. One app takes messages from SQS and writes them to Azure Blob.
+- The [`functions` example](playground/functions/) runs the URL shortener with QR codes on Azure Functions, with the page of the Lambda example. It uses blobs, queues and tables on Floci.
 - Outside `us-east-1`, the package [warns](docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1) when the installed Lambda test tool is too old for an SQS or DynamoDB Streams event source.
 
 ### Fixed

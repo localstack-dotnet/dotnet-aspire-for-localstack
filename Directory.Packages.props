@@ -16,8 +16,12 @@
     <PackageVersion Include="Aspire.Hosting" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.Azure" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Hosting.Azure.AppContainers" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Hosting.Azure.Functions" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Azure.Storage.Blobs" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Azure.Storage.Queues" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Azure.Data.Tables" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.Dotnet" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.Go" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.JavaScript" Version="$(AspireVersion)"/>
@@ -42,6 +46,10 @@
     <PackageVersion Include="LocalStack.Client" Version="3.0.0"/>
     <PackageVersion Include="LocalStack.Client.Extensions" Version="3.0.0"/>
     <!-- microsoft packages -->
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker" Version="2.52.0"/>
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" Version="2.1.1"/>
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues" Version="5.5.6"/>
+    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Sdk" Version="2.1.0"/>
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100"/>
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1"/>
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery.Dns" Version="10.11.1"/>

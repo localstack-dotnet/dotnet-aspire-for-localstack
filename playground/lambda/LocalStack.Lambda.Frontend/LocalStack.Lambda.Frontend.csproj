@@ -9,6 +9,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Azure.Data.Tables"/>
     <PackageReference Include="AWSSDK.DynamoDBv2"/>
     <PackageReference Include="LocalStack.Client"/>
     <PackageReference Include="LocalStack.Client.Extensions"/>

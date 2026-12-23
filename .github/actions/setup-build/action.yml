@@ -4,6 +4,9 @@ inputs:
   integration:
     description: Install Node.js and the AWS CDK CLI for playground integration tests, plus standalone Bicep on Linux.
     default: 'false'
+  azure-functions:
+    description: Install the Azure Functions Core Tools on Linux.
+    default: 'false'
   check-source:
     description: Run the repository's Slopwatch gate before building.
     default: 'false'
@@ -81,4 +84,26 @@ runs:
           *) echo "Installed Bicep does not report version $BICEP_VERSION" >&2; exit 1 ;;
         esac
         echo "$bicep_dir" >> "$GITHUB_PATH"
+      shell: bash
+    - name: Install pinned Azure Functions Core Tools
+      if: inputs.azure-functions == 'true' && runner.os == 'Linux'
+      env:
+        CORE_TOOLS_VERSION: '4.17.0'
+      run: |
+        # SHA-256 digests from the .sha2 files of the $CORE_TOOLS_VERSION release; update them with the version.
+        case "$RUNNER_ARCH" in
+          X64) runtime=linux-x64; sha256=39a83314502804bcfb70b5a9f280ae9a1afe7fe6a6c33386a05087a2c424ecd3 ;;
+          ARM64) runtime=linux-arm64; sha256=5cac628fc65beabf8bce9119183bccb0aa5808294f596a9b7cbc839e2e68bfe6 ;;
+          *) echo "Unsupported Linux runner architecture for the Core Tools: $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        tools_dir="$RUNNER_TEMP/azure-functions-core-tools"
+        curl --fail --silent --show-error --location \
+          "https://github.com/Azure/azure-functions-core-tools/releases/download/$CORE_TOOLS_VERSION/Azure.Functions.Cli.$runtime.$CORE_TOOLS_VERSION.zip" \
+          --output "$tools_dir.zip"
+        echo "$sha256  $tools_dir.zip" | sha256sum --check --strict
+        unzip -q "$tools_dir.zip" -d "$tools_dir"
+        rm "$tools_dir.zip"
+        chmod +x "$tools_dir/func"
+        echo "$tools_dir" >> "$GITHUB_PATH"
+        echo "FUNCTIONS_CORE_TOOLS_TELEMETRY_OPTOUT=1" >> "$GITHUB_ENV"
       shell: bash

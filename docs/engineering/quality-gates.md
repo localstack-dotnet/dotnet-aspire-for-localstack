@@ -80,7 +80,8 @@ dotnet tools/localstack-tool.cs -- run-unit artifacts/gate/unit
 ```
 
 Then run the container suites that [the diff needs](#choose-checks-for-the-diff). They need Docker, the
-[CDK tooling](../../.github/CONTRIBUTING.md#cdk-tooling-and-bootstrap-template), and for the programs in other languages
+[CDK tooling](../../.github/CONTRIBUTING.md#cdk-tooling-and-bootstrap-template), for `run-azure-floci` the Bicep compiler and the
+[Azure Functions Core Tools 4](https://github.com/Azure/azure-functions-core-tools), and for the programs in other languages
 `python3` with `pip` and `venv` (`python3-venv` on Debian and Ubuntu), version 2 of the AWS CLI, Node.js with `npm`, Go 1.26,
 and access to PyPI, the npm registry and the Go module proxy:
 
@@ -129,7 +130,8 @@ interchangeable. Inspect the evidence of each when the contract calls for it.
 The [shared build setup](../../.github/actions/setup-build/action.yml) pins and installs
 standalone Bicep on Linux when integration prerequisites are enabled. It adds the
 install directory ahead of runner-provided tools on `PATH`, so the secret-free Floci
-Azure integration suite exercises the pinned standalone compiler.
+Azure integration suite exercises the pinned standalone compiler. In the job that runs this suite, it also
+installs the pinned Azure Functions Core Tools, about 600 MB to download.
 
 Check the jobs that ran for the actual revision, including any dependency review. A
 dependency-review result is not a build or a docs rendering check. Record the revision, commands
