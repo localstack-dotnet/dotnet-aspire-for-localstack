@@ -8,25 +8,28 @@ var builder = DistributedApplication.CreateBuilder(args);
 // Set up a configuration for the AWS .NET SDK
 var awsConfig = builder.AddAWSSDKConfig().WithProfile("default").WithRegion(RegionEndpoint.USWest2);
 
-// The emulator's declaration is the only part that depends on the vendor. Playground:Emulator=floci selects Floci.
-if (string.Equals(builder.Configuration["Playground:Emulator"], "floci", StringComparison.OrdinalIgnoreCase))
+// The emulator's declaration is the only part that depends on the vendor. Playground:Emulator selects it.
+switch (builder.Configuration["Playground:Emulator"]?.ToLowerInvariant())
 {
-    builder.AddFlociForAws("floci")
-        .WithReference(awsConfig)
-        .WithLogLevel(LogLevel.Debug);
-}
-else
-{
-    var localstack = builder
-        .AddLocalStack("localstack")
-        .WithReference(awsConfig)
-        .WithLifetime(ContainerLifetime.Session)
-        .WithEnvironment("DEBUG", "1")
-        .WithLogLevel(LogLevel.Debug);
-    if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
-    {
-        localstack.WithLegacyRuntime();
-    }
+    case null or "localstack":
+        var localstack = builder
+            .AddLocalStack("localstack")
+            .WithReference(awsConfig)
+            .WithEnvironment("DEBUG", "1")
+            .WithLogLevel(LogLevel.Debug);
+        if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
+        {
+            localstack.WithLegacyRuntime();
+        }
+
+        break;
+    case "floci":
+        builder.AddFlociForAws("floci")
+            .WithReference(awsConfig)
+            .WithLogLevel(LogLevel.Debug);
+        break;
+    case var unknown:
+        throw new InvalidOperationException($"Playground:Emulator is '{unknown}'. Use 'localstack' or 'floci'.");
 }
 
 // The emulator's declaration above auto-wires this CDK stack and adds the CDK bootstrap stack it needs.

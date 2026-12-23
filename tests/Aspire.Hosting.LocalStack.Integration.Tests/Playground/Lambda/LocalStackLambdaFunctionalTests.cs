@@ -4,9 +4,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda;
 /// End-to-end functional tests for the Lambda playground.
 /// These tests validate the complete URL shortener and analytics flow.
 /// </summary>
-[NotInParallel("IntegrationTests")]
-[ClassDataSource<LocalStackLambdaFixture>(Shared = SharedType.PerTestSession)]
-public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
+public abstract class LambdaFunctionalTests(LambdaPlaygroundFixture fixture)
 {
     /// <summary>
     /// Cached JSON serializer options for reading Lambda responses with case-insensitive property matching.
@@ -101,6 +99,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         qrClient.Timeout = TimeSpan.FromSeconds(90);
 
         Uri? qrLocation = null;
+        using var poll = new PeriodicTimer(TimeSpan.FromSeconds(1));
         for (var attempt = 0; attempt < 60; attempt++)
         {
             var qrResponse = await qrClient.GetAsync(new Uri($"/{result.Id}/qr", UriKind.Relative), cancellationToken);
@@ -115,7 +114,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
             // Bounded polling interval, not a race mask: the QR pipeline is genuinely asynchronous
             // (DynamoDB Streams -> Lambda -> S3) and exposes no completion signal other than the
             // status route flipping from 202 to 302, so the test polls with an attempt cap.
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+            await poll.WaitForNextTickAsync(cancellationToken);
         }
 
         // Assert: the redirect points at the generated object and serves a real PNG
@@ -176,9 +175,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         using var httpClient = fixture.CreateApiGatewayClient();
         httpClient.Timeout = TimeSpan.FromSeconds(90);
 
-        using var dynamoDbClient = LocalStackTestHelpers.CreateDynamoDbClient(fixture.LocalStackEndpoint, fixture.RegionName);
-        var analyticsTableName = fixture.StackOutputs.GetOutput("AnalyticsTableName")
-                                 ?? throw new InvalidOperationException("AnalyticsTableName not found");
+        using var dynamoDbClient = CreateDynamoDbClient();
 
         var testUrl = $"https://analyzer-test.example.com/{Guid.NewGuid()}";
         var payload = $$"""{ "Url": "{{testUrl}}" }""";
@@ -195,7 +192,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         // Assert: Verify event was written to AnalyticsTable by Analyzer Lambda
         var scanResponse = await WaitForAnalyticsAsync(dynamoDbClient, new Amazon.DynamoDBv2.Model.ScanRequest
         {
-            TableName = analyticsTableName,
+            TableName = AnalyticsTableName,
             FilterExpression = "Slug = :slug AND EventType = :eventType",
             ExpressionAttributeValues = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>(
                 StringComparer.OrdinalIgnoreCase)
@@ -229,9 +226,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         using var httpClient = fixture.CreateApiGatewayClient();
         httpClient.Timeout = TimeSpan.FromSeconds(90);
 
-        using var dynamoDbClient = LocalStackTestHelpers.CreateDynamoDbClient(fixture.LocalStackEndpoint, fixture.RegionName);
-        var analyticsTableName = fixture.StackOutputs.GetOutput("AnalyticsTableName")
-                                 ?? throw new InvalidOperationException("AnalyticsTableName not found");
+        using var dynamoDbClient = CreateDynamoDbClient();
 
         var testUrl = $"https://redirect-analytics-test.example.com/{Guid.NewGuid()}";
         var createRequest = new
@@ -247,7 +242,7 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
 
         var scanRequest = new Amazon.DynamoDBv2.Model.ScanRequest
         {
-            TableName = analyticsTableName,
+            TableName = AnalyticsTableName,
             FilterExpression = "Slug = :slug",
             ExpressionAttributeValues = new Dictionary<string, Amazon.DynamoDBv2.Model.AttributeValue>(StringComparer.OrdinalIgnoreCase)
             {
@@ -281,6 +276,11 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
         await TestOutputHelper.WriteLineAsync($"Successfully verified both url_created and url_accessed events for slug: {createResult.Id}");
     }
 
+    private string AnalyticsTableName => fixture.StackOutputs.GetOutput("AnalyticsTableName")
+        ?? throw new InvalidOperationException("AnalyticsTableName not found");
+
+    private IAmazonDynamoDB CreateDynamoDbClient() => LocalStackTestHelpers.CreateDynamoDbClient(fixture.EmulatorEndpoint, fixture.RegionName);
+
     private static async Task<Amazon.DynamoDBv2.Model.ScanResponse> WaitForAnalyticsAsync(
         IAmazonDynamoDB client, Amazon.DynamoDBv2.Model.ScanRequest request, int expectedCount,
         CancellationToken cancellationToken)
@@ -305,3 +305,15 @@ public class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture)
     /// </summary>
     private sealed record ShortenResponse(string? Id, string? QrStatus, string? QrPath);
 }
+
+/// <summary>The functional tests of the Lambda playground on LocalStack.</summary>
+[InheritsTests]
+[NotInParallel("IntegrationTests")]
+[ClassDataSource<LocalStackLambdaFixture>(Shared = SharedType.PerTestSession)]
+public sealed class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture) : LambdaFunctionalTests(fixture);
+
+/// <summary>The functional tests of the Lambda playground on Floci.</summary>
+[InheritsTests]
+[NotInParallel("IntegrationTests")]
+[ClassDataSource<FlociLambdaFixture>(Shared = SharedType.PerTestSession)]
+public sealed class FlociLambdaFunctionalTests(FlociLambdaFixture fixture) : LambdaFunctionalTests(fixture);
