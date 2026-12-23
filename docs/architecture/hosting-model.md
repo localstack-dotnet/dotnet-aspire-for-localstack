@@ -1,6 +1,6 @@
 # Hosting Model
 
-Date: 2026-12-22
+Date: 2026-12-23
 
 How this package attaches itself to an Aspire application, and why its runtime and API boundaries are shaped the way they are. Everything here describes current behavior. It records constraints whose reasoning would otherwise require pull-request comments or commit archaeology; the changelog's API inventory and the XML documentation remain separate.
 
@@ -34,6 +34,17 @@ applicable rule wins.
   emulator and receive its endpoint, credentials and region; then AWS local
   tools, host processes, and containers with a signal.
 
+**What happens to a resource that is added late.** Most AppHosts declare everything before `Build()`, and the order does not matter. A resource that an event
+handler adds is seen in a later pass:
+
+| Added | A workload | A CloudFormation or CDK stack |
+| --- | --- | --- |
+| by a handler of `BeforeStartEvent` on the builder that is registered after the emulator | wired in the DI phase | refused, and the AppHost stops |
+| after the DI phase, before the orchestrator starts | wired in the last pass | refused, and the AppHost stops. When the emulator is declared before the first AWS resource, AWS may have started on this stack already |
+
+A stack cannot be wired late, because AWS takes its list of stacks, and the CDK bootstrap has its place in the order, in the builder phase. AWS would provision a
+stack that we missed with the developer's identity.
+
 Every auto-wired resource is marked, so a second `BeforeStartEvent` on an
 unchanged model adds nothing.
 
@@ -46,10 +57,6 @@ endpoints are allocated. Aspire raises that event once per run, after every
 `BeforeStartEvent` subscriber and before any resource is created or provisioned,
 so a restart does not run the handlers again.
 
-In 13.6.0, the package did this work in a `ConnectionStringAvailableEvent` callback,
-which made its environment callbacks run after everything else. Those callbacks
-now come from the workload's first wiring pass. See
-[workload callback precedence](../CONFIGURATION.md#conflicting-settings-stop-the-workload).
 The emulator is an endpoint resource and has no
 connection string ([ADR 0007](../adr/0007-emulators-are-endpoint-resources.md)).
 
@@ -86,97 +93,54 @@ user sees on a persistent emulator.
 
 ## Activation is decided in the emulator's environment
 
-Container activation is separate from the AWS identity used by the AppHost and workloads.
-The AWS bridge selects the activation source after the composition guard and
-disabled-wait cleanup. The backend takes a caller-owned secret parameter or creates
-a secret parameter with Aspire's `AddParameterFromConfiguration`. Neither path
-resolves the parameter in the backend. Disabled declarations and publish mode do not
-read the activation configuration or create automatic activation resources.
-Consumer-facing precedence and runtime choices live in
-[Configuration](../CONFIGURATION.md#runtime-selection-and-container-activation).
+The current LocalStack image does not run without a token. The package stops the emulator before a container exists and says what to do. The
+[guide](../CONFIGURATION.md#where-to-put-the-activation-token) has the three places for a token and their order.
 
-The backend adds at most one environment callback per resource, for parameter
-binding or the current-image token guard. It attaches the callback as late as the
-resource's start path allows, so that it follows every `WithEnvironment` the AppHost
-adds in time and sees a raw `LOCALSTACK_AUTH_TOKEN`. In Aspire 17.0 the paths differ:
+### Why the token check is so late
 
-- Most resources take it from their first `BeforeResourceStartedEvent`. On a normal
-  start, a restart and a later explicit start, that event precedes the environment
-  evaluation. The emulator raises no `ConnectionStringAvailableEvent` of its own;
-  handlers that Aspire runs at that point of the start, such as another resource's
-  connection-string handlers, come before it.
-- An explicit-start resource takes it from its `ResourceEndpointsAllocatedEvent`.
-  Aspire creates a persistent explicit-start container, and evaluates its
-  environment, at application start without a start event. The allocation event is
-  raised once per run, after every `BeforeStartEvent` subscriber, and its handlers
-  finish before Aspire creates any container. Aspire has no public API for a
-  resource's effective lifetime, so every explicit-start resource takes this path,
-  not only persistent ones.
+One of the three places is `WithEnvironment` on the emulator, and nobody can read it while the model is built. Aspire keeps a literal value in a private field, and
+for a parameter or an expression it keeps only a callback. The value exists when Aspire evaluates the environment of the container. So the check is itself an
+environment callback, and it has to run after the callbacks of the AppHost. The package adds one per emulator, as late as the start of the resource allows:
 
-`BeforeStartEvent` itself cannot see a raw value: Aspire keeps a literal in an
-internal annotation's private fields, and the parameter and expression overloads
-keep only a callback. The configured `{name}-auth-token` parameter is still created
-at `BeforeStartEvent`, because it has to be in the model before start.
+- **Most resources:** at their first `BeforeResourceStartedEvent`. On a normal start, a restart and a later explicit start, this event comes before the evaluation.
+- **A resource with explicit start:** at its `ResourceEndpointsAllocatedEvent`. For a *persistent* one, Aspire creates the container and evaluates the environment
+  when the application starts, without a start event. The allocation event comes once per run, after every `BeforeStartEvent` subscriber and before any
+  container. Aspire 17.0 has no public API that says whether a resource is persistent in the end, so every resource with explicit start takes this way.
 
-With a package source, the callback replaces a raw value and writes one warning per
-start to the resource's own log through `ResourceLoggerService`. It does not use the
-callback context's logger: the first evaluation on a start is Aspire's dependency
-discovery, which runs without a logger and caches the result for the later pass. A
-`BeforeResourceStartedEvent` handler resets the once-per-start flag, because a restart
-clears Aspire's cached environment results and evaluates the callback again.
+Only the parameter `<name>-auth-token` is created earlier, at `BeforeStartEvent`, because it has to be in the model before the start.
 
-Without a package source, the backend checks Aspire's rendered image
-reference, captured synchronously in a run-mode hosted service's `StartAsync` after
-the `BeforeStart` event, pipeline, and all hosted-service `StartingAsync` callbacks.
-The capture service uses the same insert-before-orchestrator mechanism as late
-workload reconciliation, so it runs before Aspire prepares its DCP container spec. An edit made
-during endpoint allocation or before a resource restart does not change the prepared
-image or its activation requirement. Only the current image, unqualified or with
-the exact `docker.io` or `index.docker.io` prefix, gets a token guard. The backend leaves the environment
-callbacks unchanged for legacy and custom images so Aspire preserves settings it
-already gathered. The guard throws when
-the raw value is missing or blank. Aspire then logs the error to the resource, marks it
-`FailedToStart` and creates no container. `StartAsync` returns.
-`ActivationGuardStartupTests` exercises that boundary, including a persistent
-explicit-start container before any start command, and `ActivationOverrideWarningTests`
-checks the warning on a real start and on a restart.
+### What the callback does
 
-An AppHost that changes the image in another hosted service's `StartAsync` between
-capture and DCP preparation can make the prepared image and the activation check disagree.
+**With `WithAuthToken` or configuration,** it writes that token. When the environment already holds a value from `WithEnvironment`, it replaces it and writes one
+warning per start to the log of the resource. It uses `ResourceLoggerService` for that, because the first evaluation of a start is Aspire's search for
+dependencies, which has no logger and whose result Aspire keeps. A restart evaluates again, so a `BeforeResourceStartedEvent` handler lets the warning
+appear again.
 
-The remaining blind spot is a `WithEnvironment` added after the callback. When
-Aspire evaluates the environment with such a value already on the resource, the
-outcome depends on the package's sources. With `WithAuthToken` or configuration,
-the callback binds the package's token and the later value then overwrites it. On
-the current image without a package source, the callback fails the start before
-the later value is applied, so the value does not count. What counts as after, and
-when that evaluation happens, depends on the path:
+**Without them,** it looks at the image. Only the current image, without a registry or with `docker.io` or `index.docker.io`, needs a token. If there is none, the
+callback throws. Aspire logs the error, marks the resource `FailedToStart` and creates no container; `StartAsync` returns. For the legacy image and other
+images the package adds no callback at all, so that Aspire keeps the settings that it has already collected.
 
-- On a resource that is not explicit-start, a `BeforeResourceStartedEvent` handler
-  registered after the backend's.
-- On a persistent explicit-start resource, a `ResourceEndpointsAllocatedEvent`
-  handler registered after the backend's. A value written after endpoint
-  allocation, for example from a `BeforeResourceStartedEvent` handler or from
-  another resource's `ConnectionStringAvailableEvent` handler, misses the first
-  creation: Aspire evaluates that container at application start, and the later
-  explicit start only starts it. The package's token stays until the
-  environment is evaluated again, for example on a restart, and then the late
-  value wins.
-- On a non-persistent explicit-start resource, Aspire creates the container only
-  at its explicit start, after `BeforeResourceStartedEvent`. Because every
-  explicit-start resource binds at endpoint allocation, a value written after
-  allocation, from that event or from another resource's
-  `ConnectionStringAvailableEvent` handler, is too late here as well. The conservative choice exists because
-  Aspire 17.0 has no public, non-experimental API for a resource's effective
-  lifetime.
+The image that counts is the one that Aspire prepares. A hosted service reads it after `BeforeStart` and after every `StartingAsync`, directly before the
+orchestrator. A change during the allocation of endpoints or before a restart changes neither the prepared container nor the answer.
 
-Tests pin the later start handler, the later allocation handler, and a value
-written at the connection-string point of a start on a persistent explicit-start
-creation and restart.
+### What the check cannot see
+
+- **A `WithEnvironment` value that is added after our callback.** With `WithAuthToken` or configuration, this value then overwrites the token of the package.
+  Without them, on the current image, the start fails before the value is applied. "After" means:
+  - without explicit start: a `BeforeResourceStartedEvent` handler that was registered after ours;
+  - with explicit start: anything after the endpoints are allocated, such as a later handler of the allocation event, a `BeforeResourceStartedEvent` handler, or the
+    `ConnectionStringAvailableEvent` handler of another resource. For a persistent one, the container exists by then, so the late value counts only at the next
+    evaluation, for example a restart.
+- **An image that another hosted service changes** in its `StartAsync`, between our reading and Aspire's preparation.
+
+[`ActivationGuardStartupTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/ActivationGuardStartupTests.cs) and
+[`ActivationOverrideWarningTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/ActivationOverrideWarningTests.cs) hold this on real starts.
 
 ## The CDK asset uploader is redirected through AWS SDK hooks, not process environment
 
-In `Aspire.Hosting.AWS`, CDK file-asset upload runs before CloudFormation and constructs its own STS and S3 clients, separate from the CloudFormation client this package already routes. Those clients resolved real AWS credentials — an expired SSO profile, typically — and broke provisioning.
+In `Aspire.Hosting.AWS`, CDK file-asset upload runs before CloudFormation and constructs its own STS and S3 clients, separate from the CloudFormation client this package already routes. Without our code, those clients take real AWS credentials, or an expired SSO profile that breaks the deployment.
+
+In `Aspire.Hosting.AWS` 17.0.0 the upload [finds no files](../upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack), so the redirect has nothing to do until that is fixed.
 
 The fix sets `AWSConfigs.AWSCredentialsGenerators` so those clients receive the emulator's credentials, and pairs it with a runtime-pipeline customizer for their endpoints (`CdkCredentialsOverride` and `CdkAssetUploadRedirect` in `Aws/Cdk/`). The [redirect preserves a non-empty service URL that differs from the SDK's ambient endpoint](../upstream-watch.md#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks). Both hooks are process-global, and the customizer stays in `RuntimePipelineCustomizerRegistry.Instance` for the life of the process, beyond the AppHost that registered it. The rejected alternative, written down in [issue #29](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/29)'s own proposed direction, was to set `AWS_*` process environment variables for the duration of the upload. That would have worked and was discarded deliberately: process-wide environment mutation from inside a hosting integration leaks into every other client in the AppHost, including ones the user configured on purpose, and it cannot be scoped to the two clients that need it.
 
@@ -186,18 +150,22 @@ Origin: `8fd8c99`, closing issues #29 and #30.
 
 The health check asks LocalStack's edge endpoint whether it is up, then reads `/_localstack/init/ready`. The resource is healthy only when that endpoint reports `completed: true` and every ready-stage script reports `SUCCESSFUL`; an empty script list counts as complete. A `200` from `/_localstack/health` is not enough on its own: on the qualified legacy image, that endpoint can return `200` while scripts are still running or after one fails. A failed script keeps the resource unhealthy and names the script, so `WaitFor(localstack)` dependents keep waiting.
 
-Explicit service readiness on both AWS backends uses the generated `AwsEmulatorService` enum (generated from the vendored AWS Service Ledger pin under `catalog/`) and backend-owned service maps (`LocalStack/LocalStackServiceCatalog.g.cs` and `Floci/FlociServiceCatalog.g.cs`) without referencing `LocalStack.Client`. Undefined enum values fail immediately at the `WithEagerServices` call site on an enabled resource; a disabled handle is a no-op. A nonempty call replaces the previous set, and a subsequent empty call leaves the effective set unchanged. Before startup and provisioning (`ValidateBeforeStart`), each backend matches the effective container image against its cataloged runtime version (rejecting unmatched images rather than guessing), validates every requested identity, and deduplicates mapped external status keys:
+Both AWS backends also support required services (`WithEagerServices`). The values of `AwsEmulatorService` and the names that each emulator uses for them are
+generated from the AWS Service Ledger under `catalog/`, so the package does not need LocalStack.Client for them. Before the start, the backend
 
-- **LocalStack AWS:** selects `localstack-current` (gated on the bound `LocalStackServiceCatalog.CurrentImageTag` from `catalog/localstack-current.binding.json`) or `localstack-legacy` (gated on `LocalStackServiceCatalog.LegacyVersion`) from the effective image, fails closed on any registry mirror, digest-pinned reference, other tag, or custom image, rejects unmapped services before start, emits `EAGER_SERVICE_LOADING=1` and deduplicated `SERVICES=<list>` (rejecting manual `SERVICES` or `EAGER_SERVICE_LOADING` bindings in either order), and requires every mapped status key in `/_localstack/health` to report `running`.
-- **Floci AWS:** probes `/_floci/init` and requires `completed.ready == true` with no failed init hooks. When `WithEagerServices` is configured, it writes no service switches (leaving unrelated services enabled), rejects unlisted services and keys hidden from status (`includeInStatus == false` in `catalog/snapshots/floci.json`, such as `Sts`, `Signin`, and `Ec2InstanceConnect`) before start, and after `/_floci/init` succeeds requires every deduplicated external key in `/_floci/health` to report `running` (`available` or absent is never healthy).
+- compares the image with the version that the generated map is for. A mirror, a digest, another tag or a custom image is refused, because the map could be wrong
+  for it;
+- refuses a service that this version does not have, or whose state Floci does not report.
 
-[`LocalStackHealthCheckTests`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackHealthCheckTests.cs), [`FlociHealthCheckTests`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Floci/FlociHealthCheckTests.cs), [`FlociReadinessTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociReadinessTests.cs), and [`StartupInitScriptTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitScriptTests.cs) pin each outcome. Enabled, preloaded and health-required services need not be identical: backend provider filtering, dependency expansion and strict-loading policy affect the enabled set.
+After the start, every required service has to report `running`. LocalStack gets the list in `SERVICES` with `EAGER_SERVICE_LOADING=1`, and switches off every service that is
+neither in the list nor needed by one of them. Floci gets nothing, because its services run already.
 
-This shape arrived through an outside contribution and was reworked rather than merged as proposed. The alternatives on record in the review of [PR #8](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pull/8) were a second, separate health check for eager services, Aspire's `WithHttpHealthCheck`, and a hand-rolled `HttpClient` probe; the single-check-with-a-service-list design replaced them so that one resource has one health contract. Original work by Stuart Lang, credited in `42fe397`.
+[`LocalStackHealthCheckTests`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackHealthCheckTests.cs), [`FlociHealthCheckTests`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Floci/FlociHealthCheckTests.cs), [`FlociReadinessTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociReadinessTests.cs), and [`StartupInitScriptTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitScriptTests.cs) pin each outcome.
 
-Do not interpret the requested list as an exact cross-image allow-list. Each
-resource attaches its own `localstack_health_{resourceName}` check. The
-named HTTP client and its log filters are shared per AppHost builder.
+One check with a list of services was chosen over a second check for them, Aspire's `WithHttpHealthCheck` and an `HttpClient` of our own, so that one resource has one health contract ([PR #8](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pull/8), original work by Stuart Lang).
+
+Each resource has its own check, `localstack_health_{resourceName}`. The named HTTP client
+and its log filters are shared per AppHost builder.
 
 ## Advertised addresses follow the caller
 
@@ -218,8 +186,6 @@ persisted port, container identity, and CloudFormation stack identity.
 ## `WithReference(emulator)` is the reference signal and the dashboard edge
 
 The package declares `WithReference<TDestination>(this IResourceBuilder<TDestination>, IResourceBuilder<LocalStackResource>)` in the `Aspire.Hosting` namespace, next to Aspire's own reference family. The parameter type is the package's own resource, so no call that binds one of Aspire's overloads changes meaning. The call adds a wait, a reference relationship for the dashboard and a marker the bridge reads; it adds no connection string. On a disabled emulator it does nothing, which lets an AppHost keep the call while the emulator is switched off.
-
-It was named `WithLocalStack` first. The rename to `WithReference` was declared a breaking change in `9300539`. The 17.0 overload replaces the 13.x one that took `IResourceBuilder<ILocalStackResource>?` and a null argument.
 
 ## One entry, never null
 
@@ -299,8 +265,9 @@ settings itself. Its
 [`Session`](https://github.com/localstack-dotnet/localstack-dotnet-client/blob/2f19e86b6448095d57a0ee31833d630f56975d33/src/LocalStack.Client/Session.cs#L155-L167)
 sets the emulator as the proxy and sets the client's region. The AWS SDK then
 fills `ServiceURL` from `AWS_ENDPOINT_URL`. With an explicit endpoint, the SDK
-uses `AWS_REGION` for S3 bucket location and to sign requests such as SQS instead
-of taking those values from the client. Identical settings keep the proxy, URL,
+takes the S3 bucket location and the region to sign with from `AWS_REGION` and not
+from the client, in `AWSSDK.Core` 4.0.100.5 and later. Older versions
+[can differ](../CONFIGURATION.md#aws-sdk-style-notes). Identical settings keep the proxy, URL,
 signing region and bucket location in agreement.
 
 On the LocalStack.Client 3.1 release branch, if the SDK resolves
@@ -374,7 +341,8 @@ use the same rule for the .NET configuration keys, which ignore case and accept
 ## Auto-wire by reach
 
 A workload reaches a real cloud only with an identity, so the rules follow what
-can carry one ([ADR 0006](../adr/0006-auto-wire-by-reach-inspect-everything.md)):
+can carry one ([ADR 0006](../adr/0006-auto-wire-by-reach-inspect-everything.md)). `AwsWorkloadAutoWire` applies them, and each rule is a class of its own in
+`Aws/AutoWire/`:
 
 - Host processes, every `ProjectResource` and `ExecutableResource`, always get a
   style. They inherit the developer's ambient identity, so leaving one out would
@@ -392,8 +360,8 @@ can carry one ([ADR 0006](../adr/0006-auto-wire-by-reach-inspect-everything.md))
   auto-wire a container; literal text equal to a resolved output does not either.
   Because `Aspire.Hosting.AWS` keeps both annotations and their `TargetResource`
   properties internal, guarded accessors read the target after checking the annotation's
-  full name and assembly. A mismatched assembly or invalid accessor result fails closed
-  before any workload starts ([Upstream Watch](../upstream-watch.md#live-internal-aws-hosting-types-recognized-by-name)).
+  full name and assembly. A mismatched assembly or invalid accessor result stops the
+  AppHost before any workload starts ([Upstream Watch](../upstream-watch.md#live-internal-aws-hosting-types-recognized-by-name)).
   A container that Aspire builds from a Dockerfile is application code and needs
   no signal.
 - The Lambda test tool and the API Gateway emulator are recognized by type and
@@ -445,31 +413,142 @@ inherited value. An empty literal reference expression does not, because Aspire 
 [What the guarantee covers](../CONFIGURATION.md#what-the-guarantee-covers) has the limits
 that a user can meet.
 
-## Azure model classification, caller isolation, and provisioner reuse
+## Azure: Aspire deploys, and the package aims it at the emulator
 
-`LocalStack.Aspire.Hosting.Azure` is a separate package independent of `LocalStack.Aspire.Hosting` and `Aspire.Hosting.AWS` ([ADR 0002](../adr/0002-one-package-per-cloud.md)). It exposes `AddLocalStackForAzure` (`Aspire:Hosting:LocalStack:Azure`) and `AddFlociForAzure` (`Aspire:Hosting:Floci:Azure`), each returning a non-null resource builder with `IsEnabled` and no connection string ([ADR 0007](../adr/0007-emulators-are-endpoint-resources.md)).
+`LocalStack.Aspire.Hosting.Azure` is a package of its own, without a dependency on the AWS package ([ADR 0002](../adr/0002-one-package-per-cloud.md)). It does not
+deploy anything itself. Aspire has a provisioner for Azure, and the package makes it work against the emulator
+([ADR 0004](../adr/0004-adopt-azure-resources.md)). `AzureBridge` is the entry point. It does nothing when you publish. When the emulator is off, it only removes the waits for it and
+logs that.
 
-- **Classification and composition guard (active).** In run mode, `AzureBridge` registers a builder-phase `BeforeStartEvent` handler and inserts `AzurePreOrchestratorGuard` before Aspire's `OrchestratorHostService`. `AzureCompositionGuard` enforces at most one enabled Azure cloud emulator per AppHost, rejects the CommunityToolkit Floci Azure resource (`FlociAzureContainerResource`) and its subclasses by exact name without matching the shared `FlociContainerResource` base (so toolkit AWS and GCP emulators remain allowed), and requires sequential hosted-service startup. Disabled waits are dropped after composition passes and logged once per run. Disabled declarations and publish mode add no container, wait, adoption marker, activation parameter, replacement credential/state service, or workload callbacks.
-- **Eligibility (active).** `AzureModelClassifier` selects `IAzureResource` instances and resources carrying `AzureBicepResourceAnnotation` that are neither excluded from publish nor container-backed (`!IsContainer()`). Per-service container emulators such as Azurite (`RunAsEmulator()`) keep `IsContainer() == true` and are preserved untouched along with their child references and user health checks. A bare `EmulatorResourceAnnotation` without container backing does not conceal an eligible resource. Eligible resources receive `AzureAdoptedResourceAnnotation` in `BeforeStartEvent`, and `AzurePreOrchestratorGuard` adopts generated `AzureRoleAssignmentResource` children targeting already-adopted resources (`AzureRoleAssignmentResource.TargetAzureResource`) while still rejecting any standalone unadopted Bicep resource before orchestration.
-- **Stock Aspire provisioner reuse (active).** Live measurement on both `floci/floci-az:0.20.0` and `localstack/localstack-azure:2026.12.0` confirmed that both emulators answer Aspire 17.0's full stock ARM call sequence (subscription, tenants, resource group, Storage account deployment, and `storage-roles` role assignments with a synthetic principal). Under Q43, `LocalStack.Aspire.Hosting.Azure` reuses Aspire's stock provisioner rather than re-implementing it:
-  - **`LocalDeploymentState`:** Decorates public `IDeploymentStateManager` in run mode so `Azure` and `Azure:Deployments:*` stay strictly in memory per run while delegating parameter and other non-Azure sections to Aspire's underlying manager.
-  - **`AzureSyntheticCredentialProvider`:** Replaces public `ITokenCredentialProvider` (regardless of declaration order) with an unsigned synthetic JWT carrying a GUID `oid` and `idtyp=app`, strictly allowlisting only the selected backend's local ARM audience and `https://graph.windows.net/.default` (for Aspire's stock `DefaultAzurePrincipalProvider`).
-  - **`AzureBicepCompilerPreflight`:** Runs only for adopted Bicep resources before ARM deployment, preferring executable standalone `bicep` on `PATH` and falling back to `az` only when `az bicep version` confirms an existing installation. The probe disables Bicep update checks (`AZURE_BICEP_CHECK_VERSION=false`) and inherits the caller's proxy settings. The discard proxy is test-only. Compilation errors are never retried with the other compiler.
-  - **`ArmTargetGuard` and `LocalArmDelegatingHandler`:** Waits for emulator health and backend ARM readiness in `BeforeResourceStartedEvent`, then configures Aspire's internal `DefaultArmClientProvider._options` via .NET 10 `[UnsafeAccessor]` ([Upstream Watch](../upstream-watch.md#live-aspires-azure-arm-client-options-are-internal-to-defaultarmclientprovider)) and verifies fail-closed that `ArmClientOptions.Environment.Endpoint` matches the selected local HTTPS emulator before any ARM request leaves the host. `LocalArmDelegatingHandler` blocks non-local outbound requests, validates redirects with `AzureEndpointTranslator.ValidateRedirectTarget`, and validates/translates URI strings in terminal `Succeeded` deployment outputs, including strings inside objects and arrays, before `BicepProvisioner` publishes outputs or completes `ProvisioningTaskCompletionSource`.
-  - **`AzureProvisioningObserver`:** Observes each adopted resource's current `ProvisioningTaskCompletionSource` in `BeforeResourceStartedEvent`. On a fault (attributing dependent faults to the originating deployment owner), it logs only the resource name, backend display name, and sanitized cause (never raw provider `ErrorCode`, response body, headers, or tokens), preserves outputs from earlier successful resources, sets `Environment.ExitCode = 1`, and calls `IHostApplicationLifetime.StopApplication()`. Stopping during an in-flight deployment ends the host promptly with empty outputs ([Upstream Watch](../upstream-watch.md#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment)).
-- **Floci Azure workload identity, caller-scoped CA trust, container endpoint translation, health isolation, and sentinel (active).** `AddFlociForAzure` configures `floci/floci-az:0.20.0` with `FLOCI_AZ_TLS_ENABLED=true`, `FLOCI_AZ_PORT=10000` (in `Azure.Storage.Common`'s `PathStylePorts`), `FLOCI_AZ_HOSTNAME=<resourceName>`, and a per-run, per-resource cryptographically random Managed Identity header secret (`FLOCI_AZ_SERVICES_MANAGED_IDENTITY_APP_SERVICE_HEADER_SECRET`). This package never logs the secret; like every Aspire resource secret, it is part of the participating resources' environment in the resource snapshot the dashboard receives, where the dashboard masks environment values by default. `AzureWorkloadAutoWire` (invoked from `AzureBridge` and `AzurePreOrchestratorGuard`) scopes wiring strictly to Azure-path workloads — those with an explicit emulator reference (`WithReference(emulator)`) or a `ResourceRelationshipAnnotation` of type `"Reference"` whose target or any ancestor along a cycle-safe `IResourceWithParent` walk is adopted or the emulator. Azurite-only, wait-only (`WaitFor` without a reference), and unrelated workloads are untouched. A workload that consumes an adopted Azure output only through a deferred `WithEnvironment(ctx => ...)` or `WithArgs(ctx => ...)` callback carries no `Reference` relationship and is not wired automatically; to opt in, call `WithReference(azureEmulator)`.
-  - On Floci Azure-path workloads, `AzureWorkloadAutoWire` adds a wait on the Floci container and subscribes to `BeforeResourceStartedEvent`. Because `BeforeStart` hooks run before `ApplicationOrchestrator` subscribes `WaitFor`, the handler explicitly awaits `ResourceNotificationService.WaitForResourceHealthyAsync(floci.Name, WaitBehavior.StopOnResourceUnavailable, ct)` before fetching `/_floci/tls-cert`.
-  - Sets `AZURE_TOKEN_CREDENTIALS=ManagedIdentityCredential`, `IDENTITY_ENDPOINT` (a `ReferenceExpression` resolving to `https://127.0.0.1:<allocatedPort>/msi/token` on host workloads and `https://<resourceName>:10000/msi/token` on container workloads), and `IDENTITY_HEADER`.
-  - **Container-network endpoint translation:** For Floci container workloads, `AzureWorkloadAutoWire` wraps deferred `IValueProvider` entries whose reference graph targets an adopted `AzureBicepResource` with `FlociContainerEndpointValueProvider`, preserving `IValueWithReferences` dependency tracking while rewriting the host-view `https://127.0.0.1:<allocatedPort>` authority to `https://<flociName>:10000`.
-  - **Adopted Storage child health check isolation:** `AzureAdoptedHealthCheckPostConfigure` replaces only `<child>_check` registrations belonging to adopted Azure resources — using `FlociStorageChildHealthCheck` (local Floci MSI + scoped CA trust) on Floci Azure and `LocalStackAzureUnsupportedHealthCheck` (non-fallback unhealthy diagnostic) on LocalStack Azure — while preserving Azurite and neighboring user checks.
-  - **Caller-scoped CA trust:** Supported Linux host workloads (`ProjectResource` via `AddProject` and `ExecutableResource` via `AddExecutable`/`AddDotnetProject`) receive Floci's `CertificateAuthorityCollection` via `WithCertificateAuthorityCollection`. Attaching Floci's CA puts the workload under Aspire's certificate trust configuration: Aspire then sets `SSL_CERT_DIR` (and `SSL_CERT_FILE` under `Override`/`System`), replacing raw model environment values. On a machine with a trusted Aspire developer certificate, Aspire already does this without the package. To keep custom CA material, add it through `WithCertificateAuthorityCollection` or Aspire's certificate trust callback (`WithCertificateTrustConfiguration`) rather than raw environment values:
-    - Default `CertificateTrustScope.Append` appends Floci's CA directory to ambient `SSL_CERT_DIR` (or Linux system directories) and preserves `SSL_CERT_FILE`.
-    - Explicit `CertificateTrustScope.Override` and `CertificateTrustScope.System` scopes are preserved and still include Floci's collection, replacing both `SSL_CERT_DIR` and `SSL_CERT_FILE`.
-    - Explicit `CertificateTrustScope.None` stays `None`, does not attach Floci's collection, and emits a startup warning that Floci's per-run CA will not be trusted by that workload.
-    - Windows `.NET` projects are disabled by Aspire (`CertificateTrustScope.None`); Windows plain `AddExecutable("dotnet", ...)` workloads (Schannel), macOS `.NET` host processes (Apple Keychain/SecTrust), and unsupported non-`ProjectResource`/non-`ExecutableResource` host types are skipped by this package with a one-time startup warning naming the workload and actual reason. Machine and user certificate stores are never modified.
-    - Container workloads receive the per-run CA bundle (`0755` directory, `0644` PEM file on Unix so non-root containers can read it) via a read-only bind mount and `SSL_CERT_FILE` (logging a warning if an existing `SSL_CERT_FILE` is replaced); `FlociAzureCaBundleLifetime` removes the temp directory on host stop.
-    - All workloads share one CA fetch and one bundle write per Floci start. A cancelled caller does not cancel it for the others, and a failed one is retried by the next caller. The bundle is written to a temporary name and then renamed. Floci's `BeforeResourceStartedEvent` discards the previous CA, because Floci creates a new one each time its container starts. The same event makes the next deployment build a new ARM transport with the new CA. Replaced certificates are not disposed, because Aspire may still be reading them.
-  - Masks competing ambient `AZURE_*` identity keys with empty strings on Azure-path host executables/projects and removes them on Azure-path containers while leaving AWS and Azurite settings untouched. On LocalStack Azure-path host executables/projects and containers, empty overrides mask ambient `AZURE_*` keys from the host or the image that are not explicitly set in the model. On every LocalStack Azure-path workload, `AZURE_TOKEN_CREDENTIALS=EnvironmentCredential` is set when the model has no selector or a blank one. It is set after the sentinel ran, so the sentinel still rejects that value when a user selects it. Inherited process environment is masked only on Azure-path host executables/projects where the mask runs.
-  - Appends a read-only `AzureIdentitySentinel` environment callback **only** to Azure-path workloads, rejecting `EnvironmentCredential`, `prod`, developer-fallback credential selectors, non-empty `AZURE_CLIENT_SECRET` / ambient Azure identity keys on host and container workloads, and public Azure endpoints. It reads known values and the fixed text of expressions, and never waits for a value ([what it can read](../CONFIGURATION.md#what-the-azure-identity-sentinel-can-read)). For host executables/projects that inherit the AppHost environment, the sentinel also rejects a disallowed inherited `AZURE_TOKEN_CREDENTIALS` unless shadowed by an explicit model key using platform key comparison (ordinal on Linux/macOS, ordinal-ignore-case on Windows).
-  - `FlociAzureCaTrust` enforces chain and hostname verification against only Floci's per-run CA via `X509ChainTrustMode.CustomRootTrust` while disabling revocation checking (`X509RevocationMode.NoCheck`) to avoid public revocation lookups and failures on Floci's CDP/OCSP-free self-signed certificate ([Upstream Watch](../upstream-watch.md#live-floci-azure-per-run-certificates-publish-no-crl-or-ocsp-endpoints)).
-- **LocalStack Azure container, ARM reuse, sentinel, and known MSI gap.** `AddLocalStackForAzure` configures `localstack/localstack-azure:2026.12.0` on port `4566` with `LOCALSTACK_HOST` set to its host port (the emulator answers ARM only for the authority it advertises), `LOCALSTACK_AUTH_TOKEN` activation (`WithAuthToken` or configuration), health check on `/_localstack/health`, composition guard, stock ARM provisioner reuse (with loopback-dialing HTTPS transport preserving `azure.localhost.localstack.cloud` SNI and standard TLS validation), adopted health-check isolation (`LocalStackAzureUnsupportedHealthCheck`), and read-only `AzureIdentitySentinel` inspection. No workload OAuth or fake Managed Identity endpoint is wired for LocalStack Azure: on `2026.12.0`, `/msi/token` returns `404` and `EnvironmentCredential` performs MSAL instance discovery to `login.microsoftonline.com` with no environment opt-out ([Upstream Watch](../upstream-watch.md#live-azurecore-environmentcredential-performs-msal-instance-discovery-without-an-environment-opt-out)).
+Aspire's provisioner, the health checks of Storage and the apps each have a way to real Azure of their own. The sections below take them one by one.
+
+### Which resources the emulator takes over
+
+**Without our code,** Aspire deploys every Azure resource of the model to real Azure.
+
+In the builder phase of `BeforeStartEvent`, the package marks each Azure resource that Aspire would deploy (`AzureModelClassifier`). Two kinds are left alone: a resource
+that is not published, and one that already runs in a container, such as Storage on Azurite. Aspire's `EmulatorResourceAnnotation` alone does not count, because it
+does not prove that a container exists.
+
+**A resource that is added late** gets a second look directly before the orchestrator starts (`AzurePreOrchestratorGuard`):
+
+- Aspire itself adds role assignments after our first pass. One that belongs to a marked resource is marked too.
+- Any other Azure resource without a mark stops the AppHost.
+- An app that was added late is wired like the others.
+
+**What must stay true:** when the orchestrator starts, every Azure resource that Aspire would deploy has the mark. This is also why the package refuses hosted services
+that start concurrently: Aspire could start before this check has finished.
+
+There can be only one Azure emulator ([ADR 0003](../adr/0003-one-emulator-per-cloud-no-hybrid.md)). The CommunityToolkit's Azure emulator is recognized by its exact name,
+because its base class is shared with the toolkit's AWS and GCP emulators, which are allowed.
+
+### What stops a deployment from reaching real Azure
+
+**Without our code,** Aspire's provisioner calls `management.azure.com` with the login of the developer. The package replaces four things:
+
+1. **The login.** `AzureSyntheticCredentialProvider` takes the place of Aspire's public credential provider. It makes an unsigned token on the machine. It answers only
+   for the emulator and for the one other scope that Aspire asks for, to find out who is signed in. Every other scope is an error.
+2. **The address.** Aspire has no public option for it, so `ArmTargetGuard` sets an
+   [internal field](../upstream-watch.md#live-aspires-azure-arm-client-options-are-internal-to-defaultarmclientprovider). It then reads the address back and compares it
+   with the emulator, again before every deployment. If a new Aspire version has no such field, there is no deployment.
+3. **Every request.** `LocalArmDelegatingHandler` sits in the transport. It lets a request pass only to the host and port of the emulator, and no redirect to anywhere else.
+   **What must stay true:** the transport below it does not follow redirects itself (`AllowAutoRedirect = false`). Otherwise the handler sees only the last answer.
+4. **The results.** The outputs of a deployment become the connection strings of your apps. The same handler reads them before Aspire publishes them, also inside objects
+   and lists. It turns the public Storage addresses that Floci returns into the address of the emulator. Every other address that it checks has to be the
+   emulator, or the deployment fails.
+
+**It does not check every output.** It checks one when the name ends in `Endpoint`, `Uri` or `Url`, or when the text contains `://` or one of the four parts of Azure host
+names in `LocalArmDelegatingHandler`. A bare host name in another output, such as `myserver.database.windows.net`, passes, and an app that gets it calls that address.
+
+`AzureProvisioningObserver` checks four things before each deployment, in this order: is there a Bicep compiler, is the emulator healthy, can we
+reach it (on Floci its certificate is read, on LocalStack only the port has to be known), is the address right. After a restart of the emulator it builds a new transport, because Floci has a new certificate then.
+
+**The saved state of real deployments stays out of it.** Aspire keeps the state of Azure deployments in the user secrets. Reading it could make a local run skip a
+deployment, and writing it would damage the developer's real one. `LocalDeploymentState` keeps the two sections for Azure in memory. Parameters and everything
+else still go to Aspire's store.
+
+### Why a failed deployment ends the AppHost
+
+Aspire starts the deployment after `StartAsync` has returned, so nobody can catch the failure. The observer watches the task of each deployment. When one fails, it logs the
+resource and the cause, sets the exit code to 1 if it was 0, and stops the host. For a refused request, the
+cause has only the status code, because the answer can hold a secret. For a refused address, it names the output or the redirect, with host, port and path. Aspire's own log of the
+resource can hold more.
+When a deployment fails only because another one did, only the first is reported. Outputs that were published before stay published.
+
+If the AppHost stops during a deployment, Aspire
+[does not cancel it](../upstream-watch.md#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment), and no outputs are published.
+
+### Which Bicep compiler is used
+
+Aspire chooses the compiler and runs it: `bicep` from the `PATH`, otherwise `az`. An `az` without Bicep would download it without a question. `AzureBicepCompilerPreflight`
+looks first, and stops the deployment when there is neither, or only such an `az`. When a file does not compile, the other compiler is not tried. Nothing is checked in an
+AppHost without Bicep resources.
+
+**What must stay true:** both look in the same places and in the same order. If they differ, Aspire can call an `az` that we have not checked.
+
+### How an app signs in on Floci
+
+**Without our code,** `DefaultAzureCredential` tries one login of the developer after the other and gets a real token.
+
+The package gives the app the managed identity of Floci: `AZURE_TOKEN_CREDENTIALS=ManagedIdentityCredential`, `IDENTITY_ENDPOINT` and `IDENTITY_HEADER`. The header holds a secret
+that is random for every run. The package never logs it; Aspire's dashboard gets it with the environment of the resource and hides it. The `AZURE_*` identity of the
+machine is emptied for a program and removed for a container (`WorkloadIdentity`).
+
+**Which apps:** those with a reference to the emulator, or to a marked resource or a child of one (`AzureWorkloadAutoWire`). A resource that is used only inside a
+callback leaves no trace in the model. The app then needs `WithReference(emulator)`.
+
+**An app without a reference is neither changed nor checked.** It keeps the Azure login of the developer and can reach real Azure. This is a choice, so that an app can work
+with another Azure account beside the emulator. On AWS it is different: there, every program on the machine is [wired](#auto-wire-by-reach). The maintainer has not
+confirmed the choice yet (note 54 of the [feature table](../feature-table.md)).
+
+**Two addresses.** The outputs of a deployment hold the address that works on the machine. For a container, `FlociContainerEndpointValueProvider` wraps each value that
+comes from a marked resource and replaces the address when the value is read. It does that for environment variables, not for the arguments of the container. It passes on the references of the value, so that Aspire still knows what the
+container depends on. Floci listens on port 10000 in the container, because the Azure SDK accepts an account name in the path only on certain ports.
+
+### Why an app needs Floci's certificate, and who gives it
+
+Floci makes a new certificate authority each time its container starts. The app calls it over HTTPS, for the login and for the data, and refuses a certificate that it does not
+know. **The package gives it to each app that it wires,** and never changes the certificate stores of the machine or the user:
+
+- **A program on the machine** gets it through Aspire's `CertificateAuthorityCollection`.
+- **A container** gets a file through a read-only mount, and `SSL_CERT_FILE` with its path. Every user can read the file, because many images do not run as root. .NET reads this
+  variable; Node and Java do not.
+- **A .NET program on Windows or macOS** is the exception. It gets a warning instead. It trusts only the stores of the system.
+
+The [guide](../CONFIGURATION.md#certificates-on-floci-azure) says what this means for certificates of your own.
+
+**When:** before an app starts, the package waits until Floci is healthy and then reads the certificate. It waits itself, because Aspire's own `WaitFor` is not active yet at this
+point. All apps share one download and one file per start of Floci. An app that is canceled does not cancel the download for the others, and a failed download is
+tried again for the next app. The file is written under another name and then renamed, so nobody reads half of it.
+
+**When Floci starts again,** the old certificate is forgotten first. The replaced objects are not disposed, because Aspire can still be reading them for an app that is
+starting.
+
+The requests of the package itself trust only this certificate and check the host name. They do not ask whether it was revoked, because
+[Floci publishes no such list](../upstream-watch.md#live-floci-azure-per-run-certificates-publish-no-crl-or-ocsp-endpoints).
+
+### The health checks of Storage
+
+Aspire's health check of `AddBlobs` and `AddQueues` signs in with `DefaultAzureCredential` inside the AppHost: that is a real login. `AzureAdoptedHealthCheckPostConfigure` replaces
+this check for the children of marked resources, and no other check. On Floci, the new one asks the emulator with its own identity and certificate. On LocalStack, it
+always reports unhealthy and says why.
+
+### The Azure sentinel
+
+`AzureIdentitySentinel` is a read-only environment callback on every app that the package wires. It runs after the settings that the app has at that moment. **What an event handler
+adds later is not checked, and can overwrite the settings of the package.**
+
+It stops the app when it finds a public Azure address, an identity from the `AZURE_*` settings, or a choice of credential that could end at a real login. For a program it also looks at
+`AZURE_TOKEN_CREDENTIALS` in the shell of the AppHost. On Floci, only the address is left to find: the package has already replaced the identity and the choice by then, and
+does not refuse them. The sentinel never waits for a value; the guide lists [what it can read](../CONFIGURATION.md#what-the-azure-identity-sentinel-can-read).
+
+### LocalStack Azure deploys, but no app can sign in
+
+The image answers a deployment only for the host and port that it advertises, so the package sets `LOCALSTACK_HOST` to the port on the machine. The requests of the
+provisioner go to `127.0.0.1` and keep the name `azure.localhost.localstack.cloud`, so that the usual check of the certificate works.
+
+There is no managed identity in this image, and we do not pretend that there is one. `EnvironmentCredential` is no way out either: it
+[asks a public Microsoft address](../upstream-watch.md#live-azurecore-environmentcredential-performs-msal-instance-discovery-without-an-environment-opt-out) before it uses
+its values. So an app fails on its first request, and it fails locally. When it selects no credential itself, the package sets
+`AZURE_TOKEN_CREDENTIALS=EnvironmentCredential` and leaves this credential empty. It does that after the sentinel has run. The sentinel therefore still refuses the same
+value when the user sets it.

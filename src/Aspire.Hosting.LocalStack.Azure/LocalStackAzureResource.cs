@@ -88,6 +88,7 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
         var localPort = PrimaryEndpoint.Port;
         return new SocketsHttpHandler
         {
+            // LocalArmDelegatingHandler checks each redirect. It would not see one that is followed here.
             AllowAutoRedirect = false,
             ConnectCallback = async (_, ct) =>
             {

@@ -783,8 +783,10 @@ Aspire deploys your Azure resources to the emulator, with its own provisioning. 
 - **You need the Bicep compiler:** `bicep` on the `PATH`, or an Azure CLI in which Bicep is already installed. The package does not install it.
 - **Every start deploys again.** The package keeps the state of the deployment in memory. It neither reads nor changes the Azure deployment state in your
   user secrets.
-- **When a deployment fails, the AppHost stops** with exit code 1. The log names the resource and the reason. This also happens when an
-  output of the deployment contains a public Azure address that the package cannot translate. It can do that for Storage only.
+- **When a deployment fails, the AppHost stops** with exit code 1. The log names the resource and the reason. This also happens when the
+  package finds a public Azure address in an output that it cannot translate. It can do that for Storage only.
+- **Not every public address is found.** The package checks an output when its name ends in `Endpoint`, `Uri` or `Url`, or when the value looks like a URL or like
+  the address of some Azure services. A bare host name such as `myserver.database.windows.net` in another output passes, and your app would call it. Only Storage is tested.
 - On Floci, the health checks of `AddBlobs` and `AddQueues` ask the emulator, not Azure. On LocalStack they always report unhealthy.
 
 ### Certificates on Floci Azure

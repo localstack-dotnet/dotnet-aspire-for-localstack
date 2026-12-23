@@ -112,6 +112,7 @@ internal static class FlociAzureCaTrust
 
             _inner = new SocketsHttpHandler
             {
+                // LocalArmDelegatingHandler checks each redirect. It would not see one that is followed here.
                 AllowAutoRedirect = false,
                 SslOptions = new SslClientAuthenticationOptions
                 {
