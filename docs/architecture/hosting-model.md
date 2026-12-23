@@ -566,7 +566,8 @@ does not refuse them. The sentinel never waits for a value; the guide lists [wha
 The image answers a deployment only for the host and port that it advertises, so the package sets `LOCALSTACK_HOST` to the port on the machine. The requests of the
 provisioner go to `127.0.0.1` and keep the name `azure.localhost.localstack.cloud`, so that the usual check of the certificate works.
 
-There is no managed identity in this image, and we do not pretend that there is one. `EnvironmentCredential` is no way out either: it
+The image gives out managed identity tokens at `/metadata/identity/oauth2/token`, but only when the request is addressed to `169.254.169.254`. Under the name and
+port that the machine can reach, it answers 404, so an app cannot use it, and we do not pretend that it can. `EnvironmentCredential` is no way out either: it
 [asks a public Microsoft address](../upstream-watch.md#live-azurecore-environmentcredential-performs-msal-instance-discovery-without-an-environment-opt-out) before it uses
 its values. So an app fails on its first request, and it fails locally. When it selects no credential itself, the package sets
 `AZURE_TOKEN_CREDENTIALS=EnvironmentCredential` and leaves this credential empty. It does that after the sentinel has run. The sentinel therefore still refuses the same

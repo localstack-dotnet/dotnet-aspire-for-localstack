@@ -136,7 +136,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 52 | Certificates are checked as usual, and the app trusts the emulator's certificate without a change to the machine | Partly [42] | Proven | Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads`, `FlociAzureIdentityAndAddressTests.Floci_Unchanged_Workload_CrossReads_From_Host_And_NonRoot_Isolated_Container_On_Two_Dynamic_Ports` |
 | 53 | An access rule that Azure would enforce is enforced locally too | Not offered [43] | Not offered [43] | None |
 
-- [37] The app has no way to sign in, because this image has no managed identity endpoint. How it should sign in is an open decision.
+- [37] The app has no way to sign in, because this image gives out managed identity tokens only at `169.254.169.254`, which the app cannot reach. How it should sign in is an open decision.
 - [38] Floci creates its own certificate, and a .NET program on Windows or macOS cannot be told to trust it without a change to the machine. The package logs a warning at the start. The maintainer has not confirmed this limit yet.
 - [39] The check always reports unhealthy on this backend, so an app that waits for the blobs never starts.
 - [40] Only the healthy case is proven. No test stops the emulator and starts it again.
@@ -200,7 +200,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 - [71] No test restarts one emulator beside the other. Each side alone has one: `FlociEndpointContractTests.Restart_With_A_Different_Allocated_Port_Updates_Floci_Base_Url_And_Queue_Url` for AWS, and `FlociAzureProvisioningTests.Rejected_Deployment_Never_Releases_A_Successful_Output_And_Recovers_Fresh_After_Restart` for Azure.
 - [72] Only the settings of an app are compared. No test starts this image beside an AWS emulator.
 - [73] Tested with Floci Azure, and LocalStack AWS only on the older image.
-- [74] The queue side works. The app cannot sign in to the storage account, because this image has no managed identity endpoint. How it should sign in is an open decision.
+- [74] The queue side works. The app cannot sign in to the storage account, because this image gives out managed identity tokens only at `169.254.169.254`, which the app cannot reach. How it should sign in is an open decision.
 
 ## Dashboard, commands and agents
 

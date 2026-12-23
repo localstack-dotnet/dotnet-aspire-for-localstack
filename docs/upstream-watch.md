@@ -208,14 +208,15 @@ one cloud would go to two places.
 ## Live: Azure.Core EnvironmentCredential performs MSAL instance discovery without an environment opt-out
 
 **What is broken.** Two things together. `EnvironmentCredential` in `Azure.Core` 1.63.0 asks `login.microsoftonline.com` for information about the cloud before it uses its values, also when another sign-in address is set, and no
-environment variable turns that off. And `localstack/localstack-azure:2026.12.0` has no managed identity: `/msi/token` answers 404.
+environment variable turns that off. And `localstack/localstack-azure:2026.12.0` and 2026.12.2 give out managed identity tokens
+only when the request is addressed to `169.254.169.254`. Under its own name the image answers 404.
 
 **What a user sees.** On LocalStack Azure, [an app cannot sign in](CONFIGURATION.md#what-works-on-localstack-azure-today). Floci Azure is not affected, because it has a managed identity.
 
 **What we do.** An app on LocalStack Azure gets `AZURE_TOKEN_CREDENTIALS=EnvironmentCredential` with empty values. It then fails before it builds a client. A trace of the system calls showed no network call and no developer
 tool. Without the setting, the same app called `169.254.169.254` and started `az`, `azd` and `pwsh`.
 
-**When it can go.** A new LocalStack Azure image answers `/msi/token`; [`LocalStackAzureDiagnosticProbeTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureDiagnosticProbeTests.cs) fails then, because it expects the 404. Or `Azure.Core` lets the environment turn the request off. In
+**When it can go.** A new LocalStack Azure image gives out tokens under its own name; [`LocalStackAzureDiagnosticProbeTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureDiagnosticProbeTests.cs) fails when that happens at `/msi/token`, because it expects the 404 there. Or `Azure.Core` lets the environment turn the request off. In
 both cases, give the app the way to sign in that works, and check with an unchanged `AddAzureBlobServiceClient` that it asks no public address.
 
 ## Live: Floci Azure per-run certificates publish no CRL or OCSP endpoints

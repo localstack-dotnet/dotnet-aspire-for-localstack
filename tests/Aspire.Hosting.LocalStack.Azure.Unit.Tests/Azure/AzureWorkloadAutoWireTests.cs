@@ -6,7 +6,10 @@ namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 /// </summary>
 public class AzureWorkloadAutoWireTests
 {
+    private const string InheritedKey = "AZURE_USERNAME";
+
     [Test]
+    [NotInParallel]
     public async Task AddFlociForAzure_Wires_Host_And_Container_Workloads_Referencing_Adopted_Blobs_And_Preserves_Azurite_And_Unrelated()
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
@@ -34,6 +37,8 @@ public class AzureWorkloadAutoWireTests
         // Repeat pass must be idempotent.
         await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
 
+        var previous = Environment.GetEnvironmentVariable(InheritedKey);
+        Environment.SetEnvironmentVariable(InheritedKey, "of-the-shell");
         try
         {
             await AssertHostWorkerWiredAsync(builder.ExecutionContext, floci.Resource, hostWorker.Resource);
@@ -49,6 +54,7 @@ public class AzureWorkloadAutoWireTests
         }
         finally
         {
+            Environment.SetEnvironmentVariable(InheritedKey, previous);
             floci.Resource.CleanupScopedCaBundleDirectory();
         }
     }
@@ -188,7 +194,7 @@ public class AzureWorkloadAutoWireTests
         var optInEnv = await EvaluateEnvironmentAsync(builder.ExecutionContext, callbackOptIn.Resource);
         await Assert.That(optInEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
         await Assert.That(optInEnv[WorkloadIdentity.IdentityHeaderKey]).IsEqualTo(floci.Resource.ManagedIdentityHeaderSecret);
-        await Assert.That(optInEnv["AZURE_CLIENT_SECRET"]).IsEqualTo(string.Empty);
+        await Assert.That(optInEnv.GetValueOrDefault("AZURE_CLIENT_SECRET")).IsNotEqualTo("mask-opt-in");
     }
 
     [Test]
@@ -508,10 +514,10 @@ public class AzureWorkloadAutoWireTests
         await Assert.That(hostEnv[WorkloadIdentity.SslCertFileKey]).IsEqualTo("/custom/user-ca.pem");
         var hostExpr = (ReferenceExpression)hostEnv[WorkloadIdentity.IdentityEndpointKey];
         await Assert.That(hostExpr.Format).IsEqualTo("https://127.0.0.1:{0}/msi/token");
-        // An absent key would let the process inherit the AppHost's own value.
+        // An absent key lets the process inherit the AppHost's own value. Go refuses a key that is present and empty.
         foreach (var key in WorkloadIdentity.AmbientAzureCredentialKeys)
         {
-            await Assert.That(hostEnv.GetValueOrDefault(key)).IsEqualTo(string.Empty);
+            await Assert.That(hostEnv.GetValueOrDefault(key)).IsEqualTo(Environment.GetEnvironmentVariable(key) is null ? null : string.Empty).Because(key);
         }
 
         await Assert.That(hostEnv["AWS_ENDPOINT_URL"]).IsEqualTo("http://127.0.0.1:4566");

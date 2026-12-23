@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Floci Azure workloads that start together share one CA bundle write, and a restarted Floci gets a new bundle. Reprovisioning after the restart no longer fails with a TLS error.
 - The [CDK asset upload redirect](docs/upstream-watch.md#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) preserves S3 and STS clients' explicit service URLs and the S3 client's addressing style.
 - Workloads added after the AWS auto-wire sweep receive the same [connection settings](docs/CONFIGURATION.md#auto-wire-by-reach) as workloads declared earlier, before the identity sentinel inspects them.
+- A Go app on your machine can sign in to Floci Azure. It stopped at an empty `AZURE_CLIENT_ID` that the package had written.
 
 ### Changed
 

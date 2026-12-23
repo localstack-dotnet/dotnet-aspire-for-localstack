@@ -41,7 +41,7 @@ internal static class ProfileOverrideCheck
             var control = CreateStart(probe, "--profile-check", controlReport);
             control.Environment["AWS_ACCESS_KEY_ID"] = "synthetic-env-id";
             control.Environment["AWS_SECRET_ACCESS_KEY"] = "synthetic-env-key";
-            await Assert.That(await RunAsync(control, cancellationToken)).IsEqualTo(0)
+            await Assert.That(await RunAsync(control, cancellationToken)).IsEmpty()
                 .Because("the isolated control probe finished");
             string[] expectedControl = ["set", "set", "env", "profile", "set"];
             await Assert.That(await File.ReadAllLinesAsync(controlReport, cancellationToken))
@@ -49,7 +49,7 @@ internal static class ProfileOverrideCheck
                 .Because("NETCore.Setup resolves the named synthetic profile even with an ambient location marker");
 
             var start = CreateStart(appHost, "--profile-overrides", probe, report);
-            await Assert.That(await RunAsync(start, cancellationToken)).IsEqualTo(0)
+            await Assert.That(await RunAsync(start, cancellationToken)).IsEmpty()
                 .Because("the isolated AppHost and its probe finished");
             string[] expected = ["set", "empty", "env", "env", "empty"];
             await Assert.That(await File.ReadAllLinesAsync(report, cancellationToken))
@@ -113,15 +113,21 @@ internal static class ProfileOverrideCheck
         return start;
     }
 
-    private static async Task<int> RunAsync(ProcessStartInfo start, CancellationToken cancellationToken)
+    /// <summary>
+    /// Gives an empty text on success, and otherwise the exit code with the exceptions that .NET reported. The rest of the output stays
+    /// hidden, because the process inherits the environment of the machine.
+    /// </summary>
+    private static async Task<string> RunAsync(ProcessStartInfo start, CancellationToken cancellationToken)
     {
         using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the isolated profile process.");
-        var drain = Task.WhenAll(child.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cancellationToken),
-            child.StandardError.BaseStream.CopyToAsync(Stream.Null, cancellationToken));
+        var drain = child.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cancellationToken);
+        var errors = child.StandardError.ReadToEndAsync(cancellationToken);
         try
         {
             await child.WaitForExitAsync(cancellationToken);
-            return child.ExitCode;
+            var exceptions = (await errors).Split('\n').Where(static line => line.StartsWith("Unhandled exception", StringComparison.Ordinal)
+                || line.StartsWith(" ---> ", StringComparison.Ordinal));
+            return child.ExitCode is 0 ? string.Empty : $"exit code {child.ExitCode}: {string.Join('\n', exceptions)}";
         }
         finally
         {
@@ -131,7 +137,7 @@ internal static class ProfileOverrideCheck
                 await child.WaitForExitAsync(CancellationToken.None);
             }
 
-            await drain;
+            await Task.WhenAll(drain, errors);
         }
     }
 }

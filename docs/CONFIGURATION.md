@@ -916,7 +916,11 @@ machine or your user.
 | A .NET app on Linux | Yes. |
 | A .NET app in a container | Yes. The package mounts the certificate and sets `SSL_CERT_FILE`. If you had set it, a warning says that it was replaced. |
 | A .NET app on Windows or macOS | No. A warning at the start says so. Nothing we have tested helps there yet; the container is worth a try. |
+| A Go app on Linux | Yes. |
 | An app in another language | Not tried. It gets the certificate through `SSL_CERT_FILE` or `SSL_CERT_DIR`. Node and Java do not read these two. On your machine, Aspire's own methods, such as `AddNodeApp`, set what those need. In a container, the package sets only `SSL_CERT_FILE`, so a Node or Java container does not trust Floci. |
+
+**A Go app stops when your shell has `AZURE_CLIENT_ID`,** with `empty managedidentity.UserAssignedClientID`. The package puts an empty value over such a name, so
+that the app does not use your login, and Go's Azure library refuses an empty one. Start the AppHost without the variable.
 
 **After a restart of Floci,** its resources are gone and the certificate is new. Run the **Reprovision** command on the Azure resources in the dashboard, then
 restart the apps.
@@ -944,8 +948,9 @@ These statements are for `localstack/localstack-azure:2026.12.0`.
       .WithBindMount("/var/run/docker.sock", "/var/run/docker.sock");
   ```
 
-- **Applications cannot sign in yet.** The emulator has no managed identity endpoint, and the package offers no
-  shared-key connection string for it. An unchanged `AddAzureBlobServiceClient("blobs")` therefore fails on its first
+- **Applications cannot sign in yet.** The emulator gives out managed identity tokens only to requests that are addressed to
+  `169.254.169.254`, the fixed address of an Azure machine, and an app on your machine cannot reach it there. The package offers no
+  shared-key connection string for it either. An unchanged `AddAzureBlobServiceClient("blobs")` therefore fails on its first
   request with `EnvironmentCredential authentication unavailable`. Use `AddFlociForAzure` when the application must
   read or write data.
 - **A container gets the same storage address as a host process.** Only Floci Azure has an address rewrite for

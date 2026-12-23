@@ -188,6 +188,8 @@ jobs:
         continue-on-error: true
         with:
           name: test-results-${{ matrix.name }}-${{ github.event.pull_request.number || github.run_number }}
+          # A restarted job uploads the same name again, and the report would take the higher ID, which can be the older one.
+          overwrite: true
           path: |
             ${{ env.BASE_TEST_RESULTS_DIR }}/**/*
           retention-days: 7
@@ -261,6 +263,7 @@ jobs:
         continue-on-error: true
         with:
           name: test-results-Linux-legacy-${{ matrix.framework }}-${{ github.event.pull_request.number || github.run_number }}
+          overwrite: true
           path: |
             ${{ env.BASE_TEST_RESULTS_DIR }}/**/*
           retention-days: 7

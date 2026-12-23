@@ -33,6 +33,7 @@
   <ItemGroup>
     <AssemblyMetadata Include="ArchiverOutput"
                       Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../playground/sqs-to-blob/LocalStack.SqsToBlob.Archiver/bin/$(Configuration)/$(DefaultTargetFramework)'))"/>
+    <AssemblyMetadata Include="GoBlobFixture" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)Azure/Fixtures/go-blob'))"/>
     <AssemblyMetadata Include="WorkloadProjectPath"
                       Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Aspire.Hosting.LocalStack.Azure.Integration.Workload/Aspire.Hosting.LocalStack.Azure.Integration.Workload.csproj'))"/>
   </ItemGroup>

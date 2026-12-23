@@ -109,7 +109,7 @@ public class LocalStackAzureDiagnosticProbeTests
         using var anonResponse = await httpClient.SendAsync(anonRequest, ct);
         await Assert.That(anonResponse.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
 
-        // Measured gap control #1: /msi/token and /metadata/identity/oauth2/token return 404.
+        // Measured gap control #1: under its own name the image gives out no token. /metadata/identity/oauth2/token answers only to 169.254.169.254.
         using var msiResponse = await httpClient.GetAsync(
             new Uri($"https://azure.localhost.localstack.cloud:{port}/msi/token?api-version=2019-08-01&resource=https://storage.azure.com/"),
             ct);
