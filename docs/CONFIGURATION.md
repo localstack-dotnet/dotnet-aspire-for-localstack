@@ -23,7 +23,7 @@ The 13.x versions get no updates any more. The [upgrade guide](UPGRADING.md) sho
 | `WithImage`, `WithImageRegistry`, `WithImageTag` | Image, registry, tag | A fixed version | Use [another image](#runtime-selection-and-container-activation) |
 | `WithDockerSocket` | — | Not mounted | Mount the [Docker socket](#docker-socket-access) for Lambda functions inside LocalStack |
 | `WithLogLevel` | `LogLevel` | `Error` | LocalStack [`LS_LOG` level](#logging) |
-| `WithEnvironment` | Name and value | No `DEBUG` setting | Set `DEBUG` or other container environment variables |
+| `WithEnvironment` | Name and value | — | Any [other setting](#other-settings-of-the-emulator) of the emulator |
 | `WithAwsConnectionStyle` (on a workload) | `AwsConnectionStyle` | By workload type | Select the workload's [connection style](#connection-styles) |
 
 ## Host Configuration
@@ -315,7 +315,7 @@ the AppHost's environment and the developer's identity; containers inherit none.
   JavaScript, Python, Go, Java and Rust app resources. The package adds no wait
   and no dashboard relationship, so such a workload starts even while the
   emulator is unhealthy.
-  This includes a terminal that you open in the dashboard: the AWS CLI in it uses the emulator, except
+  This includes a terminal that you open in the dashboard: the AWS CLI (version 2) in it uses the emulator, except
   [with `AWS_PROFILE` in the AppHost's shell](#python-or-the-aws-cli-stops-with-the-config-profile--could-not-be-found).
 - **A container** is auto-wired only on a signal: `WithReference(localStack)`,
   `WithAwsConnectionStyle(...)`, `WithReference(awsConfig)`, a reference to a
@@ -384,7 +384,7 @@ These settings are no conflict:
 - on `AwsSdk` and `Contained`, an `AWS_ENDPOINT_URL_<service>` that points elsewhere, for example at a MinIO container;
 - on `LocalStackClient`, an `AWS_ENDPOINT_URL_<service>` that names the emulator.
 
-An empty `AWS_ENDPOINT_URL` is a conflict. For a program on Windows, the spelling in upper or lower case does not matter.
+An empty `AWS_ENDPOINT_URL` is a conflict too; only `Contained` accepts it. For a program on Windows, the spelling in upper or lower case does not matter.
 
 Call `WithEnvironment` while you build the AppHost. A value that an event handler adds after the package has wired the workload is not checked, and it
 can overwrite the settings of the package.
@@ -494,11 +494,19 @@ to real AWS. When it finds one, the workload does not start: it ends in `FailedT
 `AWS__ServiceURL` is the address that `GetAWSOptions` gives a .NET client, and it wins over `AWS_ENDPOINT_URL`. The package leaves it alone when it is
 not an address of real AWS.
 
-If you cannot unset a variable in the shell, `WithEnvironment(name, "")` with a literal `""` clears `AWS__ServiceURL`, and on `AwsSdk` and `Contained` also
-an `AWS_ENDPOINT_URL_<SERVICE>`. On `LocalStackClient`, an empty endpoint is a [conflict](#conflicting-settings-stop-the-workload).
+If you cannot unset a variable in the shell, overwrite it for the workload:
+
+- **`AWS_ENDPOINT_URL_<SERVICE>`:** give it the emulator's address, for example `WithEnvironment("AWS_ENDPOINT_URL_SQS", localStack.GetEndpoint("http"))`. Do not
+  set it to an empty value: the .NET SDK then throws an `ArgumentNullException` before its first request.
+- **`AWS__ServiceURL`:** `WithEnvironment("AWS__ServiceURL", "")` clears it.
+
+This does not help a project from `AddDotnetProject` when the shell holds an address of real AWS. Aspire builds the project in a process of its own, which
+inherits the variable and is rejected as `__dotnet-project-build`. Unset the variable there.
 
 The package cannot see everything. These stay your responsibility:
 
+- **the AWS CLI in version 1.** For `sqs`, `rds`, `docdb` and `neptune` it [ignores `AWS_ENDPOINT_URL`](https://github.com/aws/aws-cli/issues/8737) and calls real
+  AWS, which refuses the emulator's keys with `InvalidClientTokenId`. Use version 2, or add `--endpoint-url "$AWS_ENDPOINT_URL"` to the command;
 - a value that is known only later, such as a parameter or an endpoint reference;
 - a setting that an event handler adds after the package has wired the workload;
 - keys in the code or in a container image, and a profile that the code selects;
@@ -576,9 +584,10 @@ services changes nothing.
   `WithEagerServices`, all of these work.
 - **A service that this version does not have is refused before the start,** for example `ApiGatewayV2` on the legacy image. On Floci this also
   holds for `Sts`, `Signin` and `Ec2InstanceConnect`: they work, but Floci does not report their state.
-- **On LocalStack, name every service that you use. The others are switched off,** except what a named one needs itself. A CloudFormation or CDK stack needs
-  `CloudFormation` in the list, and the services of its resources too. `WithEnvironment("STRICT_SERVICE_LOADING", "0")` leaves the others on (tried on LocalStack
-  4.14.0).
+- **On LocalStack, name every service that you use. The others are switched off,** except what a named one needs itself. A CloudFormation stack needs
+  `CloudFormation` in the list, and the services of its resources too. A CDK stack also needs `S3`, `Iam`, `Kms` and `Ssm`, for the bootstrap stack that the
+  package adds. That was enough on 4.14.0, and on 2026.11.1 with a plan without ECR; with ECR in your plan, it may need `Ecr` too, which nobody has tried.
+  `WithEnvironment("STRICT_SERVICE_LOADING", "0")` leaves the others on (tried on LocalStack 4.14.0).
 - **On Floci, nothing is switched on or off.** The call only adds the condition for the health.
 - **On LocalStack, do not set `SERVICES` or `EAGER_SERVICE_LOADING` yourself.** The package writes both. The emulator then fails to start with a message about this
   conflict. In the two cases at the top of this list, the whole AppHost stops.
@@ -701,8 +710,8 @@ localStack.WithLogLevel(LogLevel.Debug);
 
 In a TypeScript AppHost, write `withLogLevel(LogLevel.Debug)`, and in Go `WithLogLevel(LogLevelDebug)`.
 
-LocalStack has two more settings. `WithEnvironment("LS_LOG", "trace-internal")` shows its internal calls. `WithEnvironment("DEBUG", "1")` asks for more
-output. `WithLogLevel` wins over it, so use one of them. See the [LocalStack documentation](https://docs.localstack.cloud/aws/capabilities/config/logging/).
+`WithEnvironment("LS_LOG", "trace-internal")` shows LocalStack's internal calls too. Do not use LocalStack's `DEBUG` setting: the package always sets
+`LS_LOG`, which wins, so `DEBUG` changes nothing. See the [LocalStack documentation](https://docs.localstack.cloud/aws/capabilities/config/logging/).
 
 ## Docker Socket Access
 
@@ -788,7 +797,7 @@ machine or your user.
 | A .NET app on Linux | Yes. |
 | A .NET app in a container | Yes. The package mounts the certificate and sets `SSL_CERT_FILE`. If you had set it, a warning says that it was replaced. |
 | A .NET app on Windows or macOS | No. A warning at the start says so. Nothing we have tested helps there yet; the container is worth a try. |
-| An app in another language | Not tried. It gets the certificate through `SSL_CERT_FILE` or `SSL_CERT_DIR`. Node and Java do not read these two. Aspire's own methods, such as `AddNodeApp`, set what those need. |
+| An app in another language | Not tried. It gets the certificate through `SSL_CERT_FILE` or `SSL_CERT_DIR`. Node and Java do not read these two. On your machine, Aspire's own methods, such as `AddNodeApp`, set what those need. In a container, the package sets only `SSL_CERT_FILE`, so a Node or Java container does not trust Floci. |
 
 **After a restart of Floci,** its resources are gone and the certificate is new. Run the **Reprovision** command on the Azure resources in the dashboard, then
 restart the apps.
