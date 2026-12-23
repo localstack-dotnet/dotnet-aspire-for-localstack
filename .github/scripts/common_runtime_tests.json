@@ -91,6 +91,7 @@
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.HostProfileOverrideTests","method":"Host_Process_Overrides_An_Ambient_Profile_Alias","case":"Host_Process_Overrides_An_Ambient_Profile_Alias(aws:Profile)"},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles.HostProfileOverrideTests","method":"Profile_Check_Ignores_An_Unrelated_Malformed_Aws_Setting","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Floci.FlociDashboardTests","method":"Floci_Page_Shows_What_The_Shell_Created_And_Agents_Can_Only_Read","case":null},
+    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Floci.StartupSampleTests","method":"Script_And_One_Time_Program_Create_Data_Before_The_Apps_Start","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Floci.FlociEndpointContractTests","method":"Data_Volume_Survives_Container_Replacement","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Floci.FlociEndpointContractTests","method":"Host_And_Container_Compare_Endpoints_With_Returned_QueueUrl_And_Round_Trip","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Floci.FlociEndpointContractTests","method":"JavaScript_Sdk_Uses_Configured_Endpoint_Over_Mismatched_QueueUrl","case":null},
