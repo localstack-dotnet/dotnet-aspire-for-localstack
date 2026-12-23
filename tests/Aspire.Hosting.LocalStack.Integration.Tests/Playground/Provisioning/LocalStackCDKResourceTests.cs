@@ -40,12 +40,6 @@ public class LocalStackCdkResourceTests(LocalStackCdkFixture fixture)
     }
 
     [Test]
-    public async Task CloudFormation_Resources_Have_No_Real_Aws_Console_Url(CancellationToken cancellationToken)
-    {
-        await LocalStackTestHelpers.AssertNoAwsConsoleLinkAsync(fixture.App, ["custom", "CDKBootstrap"], cancellationToken);
-    }
-
-    [Test]
     public async Task CloudFormation_Stack_Should_Have_Required_Outputs()
     {
         var bucketName = fixture.StackOutputs.GetOutput("BucketName");

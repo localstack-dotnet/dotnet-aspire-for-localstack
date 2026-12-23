@@ -50,18 +50,17 @@ internal sealed class RuntimeTestConfiguration
             : ConfigureContainer(builder.AddLocalStack(resourceName,
                 options => options.WithEnabled(true).WithRegion(region).WithCredentials("test", "test", sessionToken)));
 
-    internal string[] CreateAppHostArguments(string? regionName = null) =>
+    internal string[] CreateAppHostArguments() =>
     [
         "Aspire:Hosting:LocalStack:Enabled=true",
         Profile == RuntimeTestProfile.Legacy
             ? "Playground:LocalStack:UseLegacy=true"
             : "Playground:LocalStack:UseLegacy=false",
-        .. regionName is null ? [] : new[] { $"Aspire:Hosting:LocalStack:Region={regionName}" },
     ];
 
     /// <summary>The arguments of a sample AppHost that lets one setting choose its emulator.</summary>
-    internal string[] CreateSampleArguments(string emulatorName, string regionName) =>
-        [.. CreateAppHostArguments(regionName), $"Playground:Emulator={emulatorName}"];
+    internal string[] CreateSampleArguments(string emulatorName) =>
+        [.. CreateAppHostArguments(), $"Playground:Emulator={emulatorName}"];
 
     internal Task<IDistributedApplicationTestingBuilder> CreateTestAppHostAsync(CancellationToken cancellationToken) =>
         DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Integration_AppHost>(

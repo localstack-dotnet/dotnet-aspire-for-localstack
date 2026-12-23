@@ -42,11 +42,11 @@ See [startup-init/](startup-init/) for creating emulator-only resources (SES v1 
 ## Prerequisites
 
 - .NET 10.0 or later
-- Docker Desktop (for LocalStack containers)
+- Docker Desktop (for the emulator containers)
 - Node.js 18+ and AWS CDK v2 (needed by both examples: the Lambda example and the provisioning CDK AppHost deploy CDK stacks)
-- Current-runtime activation through secure AppHost configuration, or the explicit
-  `Playground__LocalStack__UseLegacy=true` sample setting for the compatibility
-  preset. See [runtime selection and activation](../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
+- For the current LocalStack image: activation through secure AppHost configuration. Without a token,
+  `Playground__LocalStack__UseLegacy=true` selects the older LocalStack image, and `Playground__Emulator=floci` runs the
+  provisioning and Lambda examples on Floci. See [runtime selection and activation](../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
 
 ## Building the examples
 

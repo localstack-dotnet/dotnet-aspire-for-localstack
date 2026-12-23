@@ -39,7 +39,6 @@
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Provisioning.LocalStackCdkResourceTests","method":"SNS_ChatTopic_Should_Exist","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Provisioning.LocalStackCdkResourceTests","method":"SQS_ChatMessagesQueue_Should_Exist","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Provisioning.LocalStackCdkResourceTests","method":"DynamoDB_ChatMessagesTable_Should_Exist","case":null},
-    {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Provisioning.LocalStackCdkResourceTests","method":"CloudFormation_Resources_Have_No_Real_Aws_Console_Url","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda.LocalStackLambdaResourceTests","method":"LocalStack_Should_Be_Healthy","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda.LocalStackLambdaResourceTests","method":"CloudFormation_Stack_Should_Have_Required_Outputs","case":null},
     {"class":"Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda.LocalStackLambdaResourceTests","method":"S3_QrBucket_Should_Exist","case":null},

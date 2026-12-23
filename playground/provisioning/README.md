@@ -54,7 +54,6 @@ Declaring an enabled LocalStack resource auto-wires the AWS resources. No furthe
 ```csharp
 // 1. Add LocalStack container
 var localstack = builder.AddLocalStack("localstack").WithReference(awsConfig)
-    .WithLifetime(ContainerLifetime.Session)
     .WithLogLevel(Microsoft.Extensions.Logging.LogLevel.Debug);
 
 // 2. Add your AWS resources normally; the declaration above auto-wires them
@@ -69,6 +68,9 @@ Floci needs no activation token:
 ```csharp
 builder.AddFlociForAws("floci").WithReference(awsConfig);
 ```
+
+Each emulator has its own switch. `Aspire:Hosting:LocalStack:Enabled` in `appsettings.json` does nothing once Floci is
+chosen; `Aspire:Hosting:Floci:Aws:Enabled=false` switches Floci off.
 
 The Frontend reads the stack outputs, so it also receives the LocalStack.Client
 settings. See [what auto-wiring covers](../../docs/CONFIGURATION.md#what-auto-wiring-covers).
@@ -127,7 +129,7 @@ Open the Frontend endpoint from the Aspire Dashboard:
 - **Live pipeline** mirrors the flow (Frontend → SNS → SQS → in-process handler → DynamoDB). Segments pulse the moment a message is published and again when the handler stores it; the header shows the measured publish-to-store latency. The S3 bucket from the CDK stack is shown as a passive node.
 - **Chat messages** is a live feed: new messages appear instantly via an in-process notifier (the SQS handler runs in the same process as the UI), with a 10-second reconciliation scan picking up external writes (paused while the tab is hidden).
 - **DynamoDB browser** lists all tables with their raw attributes.
-- **⚙ AppHost configuration** opens a drawer with the stack outputs, LocalStack options, and the actual client endpoints (routed to the LocalStack edge).
+- **⚙ AppHost configuration** opens a drawer with the stack outputs, LocalStack options, and the actual client endpoints (routed to the local emulator).
 
 ## Message Flow Architecture
 

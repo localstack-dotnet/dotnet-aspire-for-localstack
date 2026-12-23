@@ -127,21 +127,6 @@ internal static class LocalStackTestHelpers
         return session.CreateClientByImplementation<AmazonS3Client>();
     }
 
-    /// <summary>Checks that the dashboard links none of the running stacks to the console of a real AWS account.</summary>
-    public static async Task AssertNoAwsConsoleLinkAsync(
-        DistributedApplication app, IReadOnlyList<string> stackResourceNames, CancellationToken cancellationToken)
-    {
-        foreach (var name in stackResourceNames)
-        {
-            var resource = await app.ResourceNotifications.WaitForResourceAsync(name,
-                update => update.Snapshot.State?.Text == KnownResourceStates.Running, cancellationToken);
-            var urls = resource.Snapshot.Urls.Select(url => url.Url).ToArray();
-
-            await Assert.That(urls.Any(url => url.Contains("console.aws.amazon.com", StringComparison.OrdinalIgnoreCase))).IsFalse()
-                .Because($"Resource '{name}' must not link to the real AWS console: {string.Join(' ', urls)}");
-        }
-    }
-
     /// <summary>
     /// Waits for a CloudFormation stack resource to be running and extracts outputs.
     /// </summary>

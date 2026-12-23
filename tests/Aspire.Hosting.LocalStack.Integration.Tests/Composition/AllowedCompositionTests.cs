@@ -53,7 +53,7 @@ public sealed class AllowedCompositionTests
         var model = fixture.App.Services.GetRequiredService<DistributedApplicationModel>();
         var resources = model.Resources.ToList();
         await AssertBootstrapPrecedesStackAsync(fixture.App, resources, "CDKBootstrap", "custom", cancellationToken);
-        await LocalStackTestHelpers.AssertNoAwsConsoleLinkAsync(fixture.App, ["custom", "CDKBootstrap"], cancellationToken);
+        await AssertNoAwsConsoleLinkAsync(fixture.App, ["custom", "CDKBootstrap"], cancellationToken);
 
         var frontend = resources.Single(resource => string.Equals(resource.Name, "Frontend", StringComparison.Ordinal));
         await AssertFrontendUsesStackInEmulatorAsync(fixture.App, frontend, "custom", "ChatMessagesQueueUrl", fixture.RegionName, cancellationToken);
@@ -69,7 +69,7 @@ public sealed class AllowedCompositionTests
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
         await using var builder = await DistributedApplicationTestingBuilder
             .CreateAsync<Projects.LocalStack_Provisioning_CloudFormation_AppHost>(
-                runtime.CreateSampleArguments(emulatorName, region), cancellationToken);
+                runtime.CreateSampleArguments(emulatorName), cancellationToken);
         await using var app = await builder.BuildAsync(cancellationToken);
         await ProbeScenario.StartAndRecordImageAsync(app, "allowed-composition-cf", cancellationToken);
 
@@ -305,9 +305,24 @@ public sealed class AllowedCompositionTests
         await app.ResourceNotifications.WaitForResourceAsync(stackName, KnownResourceStates.Running, cancellationToken);
     }
 
+    /// <summary>Checks that the dashboard links none of the running stacks to the console of a real AWS account.</summary>
+    private static async Task AssertNoAwsConsoleLinkAsync(
+        DistributedApplication app, IReadOnlyList<string> stackResourceNames, CancellationToken cancellationToken)
+    {
+        foreach (var name in stackResourceNames)
+        {
+            var resource = await app.ResourceNotifications.WaitForResourceAsync(name,
+                update => update.Snapshot.State?.Text == KnownResourceStates.Running, cancellationToken);
+            var urls = resource.Snapshot.Urls.Select(url => url.Url).ToArray();
+
+            await Assert.That(urls.Any(url => url.Contains("console.aws.amazon.com", StringComparison.OrdinalIgnoreCase))).IsFalse()
+                .Because($"Resource '{name}' must not link to the real AWS console: {string.Join(' ', urls)}");
+        }
+    }
+
     /// <summary>
-    /// Checks that a .NET app gets the address and region of the emulator in both setting families, and the queue URL of the
-    /// stack that it refers to. The emulator has to know that queue.
+    /// Checks that a .NET app gets the address and region of the emulator in the standard AWS settings, that its
+    /// LocalStack.Client is switched on, and that it gets the queue URL of its stack. The emulator has to know that queue.
     /// </summary>
     private static async Task AssertFrontendUsesStackInEmulatorAsync(DistributedApplication app, IResource frontend,
         string stackName, string queueOutput, string region, CancellationToken cancellationToken)

@@ -98,7 +98,8 @@ These settings do not replace AWS credentials or lift the Lambda Test Tool's
 `us-east-1` signing restriction. See [configuration](../../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
 
 To run the same AppHost on Floci, set `Playground__Emulator=floci`. Only the declaration of the emulator changes, and
-Floci needs no activation token.
+Floci needs no activation token. Its own switch is `Aspire:Hosting:Floci:Aws:Enabled`; the LocalStack switch in
+`appsettings.json` does nothing once Floci is chosen.
 
 ```bash
 # 1. Start the application (Docker must be running)
