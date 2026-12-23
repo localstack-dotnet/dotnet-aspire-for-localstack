@@ -29,8 +29,8 @@ public class ExplicitReferenceContractTests
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(timeout.Token);
         await using var builder = await runtime.CreateTestAppHostAsync(timeout.Token);
-        var emulator = runtime.AddEmulator(builder, emulatorName, emulatorName, "eu-central-1", "test");
-        await Assert.That(emulator).IsNotNull();
+        var localStack = runtime.AddEmulator(builder, emulatorName, emulatorName, "eu-central-1", "test");
+        await Assert.That(localStack).IsNotNull();
         var template = Path.Combine(directory, "seed.json");
         await File.WriteAllTextAsync(template, """
             {"Resources":{"Marker":{"Type":"AWS::S3::Bucket"}},"Outputs":{"Witness":{"Value":"local-import-witness"}}}
@@ -40,12 +40,12 @@ public class ExplicitReferenceContractTests
         var imported = builder.AddAWSCloudFormationStack("imported", seed.Resource.StackName).WaitFor(seed);
         var worker = builder.AddExecutable("bare-worker", "dotnet", directory, "--info")
             .WithAwsConnectionStyle(AwsConnectionStyle.LocalStackClient);
-        worker = emulator is IResourceBuilder<LocalStackResource> localStack
-            ? worker.WithReference(localStack)
-            : worker.WithReference((IResourceBuilder<FlociAwsResource>)emulator);
+        worker = localStack is IResourceBuilder<FlociAwsResource> floci
+            ? worker.WithReference(floci)
+            : worker.WithReference((IResourceBuilder<LocalStackResource>)localStack);
         ReadOnlyCloudFormationRecorder? recorder = null;
         // The package selects the client when the emulator's endpoints are allocated, before the emulator starts.
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(emulator.Resource, (_, _) =>
+        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(localStack.Resource, (_, _) =>
         {
             var client = imported.Resource.CloudFormationClient
                 ?? throw new InvalidOperationException("The imported stack has no auto-wired emulator client.");
