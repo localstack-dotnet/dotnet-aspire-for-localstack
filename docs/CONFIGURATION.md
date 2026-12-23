@@ -796,7 +796,7 @@ Aspire deploys your Azure resources to the emulator, with its own provisioning. 
 - **When a deployment fails, the AppHost stops** with exit code 1. The log names the resource and the reason. This also happens when the
   package finds a public Azure address in an output that it cannot translate. It can do that for Storage only.
 - **Not every public address is found.** The package checks an output when its name ends in `Endpoint`, `Uri` or `Url`, or when the value looks like a URL or like
-  the address of some Azure services. A bare host name such as `myserver.database.windows.net` in another output passes, and your app would call it. Only Storage is tested.
+  the address of some Azure services. A bare host name in another output can pass, for example `myregistry.azurecr.io` or `myhub.service.signalr.net`, and your app would call it. Only Storage is tested.
 - On Floci, the health checks of `AddBlobs` and `AddQueues` ask the emulator, not Azure. On LocalStack they always report unhealthy.
 
 ### Certificates on Floci Azure
@@ -865,13 +865,13 @@ one specific credential itself, such as `new AzureCliCredential()`.
 ### What the Azure identity sentinel can read
 
 Before an app with settings from the package starts, the package looks for public Azure addresses in `ConnectionStrings__*`, `Aspire__Azure__*` and
-`IDENTITY_ENDPOINT`, and stops the app when it finds one. It knows the addresses of Storage, Service Bus, Key Vault, App Configuration, Cosmos DB, Azure Resource
-Manager and the Microsoft sign-in, and the address that gives an Azure machine its identity. A Storage connection string with an account name and no address
+`IDENTITY_ENDPOINT`, and stops the app when it finds one. It knows every address under `windows.net`, for example of Storage, Service Bus and Azure SQL, and the addresses of Key
+Vault, App Configuration, Cosmos DB, Azure Resource Manager and the Microsoft sign-in, and the address that gives an Azure machine its identity. A Storage connection string with an account name and no address
 counts too, because the client then uses the public one.
 
 **It does not find:**
 
-- an address under another name, of another service such as Azure SQL or Azure OpenAI, or in a national cloud;
+- an address under another name, of another service such as Azure OpenAI or Azure Database for PostgreSQL, or in a national cloud;
 - a value that is known only later, such as a deployment output, an endpoint or a parameter that you still have to enter. Deployment outputs have
   [a check of their own](#deployments-run-on-your-machine);
 - a connection string that names the address of one Storage service, for example queues, when the app then uses another one.
