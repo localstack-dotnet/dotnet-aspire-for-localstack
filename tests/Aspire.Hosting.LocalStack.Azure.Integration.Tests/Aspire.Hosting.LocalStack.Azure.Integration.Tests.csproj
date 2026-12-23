@@ -11,9 +11,14 @@
     <PackageReference Include="Aspire.Hosting.Azure"/>
     <PackageReference Include="Aspire.Hosting.Azure.Storage"/>
     <PackageReference Include="Aspire.Hosting.Dotnet"/>
+    <PackageReference Include="AWSSDK.SQS"/>
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\playground\sqs-to-blob\LocalStack.SqsToBlob.AppHost\LocalStack.SqsToBlob.AppHost.csproj"/>
+    <ProjectReference Include="..\..\playground\sqs-to-blob\LocalStack.SqsToBlob.Archiver\LocalStack.SqsToBlob.Archiver.csproj"
+                      ReferenceOutputAssembly="false"/>
+    <ProjectReference Include="..\..\src\Aspire.Hosting.LocalStack\Aspire.Hosting.LocalStack.csproj"/>
     <ProjectReference Include="..\..\src\Aspire.Hosting.LocalStack.Azure\Aspire.Hosting.LocalStack.Azure.csproj"/>
     <ProjectReference Include="..\Aspire.Hosting.LocalStack.Azure.Integration.AppHost\Aspire.Hosting.LocalStack.Azure.Integration.AppHost.csproj"/>
     <ProjectReference Include="..\Aspire.Hosting.LocalStack.Azure.Integration.Workload\Aspire.Hosting.LocalStack.Azure.Integration.Workload.csproj"
@@ -21,6 +26,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <AssemblyMetadata Include="ArchiverOutput"
+                      Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../playground/sqs-to-blob/LocalStack.SqsToBlob.Archiver/bin/$(Configuration)/$(DefaultTargetFramework)'))"/>
     <AssemblyMetadata Include="WorkloadProjectPath"
                       Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Aspire.Hosting.LocalStack.Azure.Integration.Workload/Aspire.Hosting.LocalStack.Azure.Integration.Workload.csproj'))"/>
   </ItemGroup>

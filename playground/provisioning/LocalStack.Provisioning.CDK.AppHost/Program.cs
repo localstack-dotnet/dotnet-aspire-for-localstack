@@ -15,7 +15,6 @@ switch (builder.Configuration["Playground:Emulator"]?.ToLowerInvariant())
         var localstack = builder
             .AddLocalStack("localstack")
             .WithReference(awsConfig)
-            .WithEnvironment("DEBUG", "1")
             .WithLogLevel(LogLevel.Debug);
         if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
         {

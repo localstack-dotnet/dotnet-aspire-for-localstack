@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Aspire.Hosting.LocalStack\Aspire.Hosting.LocalStack.csproj"/>
     <ProjectReference Include="..\..\src\Aspire.Hosting.LocalStack.Azure\Aspire.Hosting.LocalStack.Azure.csproj"/>
   </ItemGroup>
 

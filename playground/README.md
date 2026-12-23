@@ -26,6 +26,10 @@ Shows how LocalStack integrates with AWS Lambda and API Gateway emulators for se
 - **Configuration**: Auto-configure approach (recommended)
 - **Demo**: Complete URL shortener with QR codes and event-driven analytics
 
+### AWS and Azure Together
+
+See [sqs-to-blob/](sqs-to-blob/) for one app that takes messages from an SQS queue and writes them to Azure Blob Storage, with an emulator for each cloud. It needs no token and no cloud account.
+
 ### Startup Initialization Examples
 
 See [startup-init/](startup-init/) for creating emulator-only resources (SES v1 email identities) using LocalStack ready-stage init scripts (`WithContainerFiles` into `/etc/localstack/init/ready.d`) and a guarded one-shot .NET seeder workload with `WaitForCompletion`.
