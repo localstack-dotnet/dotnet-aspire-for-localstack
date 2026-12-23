@@ -308,6 +308,18 @@ public sealed class RepositoryCheckTests
     }
 
     [Test]
+    public async Task A_Changed_Helper_Of_The_Release_Asks_For_Its_Own_Line_Only()
+    {
+        static TestInventory Today(string helper) => Inventory($"public class ATests {{ [Test] public async Task Works(int a) {{ await Assert.That(a).IsEqualTo(3); CheckAll(); }}\n{helper} }}");
+        var release = Inventory(PublishedClass);
+        var line = PublishedTestsCheck.Find(release, Today(PublishedHelper), new CommittedList("list", "")).Single().Message.Split("this line in list: ")[1].Replace("<reason>", "The rows are gone.", StringComparison.Ordinal);
+
+        var findings = PublishedTestsCheck.Find(release, Today("private static void CheckAll() { Assert.Pass(); }"), new CommittedList("list", line));
+
+        await Assert.That(findings.Single().ToString()).StartsWith("tests/ATests.cs:2: Published tests: ATests.CheckAll has lost 1 ");
+    }
+
+    [Test]
     [Arguments("13.6.0\n17.0.0-preview.1\n9.5.3\nbackup/old", "")]
     [Arguments("13.6.0\n17.0.0\n9.5.3", "list:1: Published tests: the header names 13.6.0, and 17.0.0 is released.")]
     [Arguments("v13.6.0\nv13.10.0", "list:1: Published tests: the header names 13.6.0, and v13.10.0 is released.")]
@@ -332,6 +344,7 @@ public sealed class RepositoryCheckTests
 
     [Test]
     [Arguments("ATests.Works\tremoved\t-\tThe API is gone.", "")]
+    [Arguments("ATests.Works\tremoved\t-\tThe API is gone. ATests.Other checks the rest.", "list:1: Published tests: the reason names ATests.Other. Write that name and the fingerprint ")]
     [Arguments("ATests.Works\tremoved\t-\t", "list:1: Published tests: write the name")]
     [Arguments("ATests.Works\tremoved\t-\t<reason>", "list:1: Published tests: write the name")]
     [Arguments("ATests.Works\tATests.Gone\t00000000\tRenamed.", "list:1: Published tests: ATests.Gone is missing or switched off")]

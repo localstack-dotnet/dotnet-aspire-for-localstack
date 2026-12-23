@@ -41,7 +41,7 @@ internal static partial class PublishedTestsCheck
             var difference = Difference(name, release, today);
             if (difference is not null && !entries.Contains(name))
             {
-                yield return Unlisted(name, today.Checking[name].FirstOrDefault(), difference, today, list);
+                yield return Unlisted(name, today.Checking[name].FirstOrDefault(), difference, release, today, list);
             }
             else if (difference is null)
             {
@@ -66,9 +66,9 @@ internal static partial class PublishedTestsCheck
         }
     }
 
-    private static Finding Unlisted(string name, TestMethod? current, string difference, TestInventory today, CommittedList list)
+    private static Finding Unlisted(string name, TestMethod? current, string difference, TestInventory release, TestInventory today, CommittedList list)
     {
-        var line = string.Join('\t', name, current is null ? "<names today, or removed>" : name, current is null ? "<fingerprint, or ->" : Fingerprint([name], today), "<reason>");
+        var line = string.Join('\t', name, current is null ? "<names today, or removed>" : name, current is null ? "<fingerprint, or ->" : Fingerprint([name], release, today), "<reason>");
         return new Finding(current?.File ?? list.Path, current?.Line ?? 1,
             $"Published tests: {name} {difference}. Restore it. Only the maintainer decides about removing or weakening it, or about a way around it. {SameInOtherWords} A rename, other words, or a change after that decision needs this line in {list.Path}: {line}");
     }
@@ -106,8 +106,14 @@ internal static partial class PublishedTestsCheck
 
         if (names is [Removed])
         {
-            return today.Checking.Contains(name) || fingerprint != NoFingerprint
-                ? $"{name} counts as removed. Write '{NoFingerprint}' as its fingerprint, and name the test here when it still exists."
+            if (today.Checking.Contains(name) || fingerprint != NoFingerprint)
+            {
+                return $"{name} counts as removed. Write '{NoFingerprint}' as its fingerprint, and name the test here when it still exists.";
+            }
+
+            // In the reason a name holds nothing: that test could go without a word.
+            return MethodName().Matches(entry.Fields[3]).Select(static match => match.Value).FirstOrDefault(today.Checking.Contains) is { } successor
+                ? $"the reason names {successor}. Write that name and the fingerprint {Fingerprint([successor], release, today)} in place of '{Removed}' and '{NoFingerprint}', so that it has to stay."
                 : null;
         }
 
@@ -116,7 +122,7 @@ internal static partial class PublishedTestsCheck
             return $"{missing} is missing or switched off, and it stands for {name} of the release. Restore it, or write its new name here. Only the maintainer decides about removing it.";
         }
 
-        var expected = Fingerprint(names, today);
+        var expected = Fingerprint(names, release, today);
         return fingerprint == expected
             ? null
             : $"what {entry.Fields[1]} or its helpers check changed since this line was written. Restore it, or write the fingerprint {expected} here so that the review sees the change. Only the maintainer decides about weakening a published test. {SameInOtherWords}";
@@ -130,13 +136,17 @@ internal static partial class PublishedTestsCheck
 
     /// <summary>
     /// A short digest of everything the named tests and the helpers they call check, and of the ways around that, in an order
-    /// that does not depend on the file.
+    /// that does not depend on the file. A helper that the release has is compared with the release itself, so a change to it
+    /// asks for one line and not for one line of every test that calls it.
     /// </summary>
-    private static string Fingerprint(IEnumerable<string> names, TestInventory today)
+    private static string Fingerprint(IEnumerable<string> names, TestInventory release, TestInventory today)
     {
-        var text = names.SelectMany(today.WithHelpers).Distinct().SelectMany(static method => method.Checks.Concat(method.Limits)).Order(StringComparer.Ordinal);
+        var text = names.SelectMany(name => today.WithHelpers(name, release.Checking)).Distinct().SelectMany(static method => method.Checks.Concat(method.Limits)).Order(StringComparer.Ordinal);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', text))))[..8];
     }
+
+    [GeneratedRegex(@"\b[A-Za-z]\w*\.[A-Za-z]\w*", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex MethodName();
 
     [GeneratedRegex(@"^# Tag: (?<tag>v?[0-9]+\.[0-9]+\.[0-9]+)$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex TagLine();
