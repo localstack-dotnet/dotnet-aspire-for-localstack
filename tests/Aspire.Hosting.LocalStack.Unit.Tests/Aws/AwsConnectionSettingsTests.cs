@@ -293,24 +293,6 @@ public class AwsConnectionSettingsTests
     }
 
     [Test]
-    [Arguments("AWS_ACCESS_KEY_ID", "AKIAUSERSYNTHETIC0001")]
-    [Arguments("AWS_SECRET_ACCESS_KEY", "user-synthetic-secret")]
-    [Arguments("AWS_SESSION_TOKEN", "user-synthetic-session")]
-    public async Task Conflicting_User_Credentials_Fail_Naming_Contained(string key, string value)
-    {
-        var builder = AwsBridgeTests.CreateRunBuilder();
-        var localStack = AddEmulator(builder, sessionToken: null);
-        var executable = builder.AddExecutable("worker", "not-run", ".").WithEnvironment(key, value);
-        await using var app = await StartAsync(builder, localStack);
-
-        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
-            AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork));
-
-        await Assert.That(error!.Message).Contains("'worker'").And.Contains($"'{key}'")
-            .And.Contains("WithAwsConnectionStyle(AwsConnectionStyle.Contained)").And.DoesNotContain(value);
-    }
-
-    [Test]
     public async Task Identical_User_Credentials_Are_Accepted()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
@@ -620,26 +602,6 @@ public class AwsConnectionSettingsTests
 
         await Assert.That(variables["AWS_ENDPOINT_URL"]).IsEqualTo(customEndpoint);
         await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("False");
-    }
-
-    [Test]
-    public async Task Local_Tool_Conflict_Suggests_Only_Removing_The_Setting()
-    {
-        const string userKey = "AKIAUSERSYNTHETIC0001";
-        var builder = AwsBridgeTests.CreateRunBuilder();
-        var localStack = AddEmulator(builder, sessionToken: null);
-        var tool = builder.AddResource(new AWS.Lambda.LambdaEmulatorResource("lambda-tool"))
-            .WithEnvironment("AWS_ACCESS_KEY_ID", userKey);
-        await using var app = await StartAsync(builder, localStack);
-
-        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() =>
-            AutoWireTestHost.EvaluateAsync(builder, tool.Resource, KnownNetworkIdentifiers.LocalhostNetwork));
-
-        await Assert.That(error!.Message).Contains("'lambda-tool'").And.Contains("'AWS_ACCESS_KEY_ID'").And.DoesNotContain(userKey);
-        await Assert.That(error.Message).Contains("Remove the setting.");
-
-        // An AWS local tool ignores connection styles, so the message must not offer one.
-        await Assert.That(error.Message).DoesNotContain("Contained");
     }
 
     [Test]

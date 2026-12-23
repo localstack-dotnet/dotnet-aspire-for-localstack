@@ -182,7 +182,7 @@ internal static class AwsConnectionSettings
                 && !string.Equals(await ResolveAsync(context, value).ConfigureAwait(false) ?? string.Empty, expected, StringComparison.Ordinal))
             {
                 throw Conflict(context.Resource, key, emulator, style,
-                    "holds a credential that differs from the emulator's identity");
+                    "holds a credential that differs from the emulator's identity", isCredential: true);
             }
         }
     }
@@ -320,11 +320,11 @@ internal static class AwsConnectionSettings
     };
 
     private static DistributedApplicationException Conflict(IResource workload, string key, IAwsEmulatorBackend emulator,
-        AwsConnectionStyle? style, string reason)
+        AwsConnectionStyle? style, string reason, bool isCredential = false)
     {
         var connection = style is { } selected ? $"the {selected} connection style" : "its AWS local tool settings";
-        // A contained workload has no other style to offer, and an AWS local tool (no style) ignores styles.
-        var remedy = style is null or AwsConnectionStyle.Contained
+        // Contained keeps an endpoint of the workload, but no style keeps its credentials.
+        var remedy = isCredential
             ? "Remove the setting."
             : $"Remove the setting, or call {ContainedCall} to keep the workload away from the emulator and the real cloud.";
         return new DistributedApplicationException(
