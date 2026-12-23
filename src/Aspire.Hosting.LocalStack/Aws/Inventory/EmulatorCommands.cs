@@ -29,7 +29,7 @@ internal static class EmulatorCommands
                 break;
             case "s3":
                 Add(row, "upload", "Upload", "Stores a text as an object in a bucket. A file can be chosen only in the dashboard; for a picture from the command line, use 'aws s3 cp'.", "ArrowUpload",
-                    [new InteractionInput { Name = "file", Label = "File", InputType = InputType.File }, Text("text", "Or a text"), Text("name", "Name", placeholder: "The name of the file")], UploadAsync);
+                    [new InteractionInput { Name = "file", Label = "File", InputType = InputType.File }, Text("text", "Or a text"), Text("name", "Name", placeholder: "The name of the file")], UploadAsync, ValidateUpload);
                 break;
             case "lambda":
                 Add(row, "invoke", "Invoke", "Runs a function that is in the emulator and shows its result. A Lambda project of the AppHost has its own test tool.", "Play",
@@ -42,7 +42,8 @@ internal static class EmulatorCommands
         new() { Name = name, Label = label, InputType = InputType.Text, Required = required, Placeholder = placeholder, MaxLength = MaxInputLength };
 
     /// <summary>Adds a command whose first input is one of the resources of the row.</summary>
-    private static void Add(IResourceBuilder<EmulatorServiceRow> row, string name, string displayName, string description, string icon, InteractionInput[] inputs, Func<Call, Task<ExecuteCommandResult>> run)
+    private static void Add(IResourceBuilder<EmulatorServiceRow> row, string name, string displayName, string description, string icon, InteractionInput[] inputs, Func<Call, Task<ExecuteCommandResult>> run,
+        Action<InputsDialogValidationContext>? validate = null)
     {
         var (service, emulator) = (row.Resource.Service, row.Resource.Parent);
         row.WithCommand(name, displayName, async context =>
@@ -81,6 +82,7 @@ internal static class EmulatorCommands
                     context.AddValidationError(input, $"There is no {service.Kind} '{input.Value}'. There are: {Cut(string.Join(", ", options.Select(static option => option.Key)))}");
                 }
 
+                validate?.Invoke(context);
                 return Task.CompletedTask;
             },
             UpdateState = static context => context.ResourceSnapshot.HealthStatus is HealthStatus.Healthy ? ResourceCommandState.Enabled : ResourceCommandState.Disabled,
@@ -138,34 +140,42 @@ internal static class EmulatorCommands
         }).ConfigureAwait(false);
     }
 
+    /// <summary>These checks run while the dialog is open, so that nobody has to choose the file again.</summary>
+    private static void ValidateUpload(InputsDialogValidationContext context)
+    {
+        var (file, text, name) = (context.Inputs["file"], context.Inputs["text"], context.Inputs["name"]);
+        var hasFile = file.GetFiles().Count > 0;
+        if (!hasFile && !string.IsNullOrEmpty(file.Value))
+        {
+            context.AddValidationError(file, "A file can be chosen only in the dashboard. Give the content as text.");
+        }
+        else if (hasFile != string.IsNullOrEmpty(text.Value))
+        {
+            context.AddValidationError(text, "Give either a file or a text.");
+        }
+
+        if (!hasFile && string.IsNullOrEmpty(name.Value))
+        {
+            context.AddValidationError(name, "A text needs the name of the object.");
+        }
+
+        if (name.Value?.Split('/').Any(static part => part is "." or "..") == true)
+        {
+            context.AddValidationError(name, "A name cannot have '.' or '..' between slashes: the address would lead to another place.");
+        }
+    }
+
     private static async Task<ExecuteCommandResult> UploadAsync(Call call)
     {
         using var files = call.Arguments["file"].GetFiles();
-        var text = call.Arguments.GetString("text");
-        if (files.Count == 0 == string.IsNullOrEmpty(text))
-        {
-            return CommandResults.Failure("Give either a file or a text. A file can be chosen only in the dashboard.");
-        }
-
         var name = call.Arguments.GetString("name");
         if (string.IsNullOrEmpty(name))
         {
-            if (files.Count == 0)
-            {
-                return CommandResults.Failure("A text needs the name of the object.");
-            }
-
             name = files[0].Name;
         }
 
-        var parts = name.Split('/');
-        if (parts.Any(static part => part is "." or ".."))
-        {
-            return CommandResults.Failure("The name of an object cannot have '.' or '..' between slashes: the address would lead to another place.");
-        }
-
-        HttpContent content = files.Count > 0 ? new StreamContent(files[0].OpenRead()) : new StringContent(text!);
-        var path = string.Join('/', parts.Select(Uri.EscapeDataString));
+        HttpContent content = files.Count > 0 ? new StreamContent(files[0].OpenRead()) : new StringContent(call.Arguments.GetString("text")!);
+        var path = string.Join('/', name.Split('/').Select(Uri.EscapeDataString));
         using var request = EmulatorRequest.Put(call.Emulator.Identity, "s3", $"/{call.Name}/{path}", content);
         return await AnswerAsync(call, request, (_, _) => Show($"Stored as s3://{call.Name}/{name}")).ConfigureAwait(false);
     }

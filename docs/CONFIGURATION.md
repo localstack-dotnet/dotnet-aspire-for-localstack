@@ -808,12 +808,12 @@ The rows of SQS, S3 and Lambda have commands. In the dashboard you choose the qu
 The command line and AI agents use the same commands, and `list-resources` gives them the names:
 
 ```sh
-aspire resource localstack-sqs send-message --queue orders --message '{"id":1}'
+aspire resource localstack-sqs send-message --queue orders --message hello
 ```
 
-They cannot choose a file. They give `upload` a text and the name of the object. For a picture, use `aws s3 cp`.
+They cannot choose a file. They give `upload` a text and the name of the object. For a picture, use `aws s3 cp` in [a shell with the emulator's settings](#a-shell-with-the-emulators-settings).
 
-The content of messages, files and results is only in the answer of the command, never in a log. A message is cut after 2,000 characters and a result after 10,000,
+The commands never write the content of messages, files and results into a log. What a function prints itself can appear in the log of the emulator. A message is cut after 2,000 characters and a result after 10,000,
 and the answer says so. Aspire removes spaces and line ends at the start and the end of a text that you give.
 
 ### Floci's own page

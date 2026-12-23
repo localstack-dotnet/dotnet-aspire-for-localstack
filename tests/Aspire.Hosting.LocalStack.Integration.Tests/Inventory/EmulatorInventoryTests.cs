@@ -76,12 +76,21 @@ public class EmulatorInventoryTests
 
         await SendAsync(client, Sqs("CreateQueue", """{"QueueName":"orders.fifo","Attributes":{"FifoQueue":"true"}}"""), cancellationToken);
         await Assert.That((await RunAsync(app, "sqs", "send-message", cancellationToken, ("queue", "orders.fifo"), ("message", "hello"))).Success).IsTrue();
-        await Assert.That((await RunAsync(app, "sqs", "send-message", cancellationToken, ("queue", "ordres"), ("message", "hello"))).Success).IsFalse();
+        await AssertRefusedAsync("sqs", "send-message", ("queue", "ordres"), ("message", "hello"));
 
         await Assert.That((await RunAsync(app, "s3", "upload", cancellationToken, ("bucket", "uploads"), ("text", "hello"), ("name", "notes/to do.txt"))).Success).IsTrue();
         await Assert.That(await SendAsync(client, EmulatorRequest.Get(identity, "s3", "/uploads/notes/to%20do.txt"), cancellationToken)).IsEqualTo("hello");
 
-        await Assert.That((await RunAsync(app, "s3", "upload", cancellationToken, ("bucket", "uploads"), ("text", "hello"), ("name", "../elsewhere/file"))).Success).IsFalse();
+        await AssertRefusedAsync("s3", "upload", ("bucket", "uploads"), ("text", "hello"), ("name", "../elsewhere/file"));
+        await AssertRefusedAsync("s3", "upload", ("bucket", "uploads"), ("text", "hello"), ("name", "note"), ("file", "/etc/hostname"));
+
+        // Refused by the package. A refusal of the emulator has another message.
+        async Task AssertRefusedAsync(string service, string command, params (string Name, string Value)[] arguments)
+        {
+            var refused = await RunAsync(app, service, command, cancellationToken, arguments);
+            await Assert.That(refused.Success).IsFalse();
+            await Assert.That(refused.Message).DoesNotContain("The emulator");
+        }
 
         HttpRequestMessage Sqs(string operation, string body) => EmulatorRequest.Post(identity, "sqs", "/", body, "application/x-amz-json-1.0", $"AmazonSQS.{operation}");
     }
