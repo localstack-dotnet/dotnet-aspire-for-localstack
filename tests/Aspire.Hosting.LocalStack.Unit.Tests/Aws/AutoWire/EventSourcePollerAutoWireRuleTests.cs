@@ -260,6 +260,32 @@ public class EventSourcePollerAutoWireRuleTests
     }
 
     [Test]
+    [Arguments("floci", AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "eu-west-1", "0.14.1", true)]
+    [Arguments("floci", AwsUpstreamTypes.SqsEventSourceResource, "eu-west-1", "0.14.1", true)]
+    [Arguments("localstack", AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "eu-west-1", "0.14.1", true)]
+    [Arguments("localstack", AwsUpstreamTypes.SqsEventSourceResource, "eu-west-1", "0.14.1", false)]
+    [Arguments("floci", AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "us-east-1", "0.14.1", false)]
+    [Arguments("floci", AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "eu-west-1", "0.17.0", false)]
+    [Arguments("floci", AwsUpstreamTypes.DynamoDbStreamsEventSourceResource, "eu-west-1", null, false)]
+    public async Task An_Old_Test_Tool_Is_Reported_Where_The_Event_Source_Cannot_Work(
+        string backend, string pollerType, string region, string? installed, bool warns)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        IAwsEmulatorBackend emulator = backend == "floci"
+            ? builder.AddFlociForAws("emulator", options => options.WithRegion(region)).Resource
+            : builder.AddLocalStack("emulator", options => options.WithRegion(region)).WithLegacyRuntime().Resource;
+        var poller = AddPoller(builder, pollerType, "poller");
+        var rule = new EventSourcePollerAutoWireRule(new LambdaTestToolWarning(_ => Task.FromResult(installed)));
+        rule.AutoWire(poller, new AwsAutoWireContext(builder, emulator, new AwsProfileEnvironment(static () => [])));
+        await using var app = builder.Build();
+
+        await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(poller, app.Services));
+
+        var log = string.Join('\n', await AutoWireTestHost.ReadLogsAsync(app, poller));
+        await Assert.That(log.Contains("OverrideMinimumInstallVersion = \"0.17.0\"", StringComparison.Ordinal)).IsEqualTo(warns);
+    }
+
+    [Test]
     public async Task An_Ordinary_Executable_Is_Not_A_Poller()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
@@ -269,7 +295,7 @@ public class EventSourcePollerAutoWireRuleTests
         var variables = await StartAndEvaluateAsync(builder, localStack, worker.Resource);
 
         // The executable is auto-wired as a host process, never with the poller's settings.
-        await Assert.That(new EventSourcePollerAutoWireRule().Applies(worker.Resource)).IsFalse();
+        await Assert.That(new EventSourcePollerAutoWireRule(LambdaTestToolWarning.Default).Applies(worker.Resource)).IsFalse();
         await Assert.That(variables).DoesNotContainKey("AWS_ENDPOINT_URL_DYNAMODB");
         await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("False");
         await Assert.That(worker.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();

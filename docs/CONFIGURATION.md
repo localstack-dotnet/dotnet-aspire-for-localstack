@@ -203,8 +203,10 @@ builder.AddAWSLambdaServiceEmulator(new LambdaEmulatorOptions { OverrideMinimumI
 
 Both run in that tool. On a machine without it, `Aspire.Hosting.AWS` 17.0.0 installs version 0.14.1, which signs every
 request to an emulator for `us-east-1`. LocalStack still finds a queue, because its queue URLs name the region. A newer
-version that is already installed stays, so the same AppHost can work on one machine and fail on another. Without the
-line you see:
+version that is already installed stays, so the same AppHost can work on one machine and fail on another.
+
+When the installed version is too old for an event source, the package writes a warning to the log of the event source and to the
+log of the AppHost. It names the event source, the version and the line above. Besides that you see:
 
 - The Lambda function behind the event source never runs, and the rest of the app works.
 - The DynamoDB Streams event source stays `Running` and `Healthy`. Its own log repeats `ResourceNotFoundException`, on LocalStack with `Cannot do operations on a non-existent table` and on Floci with `Requested resource not found`.

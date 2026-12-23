@@ -6,7 +6,7 @@ namespace Aspire.Hosting.LocalStack.Aws.AutoWire;
 /// Auto-wires the AWS Lambda tooling's SQS and DynamoDB Streams event source pollers. They are AWS SDK processes, so
 /// they receive the standard AWS endpoint and credential variables.
 /// </summary>
-internal sealed class EventSourcePollerAutoWireRule : IAwsAutoWireRule
+internal sealed class EventSourcePollerAutoWireRule(LambdaTestToolWarning toolWarning) : IAwsAutoWireRule
 {
     public bool Applies(IResource resource) => resource is ExecutableResource
         && (AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.SqsEventSourceResource)
@@ -18,6 +18,7 @@ internal sealed class EventSourcePollerAutoWireRule : IAwsAutoWireRule
         var emulator = context.Emulator;
         var profiles = context.Profiles;
         var dynamoDbStreams = AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource);
+        toolWarning.Watch(context.Builder, resource, emulator, dynamoDbStreams);
         poller.WaitFor(context.Builder.CreateResourceBuilder(emulator)).WithEnvironment(environment =>
         {
             var variables = environment.EnvironmentVariables;

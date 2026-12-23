@@ -279,15 +279,17 @@ the file and remove the wrapper.
 ## Live: the Lambda Test Tool bundles an AWS SDK that signs custom-endpoint requests for `us-east-1`
 
 **What is broken.** On a machine without the tool, `Aspire.Hosting.AWS` 17.0.0 installs `Amazon.Lambda.TestTool` 0.14.1. That version contains an old AWS SDK, `AWSSDK.Core` 4.0.6.1, which signs every request to an
-address of your own for `us-east-1`. Version 0.17.0 contains 4.1.1.3 and signs correctly.
+address of your own for `us-east-1`. Version 0.17.0 contains 4.1.1.3 and signs correctly. Reported as
+[aws/integrations-on-dotnet-aspire-for-aws#258](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/issues/258).
 
 **What a user sees.** Outside `us-east-1`, a Lambda function behind a DynamoDB stream [never runs](CONFIGURATION.md#lambda-event-sources-outside-us-east-1). Behind an SQS queue it runs on LocalStack, but not on Floci.
 
-**What we do.** The package gives the Lambda and API Gateway tools keys and a region, but no address, so that they sign nothing wrong. The guide and the Lambda playground ask for 0.17.0. The playground is tested in `us-east-1` with the
+**What we do.** The package gives the Lambda and API Gateway tools keys and a region, but no address, so that they sign nothing wrong. It asks the tool for its version when
+an event source starts, and [warns](../src/Aspire.Hosting.LocalStack/Aws/AutoWire/LambdaTestToolWarning.cs) when that version is too old. The guide and the Lambda playground ask for 0.17.0. The playground is tested in `us-east-1` with the
 default version and in `us-west-2` with 0.17.0.
 
-**When it can go.** Look at `Constants.DefaultLambdaTestToolVersion` in the new version of `Aspire.Hosting.AWS`; `main` still had 0.14.1 on 2026-12-23. When it is 0.17.0 or later and we require that release, remove the line with
-the version from the Lambda playground, the section from the guide, the limitation from `README.md`, and the notes of rows 41 and 42 of the [feature table](feature-table.md).
+**When it can go.** Look at `Constants.DefaultLambdaTestToolVersion` in the new version of `Aspire.Hosting.AWS`; `main` still had 0.14.1 on 2026-12-23. When it is 0.17.0 or later and we require that release, remove `LambdaTestToolWarning`,
+the line with the version from the Lambda playground, the section from the guide, the limitation from `README.md`, and the notes of rows 41 and 42 of the [feature table](feature-table.md).
 
 **If a user reports a wrong region from an app of their own,** the guide says [which versions of `AWSSDK.Core`](CONFIGURATION.md#aws-sdk-style-notes) sign for it.
 
