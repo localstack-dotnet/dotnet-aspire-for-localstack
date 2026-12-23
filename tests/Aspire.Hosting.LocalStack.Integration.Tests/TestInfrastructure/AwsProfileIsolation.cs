@@ -1,7 +1,7 @@
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
 /// <summary>
-/// Gives the whole test session empty AWS shared profile files of its own. The AWS hosting integration validates any
+/// Gives the whole test session empty AWS shared profile files of its own, and no selected profile. The AWS hosting integration validates any
 /// visible AWS profile against the real STS endpoint when AWS provisioning or a Lambda function is registered, so a
 /// developer's own <c>~/.aws</c> files must never be visible to a scenario. The SDK reads both locations once, at its
 /// first profile access, and caches them, so the files are selected before any test runs.
@@ -10,6 +10,8 @@ internal static class AwsProfileIsolation
 {
     internal const string CredentialsFileVariable = "AWS_SHARED_CREDENTIALS_FILE";
     internal const string ConfigFileVariable = "AWS_CONFIG_FILE";
+    private const string ProfileVariable = "AWS_PROFILE";
+    private const string DefaultProfileVariable = "AWS_DEFAULT_PROFILE";
 
     private const string CredentialsFileName = "credentials";
     private const string ConfigFileName = "config";
@@ -39,7 +41,11 @@ internal static class AwsProfileIsolation
         [
             (CredentialsFileVariable, Environment.GetEnvironmentVariable(CredentialsFileVariable)),
             (ConfigFileVariable, Environment.GetEnvironmentVariable(ConfigFileVariable)),
+            (ProfileVariable, Environment.GetEnvironmentVariable(ProfileVariable)),
+            (DefaultProfileVariable, Environment.GetEnvironmentVariable(DefaultProfileVariable)),
         ];
+        Environment.SetEnvironmentVariable(ProfileVariable, null);
+        Environment.SetEnvironmentVariable(DefaultProfileVariable, null);
         Environment.SetEnvironmentVariable(CredentialsFileVariable, credentials);
         Environment.SetEnvironmentVariable(ConfigFileVariable, config);
 

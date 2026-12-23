@@ -131,7 +131,9 @@ internal static class AwsConnectionSettings
         }
 
         // The SDK reads the endpoint's region from these keys, not from the client: S3 takes the bucket location from it.
+        // boto3 reads only AWS_DEFAULT_REGION.
         variables[AwsSdkSettings.Region] = identity.Region;
+        variables[AwsSdkSettings.DefaultRegion] = identity.Region;
         variables[AwsSdkSettings.RegionConfig] = identity.Region;
         variables[AwsSdkSettings.Ec2MetadataDisabled] = bool.TrueString.ToLowerInvariant();
 
@@ -157,7 +159,7 @@ internal static class AwsConnectionSettings
 
         if (inheritsAppHostEnvironment)
         {
-            profiles.Mask(variables);
+            profiles.Mask(variables, context.Resource);
         }
         else
         {

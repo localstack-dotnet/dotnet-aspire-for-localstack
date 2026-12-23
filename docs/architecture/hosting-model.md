@@ -328,8 +328,9 @@ captured URL, so each consumer resolves its own address. The same host and port
 references feed `AWS_ENDPOINT_URL`, `LocalStack__Config__LocalStackHost` and
 `__EdgePort`, which is what keeps the two families identical for a host process
 and for a container. Every region key comes from one `Identity.Region`, so the
-SDK receives the emulator's `AWS_REGION` alongside any explicit endpoint. The
-event-source pollers get it too: their AWS SDK does not read `AWS_DEFAULT_REGION`.
+SDK receives the emulator's region alongside any explicit endpoint. Two keys are
+needed: the AWS SDK for .NET reads only `AWS_REGION`, and `boto3` only
+`AWS_DEFAULT_REGION`.
 
 Every auto-wired workload gets `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`, also
 one that keeps its own endpoint, unless a `Contained` workload or a local tool chooses for itself. When the variable is `true`, AWS SDKs
@@ -344,10 +345,17 @@ URL in code, which the variable does not affect.
 A host process inherits the AppHost's environment. Without a session token in the
 identity, the callback writes an empty `AWS_SESSION_TOKEN` to host processes, so
 that an inherited token is not paired with the emulator's keys; the AWS SDK
-treats an empty token as no token. Likewise, auto-wiring writes empty
-`AWS_PROFILE` and `AWS__Profile` on host processes and AWS local tools to mask
-inherited selections.
+treats an empty token as no token. Likewise, auto-wiring writes an empty
+`AWS_PROFILE` on host processes and AWS local tools over an inherited one.
 Deleting a key from the model alone cannot mask an AppHost environment value.
+Without an inherited value it only deletes the key, because `boto3` and the AWS CLI
+take an empty name for a profile that does not exist and stop. .NET projects and Aspire's
+JavaScript apps always get the empty value: their SDKs read it as no profile, and a
+launch profile or a `.env` file of the app does not replace a variable that exists.
+The package does not guess the language of any other program from its command. `AWS_DEFAULT_PROFILE`
+stays: an empty `AWS_PROFILE` next to it stops the AWS CLI too, and with it alone every
+SDK that was tried takes the emulator's keys. The empty `AWS__Profile` is always
+written, because a workload can select a profile in its own settings file.
 `AwsProfileEnvironment` inspects names only and applies the same
 [profile overrides](../CONFIGURATION.md#aws-sdk-style-notes) to host processes,
 AWS local tools and both kinds of poller. A poller has a second source: the AWS

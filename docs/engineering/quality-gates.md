@@ -80,8 +80,9 @@ dotnet tools/localstack-tool.cs -- verify-clones
 dotnet tools/localstack-tool.cs -- run-unit artifacts/gate/unit
 ```
 
-Then run the container suites that [the diff needs](#choose-checks-for-the-diff). They need Docker and the
-[CDK tooling](../../.github/CONTRIBUTING.md#cdk-tooling-and-bootstrap-template):
+Then run the container suites that [the diff needs](#choose-checks-for-the-diff). They need Docker, the
+[CDK tooling](../../.github/CONTRIBUTING.md#cdk-tooling-and-bootstrap-template), and for the programs in other languages
+`python3` with `pip`, the AWS CLI, Node.js with `npm`, and access to PyPI and the npm registry:
 
 ```sh
 dotnet tools/localstack-tool.cs -- run-azure-floci artifacts/gate/azure-floci

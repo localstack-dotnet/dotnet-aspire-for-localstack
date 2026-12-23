@@ -16,6 +16,7 @@
         <PackageReference Include="AWSSDK.SimpleNotificationService"/>
 
         <PackageReference Include="Aspire.Hosting.Dotnet"/>
+        <PackageReference Include="Aspire.Hosting.JavaScript"/>
         <PackageReference Include="LocalStack.Client"/>
     </ItemGroup>
 
@@ -44,6 +45,8 @@
                           Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Aspire.Hosting.LocalStack.Integration.Probe/Aspire.Hosting.LocalStack.Integration.Probe.csproj'))"/>
         <AssemblyMetadata Include="SqsJsSdkFixturePath"
                           Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)Floci/Fixtures/sqs-js-sdk'))"/>
+        <AssemblyMetadata Include="OtherLanguageFixturePath"
+                          Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)ConnectionStyles/Fixtures'))"/>
     </ItemGroup>
 
 </Project>

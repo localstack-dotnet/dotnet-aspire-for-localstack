@@ -357,7 +357,7 @@ public sealed class AllowedCompositionTests
             await Assert.That(environment["AWS_SECRET_ACCESS_KEY"]).IsEqualTo(secretAccessKey);
             await Assert.That(environment["AWS_REGION"]).IsEqualTo(region);
             await Assert.That(environment["AWS_EC2_METADATA_DISABLED"]).IsEqualTo("true");
-            await Assert.That(environment["AWS_PROFILE"]).IsEmpty();
+            await Assert.That(environment).DoesNotContainKey("AWS_PROFILE");
             await Assert.That(environment["AWS__Profile"]).IsEmpty();
         }
     }

@@ -39,7 +39,7 @@ internal sealed class EventSourcePollerAutoWireRule : IAwsAutoWireRule
             // The poller's AWS SDK reads AWS_REGION and not AWS_DEFAULT_REGION, so an inherited value would select the signing region.
             variables[AwsSdkSettings.Region] = identity.Region;
             variables[AwsSdkSettings.DefaultRegion] = identity.Region;
-            profiles.Mask(variables);
+            profiles.Mask(variables, resource);
             RemoveFunctionIdentity(variables, dynamoDbStreams
                 ? AwsUpstreamTypes.DynamoDbStreamsEventSourceConfig
                 : AwsUpstreamTypes.SqsEventSourceConfig);

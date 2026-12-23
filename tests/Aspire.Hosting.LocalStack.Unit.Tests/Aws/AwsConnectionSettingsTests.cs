@@ -141,7 +141,7 @@ public class AwsConnectionSettingsTests
     [Test]
     public async Task AwsSdk_Style_Writes_The_Endpoint_For_Each_Consumer_Network_And_Switches_The_Client_Off()
     {
-        var builder = AwsBridgeTests.CreateRunBuilder();
+        var builder = AwsBridgeTests.CreateRunBuilder("AWS_PROFILE");
         var localStack = AddEmulator(builder, sessionToken: null);
         var executable = builder.AddExecutable("worker", "not-run", ".");
         var container = builder.AddContainer("consumer", "unused-test-image").WithReference(localStack);
@@ -722,7 +722,7 @@ public class AwsConnectionSettingsTests
     [Test]
     public async Task Host_Process_Masks_Both_Configuration_Profile_Aliases_And_Writes_The_Canonical_Selections()
     {
-        string[] inheritedAliases = ["aWs__pRoFiLe", "AWS:AWSProfileName"];
+        string[] inheritedAliases = ["AWS_PROFILE", "aWs__pRoFiLe", "AWS:AWSProfileName"];
         var builder = AwsBridgeTests.CreateRunBuilder();
         builder.Services.AddSingleton(new AwsProfileEnvironment(() => inheritedAliases));
         var localStack = AddEmulator(builder, sessionToken: null);
@@ -736,22 +736,6 @@ public class AwsConnectionSettingsTests
             await Assert.That(variables.Keys).Contains(key);
             await Assert.That(variables[key].Length).IsEqualTo(0).Because(key);
         }
-    }
-
-    [Test]
-    public async Task Host_Process_Replaces_Explicit_Model_Profile_Keys_With_Empty_Values()
-    {
-        var builder = AwsBridgeTests.CreateRunBuilder();
-        var localStack = AddEmulator(builder, sessionToken: null);
-        var executable = builder.AddExecutable("worker", "not-run", ".")
-            .WithEnvironment(AwsSdkSettings.Profile, "synthetic-profile")
-            .WithEnvironment(AwsSdkSettings.ProfileConfig, "synthetic-profile");
-        await using var app = await StartAsync(builder, localStack);
-
-        var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
-
-        await Assert.That(variables[AwsSdkSettings.Profile]).IsEqualTo(string.Empty);
-        await Assert.That(variables[AwsSdkSettings.ProfileConfig]).IsEqualTo(string.Empty);
     }
 
     [Test]
