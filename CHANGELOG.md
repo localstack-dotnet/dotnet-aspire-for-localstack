@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Declaring an enabled emulator [auto-wires](docs/CONFIGURATION.md#what-auto-wiring-covers) every CloudFormation template, imported CloudFormation stack, CDK stack and Lambda event-source poller, in any declaration order. `WithReference(localStack)` on a workload adds the wait and the dashboard reference.
 - [Connection styles](docs/CONFIGURATION.md#connection-styles): each auto-wired workload gets exactly one of `AwsConnectionStyle.LocalStackClient` (the default for .NET projects), `AwsSdk` (the default for every other workload: `AWS_ENDPOINT_URL`, credentials and `AWS_REGION`) or `Contained` (credentials and region, no endpoint). Select one per workload with `WithAwsConnectionStyle(...)`, or for every workload with `options.WithConnectionStyle(...)` or `Aspire:Hosting:LocalStack:ConnectionStyle`.
 - The [identity sentinel](docs/CONFIGURATION.md#what-the-guarantee-covers) rejects AWS credential keys and `.aws` mounts on containers outside auto-wiring, and real AWS endpoint settings on workloads, while an emulator is enabled.
+- The dashboard names each emulator, for example "LocalStack for AWS" or "Floci for Azure" in place of "Container". Its details show [the version, whether LocalStack is activated, the required services and the address for containers](docs/CONFIGURATION.md#in-the-dashboard).
+- The [`sqs-to-blob` example](playground/sqs-to-blob/) runs an AWS and an Azure emulator in one AppHost. One app takes messages from SQS and writes them to Azure Blob.
 
 ### Fixed
 
@@ -31,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On LocalStack Azure, an unchanged `DefaultAzureCredential` client no longer uses the developer's Azure login or the machine's managed identity. It [fails with a local sign-in error](docs/CONFIGURATION.md#what-works-on-localstack-azure-today) instead.
 - `AddLocalStackForAzure` advertises its host port, so the emulator accepts deployments on a dynamic port. Storage accounts also need the [Docker socket](docs/CONFIGURATION.md#what-works-on-localstack-azure-today).
 - The Azure identity sentinel also checks `Uri` values, parameters, connection strings and expressions, and rejects `BrokerCredential`, `ManagedIdentityCredential` without a local endpoint, and connection strings with a public `EndpointSuffix`. See [what it can read](docs/CONFIGURATION.md#what-the-azure-identity-sentinel-can-read).
+- With an Azure emulator enabled, an app no longer gets the real address of an Azure SQL server. A deployment that returns one [fails](docs/CONFIGURATION.md#deployments-run-on-your-machine), and an app that has one in its connection settings does not start.
 - Floci Azure workloads that start together share one CA bundle write, and a restarted Floci gets a new bundle. Reprovisioning after the restart no longer fails with a TLS error.
 - The [CDK asset upload redirect](docs/upstream-watch.md#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) preserves S3 and STS clients' explicit service URLs and the S3 client's addressing style.
 - Workloads added after the AWS auto-wire sweep receive the same [connection settings](docs/CONFIGURATION.md#auto-wire-by-reach) as workloads declared earlier, before the identity sentinel inspects them.
