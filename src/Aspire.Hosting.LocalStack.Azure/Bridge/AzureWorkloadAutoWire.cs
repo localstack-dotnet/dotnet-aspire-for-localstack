@@ -60,6 +60,27 @@ internal static partial class AzureWorkloadAutoWire
         }
     }
 
+    /// <summary>
+    /// A program on this machine that has no reference would sign in with the developer's real Azure login, without a word. Azure has no
+    /// setting that moves it to the emulator, so it gets none. Call this once, after the last reference is known.
+    /// </summary>
+    internal static void TakeLoginFromProgramsWithoutReference(DistributedApplicationModel model, IAzureEmulatorBackend emulator)
+    {
+        foreach (var program in model.Resources.Where(resource => InheritsAppHostEnvironment(resource) && !ShouldSkipResource(resource, emulator)
+            && !resource.HasAnnotationOfType<AzureWorkloadAutoWiredAnnotation>()))
+        {
+            program.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
+            {
+                if (WorkloadIdentity.TakeLogin(context.EnvironmentVariables))
+                {
+                    LogLoginTaken(context.Logger, program.Name, emulator.Name);
+                }
+
+                return Task.CompletedTask;
+            }));
+        }
+    }
+
     private static void EnsureFlociCaReadySubscription(IDistributedApplicationBuilder builder, FlociAzureResource floci)
     {
         if (floci.CaReadySubscribed)
@@ -383,6 +404,10 @@ internal static partial class AzureWorkloadAutoWire
         || resource is IAzureResource
         || resource is AzureEnvironmentResource
         || string.Equals(resource.Name, AspireDashboardName, StringComparison.Ordinal);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "'{ResourceName}' has no reference to an Azure resource, so its real Azure login is off while the emulator '{EmulatorName}' is on. If it needs real Azure, set AZURE_TOKEN_CREDENTIALS on it in the AppHost, for example to AzureCliCredential.")]
+    private static partial void LogLoginTaken(ILogger logger, string resourceName, string emulatorName);
 
     [LoggerMessage(Level = LogLevel.Warning, SkipEnabledCheck = true,
         Message = "Host workload '{ResourceName}' targeting Floci Azure '{EmulatorName}' cannot receive caller-scoped TLS trust automatically because {Reason}. Machine and user certificate stores are not modified.")]

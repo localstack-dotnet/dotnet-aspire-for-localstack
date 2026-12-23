@@ -888,8 +888,28 @@ An app gets the settings of the emulator when it has a reference: to an Azure re
 emulator itself with `WithReference(floci)`. `WaitFor` alone is not enough. A resource that you use only inside a `WithEnvironment(context => ...)` or
 `WithArgs(context => ...)` callback is not seen either; add `WithReference(floci)` then.
 
-**An app without such a reference is not changed and not checked. It keeps your real Azure login and can reach real Azure.** This is different from AWS, where every
-program on your machine gets the settings of the emulator.
+**A program on your machine without such a reference loses your real Azure login.** Azure has no setting that moves a program to the emulator, as AWS has. Without
+this rule, `DefaultAzureCredential` would sign in as you, without a message. The package does two things:
+
+- It sets `AZURE_TOKEN_CREDENTIALS=EnvironmentCredential`, and it puts an empty value over each `AZURE_*` identity name that the program would inherit from your
+  shell. A program that asks for a login then stops with an error of its own. A program that does not use Azure notices nothing.
+- It writes one line about this into the log of the program.
+
+What you set on the program in the AppHost stays. **A program that needs real Azure on purpose** gets its login back with one line:
+
+```csharp
+builder.AddProject<Projects.Reports>("reports").WithEnvironment("AZURE_TOKEN_CREDENTIALS", "AzureCliCredential");
+```
+
+This does not stop:
+
+- `az`, `azd` or Terraform that the AppHost starts as a program;
+- code that names a credential itself, such as `new AzureCliCredential()`;
+- a key, a password or a connection string in the app's own settings;
+- an older Azure library that does not know this value. It is known from `Azure.Identity` 1.15.0 for .NET, `azure-identity` 1.24.0 for Python,
+  `@azure/identity` 4.11.0 for JavaScript, `azidentity` 1.11.0 for Go and `azure-identity` 1.17.0 for Java.
+
+A container without a reference is not changed. It does not inherit your shell and does not see your login.
 
 On Floci, `DefaultAzureCredential` signs in with a managed identity of the emulator. The package hides the `AZURE_*` identity of your machine from the app.
 
