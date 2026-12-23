@@ -39,8 +39,8 @@ handler adds is seen in a later pass:
 
 | Added | A workload | A CloudFormation or CDK stack |
 | --- | --- | --- |
-| by another builder-phase handler of `BeforeStartEvent` | wired in the DI phase | refused, and the AppHost stops |
-| after the DI phase, before the orchestrator starts | wired in the last pass | refused, and the AppHost stops; in the case above, AWS may have started already |
+| by a handler of `BeforeStartEvent` on the builder that is registered after the emulator | wired in the DI phase | refused, and the AppHost stops |
+| after the DI phase, before the orchestrator starts | wired in the last pass | refused, and the AppHost stops. When the emulator is declared before the first AWS resource, AWS may have started on this stack already |
 
 A stack cannot be wired late, because AWS takes its list of stacks, and the CDK bootstrap has its place in the order, in the builder phase. AWS would provision a
 stack that we missed with the developer's identity.
@@ -57,10 +57,6 @@ endpoints are allocated. Aspire raises that event once per run, after every
 `BeforeStartEvent` subscriber and before any resource is created or provisioned,
 so a restart does not run the handlers again.
 
-In 13.6.0, the package did this work in a `ConnectionStringAvailableEvent` callback,
-which made its environment callbacks run after everything else. Those callbacks
-now come from the workload's first wiring pass. See
-[workload callback precedence](../CONFIGURATION.md#conflicting-settings-stop-the-workload).
 The emulator is an endpoint resource and has no
 connection string ([ADR 0007](../adr/0007-emulators-are-endpoint-resources.md)).
 
@@ -142,7 +138,9 @@ orchestrator. A change during the allocation of endpoints or before a restart ch
 
 ## The CDK asset uploader is redirected through AWS SDK hooks, not process environment
 
-In `Aspire.Hosting.AWS`, CDK file-asset upload runs before CloudFormation and constructs its own STS and S3 clients, separate from the CloudFormation client this package already routes. Those clients resolved real AWS credentials — an expired SSO profile, typically — and broke provisioning.
+In `Aspire.Hosting.AWS`, CDK file-asset upload runs before CloudFormation and constructs its own STS and S3 clients, separate from the CloudFormation client this package already routes. Without our code, those clients take real AWS credentials, or an expired SSO profile that breaks the deployment.
+
+In `Aspire.Hosting.AWS` 17.0.0 the upload [finds no files](../upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack), so the redirect has nothing to do until that is fixed.
 
 The fix sets `AWSConfigs.AWSCredentialsGenerators` so those clients receive the emulator's credentials, and pairs it with a runtime-pipeline customizer for their endpoints (`CdkCredentialsOverride` and `CdkAssetUploadRedirect` in `Aws/Cdk/`). The [redirect preserves a non-empty service URL that differs from the SDK's ambient endpoint](../upstream-watch.md#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks). Both hooks are process-global, and the customizer stays in `RuntimePipelineCustomizerRegistry.Instance` for the life of the process, beyond the AppHost that registered it. The rejected alternative, written down in [issue #29](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/29)'s own proposed direction, was to set `AWS_*` process environment variables for the duration of the upload. That would have worked and was discarded deliberately: process-wide environment mutation from inside a hosting integration leaks into every other client in the AppHost, including ones the user configured on purpose, and it cannot be scoped to the two clients that need it.
 
@@ -164,7 +162,7 @@ neither in the list nor needed by one of them. Floci gets nothing, because its s
 
 [`LocalStackHealthCheckTests`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackHealthCheckTests.cs), [`FlociHealthCheckTests`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Floci/FlociHealthCheckTests.cs), [`FlociReadinessTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociReadinessTests.cs), and [`StartupInitScriptTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitScriptTests.cs) pin each outcome.
 
-This shape arrived through an outside contribution and was reworked rather than merged as proposed. The alternatives on record in the review of [PR #8](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pull/8) were a second, separate health check for eager services, Aspire's `WithHttpHealthCheck`, and a hand-rolled `HttpClient` probe; the single-check-with-a-service-list design replaced them so that one resource has one health contract. Original work by Stuart Lang, credited in `42fe397`.
+One check with a list of services was chosen over a second check for them, Aspire's `WithHttpHealthCheck` and an `HttpClient` of our own, so that one resource has one health contract ([PR #8](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pull/8), original work by Stuart Lang).
 
 Each resource has its own check, `localstack_health_{resourceName}`. The named HTTP client
 and its log filters are shared per AppHost builder.
@@ -188,8 +186,6 @@ persisted port, container identity, and CloudFormation stack identity.
 ## `WithReference(emulator)` is the reference signal and the dashboard edge
 
 The package declares `WithReference<TDestination>(this IResourceBuilder<TDestination>, IResourceBuilder<LocalStackResource>)` in the `Aspire.Hosting` namespace, next to Aspire's own reference family. The parameter type is the package's own resource, so no call that binds one of Aspire's overloads changes meaning. The call adds a wait, a reference relationship for the dashboard and a marker the bridge reads; it adds no connection string. On a disabled emulator it does nothing, which lets an AppHost keep the call while the emulator is switched off.
-
-It was named `WithLocalStack` first. The rename to `WithReference` was declared a breaking change in `9300539`. The 17.0 overload replaces the 13.x one that took `IResourceBuilder<ILocalStackResource>?` and a null argument.
 
 ## One entry, never null
 
@@ -269,8 +265,9 @@ settings itself. Its
 [`Session`](https://github.com/localstack-dotnet/localstack-dotnet-client/blob/2f19e86b6448095d57a0ee31833d630f56975d33/src/LocalStack.Client/Session.cs#L155-L167)
 sets the emulator as the proxy and sets the client's region. The AWS SDK then
 fills `ServiceURL` from `AWS_ENDPOINT_URL`. With an explicit endpoint, the SDK
-uses `AWS_REGION` for S3 bucket location and to sign requests such as SQS instead
-of taking those values from the client. Identical settings keep the proxy, URL,
+takes the S3 bucket location and the region to sign with from `AWS_REGION` and not
+from the client, in `AWSSDK.Core` 4.0.100.5 and later. Older versions
+[can differ](../CONFIGURATION.md#aws-sdk-style-notes). Identical settings keep the proxy, URL,
 signing region and bucket location in agreement.
 
 On the LocalStack.Client 3.1 release branch, if the SDK resolves
@@ -344,7 +341,8 @@ use the same rule for the .NET configuration keys, which ignore case and accept
 ## Auto-wire by reach
 
 A workload reaches a real cloud only with an identity, so the rules follow what
-can carry one ([ADR 0006](../adr/0006-auto-wire-by-reach-inspect-everything.md)):
+can carry one ([ADR 0006](../adr/0006-auto-wire-by-reach-inspect-everything.md)). `AwsWorkloadAutoWire` applies them, and each rule is a class of its own in
+`Aws/AutoWire/`:
 
 - Host processes, every `ProjectResource` and `ExecutableResource`, always get a
   style. They inherit the developer's ambient identity, so leaving one out would
@@ -419,7 +417,8 @@ that a user can meet.
 
 `LocalStack.Aspire.Hosting.Azure` is a package of its own, without a dependency on the AWS package ([ADR 0002](../adr/0002-one-package-per-cloud.md)). It does not
 deploy anything itself. Aspire has a provisioner for Azure, and the package makes it work against the emulator
-([ADR 0004](../adr/0004-adopt-azure-resources.md)). `AzureBridge` is the entry point; it does nothing when you publish or when the emulator is off.
+([ADR 0004](../adr/0004-adopt-azure-resources.md)). `AzureBridge` is the entry point. It does nothing when you publish. When the emulator is off, it only removes the waits for it and
+logs that.
 
 Aspire's provisioner, the health checks of Storage and the apps each have a way to real Azure of their own. The sections below take them one by one.
 
@@ -453,11 +452,16 @@ because its base class is shared with the toolkit's AWS and GCP emulators, which
    [internal field](../upstream-watch.md#live-aspires-azure-arm-client-options-are-internal-to-defaultarmclientprovider). It then reads the address back and compares it
    with the emulator, again before every deployment. If a new Aspire version has no such field, there is no deployment.
 3. **Every request.** `LocalArmDelegatingHandler` sits in the transport. It lets a request pass only to the host and port of the emulator, and no redirect to anywhere else.
+   **What must stay true:** the transport below it does not follow redirects itself (`AllowAutoRedirect = false`). Otherwise the handler sees only the last answer.
 4. **The results.** The outputs of a deployment become the connection strings of your apps. The same handler reads them before Aspire publishes them, also inside objects
-   and lists. It turns the public Storage addresses that Floci returns into the address of the emulator. Any other public address fails the deployment.
+   and lists. It turns the public Storage addresses that Floci returns into the address of the emulator. Every other address that it checks has to be the
+   emulator, or the deployment fails.
 
-`AzureProvisioningObserver` checks four things before each deployment, in this order: is there a Bicep compiler, is the emulator healthy, does it answer, is the
-address right. After a restart of the emulator it builds a new transport, because Floci has a new certificate then.
+**It does not check every output.** It checks one when the name ends in `Endpoint`, `Uri` or `Url`, or when the text contains `://` or one of the four parts of Azure host
+names in `LocalArmDelegatingHandler`. A bare host name in another output, such as `myserver.database.windows.net`, passes, and an app that gets it calls that address.
+
+`AzureProvisioningObserver` checks four things before each deployment, in this order: is there a Bicep compiler, is the emulator healthy, can we
+reach it (on Floci its certificate is read, on LocalStack only the port has to be known), is the address right. After a restart of the emulator it builds a new transport, because Floci has a new certificate then.
 
 **The saved state of real deployments stays out of it.** Aspire keeps the state of Azure deployments in the user secrets. Reading it could make a local run skip a
 deployment, and writing it would damage the developer's real one. `LocalDeploymentState` keeps the two sections for Azure in memory. Parameters and everything
@@ -466,7 +470,9 @@ else still go to Aspire's store.
 ### Why a failed deployment ends the AppHost
 
 Aspire starts the deployment after `StartAsync` has returned, so nobody can catch the failure. The observer watches the task of each deployment. When one fails, it logs the
-resource and the cause, sets the exit code to 1 if it was 0, and stops the host. The cause never contains text from the emulator's answer, because that can hold a secret.
+resource and the cause, sets the exit code to 1 if it was 0, and stops the host. For a refused request, the
+cause has only the status code, because the answer can hold a secret. For a refused address, it names the output or the redirect, with host, port and path. Aspire's own log of the
+resource can hold more.
 When a deployment fails only because another one did, only the first is reported. Outputs that were published before stay published.
 
 If the AppHost stops during a deployment, Aspire
@@ -474,9 +480,11 @@ If the AppHost stops during a deployment, Aspire
 
 ### Which Bicep compiler is used
 
-`AzureBicepCompilerPreflight` takes `bicep` from the `PATH`. It takes `az` only when Bicep is already installed there, because `az` would otherwise download it without a
-question. When a file does not compile, the other compiler is not tried. Nothing is checked in an AppHost without Bicep
-resources.
+Aspire chooses the compiler and runs it: `bicep` from the `PATH`, otherwise `az`. An `az` without Bicep would download it without a question. `AzureBicepCompilerPreflight`
+looks first, and stops the deployment when there is neither, or only such an `az`. When a file does not compile, the other compiler is not tried. Nothing is checked in an
+AppHost without Bicep resources.
+
+**What must stay true:** both look in the same places and in the same order. If they differ, Aspire can call an `az` that we have not checked.
 
 ### How an app signs in on Floci
 
@@ -494,7 +502,7 @@ with another Azure account beside the emulator. On AWS it is different: there, e
 confirmed the choice yet (note 54 of the [feature table](../feature-table.md)).
 
 **Two addresses.** The outputs of a deployment hold the address that works on the machine. For a container, `FlociContainerEndpointValueProvider` wraps each value that
-comes from a marked resource and replaces the address when the value is read. It passes on the references of the value, so that Aspire still knows what the
+comes from a marked resource and replaces the address when the value is read. It does that for environment variables, not for the arguments of the container. It passes on the references of the value, so that Aspire still knows what the
 container depends on. Floci listens on port 10000 in the container, because the Azure SDK accepts an account name in the path only on certain ports.
 
 ### Why an app needs Floci's certificate, and who gives it
@@ -502,10 +510,10 @@ container depends on. Floci listens on port 10000 in the container, because the 
 Floci makes a new certificate authority each time its container starts. The app calls it over HTTPS, for the login and for the data, and refuses a certificate that it does not
 know. **The package gives it to each app that it wires,** and never changes the certificate stores of the machine or the user:
 
-- **A program on Linux** gets it through Aspire's `CertificateAuthorityCollection`.
+- **A program on the machine** gets it through Aspire's `CertificateAuthorityCollection`.
 - **A container** gets a file through a read-only mount, and `SSL_CERT_FILE` with its path. Every user can read the file, because many images do not run as root. .NET reads this
   variable; Node and Java do not.
-- **A .NET program on Windows or macOS** gets a warning instead. It trusts only the stores of the system.
+- **A .NET program on Windows or macOS** is the exception. It gets a warning instead. It trusts only the stores of the system.
 
 The [guide](../CONFIGURATION.md#certificates-on-floci-azure) says what this means for certificates of your own.
 
@@ -527,9 +535,12 @@ always reports unhealthy and says why.
 
 ### The Azure sentinel
 
-`AzureIdentitySentinel` is a read-only environment callback on every app that the package wires, after all other settings. It stops the app when it finds a public Azure address, an
-identity from the `AZURE_*` settings, or a choice of credential that could end at a real login. For a program it also looks at `AZURE_TOKEN_CREDENTIALS` in the shell of
-the AppHost. It never waits for a value; the guide lists [what it can read](../CONFIGURATION.md#what-the-azure-identity-sentinel-can-read).
+`AzureIdentitySentinel` is a read-only environment callback on every app that the package wires. It runs after the settings that the app has at that moment. **What an event handler
+adds later is not checked, and can overwrite the settings of the package.**
+
+It stops the app when it finds a public Azure address, an identity from the `AZURE_*` settings, or a choice of credential that could end at a real login. For a program it also looks at
+`AZURE_TOKEN_CREDENTIALS` in the shell of the AppHost. On Floci, only the address is left to find: the package has already replaced the identity and the choice by then, and
+does not refuse them. The sentinel never waits for a value; the guide lists [what it can read](../CONFIGURATION.md#what-the-azure-identity-sentinel-can-read).
 
 ### LocalStack Azure deploys, but no app can sign in
 
