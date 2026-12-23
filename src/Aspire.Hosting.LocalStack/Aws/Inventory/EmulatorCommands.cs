@@ -145,24 +145,36 @@ internal static class EmulatorCommands
             return CommandResults.Failure("Give either a file or a text. A file can be chosen only in the dashboard.");
         }
 
-        var name = call.Arguments.GetString("name") is { Length: > 0 } given ? given : files.FirstOrDefault()?.Name;
-        if (name is null)
+        var name = call.Arguments.GetString("name");
+        if (string.IsNullOrEmpty(name))
         {
-            return CommandResults.Failure("A text needs the name of the object.");
+            if (files.Count == 0)
+            {
+                return CommandResults.Failure("A text needs the name of the object.");
+            }
+
+            name = files[0].Name;
         }
 
         HttpContent content = files.Count > 0 ? new StreamContent(files[0].OpenRead()) : new StringContent(text!);
         var path = string.Join('/', name.Split('/').Select(Uri.EscapeDataString));
-        return await AnswerAsync(call, EmulatorRequest.Put(call.Emulator.Identity, "s3", $"/{call.Name}/{path}", content), (_, _) => Show($"Stored as s3://{call.Name}/{name}")).ConfigureAwait(false);
+        using var request = EmulatorRequest.Put(call.Emulator.Identity, "s3", $"/{call.Name}/{path}", content);
+        return await AnswerAsync(call, request, (_, _) => Show($"Stored as s3://{call.Name}/{name}")).ConfigureAwait(false);
     }
 
     private static Task<ExecuteCommandResult> InvokeAsync(Call call)
     {
         var payload = call.Arguments.GetString("payload") is { Length: > 0 } given ? given : "{}";
         var request = EmulatorRequest.Post(call.Emulator.Identity, "lambda", $"/2015-03-31/functions/{Uri.EscapeDataString(call.Name)}/invocations", payload, "application/json");
-        return AnswerAsync(call, request, (response, result) => response.Headers.Contains("X-Amz-Function-Error")
-            ? CommandResults.Failure($"The function '{call.Name}' failed.", Cut(result))
-            : Show(result.Length == 0 ? "The function returned nothing." : Cut(result)));
+        return AnswerAsync(call, request, (response, result) =>
+        {
+            if (response.Headers.Contains("X-Amz-Function-Error"))
+            {
+                return CommandResults.Failure($"The function '{call.Name}' failed.", Cut(result));
+            }
+
+            return Show(result.Length == 0 ? "The function returned nothing." : Cut(result));
+        });
     }
 
     private static async Task<string> GetQueueUrlAsync(Call call)
@@ -189,8 +201,7 @@ internal static class EmulatorCommands
 
     private static string Cut(string text) => text.Length <= MaxShownLength ? text : $"{text[..MaxShownLength]}\n(cut here: {MaxShownLength} of {text.Length} characters)";
 
-    /// <param name="Client">Connected to the emulator, without a time limit.</param>
-    /// <param name="Name">The chosen queue, bucket or function.</param>
+    /// <summary>The client is connected to the emulator and has no time limit. The name is the chosen queue, bucket or function.</summary>
     private sealed record Call(HttpClient Client, IAwsEmulatorBackend Emulator, string Name, InteractionInputCollection Arguments, CancellationToken CancellationToken);
 }
 

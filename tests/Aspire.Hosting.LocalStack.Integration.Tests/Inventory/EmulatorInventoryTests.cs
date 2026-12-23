@@ -70,9 +70,9 @@ public class EmulatorInventoryTests
             await Assert.That(looked.Data?.Value).StartsWith("orders holds 1 message.").And.Contains("<hello>");
         }
 
-        var queueUrl = JsonDocument.Parse(await SendAsync(client, Sqs("GetQueueUrl", """{"QueueName":"orders"}"""), cancellationToken)).RootElement.GetProperty("QueueUrl").GetString();
+        var queueUrl = JsonElement.Parse(await SendAsync(client, Sqs("GetQueueUrl", """{"QueueName":"orders"}"""), cancellationToken)).GetProperty("QueueUrl").GetString();
         var received = await SendAsync(client, Sqs("ReceiveMessage", $$"""{"QueueUrl":"{{queueUrl}}","AttributeNames":["All"]}"""), cancellationToken);
-        await Assert.That(JsonDocument.Parse(received).RootElement.GetProperty("Messages")[0].GetProperty("Attributes").GetProperty("ApproximateReceiveCount").GetString()).IsEqualTo("1");
+        await Assert.That(JsonElement.Parse(received).GetProperty("Messages")[0].GetProperty("Attributes").GetProperty("ApproximateReceiveCount").GetString()).IsEqualTo("1");
 
         await SendAsync(client, Sqs("CreateQueue", """{"QueueName":"orders.fifo","Attributes":{"FifoQueue":"true"}}"""), cancellationToken);
         await Assert.That((await RunAsync(app, "sqs", "send-message", cancellationToken, ("queue", "orders.fifo"), ("message", "hello"))).Success).IsTrue();
