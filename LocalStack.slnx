@@ -5,10 +5,6 @@
   <Folder Name="/playground/">
     <Project Path="playground/LocalStack.Playground.ServiceDefaults/LocalStack.Playground.ServiceDefaults.csproj" />
   </Folder>
-  <Folder Name="/playground/azure/functions/">
-    <Project Path="playground/azure/functions/LocalStack.Functions.AppHost/LocalStack.Functions.AppHost.csproj" />
-    <Project Path="playground/azure/functions/LocalStack.Functions.UrlShortener/LocalStack.Functions.UrlShortener.csproj" />
-  </Folder>
   <Folder Name="/playground/aws/lambda/">
     <Project Path="playground/aws/lambda/LocalStack.Lambda.Analyzer/LocalStack.Lambda.Analyzer.csproj" />
     <Project Path="playground/aws/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj" />
@@ -22,13 +18,18 @@
     <Project Path="playground/aws/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/LocalStack.Provisioning.CloudFormation.AppHost.csproj" />
     <Project Path="playground/aws/provisioning/LocalStack.Provisioning.Frontend/LocalStack.Provisioning.Frontend.csproj" />
   </Folder>
-  <Folder Name="/playground/sqs-to-blob/">
-    <Project Path="playground/sqs-to-blob/LocalStack.SqsToBlob.AppHost/LocalStack.SqsToBlob.AppHost.csproj" />
-    <Project Path="playground/sqs-to-blob/LocalStack.SqsToBlob.Archiver/LocalStack.SqsToBlob.Archiver.csproj" />
-  </Folder>
   <Folder Name="/playground/aws/startup-init/">
     <Project Path="playground/aws/startup-init/LocalStack.StartupInit.AppHost/LocalStack.StartupInit.AppHost.csproj" />
     <Project Path="playground/aws/startup-init/LocalStack.StartupInit.Seeder/LocalStack.StartupInit.Seeder.csproj" />
+  </Folder>
+  <Folder Name="/playground/azure/functions/">
+    <Project Path="playground/azure/functions/LocalStack.Functions.AppHost/LocalStack.Functions.AppHost.csproj" />
+    <Project Path="playground/azure/functions/LocalStack.Functions.Frontend/LocalStack.Functions.Frontend.csproj" />
+    <Project Path="playground/azure/functions/LocalStack.Functions.UrlShortener/LocalStack.Functions.UrlShortener.csproj" />
+  </Folder>
+  <Folder Name="/playground/sqs-to-blob/">
+    <Project Path="playground/sqs-to-blob/LocalStack.SqsToBlob.AppHost/LocalStack.SqsToBlob.AppHost.csproj" />
+    <Project Path="playground/sqs-to-blob/LocalStack.SqsToBlob.Archiver/LocalStack.SqsToBlob.Archiver.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj" />

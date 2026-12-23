@@ -3,7 +3,6 @@ using Azure;
 using Azure.Data.Tables;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
-using LocalStack.Lambda.QrCodeGenerator;
 using Microsoft.Azure.Functions.Worker;
 using Net.Codecrete.QrCodeGenerator;
 

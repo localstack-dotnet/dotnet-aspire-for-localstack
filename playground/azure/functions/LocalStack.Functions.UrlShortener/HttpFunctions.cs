@@ -3,14 +3,13 @@ using System.Text.Json;
 using Azure.Data.Tables;
 using Azure.Storage.Blobs;
 using Azure.Storage.Queues;
-using LocalStack.Lambda.UrlShortener;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 
 namespace LocalStack.Functions.UrlShortener;
 
-/// <summary>The three addresses of the shortener, which an API gateway has in the Lambda sample, and one for the AppHost.</summary>
+/// <summary>The three addresses of the shortener, and one for the AppHost.</summary>
 public sealed class HttpFunctions(BlobServiceClient blobs, QueueServiceClient queues, TableServiceClient tables)
 {
     /// <summary>Answers as soon as the functions run. The page starts only then.</summary>

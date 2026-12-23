@@ -1,6 +1,6 @@
 using System.Text;
 using Amazon.DynamoDBv2;
-using Azure.Data.Tables;
+using Amazon.DynamoDBv2.Model;
 using LocalStack.Client.Extensions;
 using LocalStack.Lambda.Frontend;
 using OpenTelemetry.Instrumentation.AspNetCore;
@@ -22,26 +22,15 @@ builder.Services.Configure<AspNetCoreTraceInstrumentationOptions>(options =>
         && (previousFilter?.Invoke(httpContext) ?? true);
 });
 
-// The AppHost says which cloud the page reads from. An emulator is no different from the real cloud here.
-if (string.Equals(builder.Configuration["Frontend:Cloud"], "azure", StringComparison.OrdinalIgnoreCase))
-{
-    builder.AddAzureTableServiceClient("tables");
-    builder.Services.AddSingleton<ILinkReader>(static services => new TableStorageLinkReader(services.GetRequiredService<TableServiceClient>()));
-}
-else
-{
-    var urlsTableName = builder.Configuration["AWS:Resources:UrlsTableName"]
-        ?? throw new InvalidOperationException("Missing AWS:Resources:UrlsTableName");
-    var analyticsTableName = builder.Configuration["AWS:Resources:AnalyticsTableName"]
-        ?? throw new InvalidOperationException("Missing AWS:Resources:AnalyticsTableName");
-    builder.Services.AddLocalStack(builder.Configuration);
-    builder.Services.AddAwsService<IAmazonDynamoDB>();
-    builder.Services.AddSingleton<ILinkReader>(services =>
-        new DynamoDbLinkReader(services.GetRequiredService<IAmazonDynamoDB>(), urlsTableName, analyticsTableName));
-}
+builder.Services.AddLocalStack(builder.Configuration);
+builder.Services.AddAwsService<IAmazonDynamoDB>();
 
 var apiGatewayBaseUrl = builder.Configuration["ApiGateway:BaseUrl"]
     ?? throw new InvalidOperationException("Missing ApiGateway:BaseUrl");
+var urlsTableName = builder.Configuration["AWS:Resources:UrlsTableName"]
+    ?? throw new InvalidOperationException("Missing AWS:Resources:UrlsTableName");
+var analyticsTableName = builder.Configuration["AWS:Resources:AnalyticsTableName"]
+    ?? throw new InvalidOperationException("Missing AWS:Resources:AnalyticsTableName");
 
 builder.Services.AddHttpClient(apiGatewayHttpClientName, client => client.BaseAddress = new Uri(apiGatewayBaseUrl));
 
@@ -52,45 +41,45 @@ app.MapDefaultEndpoints();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-app.MapGet("/api/config", (HttpRequest request, ILinkReader reader) =>
+app.MapGet("/api/config", (HttpRequest request) =>
 {
     using var telemetryScope = CommandCenterRefreshTelemetry.SuppressIfRefreshTracingDisabled(request);
 
-    return Results.Ok(new ConfigResponse(apiGatewayBaseUrl, reader.Names));
+    return Results.Ok(new ConfigResponse(apiGatewayBaseUrl));
 });
 
-app.MapGet("/api/snapshot", async (HttpRequest request, ILinkReader reader, CancellationToken cancellationToken) =>
+app.MapGet("/api/snapshot", async (HttpRequest request, IAmazonDynamoDB dynamoDb, CancellationToken cancellationToken) =>
 {
     using var telemetryScope = CommandCenterRefreshTelemetry.SuppressIfRefreshTracingDisabled(request);
 
-    var (links, analyticsEvents) = await LoadSnapshotDataAsync(reader, cancellationToken).ConfigureAwait(false);
+    var (links, analyticsEvents) = await LoadSnapshotDataAsync(dynamoDb, cancellationToken).ConfigureAwait(false);
     var timelineEvents = BuildTimelineEvents(links, analyticsEvents);
 
     return Results.Ok(new CommandCenterSnapshot(links, analyticsEvents, timelineEvents));
 });
 
-app.MapGet("/api/links", async (HttpRequest request, ILinkReader reader, CancellationToken cancellationToken) =>
+app.MapGet("/api/links", async (HttpRequest request, IAmazonDynamoDB dynamoDb, CancellationToken cancellationToken) =>
 {
     using var telemetryScope = CommandCenterRefreshTelemetry.SuppressIfRefreshTracingDisabled(request);
 
-    var (links, _) = await LoadSnapshotDataAsync(reader, cancellationToken).ConfigureAwait(false);
+    var (links, _) = await LoadSnapshotDataAsync(dynamoDb, cancellationToken).ConfigureAwait(false);
 
     return Results.Ok(links);
 });
 
-app.MapGet("/api/analytics", async (HttpRequest request, ILinkReader reader, CancellationToken cancellationToken) =>
+app.MapGet("/api/analytics", async (HttpRequest request, IAmazonDynamoDB dynamoDb, CancellationToken cancellationToken) =>
 {
     using var telemetryScope = CommandCenterRefreshTelemetry.SuppressIfRefreshTracingDisabled(request);
 
-    var (_, analyticsEvents) = await LoadSnapshotDataAsync(reader, cancellationToken).ConfigureAwait(false);
+    var (_, analyticsEvents) = await LoadSnapshotDataAsync(dynamoDb, cancellationToken).ConfigureAwait(false);
 
     return Results.Ok(analyticsEvents);
 });
 
-app.MapPost("/api/shorten", async (HttpRequest request, ILinkReader reader, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken) =>
+app.MapPost("/api/shorten", async (HttpRequest request, IHttpClientFactory httpClientFactory, CancellationToken cancellationToken) =>
 {
-    using var bodyReader = new StreamReader(request.Body, Encoding.UTF8);
-    var body = await bodyReader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+    using var reader = new StreamReader(request.Body, Encoding.UTF8);
+    var body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
 
     var client = httpClientFactory.CreateClient(apiGatewayHttpClientName);
 
@@ -104,18 +93,20 @@ app.MapPost("/api/shorten", async (HttpRequest request, ILinkReader reader, IHtt
     }
     catch (HttpRequestException ex)
     {
-        return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status502BadGateway, title: $"{reader.Names.Entry.Label} unreachable");
+        return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status502BadGateway, title: "API Gateway unreachable");
     }
 });
 
 await app.RunAsync().ConfigureAwait(false);
 
-static async Task<(List<LinkSummary> Links, List<AnalyticsEventSummary> AnalyticsEvents)> LoadSnapshotDataAsync(
-    ILinkReader reader,
+async Task<(List<LinkSummary> Links, List<AnalyticsEventSummary> AnalyticsEvents)> LoadSnapshotDataAsync(
+    IAmazonDynamoDB dynamoDb,
     CancellationToken cancellationToken)
 {
-    var allLinks = await reader.ReadLinksAsync(cancellationToken).ConfigureAwait(false);
-    var allAnalyticsEvents = await reader.ReadAnalyticsEventsAsync(cancellationToken).ConfigureAwait(false);
+    var urlsScan = await dynamoDb.ScanAsync(new ScanRequest { TableName = urlsTableName }, cancellationToken).ConfigureAwait(false);
+    var analyticsScan = await dynamoDb.ScanAsync(new ScanRequest { TableName = analyticsTableName }, cancellationToken).ConfigureAwait(false);
+
+    List<AnalyticsEventSummary> allAnalyticsEvents = [.. analyticsScan.Items.Select(DynamoDbItemMapper.ToAnalyticsEventSummary)];
 
     // Counted over the full scan, before the feed cap, so counts stay correct once the feed saturates.
     var accessCounts = allAnalyticsEvents
@@ -123,8 +114,8 @@ static async Task<(List<LinkSummary> Links, List<AnalyticsEventSummary> Analytic
         .GroupBy(analyticsEvent => analyticsEvent.Slug, StringComparer.Ordinal)
         .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
 
-    List<LinkSummary> links = [.. allLinks
-        .Select(link => link with { AccessCount = accessCounts.GetValueOrDefault(link.Slug) })
+    List<LinkSummary> links = [.. urlsScan.Items
+        .Select(item => DynamoDbItemMapper.ToLinkSummary(item, accessCounts.GetValueOrDefault(item["Slug"].S)))
         .OrderByDescending(link => link.CreatedAt, StringComparer.Ordinal)
         .Take(maxFeedItems)];
 

@@ -33,11 +33,9 @@ var functions = builder.AddAzureFunctionsProject("functions", "../LocalStack.Fun
     .WithHttpHealthCheck("/health")
     .WithExternalHttpEndpoints();
 
-// The page of the Lambda sample, with the Azure tables as its source.
-builder.AddDotnetProject("frontend", "../../../aws/lambda/LocalStack.Lambda.Frontend/LocalStack.Lambda.Frontend.csproj")
+builder.AddDotnetProject("frontend", "../LocalStack.Functions.Frontend/LocalStack.Functions.Frontend.csproj")
     .WithReference(tables)
-    .WithEnvironment("Frontend__Cloud", "azure")
-    .WithEnvironment("ApiGateway__BaseUrl", functions.GetEndpoint("http"))
+    .WithEnvironment("Functions__BaseUrl", functions.GetEndpoint("http"))
     .WithExternalHttpEndpoints()
     .WaitFor(functions);
 
