@@ -20,22 +20,24 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | You update | Entry | Tests |
 | --- | --- | --- |
 | Aspire | [Settings get lost after an early evaluation](#live-appending-an-environment-callback-after-a-gather-can-drop-settings) | `AwsWorkloadAutoWirePhaseTests`, `AwsIdentitySentinelTests` |
-| Aspire | [No hook before DCP starts](#live-no-supported-hook-between-hosted-startingasync-and-dcp-start) | `AwsIdentitySentinelTests`, `LocalStackActivationTests` |
+| Aspire | [No hook before DCP starts](#live-no-supported-hook-between-hosted-startingasync-and-dcp-start) | `AwsIdentitySentinelTests`, `LocalStackActivationTests`, `AzureCompositionTests` |
 | Aspire | [JavaScript apps known by name](#live-aspires-javascript-apps-recognized-by-name) | `AwsProfileEnvironmentTests` |
 | Aspire | [Azure address in a private field](#live-aspires-azure-arm-client-options-are-internal-to-defaultarmclientprovider) | `AzureProvisioningTests` |
 | Aspire | [Azure deployment is not canceled](#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment) | none; try it as the entry says |
-| Aspire | [Vulnerable YamlDotNet](#live-aspirehosting-depends-on-a-vulnerable-yamldotnet) | the restore itself |
+| Aspire | [Vulnerable YamlDotNet](#live-aspirehosting-depends-on-a-vulnerable-yamldotnet) | none; a restore without our pin, as the entry says |
 | Aspire or `Aspire.Hosting.AWS` | [Template after the build](#live-aws-template-creation-after-apphost-build-needs-isolated-services), [failed provisioning](#live-aws-provisioning-failures-are-not-terminal-to-aspire-waits) | `DetachedResourceBuilderTests`, `CdkBootstrapProvisioningTests` |
 | `Aspire.Hosting.AWS` | [Internal types known by name](#live-internal-aws-hosting-types-recognized-by-name) | `AwsUpstreamTypesTests`, `WorkloadAutoWireTests`, `EventSourcePollerAutoWireRuleTests` |
 | `Aspire.Hosting.AWS` | [Files of a CDK stack](#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack) | none; try it as the entry says |
-| `Aspire.Hosting.AWS` | [Real STS call](#live-the-aws-hosting-integration-validates-a-visible-aws-profile-against-real-sts), [old Lambda test tool](#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1), [Lambda folders in temp](#live-aws-lambda-wrapper-projects-accumulate-in-the-system-temp-directory) | none; read the source as the entry says |
-| `Aspire.Hosting.AWS` or the AWS SDK | [CDK uploads through hooks](#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) | `CdkAssetUploadRedirectTests`, `CdkCredentialsOverrideTests` |
+| `Aspire.Hosting.AWS` | [Real STS call](#live-the-aws-hosting-integration-validates-a-visible-aws-profile-against-real-sts), [old Lambda test tool](#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1) | none; read the source as the entry says |
+| `Aspire.Hosting.AWS` | [Lambda folders in temp](#live-aws-lambda-wrapper-projects-accumulate-in-the-system-temp-directory) | the Lambda tests without the cleanup, as the entry says |
+| `Aspire.Hosting.AWS` or the AWS SDK | [CDK uploads through hooks](#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) | `CdkAssetUploadRedirectTests`, `CdkCredentialsOverrideTests` notice a change of the SDK. For a new option in `IAWSSDKConfig`, read the source |
 | `Amazon.CDK.Lib` | [CDK folders in temp](#live-the-cdk-runtime-leaves-its-folders-in-the-temp-directory) | none; look at the temp folder |
-| CommunityToolkit Floci | [AWS emulator](#live-communitytoolkit-floci-aws-emulator-recognized-by-name), [Azure emulator](#live-communitytoolkit-floci-azure-emulator-recognized-by-name) known by name | `TypesKnownByNameTests`, `CommunityToolkitAzureTypesTests` |
-| The AWS CLI | [Version 1 ignores the endpoint](#live-aws-cli-version-1-ignores-the-endpoint-for-four-services) | none; try it as the entry says |
+| CommunityToolkit Floci | [Emulators known by name](#live-communitytoolkit-floci-emulators-recognized-by-name) | `TypesKnownByNameTests`, `CommunityToolkitAzureTypesTests` |
+| The AWS CLI | [Version 1 ignores the endpoint](#live-aws-cli-version-1-ignores-the-endpoint-for-some-services) | none; try it as the entry says |
 | LocalStack.Client | [Same values in both families](#live-localstackclient-identical-value-contract) | `ClientStyleStandardSettingsTests` (i) |
 | LocalStack image | [Lost S3 files](#live-localstack-does-not-return-s3-object-bytes-after-a-graceful-container-replacement) | none; try it as the entry says |
-| Floci images | [One address](#live-floci-advertises-one-base-url), [no revocation list](#live-floci-azure-per-run-certificates-publish-no-crl-or-ocsp-endpoints) | `FlociEndpointContractTests` (i), `FlociAzureIdentityAndAddressTests` (i) |
+| Floci AWS image | [One address](#live-floci-advertises-one-base-url) | `FlociEndpointContractTests` (i) |
+| Floci Azure image | [No revocation list](#live-floci-azure-per-run-certificates-publish-no-crl-or-ocsp-endpoints) | none; look at the certificate as the entry says |
 | `Azure.Core` or the LocalStack Azure image | [Public address at sign-in](#live-azurecore-environmentcredential-performs-msal-instance-discovery-without-an-environment-opt-out) | `LocalStackAzureDiagnosticProbeTests` (i), by hand, needs a token |
 | Slopwatch | [Settings are ignored](#live-slopwatch-config-does-not-set-the-failure-threshold-or-scan-exclusions) | `check-source` |
 | The Windows image of our CI | [Frozen runner](#live-an-apphost-start-can-freeze-a-github-windows-runner) | none; the entry says how often to run |
@@ -71,10 +73,15 @@ although our check has failed.
 **What we do.** The package puts its own hosted services directly before the orchestrator in the service list. It finds the orchestrator by the name of its type, and it refuses to start
 when it does not find it. .NET starts hosted services in this order, after every `StartingAsync` is done.
 
-**When it can go.** Aspire offers a hook that runs after every `StartingAsync` and before DCP prepares resources. Move both services there, and replace
-[`Sentinel_Starts_Before_The_Real_Aspire_Orchestrator`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsIdentitySentinelTests.cs) and
-[`Capture_Is_Registered_Before_The_Aspire_Orchestrator_In_The_Built_Host`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackActivationTests.cs) with tests of the hook. These two hold the order today, on a real host without
-DCP.
+**When it can go.** Aspire offers a hook that runs after every `StartingAsync` and before DCP prepares resources. Move all four services there. `AwsIdentitySentinel` and `AzurePreOrchestratorGuard`
+stop what would reach a real cloud; `LocalStackActivationImageCapture` and `LocalStackAzureActivationImageCapture` read the image before the token is given out. Three tests hold the order today, on a real
+host without DCP. Replace them with tests of the hook:
+
+- [`Sentinel_Starts_Before_The_Real_Aspire_Orchestrator`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsIdentitySentinelTests.cs)
+- [`Capture_Is_Registered_Before_The_Aspire_Orchestrator_In_The_Built_Host`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackActivationTests.cs)
+- [`PreOrchestrator_Guard_Is_Registered_Before_The_Real_Aspire_Orchestrator`](../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureCompositionTests.cs)
+
+No test holds it for the Azure image capture; it uses the same method as the guard.
 
 ## Live: Internal AWS hosting types recognized by name
 
@@ -109,7 +116,7 @@ says that an upload is missing.
 [a way around it](CONFIGURATION.md#a-cdk-stack-with-files-fails-with-the-specified-key-does-not-exist). The redirect in the next entry is ready for the upload and has nothing to redirect until then.
 
 **When it can go.** Deploy a stack with `Code.FromAsset` on both emulators, without the way around. When the function is created, add that as a scenario, remove the section from the guide,
-and update row 36 of the [feature table](feature-table.md). `main` had the same line on 2026-12-23.
+and update row 36 of the [feature table](feature-table.md). `main` of `aws/integrations-on-dotnet-aspire-for-aws` had the same line on 2026-12-23.
 
 ## Live: CDK asset uploads are redirected through process-global AWS SDK hooks
 
@@ -165,17 +172,18 @@ CDK stack or a Lambda function, and the AWS SDK finds a profile with the name in
 **When it can go.** Read `BackgroundSDKDefaultConfigValidation` in the new version. When the default profile is checked only on request, or the check can be turned off, turn it off when an emulator is on, and
 delete this entry.
 
-## Live: CommunityToolkit Floci AWS emulator recognized by name
+## Live: CommunityToolkit Floci emulators recognized by name
 
-**What is broken.** Nothing, but two packages do not know each other. `CommunityToolkit.Aspire.Hosting.Floci` 17.0.0 has an AWS emulator of its own,
-[`FlociAwsContainerResource`](https://github.com/CommunityToolkit/Aspire/blob/2f40b6ddfb664ca38623b830964efa6a4abaaa45/src/CommunityToolkit.Aspire.Hosting.Floci/FlociAwsContainerResource.cs#L8). With ours in the same AppHost, calls to AWS would go to
-two places.
+**What is broken.** Nothing, but two packages do not know each other. `CommunityToolkit.Aspire.Hosting.Floci` 17.0.0 has emulators of its own for AWS and Azure,
+[`FlociAwsContainerResource`](https://github.com/CommunityToolkit/Aspire/blob/2f40b6ddfb664ca38623b830964efa6a4abaaa45/src/CommunityToolkit.Aspire.Hosting.Floci/FlociAwsContainerResource.cs#L8) and `FlociAzureContainerResource`. With ours in the same AppHost, calls to
+one cloud would go to two places.
 
 **What a user sees.** The start stops with an error that names both and asks for one.
 
-**What we do.** The package compares the exact type name, so that it does not need a reference to the toolkit. It does not look at the base class, because the toolkit's Azure and GCP emulators share it.
+**What we do.** Each package compares the exact type name of its cloud, so that it does not need a reference to the toolkit. It does not look at the base class, because all emulators of the toolkit share it.
 
-**When it can go.** The toolkit's emulator works with our automatic settings. Replace the check, and remove [`TypesKnownByNameTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/TypesKnownByNameTests.cs), which holds the name.
+**When it can go.** The toolkit's emulator works with our automatic settings. Replace both checks, and remove [`TypesKnownByNameTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/TypesKnownByNameTests.cs) and
+[`CommunityToolkitAzureTypesTests`](../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/CommunityToolkitAzureTypesTests.cs), which hold the names.
 
 ## Live: Aspire's JavaScript apps recognized by name
 
@@ -188,17 +196,6 @@ two places.
 
 **When it can go.** `Aspire.Hosting` has a public contract for JavaScript programs. Use it instead of the name. [`AwsProfileEnvironmentTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsProfileEnvironmentTests.cs) holds the name, and that every app of the
 integration has this base type.
-
-## Live: CommunityToolkit Floci Azure emulator recognized by name
-
-**What is broken.** The same as for [the AWS emulator](#live-communitytoolkit-floci-aws-emulator-recognized-by-name), for `FlociAzureContainerResource`.
-
-**What a user sees.** The start stops with an error that names both and asks for one.
-
-**What we do.** `LocalStack.Aspire.Hosting.Azure` compares the exact type name.
-
-**When it can go.** The toolkit's emulator works with our automatic settings. Replace the check, and remove
-[`CommunityToolkitAzureTypesTests`](../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/CommunityToolkitAzureTypesTests.cs).
 
 ## Live: Azure.Core EnvironmentCredential performs MSAL instance discovery without an environment opt-out
 
@@ -225,19 +222,33 @@ both cases, give the app the way to sign in that works, and check with an unchan
 **When it can go.** `openssl x509 -noout -text` on the certificate from `/_floci/tls-cert` shows an address for a revocation list or OCSP, and it is on the machine or in the container network, not public. Turn the question on in
 `FlociAzureCaTrust`.
 
-## Live: AWS CLI version 1 ignores the endpoint for four services
+## Live: AWS CLI version 1 ignores the endpoint for some services
 
-**What is broken.** Version 1 of the AWS CLI [has a list of addresses of its own](https://github.com/aws/aws-cli/blob/1.44.45/awscli/customizations/overridesslcommonname.py) for some services. When the command has
-no `--endpoint-url`, that address wins over `AWS_ENDPOINT_URL` and `AWS_ENDPOINT_URL_<SERVICE>`. On 1.44.45 we saw it for `sqs`, `rds`, `docdb` and `neptune`, and on 1.46.3 for `sqs`. S3, DynamoDB, STS, SNS,
-Lambda and SSM use the variable. Version 2 (2.32.0) uses it for all of them. The report is [aws-cli 8737](https://github.com/aws/aws-cli/issues/8737), open since June 2024.
+**What is broken.** Version 1 of the AWS CLI [has a list of addresses of its own](https://github.com/aws/aws-cli/blob/1.44.45/awscli/customizations/overridesslcommonname.py). When the command has no `--endpoint-url` and the
+list has the service and the region, that address wins over `AWS_ENDPOINT_URL` and `AWS_ENDPOINT_URL_<SERVICE>`. The report is [aws-cli 8737](https://github.com/aws/aws-cli/issues/8737), open since June 2024.
 
-**What a user sees.** The command calls real AWS although the emulator is on. AWS refuses the emulator's keys with `InvalidClientTokenId`.
+| Service | Regions in the list of 1.44.45 |
+| --- | --- |
+| `sqs`, `health` | almost all |
+| `emr` | most, but not `us-east-1` and `eu-central-1` |
+| `rds`, `docdb`, `neptune` | `us-east-1` only |
+
+S3, DynamoDB, STS, SNS, Lambda and SSM use the variable. Version 2 uses it for `sqs`, `emr`, `rds`, `docdb` and `neptune` too (tried on 2.32.0).
+
+**What a user sees.** The command calls real AWS although the emulator is on. AWS refuses the emulator's keys, for SQS with `InvalidClientTokenId`.
 
 **What we do.** Nothing in code: no environment variable turns the list off. The [guide](CONFIGURATION.md#what-the-guarantee-covers) says to use version 2 or `--endpoint-url`. Our tests
 need version 2. With version 1, `Python_And_The_Aws_Cli_Reach_The_Emulator` stops at a closed proxy instead of reaching AWS.
 
-**When it can go.** The issue is closed and a release of version 1 has the fix. Try it without a network, so that nothing can reach AWS:
-`docker run --rm --network none` with `AWS_ENDPOINT_URL=http://emulator.invalid` and `aws sqs list-queues`. The error names the address that the CLI wanted. Then delete the note in the guide.
+**When it can go.** The issue is closed and a release of version 1 has the fix. Try it without a network, so that nothing can reach AWS. The LocalStack images contain version 1:
+
+```sh
+docker run --rm --network none --entrypoint aws -e AWS_ENDPOINT_URL=http://emulator.invalid -e AWS_REGION=us-east-1 -e AWS_DEFAULT_REGION=us-east-1 \
+  -e AWS_ACCESS_KEY_ID=test -e AWS_SECRET_ACCESS_KEY=test localstack/localstack:4.14.0 sqs list-queues
+```
+
+The error names the address that the CLI wanted. Today it is `https://queue.amazonaws.com/`. It is fixed only when it is `http://emulator.invalid/`: without the region or the keys, the CLI stops before it chooses
+an address. Then delete the note in the guide.
 
 ## Live: LocalStack.Client identical-value contract
 
@@ -245,7 +256,7 @@ need version 2. With version 1, `Python_And_The_Aws_Cli_Reach_The_Emulator` stop
 follows both.
 
 **What a user sees.** Nothing, because the package gives both families [the same values](CONFIGURATION.md#one-emulator-in-both-setting-families). We measured what happens otherwise: with another `AWS_REGION`, S3 creates the
-bucket in that region and SQS signs for it; without `AWS_REGION`, SQS signs for `us-east-1`.
+bucket in that region and SQS signs for it; without `AWS_REGION`, SQS signs for `us-east-1` (`AWSSDK.Core` 4.1.1.2; [older versions differ](CONFIGURATION.md#aws-sdk-style-notes)).
 
 **What we do.** `AwsConnectionSettings` writes both from one place ([why](architecture/hosting-model.md#connection-styles-are-written-by-one-owner)).
 [`ClientStyleStandardSettingsTests`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/ConnectionStyles/ClientStyleStandardSettingsTests.cs) (i) runs LocalStack.Client and the plain SDK in one app against the emulator.
@@ -270,7 +281,7 @@ the file and remove the wrapper.
 **What is broken.** On a machine without the tool, `Aspire.Hosting.AWS` 17.0.0 installs `Amazon.Lambda.TestTool` 0.14.1. That version contains an old AWS SDK, `AWSSDK.Core` 4.0.6.1, which signs every request to an
 address of your own for `us-east-1`. Version 0.17.0 contains 4.1.1.3 and signs correctly.
 
-**What a user sees.** Outside `us-east-1`, [a Lambda function behind an event source never runs](CONFIGURATION.md#lambda-event-sources-outside-us-east-1).
+**What a user sees.** Outside `us-east-1`, a Lambda function behind a DynamoDB stream [never runs](CONFIGURATION.md#lambda-event-sources-outside-us-east-1). Behind an SQS queue it runs on LocalStack, but not on Floci.
 
 **What we do.** The package gives the Lambda and API Gateway tools keys and a region, but no address, so that they sign nothing wrong. The guide and the Lambda playground ask for 0.17.0. The playground is tested in `us-east-1` with the
 default version and in `us-west-2` with 0.17.0.
@@ -278,16 +289,9 @@ default version and in `us-west-2` with 0.17.0.
 **When it can go.** Look at `Constants.DefaultLambdaTestToolVersion` in the new version of `Aspire.Hosting.AWS`; `main` still had 0.14.1 on 2026-12-23. When it is 0.17.0 or later and we require that release, remove the line with
 the version from the Lambda playground, the section from the guide, the limitation from `README.md`, and the notes of rows 41 and 42 of the [feature table](feature-table.md).
 
-**If a user reports a wrong region from an app of their own,** look at the `AWSSDK.Core` version of that app first:
+**If a user reports a wrong region from an app of their own,** the guide says [which versions of `AWSSDK.Core`](CONFIGURATION.md#aws-sdk-style-notes) sign for it.
 
-| `AWSSDK.Core` | Signs a request to an own address for |
-| --- | --- |
-| up to 4.0.9.3 | `us-east-1` |
-| 4.0.9.4 to 4.0.9.6 | the right region |
-| 4.0.9.7 to 4.0.100.4 | `us-east-1` |
-| 4.0.100.5 and later | the right region, when `AWS_REGION` or a profile names it |
-
-`AuthenticationRegion` in the client configuration works with every version. `RegionEndpoint` does not help. LocalStack.Client in its default mode is not affected. On NuGet, `Amazon.Lambda.TestTool` 1.0.0 is not a newer version
+On NuGet, `Amazon.Lambda.TestTool` 1.0.0 is not a newer version
 of the tool but an old, unlisted package.
 
 ## Live: the CDK runtime leaves its folders in the temp directory
@@ -362,7 +366,8 @@ sign and no proof. **If a Windows runner is lost again, the explanation is wrong
 
 **What is broken.** Floci 2.5.0 and 2.7.0 build every URL that they return from one setting, `FLOCI_BASE_URL`. LocalStack can build it from the request.
 
-**What a user sees.** A container that follows a returned `QueueUrl` [cannot reach Floci](CONFIGURATION.md#advertised-addresses). Requests through the AWS SDK with our settings work.
+**What a user sees.** A container that follows a returned `QueueUrl` [cannot reach Floci](CONFIGURATION.md#advertised-addresses). The AWS SDK for .NET and `boto3` send to the configured address instead and work. The SQS client of the JavaScript SDK
+[follows the `QueueUrl`](CONFIGURATION.md#advertised-addresses), unless its address is set in code.
 
 **What we do.** The package sets the address on the machine. [`FlociEndpointContractTests`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociEndpointContractTests.cs) (i) holds both sides.
 
@@ -377,5 +382,5 @@ container had ended cleanly, and its log said that it saved and loaded.
 
 **What we do.** The package has no `WithDataVolume` for LocalStack. Floci has one, with a test.
 
-**When it can go.** On a new licensed image, write a file with `PERSISTENCE=1` and a volume, let Aspire replace the container, and read the file. We tried the default settings, and saving with `ON_REQUEST` and `ON_SHUTDOWN`, together with the
-[ways to load](https://docs.localstack.cloud/aws/developer-tools/snapshots/persistence/). When one of them returns the whole file, add `WithDataVolume` with it and a test like `Data_Volume_Survives_Container_Replacement`.
+**When it can go.** On a new licensed image, write a file with `PERSISTENCE=1` and a volume, let Aspire replace the container, and read the file. So far the default settings failed, and so did saving with
+`ON_REQUEST` and `ON_SHUTDOWN`, with each of the [ways to load](https://docs.localstack.cloud/aws/developer-tools/snapshots/persistence/). When one of them returns the whole file, add `WithDataVolume` with it and a test like `Data_Volume_Survives_Container_Replacement`.
