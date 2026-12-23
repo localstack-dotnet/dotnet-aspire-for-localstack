@@ -111,12 +111,12 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | --- | --- | --- | --- | --- |
 | 39 | A Lambda function in AWS's own local Lambda tool uses the emulator's tables and buckets | Proven | Proven | LocalStack AWS: `LocalStackLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously`; Floci AWS: `FlociLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously` |
 | 40 | AWS's own local API Gateway tool calls functions that use the emulator | Proven | Proven | LocalStack AWS: `LocalStackLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed`; Floci AWS: `FlociLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed` |
-| 41 | An SQS message in the emulator starts a local Lambda function | Partly [34] | Partly [34] | LocalStack AWS: `LocalStackLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed`; Floci AWS: `FlociLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed` |
+| 41 | An SQS message in the emulator starts a local Lambda function | Proven | Partly [34] | LocalStack AWS: `LocalStackLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed`; Floci AWS: `FlociLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed` |
 | 42 | A DynamoDB change in the emulator starts a local Lambda function | Partly [34] | Partly [34] | LocalStack AWS: `LocalStackLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously`; Floci AWS: `FlociLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously` |
 | 43 | AWS's local tools get a local identity and no emulator address | Proven | Proven | LocalStack AWS, Floci AWS: `AllowedCompositionTests.Emulator_With_Aws_Local_Tools_Routes_Both_Sides` |
 | 44 | DynamoDB Local runs next to the emulator | Not offered [36] | Not offered [36] | LocalStack AWS: `ForbiddenCompositionTests.DynamoDb_Local_Fails_Before_Any_Container_Starts` |
 
-- [34] It works only in us-east-1 with the Lambda test tool that `Aspire.Hosting.AWS` installs, because that version signs its requests for that region.
+- [34] Outside `us-east-1` it works only when the AppHost [asks for Lambda test tool 0.17.0](CONFIGURATION.md#lambda-event-sources-outside-us-east-1), because `Aspire.Hosting.AWS` installs an older one. The tests run in `us-east-1` without that line on .NET 10, and in `us-west-2` with it on .NET 11.
 - [36] An app cannot send only its DynamoDB calls elsewhere, and the tables of a stack exist only in the emulator. The AppHost is refused before a container starts.
 
 ## Azure apps

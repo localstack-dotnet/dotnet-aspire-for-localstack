@@ -220,6 +220,34 @@ If provisioning fails, the bootstrap reaches `FailedToStart` so the CDK
 stacks stop waiting and fail, with the dashboard on or off. Provisioning runs
 once per AppHost start; another emulator-ready event does not retry it.
 
+### Lambda event sources outside us-east-1
+
+When the emulator's region is not `us-east-1`, ask for version 0.17.0 of AWS's Lambda test tool. The line has to stand
+before the first `AddAWSLambdaFunction`:
+
+```csharp
+using Aspire.Hosting.AWS.Lambda;
+
+builder.AddAWSLambdaServiceEmulator(new LambdaEmulatorOptions { OverrideMinimumInstallVersion = "0.17.0" });
+```
+
+| Event source | LocalStack | Floci |
+| --- | --- | --- |
+| `WithDynamoDBStreamsEventSource` | Needs the line | Needs the line |
+| `WithSQSEventSource` | Works without it | Needs the line |
+
+Both run in that tool. On a machine without it, `Aspire.Hosting.AWS` 17.0.0 installs version 0.14.1, which signs every
+request to an emulator for `us-east-1`. LocalStack still finds a queue, because its queue URLs name the region. A newer
+version that is already installed stays, so the same AppHost can work on one machine and fail on another. Without the
+line you see:
+
+- The Lambda function behind the event source never runs, and the rest of the app works.
+- The DynamoDB Streams event source stays `Running` and `Healthy`. Its own log repeats `ResourceNotFoundException`, on LocalStack with `Cannot do operations on a non-existent table` and on Floci with `Requested resource not found`.
+- On Floci, the SQS event source is `Finished` with exit code 0. Its own log says `QueueDoesNotExistException: The specified queue does not exist.`
+
+[Upstream Watch](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1)
+has the cause and says when the line can go.
+
 ## Connection Styles
 
 Each auto-wired workload gets exactly one connection style. LocalStack.Client

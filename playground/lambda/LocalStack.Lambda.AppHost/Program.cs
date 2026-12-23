@@ -7,11 +7,15 @@ using Microsoft.Extensions.Logging;
 var builder = DistributedApplication.CreateBuilder(args);
 
 // Set up a configuration for the AWS .NET SDK.
-// us-east-1 is deliberate: Amazon.Lambda.TestTool's bundled AWS SDK loses its signing region whenever
-// AWS_ENDPOINT_URL* variables are set, so its DynamoDB Streams poller always signs for us-east-1.
-// LocalStack scopes tables and streams per region, so any other region leaves the poller unable to
-// find the stream until the tool ships a fixed SDK.
-var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.USEast1);
+var region = RegionEndpoint.GetBySystemName(builder.Configuration["Playground:Region"] ?? "us-west-2");
+var awsConfig = builder.AddAWSSDKConfig().WithRegion(region);
+
+// Outside us-east-1 the SQS and DynamoDB Streams event sources need Lambda test tool 0.17.0 or later, and Aspire.Hosting.AWS
+// installs 0.14.1. This has to stand before the first Lambda function.
+if (region != RegionEndpoint.USEast1)
+{
+    builder.AddAWSLambdaServiceEmulator(new LambdaEmulatorOptions { OverrideMinimumInstallVersion = "0.17.0" });
+}
 
 // The emulator's declaration is the only part that depends on the vendor. Playground:Emulator selects it.
 switch (builder.Configuration["Playground:Emulator"]?.ToLowerInvariant())
