@@ -4,15 +4,26 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LocalStack.Tools.RepositoryChecks;
 
-/// <summary>Finds the classes that run a test. A class that inherits tests needs <c>[InheritsTests]</c>, and an abstract one runs none.</summary>
+/// <summary>
+/// Finds the classes that run a method of the test framework. A class that inherits tests needs <c>[InheritsTests]</c>, and an
+/// abstract one runs none. A hook or constructor runs for every heir, without an attribute.
+/// </summary>
 internal sealed class TestClasses(IEnumerable<TypeDeclarationSyntax> types)
 {
     private readonly ILookup<string, TypeDeclarationSyntax> _heirs =
         types.SelectMany(static type => (type.BaseList?.Types ?? []).Select(parent => (Parent: SimpleNameOf(parent.Type), Heir: type)))
             .ToLookup(static pair => pair.Parent, static pair => pair.Heir, StringComparer.Ordinal);
 
-    /// <summary>The class that declares a test and every class that inherits it, without those that do not run it.</summary>
-    internal IEnumerable<TypeDeclarationSyntax> ThatRunTestsOf(TypeDeclarationSyntax declaring)
+    internal IEnumerable<TypeDeclarationSyntax> ThatRun(TestMethodRole role, TypeDeclarationSyntax declaring) => role switch
+    {
+        TestMethodRole.Test => WithHeirs(declaring).Where(type => !type.Modifiers.Any(SyntaxKind.AbstractKeyword)
+            && (type == declaring || TestMethodReader.Has(type, "InheritsTests"))),
+        TestMethodRole.Hook => WithHeirs(declaring),
+        TestMethodRole.Helper => [declaring],
+        _ => throw new ArgumentOutOfRangeException(nameof(role)),
+    };
+
+    private HashSet<TypeDeclarationSyntax> WithHeirs(TypeDeclarationSyntax declaring)
     {
         var found = new HashSet<TypeDeclarationSyntax>();
         var open = new Queue<TypeDeclarationSyntax>([declaring]);
@@ -29,8 +40,7 @@ internal sealed class TestClasses(IEnumerable<TypeDeclarationSyntax> types)
             }
         }
 
-        return found.Where(type => !type.Modifiers.Any(SyntaxKind.AbstractKeyword)
-            && (type == declaring || TestMethodReader.Has(type, "InheritsTests")));
+        return found;
     }
 
     private static string SimpleNameOf(TypeSyntax type) => type.ToString().Split('<')[0].Split('.')[^1];

@@ -159,6 +159,16 @@ public sealed class RepositoryCheckTests
     }
 
     [Test]
+    [Arguments("[Before(Test)] public void Prepare() { Skip.Test(\"flaky\"); }", "Shared.Prepare")]
+    [Arguments("protected Shared() { Skip.Test(\"flaky\"); }", "Shared.Shared")]
+    public async Task A_Skip_In_A_Hook_Of_An_Abstract_Base_Class_Is_Reported_Once(string hook, string name)
+    {
+        var inventory = Inventory($"public abstract class Shared {{ {hook} }} public class ATests : Shared {{ [Test] public void Works() {{ }} }} public class BTests : Shared {{ [Test] public void Works() {{ }} }}");
+
+        await Assert.That(SwitchedOffTestsCheck.Find(inventory).Single().ToString()).StartsWith($"tests/ATests.cs:1: Switched-off tests: {name} ");
+    }
+
+    [Test]
     [Arguments("if (OperatingSystem.IsWindows()) { Skip.Test(\"reason\"); }")]
     [Arguments("Skip.When(OperatingSystem.IsWindows(), \"reason\");")]
     [Arguments("_ = new[] { 1 }.Skip(1);")]
@@ -192,6 +202,7 @@ public sealed class RepositoryCheckTests
     [Arguments("[InheritsTests, Skip(\"reason\")] public class ATests : Shared { }", "list:1: Published tests: ATests.Works is gone")]
     [Arguments("[InheritsTests, RunOn(OS.Windows)] public class ATests : Shared { }", "tests/ATests.cs:1: Published tests: ATests.Works can now end without its checks: RunOn")]
     [Arguments("[InheritsTests] public class ATests : Shared { public ATests() { Skip.When(true, \"\"); } }", "tests/ATests.cs:1: Published tests: ATests.Works can now end without its checks: Skip")]
+    [Arguments("public abstract class Hooks { [Before(Test)] public void Prepare() { Skip.When(true, \"\"); } } public class ATests : Hooks { [Test] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); } }", "tests/ATests.cs:1: Published tests: ATests.Works can now end without its checks: Skip")]
     public async Task A_Published_Test_In_A_Base_Class_Needs_A_Class_Of_Its_Name_That_Runs_It(string heir, string finding)
     {
         const string test = "[Test] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }";

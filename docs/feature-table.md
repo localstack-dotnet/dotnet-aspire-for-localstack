@@ -112,12 +112,11 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 39 | A Lambda function in AWS's own local Lambda tool uses the emulator's tables and buckets | Proven | Proven | LocalStack AWS: `LocalStackLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously`; Floci AWS: `FlociLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously` |
 | 40 | AWS's own local API Gateway tool calls functions that use the emulator | Proven | Proven | LocalStack AWS: `LocalStackLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed`; Floci AWS: `FlociLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed` |
 | 41 | An SQS message in the emulator starts a local Lambda function | Partly [34] | Partly [34] | LocalStack AWS: `LocalStackLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed`; Floci AWS: `FlociLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed` |
-| 42 | A DynamoDB change in the emulator starts a local Lambda function | Partly [35] | Partly [35] | LocalStack AWS: `LocalStackLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously`; Floci AWS: `FlociLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously` |
+| 42 | A DynamoDB change in the emulator starts a local Lambda function | Partly [34] | Partly [34] | LocalStack AWS: `LocalStackLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously`; Floci AWS: `FlociLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously` |
 | 43 | AWS's local tools get a local identity and no emulator address | Proven | Proven | LocalStack AWS, Floci AWS: `AllowedCompositionTests.Emulator_With_Aws_Local_Tools_Routes_Both_Sides` |
 | 44 | DynamoDB Local runs next to the emulator | Not offered [36] | Not offered [36] | LocalStack AWS: `ForbiddenCompositionTests.DynamoDb_Local_Fails_Before_Any_Container_Starts` |
 
-- [34] The live test runs only in us-east-1. The tool that reads the queue does not get `AWS_REGION`, so a value from the developer's shell can win.
-- [35] It works only in us-east-1, because AWS's tool signs its requests for that region.
+- [34] It works only in us-east-1 with the Lambda test tool that `Aspire.Hosting.AWS` installs, because that version signs its requests for that region.
 - [36] An app cannot send only its DynamoDB calls elsewhere, and the tables of a stack exist only in the emulator. The AppHost is refused before a container starts.
 
 ## Azure apps

@@ -14,24 +14,22 @@ internal sealed class TestInventory
 
     internal TestInventory(IReadOnlyList<RepositoryFile> files)
     {
+        var testFiles = files.Where(static file => file.IsCSharp && file.Path.StartsWith("tests/", StringComparison.Ordinal)).ToArray();
         var declarations =
-            (from file in files
-             where file.IsCSharp && file.Path.StartsWith("tests/", StringComparison.Ordinal)
+            (from file in testFiles
              from method in file.Regions[0].Root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>()
              where method is MethodDeclarationSyntax or ConstructorDeclarationSyntax && method.Parent is TypeDeclarationSyntax
              select (File: file.Path, Method: method)).ToArray();
         var helpers = new TestHelpers([.. declarations.Select(static item => item.Method).OfType<MethodDeclarationSyntax>()]);
-        var classes = new TestClasses(files.Where(static file => file.IsCSharp && file.Path.StartsWith("tests/", StringComparison.Ordinal))
-            .SelectMany(static file => file.Regions[0].Root.DescendantNodes().OfType<TypeDeclarationSyntax>()));
+        var classes = new TestClasses(testFiles.SelectMany(static file => file.Regions[0].Root.DescendantNodes().OfType<TypeDeclarationSyntax>()));
         var methods =
             (from item in declarations
-             let declaring = (TypeDeclarationSyntax)item.Method.Parent!
-             from runner in TestMethodReader.RoleOf(item.Method) == TestMethodRole.Helper ? [declaring] : classes.ThatRunTestsOf(declaring)
+             from runner in classes.ThatRun(TestMethodReader.RoleOf(item.Method), (TypeDeclarationSyntax)item.Method.Parent!)
              select TestMethodReader.Read(item.File, item.Method, runner, helpers)).ToArray();
         _helpers = methods.Where(static method => method.Role == TestMethodRole.Helper).ToLookup(static method => method.Name, StringComparer.Ordinal);
         _hooks = methods.Where(static method => method.Role == TestMethodRole.Hook).ToLookup(static method => method.Name.Split('.')[0], StringComparer.Ordinal);
         Tests = [.. methods.Where(static method => method is { Role: TestMethodRole.Test, IsSwitchedOff: false })];
-        SwitchedOff = [.. methods.Where(static method => method.IsSwitchedOff)];
+        SwitchedOff = [.. methods.Where(static method => method.IsSwitchedOff).DistinctBy(static method => (method.File, method.Line))];
         Checking = methods.Where(static method => !method.IsSwitchedOff && (method.Role == TestMethodRole.Test || method.Checks.Count > 0))
             .ToLookup(static method => method.Name, StringComparer.Ordinal);
         _names = Tests.Select(static test => test.Name).ToHashSet(StringComparer.Ordinal);

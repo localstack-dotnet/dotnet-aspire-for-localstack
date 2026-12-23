@@ -235,7 +235,8 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
   helper that it calls, a `return` without a value before an assertion in the test or helper, and `[RunOn]` or `[ExcludeOn]`.
   Review looks at what this comparison cannot show: a changed input or data method, an assertion that could never
   fail or moved into a `switch` or a loop, a `return` with a value or inside a lambda or a local function, `[BeforeEvery]`,
-  `#if` around a test, and a file that the project no longer compiles.
+  `#if` around a test, `[Skip]` on a class between a base class and the one that runs its tests, an override without
+  `[Test]`, a partial class with `abstract` or `[InheritsTests]` on its other part, and a file that the project no longer compiles.
 - **Documentation examples.** Every `csharp` fence compiles against the packages as they are now, except in the
   changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out.
   `<!-- snippet: 13.x -->` does the same for an old example, in the upgrade guide only.

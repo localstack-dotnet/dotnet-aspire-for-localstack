@@ -13,7 +13,7 @@ var regionEndpoint = RegionEndpoint.USWest2;
 var awsConfig = builder.AddAWSSDKConfig().WithProfile("default").WithRegion(regionEndpoint);
 
 // The emulator's declaration is the only part that depends on the vendor. Playground:Emulator selects it.
-switch (builder.Configuration["Playground:Emulator"])
+switch (builder.Configuration["Playground:Emulator"]?.ToLowerInvariant())
 {
     case null or "localstack":
         var localstack = builder
