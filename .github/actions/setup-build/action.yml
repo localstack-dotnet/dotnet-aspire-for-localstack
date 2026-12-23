@@ -31,6 +31,12 @@ runs:
           ${{ runner.os }}-nuget-
     - run: dotnet tool restore
       shell: bash
+    # Aspire probes wslc.exe when an AppHost starts, unless a runtime is named. On this image that starts a virtual machine, after
+    # which some runners freeze: https://github.com/actions/runner-images/issues/14938.
+    - name: Name Docker as the container runtime (Windows)
+      if: runner.os == 'Windows'
+      run: echo "ASPIRE_CONTAINER_RUNTIME=docker" >> "$GITHUB_ENV"
+      shell: bash
     - name: Check source against the reviewed Slopwatch baseline
       if: inputs.check-source == 'true'
       run: dotnet tools/localstack-tool.cs -- check-source

@@ -582,6 +582,37 @@ filing it needs owner approval.
 test that stops the AppHost during a deployment and expects a cancel request and no
 further polling. Then close this entry.
 
+## Live: an AppHost start can freeze a GitHub Windows runner
+
+Eight of our Windows runners were lost between 20 and 22 December 2026, all in the unit test step. GitHub reports "lost
+communication" after 47 minutes or more, the test and step limits do not fire, and the log is gone.
+
+Aspire 17 starts DCP, and DCP looks for Docker, Podman and WSL containers when no container runtime is named. GitHub's
+`windows-2025` image has `wslc.exe` on `PATH`, so the probe starts a WSL virtual machine inside the runner. The runner
+image has an open defect in which starting WSL freezes the machine
+([actions/runner-images#14938](https://github.com/actions/runner-images/issues/14938)). Aspire's own CI
+[names Docker on Windows](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/.github/workflows/run-tests.yml#L153-L160)
+for this reason ([microsoft/aspire#21608](https://github.com/microsoft/aspire/pull/21608)).
+
+We ran the unit tests three times in a row on each of 20 runners:
+
+| `ASPIRE_CONTAINER_RUNTIME` | Runners | Virtual machine started | Runner frozen |
+| --- | --- | --- | --- |
+| Not set | 8 | On all 6 that left a record | 2 |
+| `docker` | 12 | On none | 0 |
+
+This proves that the setting stops the virtual machine. That it also stops the freezes is likely, because of the two
+reports above, but 20 runners are too few to prove it. The runners that left a record always had more than 9 GB of free memory.
+
+The [setup action](../.github/actions/setup-build/action.yml) sets the variable to `docker` on Windows. No test there
+starts a container.
+
+**When a Windows runner is lost again** with this setting, the explanation is wrong or not complete. Open this entry again
+instead of only repeating the job.
+
+**Closing trigger:** actions/runner-images#14938 is fixed in the image that we use, and 20 runners in a row finish the
+unit tests three times without the setting.
+
 ## Live: Aspire.Hosting depends on a vulnerable YamlDotNet
 
 Aspire.Hosting 17.0.0 to 17.0.2 depends on YamlDotNet 18.1.0, which a small crafted YAML document can crash
