@@ -175,7 +175,7 @@ public class AzureProvisioningTests
             return;
         }
 
-        var tempDir = Directory.CreateTempSubdirectory("az-q9-path-");
+        var tempDir = Directory.CreateTempSubdirectory("az-compiler-path-");
         try
         {
             var executableDir = tempDir.CreateSubdirectory("bin");
@@ -211,7 +211,7 @@ public class AzureProvisioningTests
 
         const string callerProxy = "http://127.0.0.1:10";
         const string callerNoProxy = "localhost,127.0.0.1";
-        var tempDir = Directory.CreateTempSubdirectory("az-q9-proxy-");
+        var tempDir = Directory.CreateTempSubdirectory("az-compiler-proxy-");
         try
         {
             var az = Path.Combine(tempDir.FullName, "az");
@@ -336,7 +336,7 @@ public class AzureProvisioningTests
     [NotInParallel]
     public async Task CompilerPreflight_Already_Usable_AzureCli_Alone_Succeeds_And_Unusable_AzureCli_Fails_Without_Silent_Install()
     {
-        var tempDir = Directory.CreateTempSubdirectory("az-q9-cli-");
+        var tempDir = Directory.CreateTempSubdirectory("az-compiler-cli-");
         try
         {
             if (OperatingSystem.IsWindows())
@@ -421,7 +421,7 @@ public class AzureProvisioningTests
             return;
         }
 
-        var tempDir = Directory.CreateTempSubdirectory("az-q9-invalid-");
+        var tempDir = Directory.CreateTempSubdirectory("az-compiler-invalid-");
         var previousPath = Environment.GetEnvironmentVariable("PATH");
         try
         {
