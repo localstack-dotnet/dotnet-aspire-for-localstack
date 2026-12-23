@@ -61,29 +61,54 @@ public class FlociReadinessTests
     {
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Integration_AppHost>(
             ["--environment=Testing", "DcpPublisher:EnableDashboard=false"], cancellationToken);
-        builder.AddFlociForAws("floci")
+        var floci = builder.AddFlociForAws("floci")
             .WithEagerServices(AwsEmulatorService.StepFunctions)
             .WithEnvironment("FLOCI_SERVICES_STEPFUNCTIONS_ENABLED", "false");
+        var waiting = builder.AddProbeProject("waiting-app").WaitFor(floci);
+        var control = builder.AddProbeProject("control-app");
 
         await using var app = await builder.BuildAsync(cancellationToken);
-        await app.StartAsync(cancellationToken);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // Aspire starts apps inside StartAsync, so the call cannot return while one of them is held back.
+        var startup = app.StartAsync(stop.Token);
+        try
+        {
+            // A start that fails shows its own error here instead of a timeout.
+            await Task.WhenAny(startup, app.ResourceNotifications.WaitForResourceAsync("floci", KnownResourceStates.Running, cancellationToken)).Unwrap();
 
-        await app.ResourceNotifications.WaitForResourceAsync("floci", KnownResourceStates.Running, cancellationToken);
+            using var httpClient = new HttpClient { BaseAddress = new Uri(floci.GetEndpoint("http").Url) };
+            var services = await WaitForFlociReadyAndReadServicesAsync(httpClient, cancellationToken);
+            await Assert.That(services["states"]?.GetValue<string>()).IsEqualTo("available");
 
-        using var httpClient = app.CreateHttpClient("floci", "http");
-        var services = await WaitForFlociReadyAndReadServicesAsync(httpClient, cancellationToken);
-        await Assert.That(services["states"]?.GetValue<string>()).IsEqualTo("available");
+            var healthCheckService = app.Services.GetRequiredService<HealthCheckService>();
+            var registrationName = FlociHealthCheck.RegistrationName("floci");
+            var report = await healthCheckService.CheckHealthAsync(
+                registration => string.Equals(registration.Name, registrationName, StringComparison.Ordinal),
+                cancellationToken);
 
-        var healthCheckService = app.Services.GetRequiredService<HealthCheckService>();
-        var registrationName = FlociHealthCheck.RegistrationName("floci");
-        var report = await healthCheckService.CheckHealthAsync(
-            registration => string.Equals(registration.Name, registrationName, StringComparison.Ordinal),
-            cancellationToken);
+            await Assert.That(report.Entries).ContainsKey(registrationName);
+            var entry = report.Entries[registrationName];
+            await Assert.That(entry.Status).IsEqualTo(HealthStatus.Unhealthy);
+            await Assert.That(entry.Description).Contains("states");
 
-        await Assert.That(report.Entries).ContainsKey(registrationName);
-        var entry = report.Entries[registrationName];
-        await Assert.That(entry.Status).IsEqualTo(HealthStatus.Unhealthy);
-        await Assert.That(entry.Description).Contains("states");
+            // Floci runs and answers, and the same app without the wait has started. Only the health of Floci holds this one back.
+            await app.ResourceNotifications.WaitForResourceHealthyAsync(control.Resource.Name, cancellationToken);
+            var held = await app.ResourceNotifications.WaitForResourceAsync(waiting.Resource.Name, static _ => true, cancellationToken);
+            await Assert.That(held.Snapshot.State?.Text).IsEqualTo(KnownResourceStates.Waiting);
+            await Assert.That(held.Snapshot.StartTimeStamp).IsNull();
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            try
+            {
+                await startup;
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                await Assert.That(startup.Status).IsEqualTo(TaskStatus.Canceled);
+            }
+        }
     }
 
     [Test]
