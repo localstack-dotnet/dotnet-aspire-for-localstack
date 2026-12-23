@@ -277,12 +277,12 @@ gets the emulator's container-network address and container port.
 | `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` | `false` | `false` | `false`, unless the workload sets it | the same as `Contained` |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | written | written | written | written |
 | `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
-| `AWS_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
+| `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
 | `AWS_EC2_METADATA_DISABLED` | `true` | `true` | `true` | `true` |
-| `AWS_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName` | `AWS_PROFILE` and `AWS__Profile` set empty, plus any present spelling of `AWS:Profile` or `AWS:AWSProfileName` (and `AWS_PROFILE` case variants on Windows), on host processes; every present spelling removed on containers | the same | the same | masked like host processes |
+| `AWS_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName` | On host processes, `AWS_PROFILE` is removed, or empty when the AppHost's environment has it; `AWS__Profile` and any present spelling of `AWS:Profile` or `AWS:AWSProfileName` are empty. On containers, every present spelling is removed | the same | the same | masked like host processes |
 
-Every region setting the package writes, `AWS_REGION`, `AWS__Region` and
-`LocalStack__Session__RegionName`, has the same value: the emulator region. The
+Every region setting the package writes, `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` and
+`LocalStack__Session__RegionName`, has the same value: the emulator region. `boto3` reads only `AWS_DEFAULT_REGION`. The
 two styles that write `AWS_ENDPOINT_URL`, `LocalStackClient` and `AwsSdk`, always
 write `AWS_REGION` next to it. With an explicit endpoint the AWS SDK for .NET
 takes the S3 bucket location from `AWS_REGION` or the profile, not from the
@@ -324,7 +324,8 @@ the AppHost's environment and the developer's identity; containers inherit none.
   and no dashboard relationship, so such a workload starts even while the
   emulator is unhealthy.
   Aspire's hidden docked-terminal host is auto-wired as a host process; an AWS CLI
-  running in an attached host shell uses that shell's emulator settings.
+  running in an attached host shell uses that shell's emulator settings, except
+  [with `AWS_PROFILE` in the AppHost's shell](#python-or-the-aws-cli-stops-with-the-config-profile--could-not-be-found).
 - **A container** is auto-wired only on a signal: `WithReference(localStack)`,
   `WithAwsConnectionStyle(...)`, `WithReference(awsConfig)`, a reference to a
   CloudFormation template, imported stack, individual stack output, or CDK
@@ -408,15 +409,16 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
 - **S3 addressing.** An emulator endpoint has no per-bucket host names. Set
   `ForcePathStyle = true` on S3 clients.
 - **Profiles.** On auto-wired projects and executables, the connection style
-  writes empty `AWS_PROFILE` and `AWS__Profile` values to override selections
-  from the AppHost environment or the model. It also empties any present spelling
+  removes an `AWS_PROFILE` that is set in the model. When the AppHost's own
+  environment has one, the program would inherit it, so the package writes an
+  empty value over it. It always writes an empty `AWS__Profile`, and it empties any present spelling
   of `AWS:Profile` or the legacy `AWS:AWSProfileName`, regardless of case or
-  whether it uses `:` or `__`. It leaves `ProfilesLocation` and
+  whether it uses `:` or `__`. It leaves `AWS_DEFAULT_PROFILE`, `ProfilesLocation` and
   `AWSProfilesLocation` unchanged.
-  On Windows it also empties any spelling of `AWS_PROFILE` that differs only
-  in case, because native environment lookup there is case-insensitive. The AWS
-  SDK and `AWSSDK.Extensions.NETCore.Setup` treat empty selections as unset and
-  resolve the emulator's environment credentials. Containers do not inherit the
+  On Windows it treats any spelling of `AWS_PROFILE` that differs only
+  in case the same way, because native environment lookup there is case-insensitive. The AWS
+  SDKs for .NET and JavaScript and `AWSSDK.Extensions.NETCore.Setup` treat empty selections as unset and
+  resolve the emulator's environment credentials. [Python and the AWS CLI do not](#python-or-the-aws-cli-stops-with-the-config-profile--could-not-be-found). Containers do not inherit the
   AppHost environment, so the package removes `AWS_PROFILE` and every spelling of
   `AWS:Profile` and `AWS:AWSProfileName` from the model without adding empty
   values. The Lambda
@@ -432,6 +434,21 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
   under the `tr-TR` or `az` culture a service id with a lowercase `i`, such as
   `Kinesis`, yields a dotted capital `İ`, and the SDK silently does not read your
   `AWS_ENDPOINT_URL_KINESIS`. The global key is not affected.
+
+### Python or the AWS CLI stops with "The config profile () could not be found"
+
+This happens when `AWS_PROFILE` is set in the shell that starts the AppHost, and the AppHost starts a Python program that
+uses `boto3`, or the AWS CLI, on your machine. The package writes an empty `AWS_PROFILE` over the inherited one, so that
+no program takes your real keys, and these two look for a profile with that empty name.
+
+Start the AppHost without the variable:
+
+```bash
+env -u AWS_PROFILE aspire run
+```
+
+In PowerShell, run `Remove-Item Env:AWS_PROFILE` first. Programs in containers are not affected, because they do not
+inherit the shell.
 
 ### What the guarantee covers
 

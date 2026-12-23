@@ -13,10 +13,24 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
 
     internal void Mask(IDictionary<string, object> variables)
     {
+        string[] inheritedNames = [.. readInheritedNames()];
+
+        // boto3 and the AWS CLI look for a profile with an empty name and stop, so AWS_PROFILE is empty only where the process
+        // would inherit one. AWS_DEFAULT_PROFILE stays: both read it and still take the keys from the environment, and an empty
+        // AWS_PROFILE next to it would stop the AWS CLI.
+        foreach (var key in variables.Keys.Where(IsNativeProfileKey).ToArray())
+        {
+            variables.Remove(key);
+        }
+
+        foreach (var key in inheritedNames.Where(IsNativeProfileKey))
+        {
+            variables[key] = string.Empty;
+        }
+
         // The configuration provider folds case and maps "__" to ":", but the process may inherit distinct spellings.
         // Empty each spelling so provider precedence does not depend on environment enumeration order.
-        string[] inheritedNames = [.. readInheritedNames()];
-        foreach (var key in variables.Keys.Concat(inheritedNames).Where(IsProfileKey).ToArray())
+        foreach (var key in variables.Keys.Concat(inheritedNames).Where(IsConfigurationKey).ToArray())
         {
             variables[key] = string.Empty;
         }
@@ -29,7 +43,7 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
             variables[key] = ignoresEndpoints;
         }
 
-        variables[AwsSdkSettings.Profile] = string.Empty;
+        // The workload can also have a profile in its own settings file, which the AppHost does not see.
         variables[AwsSdkSettings.ProfileConfig] = string.Empty;
     }
 
@@ -44,8 +58,8 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
         variables.Remove(AwsSdkSettings.Profile);
     }
 
-    private bool IsProfileKey(string key) =>
-        (IgnoresNativeKeyCase && string.Equals(key, AwsSdkSettings.Profile, StringComparison.OrdinalIgnoreCase)) || IsConfigurationKey(key);
+    private bool IsNativeProfileKey(string key) =>
+        string.Equals(key, AwsSdkSettings.Profile, IgnoresNativeKeyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     private static bool IsIgnoreEndpointsKey(string key) =>
         AwsSdkSettings.IsSameConfigurationKey(key, AwsSdkSettings.IgnoreConfiguredEndpointUrlsConfig);

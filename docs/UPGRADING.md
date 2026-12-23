@@ -524,9 +524,8 @@ builder.AddProject<Projects.Api>("api").WithReference(awsConfig); // 13.x: AWS_P
 ```
 
 After, an auto-wired workload gets the emulator's credentials and region
-instead. Its connection style replaces `AWS_PROFILE` and `AWS__Profile` with
-empty values on host processes, including selections inherited from the AppHost,
-and removes those keys on containers. To use the profile, disable the emulator
+instead. No profile reaches it, neither from the AppHost nor from the shell that
+starts it. See [how each key is treated](CONFIGURATION.md#aws-sdk-style-notes). To use the profile, disable the emulator
 for that AppHost.
 
 ### Conflicting settings now fail the workload

@@ -34,7 +34,7 @@ internal static class AutoWireTestHost
 
     /// <summary>
     /// The identity settings of a host process beside an emulator declared with <c>eu-central-1</c>, <c>synthetic-id</c> and
-    /// <c>synthetic-key</c>. They are the same for every connection style.
+    /// <c>synthetic-key</c>, without a profile in the AppHost environment. They are the same for every connection style.
     /// </summary>
     internal static Dictionary<string, string> HostIdentity(string sessionToken) => new(StringComparer.Ordinal)
     {
@@ -43,9 +43,9 @@ internal static class AutoWireTestHost
         ["AWS_SECRET_ACCESS_KEY"] = "synthetic-key",
         ["AWS_SESSION_TOKEN"] = sessionToken,
         ["AWS_REGION"] = "eu-central-1",
+        ["AWS_DEFAULT_REGION"] = "eu-central-1",
         ["AWS__Region"] = "eu-central-1",
         ["AWS_EC2_METADATA_DISABLED"] = "true",
-        ["AWS_PROFILE"] = string.Empty,
         ["AWS__Profile"] = string.Empty,
     };
 

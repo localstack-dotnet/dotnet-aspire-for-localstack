@@ -306,8 +306,14 @@ public class AwsBridgeTests
             .Where(static message => message.StartsWith("AWS cloud emulator", StringComparison.Ordinal))
     ];
 
-    internal static IDistributedApplicationBuilder CreateRunBuilder() =>
-        TestApplicationBuilder.CreateBuilder(["--DcpPublisher:CliPath=model-only-dcp", "--DcpPublisher:DashboardPath=model-only-dashboard"]);
+    internal static IDistributedApplicationBuilder CreateRunBuilder()
+    {
+        var builder = TestApplicationBuilder.CreateBuilder(["--DcpPublisher:CliPath=model-only-dcp", "--DcpPublisher:DashboardPath=model-only-dashboard"]);
+
+        // A profile in the developer's shell must not decide a test. A test that needs one registers its own names later.
+        builder.Services.AddSingleton(new AwsProfileEnvironment(static () => []));
+        return builder;
+    }
 
     internal static void AddBeforeStartSubscriber(IDistributedApplicationBuilder builder, Func<BeforeStartEvent, CancellationToken, Task> callback) =>
         builder.Services.AddSingleton<IDistributedApplicationEventingSubscriber>(new ModelTestBeforeStartSubscriber(callback));

@@ -708,10 +708,10 @@ public class AwsConnectionSettingsTests
 
         var (host, contained) = await EvaluateBothAsync(builder, project.Resource, container.Resource);
 
+        await Assert.That(host).DoesNotContainKey("AWS_PROFILE");
+        await Assert.That(host["AWS__Profile"]).IsEmpty();
         foreach (var key in ProfileKeys)
         {
-            await Assert.That(host).ContainsKey(key);
-            await Assert.That(host[key]).IsEmpty().Because(key);
             await Assert.That(contained).DoesNotContainKey(key);
         }
 
@@ -722,7 +722,7 @@ public class AwsConnectionSettingsTests
     [Test]
     public async Task Host_Process_Masks_Both_Configuration_Profile_Aliases_And_Writes_The_Canonical_Selections()
     {
-        string[] inheritedAliases = ["aWs__pRoFiLe", "AWS:AWSProfileName"];
+        string[] inheritedAliases = ["AWS_PROFILE", "aWs__pRoFiLe", "AWS:AWSProfileName"];
         var builder = AwsBridgeTests.CreateRunBuilder();
         builder.Services.AddSingleton(new AwsProfileEnvironment(() => inheritedAliases));
         var localStack = AddEmulator(builder, sessionToken: null);
@@ -739,7 +739,7 @@ public class AwsConnectionSettingsTests
     }
 
     [Test]
-    public async Task Host_Process_Replaces_Explicit_Model_Profile_Keys_With_Empty_Values()
+    public async Task Host_Process_Gets_No_Profile_From_The_Model()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = AddEmulator(builder, sessionToken: null);
@@ -750,7 +750,7 @@ public class AwsConnectionSettingsTests
 
         var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
 
-        await Assert.That(variables[AwsSdkSettings.Profile]).IsEqualTo(string.Empty);
+        await Assert.That(variables).DoesNotContainKey(AwsSdkSettings.Profile);
         await Assert.That(variables[AwsSdkSettings.ProfileConfig]).IsEqualTo(string.Empty);
     }
 

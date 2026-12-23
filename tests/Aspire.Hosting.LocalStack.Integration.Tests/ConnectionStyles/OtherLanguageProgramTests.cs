@@ -1,0 +1,116 @@
+using System.Reflection;
+
+namespace Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles;
+
+/// <summary>
+/// Programs that are not written in .NET. They get no setting of their own, so each one shows what its SDK makes of the
+/// settings that the package writes for every program of the AppHost.
+/// </summary>
+[NotInParallel(["IntegrationTests", "ambient-identity"])]
+public sealed class OtherLanguageProgramTests
+{
+    private const string Region = "eu-central-1";
+    private const string Download = "download";
+
+    [Test]
+    [Timeout(300_000)]
+    [Arguments(ProbeScenario.LocalStackName)]
+    [Arguments(ProbeScenario.FlociName)]
+    public async Task Python_And_The_Aws_Cli_Reach_The_Emulator(string emulatorName, CancellationToken cancellationToken)
+    {
+        // boto3 reads only this region setting, so a value from the shell must not decide.
+        const string regionKey = "AWS_DEFAULT_REGION";
+        var previous = Environment.GetEnvironmentVariable(regionKey);
+        Environment.SetEnvironmentVariable(regionKey, "ap-south-1");
+        try
+        {
+            await RunAsync(emulatorName, (builder, emulator, directory) =>
+            {
+                CopyFiles(FixturePath("OtherLanguageFixturePath", "python-sdk"), directory);
+                var install = AddProgram(builder, Download, "python3", directory,
+                    "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--require-hashes", "--target", "packages", "-r", "requirements.txt");
+                var python = AddProgram(builder, "python", "python3", directory, "create_queue.py", "from-python")
+                    .WithEnvironment("PYTHONPATH", Path.Combine(directory, "packages"))
+                    .WaitForCompletion(install).WaitFor(emulator);
+
+                // The AWS CLI cannot check where it is about to send. It runs only after the Python program has.
+                var cli = AddProgram(builder, "aws-cli", "aws", directory, "sqs", "create-queue", "--queue-name", "from-aws-cli")
+                    .WaitForCompletion(python);
+                return [install.Resource, python.Resource, cli.Resource];
+            }, ["from-python", "from-aws-cli"], cancellationToken);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(regionKey, previous);
+        }
+    }
+
+    [Test]
+    [Timeout(300_000)]
+    public async Task JavaScript_Takes_No_Keys_From_A_Profile_In_The_Shell(CancellationToken cancellationToken)
+    {
+        using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
+        await RunAsync(ProbeScenario.FlociName, (builder, emulator, directory) =>
+        {
+            CopyFiles(FixturePath("SqsJsSdkFixturePath"), directory);
+            CopyFiles(FixturePath("OtherLanguageFixturePath", "js-sdk"), directory);
+            var install = AddProgram(builder, Download, "npm", directory, "ci", "--ignore-scripts", "--no-audit", "--no-fund");
+
+            // The JavaScript SDK prefers a selected profile over keys in the environment.
+            var program = AddProgram(builder, "javascript", "node", directory, "create-queue.mjs", "from-javascript", "test")
+                .WaitForCompletion(install).WaitFor(emulator);
+            return [install.Resource, program.Resource];
+        }, ["from-javascript"], cancellationToken);
+    }
+
+    private static async Task RunAsync(string emulatorName,
+        Func<IDistributedApplicationBuilder, IResourceBuilder<ContainerResource>, string, IReadOnlyList<ExecutableResource>> addPrograms,
+        string[] expectedQueues, CancellationToken cancellationToken)
+    {
+        var directory = Directory.CreateTempSubdirectory("other-language-");
+        try
+        {
+            var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
+            await using var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
+            var programs = addPrograms(builder, runtime.AddEmulator(builder, emulatorName, emulatorName, Region), directory.FullName);
+            await using var app = await builder.BuildAsync(cancellationToken);
+            await ProbeScenario.StartAndRecordImageAsync(app, "other-languages", cancellationToken);
+
+            foreach (var program in programs)
+            {
+                var ended = await app.ResourceNotifications.WaitForResourceAsync(program.Name,
+                    static update => KnownResourceStates.TerminalStates.Contains(update.Snapshot.State?.Text, StringComparer.Ordinal), cancellationToken);
+                await Assert.That(ended.Snapshot.ExitCode).IsEqualTo(0).Because(program.Name == Download
+                    ? "the packages of the test program have to be downloaded first. This is the network or the package index, not the package under test"
+                    : $"'{program.Name}' has to succeed, and its state is {ended.Snapshot.State?.Text}");
+            }
+
+            var endpoint = ProbeScenario.GetEmulatorEndpoint(app);
+            using var egress = EmulatorEgressGuard.Allow(endpoint);
+            using var sqs = LocalStackTestHelpers.CreateSqsClient(endpoint.ToString(), Region);
+            var queues = await sqs.ListQueuesAsync(new ListQueuesRequest(), cancellationToken);
+            await Assert.That(queues.QueueUrls.Select(static url => url.Split('/')[^1])).IsEquivalentTo(expectedQueues);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>A program that runs once. It uses packages of third parties, so it does not inherit the activation token.</summary>
+    private static IResourceBuilder<ExecutableResource> AddProgram(
+        IDistributedApplicationBuilder builder, string name, string command, string directory, params string[] arguments) =>
+        builder.AddExecutable(name, command, directory, arguments).WithEnvironment("LOCALSTACK_AUTH_TOKEN", string.Empty);
+
+    private static string FixturePath(string metadataKey, string folder = "") =>
+        Path.Combine(typeof(OtherLanguageProgramTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Single(attribute => attribute.Key == metadataKey).Value ?? throw new InvalidOperationException($"{metadataKey} is missing."), folder);
+
+    private static void CopyFiles(string source, string destination)
+    {
+        foreach (var file in Directory.EnumerateFiles(source))
+        {
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+        }
+    }
+}
