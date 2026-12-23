@@ -5,6 +5,10 @@
   <Folder Name="/playground/">
     <Project Path="playground/LocalStack.Playground.ServiceDefaults/LocalStack.Playground.ServiceDefaults.csproj" />
   </Folder>
+  <Folder Name="/playground/functions/">
+    <Project Path="playground/functions/LocalStack.Functions.AppHost/LocalStack.Functions.AppHost.csproj" />
+    <Project Path="playground/functions/LocalStack.Functions.UrlShortener/LocalStack.Functions.UrlShortener.csproj" />
+  </Folder>
   <Folder Name="/playground/lambda/">
     <Project Path="playground/lambda/LocalStack.Lambda.Analyzer/LocalStack.Lambda.Analyzer.csproj" />
     <Project Path="playground/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj" />

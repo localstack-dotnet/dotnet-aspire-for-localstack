@@ -128,8 +128,8 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | --- | --- | --- | --- | --- |
 | 45 | A .NET app with the unchanged `AddAzureBlobServiceClient` writes and reads blobs, on a Linux machine and in a container | Partly [37] | Proven | Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
 | 46 | The same app does this when it runs directly on Windows or macOS | Partly [37] | Not offered [38] | Floci Azure: `AzureWorkloadAutoWireTests.Floci_Emits_One_Startup_Warning_And_Skips_Ca_Attachment_When_Host_Trust_Is_Unsupported` |
-| 47 | An app sends and receives messages in an Azure Storage queue | Planned | Planned | None |
-| 48 | An app writes and reads entities in an Azure Storage table | Planned | Planned | None |
+| 47 | An app sends and receives messages in an Azure Storage queue | Planned | Proven | Floci Azure: `FlociAzureFunctionsTests.Link_Gets_Its_Qr_Image_And_Its_Analytics_Through_Queues_And_Tables` |
+| 48 | An app writes and reads entities in an Azure Storage table | Planned | Proven | Floci Azure: `FlociAzureFunctionsTests.Link_Gets_Its_Qr_Image_And_Its_Analytics_Through_Queues_And_Tables` |
 | 49 | An app uses at least one Azure service other than Storage | Planned | Planned | None |
 | 50 | An app can wait until its Azure Storage is ready | Partly [39] | Partly [40] | LocalStack Azure: `AzureProvisioningTests.AddLocalStackForAzure_Isolates_Adopted_Storage_Child_HealthCheck_Without_DefaultAzureCredential_Fallback`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
 | 51 | A Storage account that already runs on Azurite stays on Azurite | Partly [41] | Partly [41] | LocalStack Azure, Floci Azure: `AzureBridgeTests.Only_Eligible_Resources_Are_Adopted` |

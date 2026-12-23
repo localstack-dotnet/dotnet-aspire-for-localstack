@@ -29,6 +29,7 @@ export const context = {
   shortUrl: (slug) => `${state.apiGatewayBaseUrl}/${slug}`,
   qrUrl: (slug) => `${state.apiGatewayBaseUrl}/${slug}/qr`,
   copy: copyText,
+  names: null,
   openLink: (slug) => {
     drawer.openLink(slug);
     drawer.sync(state.latest, context);
@@ -123,7 +124,6 @@ async function handleShorten(submitEvent) {
 }
 
 async function init() {
-  pipeline.init();
   shortenForm.addEventListener("submit", handleShorten);
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") {
@@ -154,6 +154,8 @@ async function init() {
 
   const config = await loadConfig();
   state.apiGatewayBaseUrl = String(config.apiGatewayBaseUrl ?? "").replace(/\/+$/, "");
+  context.names = config.names;
+  pipeline.init(config.names);
 
   await refresh();
   startPolling();

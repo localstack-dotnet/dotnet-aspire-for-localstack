@@ -1,6 +1,6 @@
 namespace LocalStack.Lambda.Frontend;
 
-internal sealed record ConfigResponse(string ApiGatewayBaseUrl);
+internal sealed record ConfigResponse(string ApiGatewayBaseUrl, PageNames Names);
 
 internal sealed record CommandCenterSnapshot(
     IReadOnlyList<LinkSummary> Links,

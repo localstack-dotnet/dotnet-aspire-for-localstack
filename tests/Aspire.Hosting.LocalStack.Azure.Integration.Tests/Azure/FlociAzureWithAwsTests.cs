@@ -78,7 +78,7 @@ public class FlociAzureWithAwsTests
     }
 
     /// <summary>Real AWS and real Azure are HTTPS. A request that wants to leave the machine ends at a closed port.</summary>
-    private static IResourceBuilder<T> KeepAwayFromRealClouds<T>(IResourceBuilder<T> app, FlociAzureResource floci) where T : IResourceWithEnvironment =>
+    internal static IResourceBuilder<T> KeepAwayFromRealClouds<T>(IResourceBuilder<T> app, FlociAzureResource floci) where T : IResourceWithEnvironment =>
         app.WithEnvironment("HTTPS_PROXY", "http://127.0.0.1:1").WithEnvironment("NO_PROXY", $"127.0.0.1,localhost,{floci.Name}");
 
     private static async Task<string> QueueUrlAsync(DistributedApplication app, string stack, CancellationToken ct)
