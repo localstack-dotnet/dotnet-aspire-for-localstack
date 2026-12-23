@@ -29,7 +29,7 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
 
     private static readonly string[] RecognizedAzureHostHints =
     [
-        ".core.windows.net",
+        ".windows.net",
         ".azure.com",
         ".azure.net",
         ".localstack.cloud",

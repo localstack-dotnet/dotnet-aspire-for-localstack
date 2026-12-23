@@ -145,9 +145,10 @@ public class AzureOutputMappingTests
     }
 
     [Test]
-    [Arguments("""{ "url": "https://public.invalid/" }""", "url")]
-    [Arguments("""["https://public.invalid/"]""", "settings")]
-    public async Task LocalArmHandler_Rejects_Public_URIs_In_Objects_And_Arrays(string value, string outputKey)
+    [Arguments("""{ "url": "https://public.invalid/" }""", "unrecognized public or non-local host 'public.invalid' on ARM output 'url'")]
+    [Arguments("""["https://public.invalid/"]""", "unrecognized public or non-local host 'public.invalid' on ARM output 'settings'")]
+    [Arguments("\"myserver.database.windows.net\"", "invalid ARM output URI for 'settings'")]
+    public async Task LocalArmHandler_Rejects_Public_Addresses_In_Any_Output(string value, string expectedReason)
     {
         var armEndpoint = new Uri("https://127.0.0.1:41555");
         var json = $$"""
@@ -170,8 +171,7 @@ public class AzureOutputMappingTests
             using var response = await client.GetAsync(new Uri(armEndpoint, DeploymentPath));
         });
 
-        await Assert.That(failure!.SanitizedReason).IsEqualTo(
-            $"Floci Azure rejected unrecognized public or non-local host 'public.invalid' on ARM output '{outputKey}'.");
+        await Assert.That(failure!.SanitizedReason).IsEqualTo($"Floci Azure rejected {expectedReason}.");
     }
 
     [Test]

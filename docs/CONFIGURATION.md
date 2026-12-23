@@ -786,7 +786,7 @@ Aspire deploys your Azure resources to the emulator, with its own provisioning. 
 - **When a deployment fails, the AppHost stops** with exit code 1. The log names the resource and the reason. This also happens when the
   package finds a public Azure address in an output that it cannot translate. It can do that for Storage only.
 - **Not every public address is found.** The package checks an output when its name ends in `Endpoint`, `Uri` or `Url`, or when the value looks like a URL or like
-  the address of some Azure services. A bare host name such as `myserver.database.windows.net` in another output passes, and your app would call it. Only Storage is tested.
+  the address of some Azure services. A bare host name in another output can pass, for example `myregistry.azurecr.io` or `myhub.service.signalr.net`, and your app would call it. Only Storage is tested.
 - On Floci, the health checks of `AddBlobs` and `AddQueues` ask the emulator, not Azure. On LocalStack they always report unhealthy.
 
 ### Certificates on Floci Azure
