@@ -82,12 +82,13 @@ dotnet tools/localstack-tool.cs -- run-unit artifacts/gate/unit
 
 Then run the container suites that [the diff needs](#choose-checks-for-the-diff). They need Docker, the
 [CDK tooling](../../.github/CONTRIBUTING.md#cdk-tooling-and-bootstrap-template), and for the programs in other languages
-`python3` with `pip` and `venv` (`python3-venv` on Debian and Ubuntu), version 2 of the AWS CLI, Node.js with `npm`, Go 1.25,
+`python3` with `pip` and `venv` (`python3-venv` on Debian and Ubuntu), version 2 of the AWS CLI, Node.js with `npm`, Go 1.26,
 and access to PyPI, the npm registry and the Go module proxy:
 
 ```sh
 dotnet tools/localstack-tool.cs -- run-azure-floci artifacts/gate/azure-floci
 dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/gate/legacy
+dotnet tools/localstack-tool.cs -- check-apphosts artifacts/gate/apphosts
 ```
 
 What the steps cover:
@@ -110,7 +111,7 @@ files and the root `LICENSE` change, it runs `check-repository` and nothing else
 
 - **Lint** runs the static checks above once, on Linux, and builds with the analyzers.
 - **Build & Test** builds without analyzers and runs the unit tests on Windows, Linux and macOS.
-  The Linux job also runs the Floci Azure suite.
+  The Linux job also runs the Floci Azure suite and the TypeScript and Go AppHosts.
 - **Legacy integration** runs the secret-free legacy profile, one job per target framework.
 - **Test report** publishes the results per operating system. For Linux it also checks that the
   legacy suite ran on every target framework.
@@ -400,6 +401,12 @@ also compares the exact set of capability IDs and each generic extension's expor
 targets with the [approved snapshot](../../tools/LocalStack.Tools/ExportContractTargets.json).
 When an Aspire upgrade or an export change alters the snapshot, review the
 actual export and list the snapshot changes in the pull request.
+
+Run `dotnet tools/localstack-tool.cs -- check-apphosts <new-output-directory>` to start the
+[TypeScript and the Go AppHost](../../tests/compatibility/AppHosts/) with the packed candidate and the Aspire command
+line, once with LocalStack and once with Floci. In each run a program has to create a queue. It takes about two minutes and needs
+Docker, Node.js with `npm`, Go and version 2 of the AWS CLI. Aspire runs these AppHosts on its own server, so the target
+framework makes no difference.
 
 Keep failing diagnostics available through the route's report handling. Review the outcome
 and the case inventory before signing off. Use [workflow](workflow.md#review-delivery-and-release)

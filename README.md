@@ -12,6 +12,9 @@ A .NET Aspire hosting integration for [LocalStack](https://localstack.cloud/) th
 dotnet add package LocalStack.Aspire.Hosting
 ```
 
+`aspire add` does not find this package: it lists only packages whose names start with `Aspire.Hosting.` or `CommunityToolkit.Aspire.Hosting.`. For an AppHost in TypeScript or Go, add
+the package to `aspire.config.json` and run `aspire restore`. See [AppHosts in TypeScript and Go](docs/CONFIGURATION.md#apphosts-in-typescript-and-go).
+
 > **Package Note**: The package is named `LocalStack.Aspire.Hosting` but uses the namespace `Aspire.Hosting.LocalStack` to align with .NET Aspire hosting conventions. This ensures consistency with other Aspire hosting integrations while maintaining a unique package identity.
 
 **AppHost requirements:** the integration in this branch supports Aspire 17 AppHosts on .NET 10 and .NET 11. Workloads can target their own frameworks. The 13.x integration is no longer maintained.

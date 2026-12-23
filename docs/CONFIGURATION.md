@@ -123,6 +123,34 @@ Aspire's own container methods, such as `WithImageTag`, `WithLifetime` and `With
 
 Floci puts one address into every URL that it returns. See [advertised addresses](#advertised-addresses) when a container has to follow such a URL.
 
+## AppHosts in TypeScript and Go
+
+Add the package to `aspire.config.json`, next to the `sdk` entry, and run `aspire restore`. `aspire add` does not find it:
+
+```json
+"packages": {
+  "LocalStack.Aspire.Hosting": "17.0.0"
+}
+```
+
+The options and methods are the same as in C#. In TypeScript:
+
+```typescript
+const emulator = await builder.addFlociForAws('emulator', { region: 'eu-central-1' });
+await builder.addExecutable('app', 'node', './app', ['main.js']).withReference(emulator);
+```
+
+In Go:
+
+```go
+options := &aspire.FlociAwsOptions{Region: aspire.StringPtr("eu-central-1")}
+emulator := builder.AddFlociForAws("emulator", aspire.AddFlociForAwsOptionsValue(options))
+builder.AddExecutable("app", "node", "./app", []string{"main.js"}).WithReference(emulator)
+```
+
+`addLocalStack` and `AddLocalStack` do the same for LocalStack. Two complete AppHosts, which CI runs, are in
+[`tests/compatibility/AppHosts`](../tests/compatibility/AppHosts/). CloudFormation templates and the Azure package are not available in these languages yet.
+
 ## Supported Combinations
 
 The package checks the combination of emulators before it starts anything. It does not check when you publish. It knows its own two
