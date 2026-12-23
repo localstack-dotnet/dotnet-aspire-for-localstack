@@ -108,7 +108,8 @@ which it removes `Profile` and `Region`.
 
 **What is broken.** `Aspire.Hosting.AWS` 17.0.0 deploys a CDK stack without its files. The CDK runs in Node, and .NET gets the list of files with its base type only, so
 [`OfType<AssetManifestArtifact>()`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/Provisioning/CDKStackResourceProvisioner.cs#L32) finds nothing. A program with one file shows it without an emulator, with `Amazon.CDK.Lib` 2.262.0
-and 2.278.0. By this code, real AWS is affected too; we did not try that.
+and 2.278.0. By this code, real AWS is affected too; we did not try that. Reported as
+[aws/integrations-on-dotnet-aspire-for-aws#259](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/issues/259).
 
 **What a user sees.** A Lambda function with `Code.FromAsset` and a `BucketDeployment` fail with `The specified key does not exist`, on LocalStack 4.14.0 and Floci 2.5.0. No message
 says that an upload is missing.
