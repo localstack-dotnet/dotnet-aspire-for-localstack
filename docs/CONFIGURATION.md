@@ -441,9 +441,9 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
   [Upstream Watch](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1).
 - **S3 addressing.** An emulator endpoint has no per-bucket host names. Set
   `ForcePathStyle = true` on S3 clients.
-- **Libraries with an S3 client of their own.** They may not read `AWS_ENDPOINT_URL`. `pyarrow` 26 takes the emulator's
-  keys and still sends its S3 requests to real AWS. Give such a library the address in code, for example
-  `S3FileSystem(endpoint_override=os.environ.get("AWS_ENDPOINT_URL"))`.
+- **Libraries with an S3 client of their own.** They may not read `AWS_ENDPOINT_URL` everywhere. `pyarrow` reads it for
+  `s3://` paths, but `S3FileSystem()` does not: it takes the emulator's keys and calls real AWS. Give it the address in
+  code, for example `S3FileSystem(endpoint_override=os.environ.get("AWS_ENDPOINT_URL"))`.
 - **Profiles.** A .NET project and an app that is added with Aspire's JavaScript
   methods, such as `AddNodeApp`, always get an empty `AWS_PROFILE`. It also blocks
   a profile that the program brings itself, from a launch profile or from a `.env` file
@@ -518,8 +518,8 @@ builder.AddExecutable("web", "node", "../web", "server.js").WithEnvironment("AWS
 
 - Write the value as the literal `""`. The package removes a parameter, also an empty one.
 - Set it after `WithReference(awsConfig)`, if the resource has one. The later call decides.
-- Both ways out work for loaders that keep existing variables, as `dotenv` and Next.js do. A loader that overwrites them, such
-  as `env-cmd`, still selects the profile. Remove `AWS_PROFILE` from the file then.
+- A loader that overwrites existing variables, such as `env-cmd`, still selects the profile. Remove `AWS_PROFILE` from the
+  file then.
 
 A Python program does the same when it gives `boto3` the name of the profile itself, as in
 `boto3.Session(profile_name=os.environ.get("AWS_PROFILE"))`. An empty value stops it with the message of the section above, so
