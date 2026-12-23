@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.LocalStack.Aws.Inventory;
 
 namespace Aspire.Hosting.LocalStack.Aws;
 
@@ -13,10 +15,16 @@ internal interface IAwsEmulatorBackend : IResourceWithEndpoints, IResourceWithWa
     /// <summary>Gets the connection style every auto-wired workload gets unless it selects its own; null selects by workload type.</summary>
     public AwsConnectionStyle? ConnectionStyle { get; }
 
+    /// <summary>Gets whether the dashboard has a row for each service that holds something.</summary>
+    public bool ShowResources { get; }
+
     public string BackendDisplayName { get; }
 
     /// <summary>Gets the enablement configuration key for diagnostics only.</summary>
     public string EnabledConfigurationKey { get; }
+
+    /// <summary>Lists what is inside the emulator, in its region.</summary>
+    public Task<ImmutableArray<ServiceInventory>> ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken);
 
     public void ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent);
 }

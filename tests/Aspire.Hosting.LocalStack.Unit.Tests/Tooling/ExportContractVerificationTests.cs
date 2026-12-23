@@ -19,7 +19,7 @@ public sealed class ExportContractVerificationTests
         foreach (var entry in contract.BuilderEntries)
         {
             await Assert.That(entry.OptionsPropertyNames)
-                .IsEquivalentTo(["AccessKeyId", "ConnectionStyle", "Enabled", "Region", "SecretAccessKey", "SessionToken"],
+                .IsEquivalentTo(["AccessKeyId", "ConnectionStyle", "Enabled", "Region", "SecretAccessKey", "SessionToken", "ShowResources"],
                     TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
 
@@ -323,6 +323,7 @@ public sealed class ExportContractVerificationTests
                             TsDtoProp("secretAccessKey", "string | null"),
                             TsDtoProp("sessionToken", "string | null"),
                             TsDtoProp("connectionStyle", "AwsConnectionStyle | null"),
+                            TsDtoProp("showResources", "boolean | null"),
                         },
                     },
                     new JsonObject
@@ -385,6 +386,7 @@ public sealed class ExportContractVerificationTests
                             GoDtoField("SecretAccessKey", "*string"),
                             GoDtoField("SessionToken", "*string"),
                             GoDtoField("ConnectionStyle", "*AwsConnectionStyle"),
+                            GoDtoField("ShowResources", "*bool"),
                         },
                     },
                     new JsonObject

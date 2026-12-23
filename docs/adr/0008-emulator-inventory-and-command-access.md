@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0, implementation pending)
+status: accepted (17.0; the rows and the list on AWS are implemented, the rest is pending)
 ---
 
 # Group emulator resources by service and delete only from the dashboard

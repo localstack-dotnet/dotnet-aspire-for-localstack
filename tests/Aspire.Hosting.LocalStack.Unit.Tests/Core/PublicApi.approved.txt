@@ -285,6 +285,7 @@ namespace Aspire.Hosting.LocalStack
         public string? Region { get; set; }
         public string SecretAccessKey { get; set; }
         public string? SessionToken { get; set; }
+        public bool ShowResources { get; set; }
     }
     public sealed class LocalStackHostingOptions
     {
@@ -295,5 +296,6 @@ namespace Aspire.Hosting.LocalStack
         public string? Region { get; set; }
         public string SecretAccessKey { get; set; }
         public string? SessionToken { get; set; }
+        public bool ShowResources { get; set; }
     }
 }

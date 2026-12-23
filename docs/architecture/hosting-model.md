@@ -167,6 +167,21 @@ One check with a list of services was chosen over a second check for them, Aspir
 Each resource has its own check, `localstack_health_{resourceName}`. The named HTTP client
 and its log filters are shared per AppHost builder.
 
+## The dashboard asks the emulator what it holds
+
+`EmulatorInventoryRows` is a hosted service that asks every five seconds, and only while the emulator is healthy. It waits for nothing and nothing waits for it, so a listing that hangs or
+fails changes neither the start of an app nor the health of the emulator. It ends with the AppHost. In publish mode, with the emulator off or with `ShowResources=false`, it is not registered.
+[ADR 0008](../adr/0008-emulator-inventory-and-command-access.md) says why there is one row for each service.
+
+- **The two emulators need two ways.** Floci lists everything through AWS Resource Explorer, but only in its default region and with the resources of all regions in the answer. LocalStack does
+  not have Resource Explorer, so `LocalStackInventory` asks seven services one by one. A question starts a service on LocalStack, so it asks only services that `/_localstack/health` reports
+  as `running`.
+- **The requests are plain HTTP.** AWS clients for seven services would be seven more packages for every user. The emulators read the region and the account from the `Authorization` header and
+  do not check the signature, so the header has none.
+- **Only list operations are called.** They return names, never the value of a secret or a parameter.
+- **The seven services are resources in the model.** The command line and agents see only those. Rows for other Floci services exist only in the dashboard, because Aspire takes no new
+  resource into the model after the start.
+
 ## Advertised addresses follow the caller
 
 The package sets `SQS_ENDPOINT_STRATEGY=dynamic` and does not set

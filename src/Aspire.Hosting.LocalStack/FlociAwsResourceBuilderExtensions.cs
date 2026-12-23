@@ -6,6 +6,7 @@ using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Ats;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
+using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.Floci;
 using Aspire.Hosting.LocalStack.Internal;
 using Aspire.Hosting.LocalStack.Shared;
@@ -76,6 +77,7 @@ public static partial class FlociAwsResourceBuilderExtensions
 
         resourceBuilder.ConfigureHealthCheck(builder);
         EmulatorDetails.Show(resourceBuilder, "Floci for AWS", resource.PrimaryEndpoint, AwsEmulatorHealthClient.ClientName, "/_floci/info", resource.ResolveRequiredServiceKeys);
+        EmulatorInventory.AddCommand(resourceBuilder);
         return resourceBuilder;
     }
 
@@ -97,6 +99,7 @@ public static partial class FlociAwsResourceBuilderExtensions
             boundOptions.SecretAccessKey = options.SecretAccessKey ?? boundOptions.SecretAccessKey;
             boundOptions.SessionToken = options.SessionToken ?? boundOptions.SessionToken;
             boundOptions.ConnectionStyle = options.ConnectionStyle ?? boundOptions.ConnectionStyle;
+            boundOptions.ShowResources = options.ShowResources ?? boundOptions.ShowResources;
         });
 
     /// <summary>Makes a workload wait for the Floci AWS emulator and draws the dashboard relationship to it.</summary>

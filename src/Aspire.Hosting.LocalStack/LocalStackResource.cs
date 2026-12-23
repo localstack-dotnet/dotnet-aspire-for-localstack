@@ -3,6 +3,7 @@
 using System.Collections.Immutable;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Aws;
+using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.LocalStack;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -28,6 +29,7 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
     private readonly string _secretAccessKey;
     private readonly string? _sessionToken;
     private readonly AwsConnectionStyle? _connectionStyle;
+    private readonly bool _showResources;
 
     internal LocalStackResource(string name, LocalStackHostingOptions options)
         : base(name)
@@ -39,6 +41,7 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
         _secretAccessKey = options.SecretAccessKey;
         _sessionToken = options.SessionToken;
         _connectionStyle = options.ConnectionStyle;
+        _showResources = options.ShowResources;
     }
 
     /// <summary>Gets whether this resource is enabled and added to the application model.</summary>
@@ -54,6 +57,11 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
     AwsEmulatorIdentity IAwsEmulatorBackend.Identity => Identity;
 
     AwsConnectionStyle? IAwsEmulatorBackend.ConnectionStyle => _connectionStyle;
+
+    bool IAwsEmulatorBackend.ShowResources => _showResources;
+
+    Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
+        LocalStackInventory.ReadAsync(client, Identity, cancellationToken);
 
     string IAwsEmulatorBackend.BackendDisplayName => "LocalStack";
 

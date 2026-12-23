@@ -2,6 +2,7 @@ using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Aws.AutoWire;
+using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
@@ -359,6 +360,11 @@ public class AwsBridgeTests
         public AwsEmulatorIdentity Identity => throw new InvalidOperationException("A disabled backend has no identity.");
 
         public AwsConnectionStyle? ConnectionStyle => throw new InvalidOperationException("A disabled backend auto-wires nothing.");
+
+        public bool ShowResources => throw new InvalidOperationException("A disabled backend has no rows.");
+
+        public Task<ImmutableArray<ServiceInventory>> ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("A disabled backend is not asked.");
 
         public string BackendDisplayName => "Alternate backend";
 
