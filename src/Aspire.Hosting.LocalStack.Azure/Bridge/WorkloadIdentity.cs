@@ -109,7 +109,9 @@ internal static partial class WorkloadIdentity
     {
         foreach (var key in AmbientAzureCredentialKeys)
         {
-            if (isContainer)
+            // Only a program on the machine inherits a name, and only an empty value hides that. Where nothing is inherited, the name has to
+            // be absent: Go's azidentity refuses an empty AZURE_CLIENT_ID.
+            if (isContainer || Environment.GetEnvironmentVariable(key) is null)
             {
                 environmentVariables.Remove(key);
             }
