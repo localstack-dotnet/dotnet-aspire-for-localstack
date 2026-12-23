@@ -24,7 +24,10 @@ public class FlociAzureFunctionsTests
         FlociAzureWithAwsTests.KeepAwayFromRealClouds(builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single()), floci);
 
         await using var app = await builder.BuildAsync(ct);
-        await app.StartAsync(ct);
+        // The start waits for the page, and the page for the functions. Without the Azure Functions Core Tools they end at once, and only this wait notices it.
+        var start = app.StartAsync(ct);
+        await Task.WhenAny(start, app.ResourceNotifications.WaitForResourceHealthyAsync(functions.Resource.Name, WaitBehavior.StopOnResourceUnavailable, ct)).Unwrap();
+        await start;
         await app.ResourceNotifications.WaitForResourceHealthyAsync("frontend", ct);
         using var page = app.CreateHttpClient("frontend", "http");
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
