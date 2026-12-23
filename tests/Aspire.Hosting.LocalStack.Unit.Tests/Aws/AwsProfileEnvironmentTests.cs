@@ -84,7 +84,7 @@ public class AwsProfileEnvironmentTests
     [Test]
     public async Task Every_JavaScript_App_Of_Aspire_Has_The_Base_That_The_Package_Knows_By_Name()
     {
-        await Assert.That(typeof(JavaScript.JavaScriptAppResource).FullName).IsEqualTo(AwsProfileEnvironment.JavaScriptAppResource);
+        await Assert.That(typeof(JavaScript.JavaScriptAppResource).FullName).IsEqualTo(TypesKnownByName.JavaScriptAppResource);
         var others = typeof(JavaScript.JavaScriptAppResource).Assembly.GetExportedTypes()
             .Where(static type => type.Name.EndsWith("AppResource", StringComparison.Ordinal) && !typeof(JavaScript.JavaScriptAppResource).IsAssignableFrom(type));
         await Assert.That(others).IsEmpty();

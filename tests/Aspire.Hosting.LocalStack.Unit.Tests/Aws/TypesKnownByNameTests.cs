@@ -1,7 +1,7 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 /// <summary>Pins the CommunityToolkit Floci type that the composition guard recognizes by name.</summary>
-public class CommunityToolkitTypesTests
+public class TypesKnownByNameTests
 {
     private const string ToolkitAssembly = "CommunityToolkit.Aspire.Hosting.Floci";
     private const string SharedFlociBase = "Aspire.Hosting.ApplicationModel.FlociContainerResource";
@@ -11,7 +11,7 @@ public class CommunityToolkitTypesTests
     {
         var type = typeof(FlociAwsContainerResource);
 
-        await Assert.That(type.FullName).IsEqualTo(CommunityToolkitTypes.FlociAwsContainerResource);
+        await Assert.That(type.FullName).IsEqualTo(TypesKnownByName.FlociAwsContainerResource);
         await Assert.That(type.Assembly.GetName().Name).IsEqualTo(ToolkitAssembly);
         await Assert.That(type.IsPublic).IsTrue();
         await Assert.That(type.IsSealed).IsFalse();
@@ -43,9 +43,9 @@ public class CommunityToolkitTypesTests
         var aws = new FlociAwsContainerResource("aws");
         var azure = new FlociAzureContainerResource("azure");
 
-        await Assert.That(CommunityToolkitTypes.IsOrDerivesFrom(aws, CommunityToolkitTypes.FlociAwsContainerResource)).IsTrue();
-        await Assert.That(CommunityToolkitTypes.IsOrDerivesFrom(azure, CommunityToolkitTypes.FlociAwsContainerResource)).IsFalse();
-        await Assert.That(CommunityToolkitTypes.IsOrDerivesFrom(aws, "aspire.hosting.applicationmodel.FlociAwsContainerResource")).IsFalse();
-        await Assert.That(CommunityToolkitTypes.IsOrDerivesFrom(aws, "FlociAwsContainerResource")).IsFalse();
+        await Assert.That(TypesKnownByName.IsOrDerivesFrom(aws, TypesKnownByName.FlociAwsContainerResource)).IsTrue();
+        await Assert.That(TypesKnownByName.IsOrDerivesFrom(azure, TypesKnownByName.FlociAwsContainerResource)).IsFalse();
+        await Assert.That(TypesKnownByName.IsOrDerivesFrom(aws, "aspire.hosting.applicationmodel.FlociAwsContainerResource")).IsFalse();
+        await Assert.That(TypesKnownByName.IsOrDerivesFrom(aws, "FlociAwsContainerResource")).IsFalse();
     }
 }

@@ -16,6 +16,8 @@ internal sealed class RuntimeTestConfiguration
         Environment.GetEnvironmentVariable("LOCALSTACK_TEST_RESULTS_DIRECTORY"),
         executionId: Environment.GetEnvironmentVariable("LOCALSTACK_TEST_EXECUTION_ID")));
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _recordedGroups = new(StringComparer.Ordinal);
+
     private RuntimeTestConfiguration(RuntimeTestProfile profile, LocalStackRuntimeImage expectedImage, string outputDirectory, string? executionId)
     {
         Profile = profile;
@@ -69,6 +71,12 @@ internal sealed class RuntimeTestConfiguration
     internal async Task<string> WriteStartedImageReceiptAsync(
         DistributedApplication app, string resourceName, string scenarioGroup, CancellationToken cancellationToken)
     {
+        // The evidence check of a complete run refuses a group that comes twice. Here a run of one class finds it too.
+        if (!_recordedGroups.TryAdd(scenarioGroup, 0))
+        {
+            throw new InvalidOperationException($"Another test recorded the scenario group '{scenarioGroup}'. Give this one its own in common_runtime_tests.json.");
+        }
+
         // Aspire populates the image property from the model in the Starting state. A container ID
         // on the first start proves DCP has reported the container and its spec.
         var update = await app.ResourceNotifications.WaitForResourceAsync(resourceName,

@@ -1,22 +1,7 @@
-using System.Net.Sockets;
-
 namespace Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
 
 internal static class LocalStackEndpointEnvironmentEvaluator
 {
-    internal static EndpointReference AddEndpoint(IResourceWithEndpoints resource, Uri localhost)
-    {
-        var annotation = new EndpointAnnotation(ProtocolType.Tcp, uriScheme: localhost.Scheme, name: "http", targetPort: 4566);
-        resource.Annotations.Add(annotation);
-        annotation.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork,
-            new AllocatedEndpoint(annotation, localhost.Host, localhost.Port, EndpointBindingMode.SingleAddress,
-                targetPortExpression: null, networkId: KnownNetworkIdentifiers.LocalhostNetwork));
-        annotation.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.DefaultAspireContainerNetwork,
-            new AllocatedEndpoint(annotation, "localstack-test", 4566, EndpointBindingMode.SingleAddress,
-                targetPortExpression: null, networkId: KnownNetworkIdentifiers.DefaultAspireContainerNetwork));
-        return new EndpointReference(resource, "http");
-    }
-
     internal static async Task<IReadOnlyDictionary<string, string>> EvaluateAsync(
         IResource resource, DistributedApplicationExecutionContext executionContext, IResource consumer,
         NetworkIdentifier networkIdentifier, CancellationToken cancellationToken = default)

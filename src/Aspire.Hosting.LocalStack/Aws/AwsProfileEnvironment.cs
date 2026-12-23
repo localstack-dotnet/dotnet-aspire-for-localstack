@@ -7,9 +7,6 @@ namespace Aspire.Hosting.LocalStack.Aws;
 /// </summary>
 internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheritedNames, bool? ignoresNativeKeyCase = null)
 {
-    /// <summary>The base of every app that Aspire's JavaScript integration adds. This package does not reference that integration.</summary>
-    internal const string JavaScriptAppResource = "Aspire.Hosting.JavaScript.JavaScriptAppResource";
-
     internal static AwsProfileEnvironment Process { get; } = new(static () => Environment.GetEnvironmentVariables().Keys.Cast<string>());
 
     /// <summary>Whether native environment variable names are case-insensitive, as on Windows.</summary>
@@ -75,7 +72,7 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
     /// profile or a <c>.env</c> file, which gives way to a variable that exists, also to an empty one.
     /// </summary>
     private static bool ReadsEmptyProfileAsNone(IResource? resource) => resource is IDotnetProgramResource
-        || (resource is not null && CommunityToolkitTypes.IsOrDerivesFrom(resource, JavaScriptAppResource));
+        || (resource is not null && TypesKnownByName.IsOrDerivesFrom(resource, TypesKnownByName.JavaScriptAppResource));
 
     private bool IsNativeProfileKey(string key) =>
         string.Equals(key, AwsSdkSettings.Profile, IgnoresNativeKeyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);

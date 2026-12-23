@@ -300,7 +300,7 @@ The composition guard rejects an enabled LocalStack resource alongside
 package does not reference the toolkit. It does not match the shared base, so
 the toolkit's Azure and GCP emulators stay allowed. The error names both
 resources and asks for one AWS emulator.
-[`CommunityToolkitTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/CommunityToolkitTypesTests.cs)
+[`TypesKnownByNameTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/TypesKnownByNameTests.cs)
 pins the full name, the assembly and the hierarchy against the toolkit package,
 which only the unit test project references. Run it when updating that pin in
 `Directory.Packages.props`. The bridge is tracked under

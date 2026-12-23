@@ -441,13 +441,18 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
   [Upstream Watch](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1).
 - **S3 addressing.** An emulator endpoint has no per-bucket host names. Set
   `ForcePathStyle = true` on S3 clients.
+- **Libraries with an S3 client of their own.** They may not read `AWS_ENDPOINT_URL`. `pyarrow` 26 takes the emulator's
+  keys and still sends its S3 requests to real AWS. Give such a library the address in code, for example
+  `S3FileSystem(endpoint_override=os.environ.get("AWS_ENDPOINT_URL"))`.
 - **Profiles.** A .NET project and an app that is added with Aspire's JavaScript
   methods, such as `AddNodeApp`, always get an empty `AWS_PROFILE`. It also blocks
-  a profile that the program brings itself, from a launch profile or a `.env` file.
+  a profile that the program brings itself, from a launch profile or from a `.env` file
+  whose loader keeps existing variables, as `dotenv` and Next.js do.
   For every other program the package removes an `AWS_PROFILE` that is set in the model,
-  unless its value is empty. When the AppHost's own
+  unless its value is the literal `""`. When the AppHost's own
   environment has one, the program would inherit it, so the package writes an
-  empty value over it. It always writes an empty `AWS__Profile`, and it empties any present spelling
+  empty value over it.
+  It always writes an empty `AWS__Profile`, and it empties any present spelling
   of `AWS:Profile` or the legacy `AWS:AWSProfileName`, regardless of case or
   whether it uses `:` or `__`. It leaves `AWS_DEFAULT_PROFILE`, `ProfilesLocation` and
   `AWSProfilesLocation` unchanged.
@@ -473,9 +478,10 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
 
 ### Python or the AWS CLI stops with "The config profile () could not be found"
 
-This happens when `AWS_PROFILE` is set in the shell that starts the AppHost, and the AppHost starts a Python program that
-uses `boto3`, or the AWS CLI, on your machine. The package writes an empty `AWS_PROFILE` over the inherited one, so that
-no program takes your real keys, and these two look for a profile with that empty name.
+This happens when `AWS_PROFILE` is set in the shell that starts the AppHost, and the AppHost starts the AWS CLI or a
+Python program that uses `boto3` on your machine, also with `AddPythonApp` or `AddUvicornApp`. The package writes an empty
+`AWS_PROFILE` over the inherited one, so that no program takes your real keys, and these two look for a profile with that
+empty name. The program stops instead of using a real identity.
 
 Start the AppHost without the variable:
 
@@ -486,15 +492,38 @@ env -u AWS_PROFILE aspire run
 In PowerShell, run `Remove-Item Env:AWS_PROFILE` first. The variable can also come from the `launchSettings.json` of the
 AppHost; remove it there. Programs in containers are not affected, because they do not inherit the shell.
 
+The message also appears, even without `AWS_PROFILE` in the shell, when a .NET project or an app that is added with Aspire's
+JavaScript methods itself starts the AWS CLI or a Python program. These apps always have the empty value and pass it on.
+Give the program that they start its own environment without `AWS_PROFILE`:
+
+```csharp
+using System.Diagnostics;
+
+var start = new ProcessStartInfo("aws", "sqs list-queues");
+start.Environment.Remove("AWS_PROFILE");
+using var process = Process.Start(start);
+```
+
+In Node, pass `spawn` an `env` without it.
+
 ### A JavaScript program that is started with AddExecutable reads a profile from its .env file
 
 The JavaScript SDK prefers a selected profile to the keys in the environment. A program that is started with
 `AddExecutable("web", "node", ...)` and has `AWS_PROFILE` in its own `.env` file therefore takes the keys of that profile.
-Add the app with Aspire's JavaScript methods, or set an empty value on the resource, which wins over the file:
+Add the app with Aspire's JavaScript methods, or set an empty value on the resource:
 
 ```csharp
 builder.AddExecutable("web", "node", "../web", "server.js").WithEnvironment("AWS_PROFILE", "");
 ```
+
+- Write the value as the literal `""`. The package removes a parameter, also an empty one.
+- Set it after `WithReference(awsConfig)`, if the resource has one. The later call decides.
+- Both ways out work for loaders that keep existing variables, as `dotenv` and Next.js do. A loader that overwrites them, such
+  as `env-cmd`, still selects the profile. Remove `AWS_PROFILE` from the file then.
+
+A Python program does the same when it gives `boto3` the name of the profile itself, as in
+`boto3.Session(profile_name=os.environ.get("AWS_PROFILE"))`. An empty value stops it with the message of the section above, so
+remove `AWS_PROFILE` from its `.env` file.
 
 ### What the guarantee covers
 

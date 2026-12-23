@@ -2,8 +2,8 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
 /// <summary>
 /// Gives the test process, and so the in-process AppHost and every host process it starts, a competing synthetic
-/// AWS identity: environment keys, a session token, a selected profile and a credentials file with that profile and a
-/// default one. Disposing restores the previous environment. Use it only under the <c>ambient-identity</c> constraint
+/// AWS identity: environment keys, a session token, a selected profile with its own keys, region and endpoint, and a
+/// default profile. Disposing restores the previous environment. Use it only under the <c>ambient-identity</c> constraint
 /// and only in scenarios without AWS provisioning: the AWS integration validates a visible profile against real STS.
 /// </summary>
 internal sealed class AmbientIdentity : IDisposable
@@ -32,7 +32,8 @@ internal sealed class AmbientIdentity : IDisposable
             aws_access_key_id = {ProfileAccessKeyId}
             aws_secret_access_key = synthetic-marker-secret
             """, cancellationToken);
-        await File.WriteAllTextAsync(config, string.Empty, cancellationToken);
+        string[] profile = [$"[profile {ProfileName}]", "region = ap-south-1", "endpoint_url = http://127.0.0.1:1"];
+        await File.WriteAllLinesAsync(config, profile, cancellationToken);
         ambient.Set("AWS_PROFILE", ProfileName);
         ambient.Set("AWS_ACCESS_KEY_ID", AccessKeyId);
         ambient.Set("AWS_SECRET_ACCESS_KEY", "synthetic-ambient-secret");

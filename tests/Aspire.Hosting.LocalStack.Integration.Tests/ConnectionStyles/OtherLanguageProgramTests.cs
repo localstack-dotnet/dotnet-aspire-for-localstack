@@ -47,6 +47,26 @@ public sealed class OtherLanguageProgramTests
 
     [Test]
     [Timeout(300_000)]
+    [Arguments(ProbeScenario.LocalStackName)]
+    [Arguments(ProbeScenario.FlociName)]
+    public async Task Python_App_Uses_The_Emulator_Beside_Unselected_Profiles(string emulatorName, CancellationToken cancellationToken)
+    {
+        using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
+        Environment.SetEnvironmentVariable("AWS_PROFILE", null);
+        await RunAsync(emulatorName, AddPythonApp, ["from-python-app"], cancellationToken, scenarioGroup: "python-app");
+    }
+
+    [Test]
+    [Timeout(300_000)]
+    public async Task Python_App_Stops_When_The_Shell_Selects_A_Profile(CancellationToken cancellationToken)
+    {
+        // An app that kept the profile could take its keys by name, or hand it to a program of another language.
+        using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
+        await RunAsync(ProbeScenario.FlociName, AddPythonApp, [], cancellationToken, expectedError: "The config profile () could not be found");
+    }
+
+    [Test]
+    [Timeout(300_000)]
     public async Task JavaScript_Takes_No_Keys_From_A_Profile_In_The_Shell(CancellationToken cancellationToken)
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
@@ -78,18 +98,15 @@ public sealed class OtherLanguageProgramTests
             var app = builder.AddNodeApp("node-app", directory, "create-queue.mjs")
                 .WithNpm(installCommand: "ci", installArgs: ["--ignore-scripts", "--no-audit", "--no-fund"])
                 .WithArgs("from-node-app", "test").WaitFor(emulator);
-            foreach (var program in builder.Resources.OfType<ExecutableResource>().ToArray())
-            {
-                builder.CreateResourceBuilder(program).WithEnvironment("LOCALSTACK_AUTH_TOKEN", string.Empty);
-            }
-
+            KeepActivationTokenAway(builder);
             return [app.Resource];
         }, ["from-node-app"], cancellationToken, envFile: $"AWS_PROFILE={AmbientIdentity.ProfileName}");
     }
 
     private static async Task RunAsync(string emulatorName,
         Func<IDistributedApplicationBuilder, IResourceBuilder<ContainerResource>, string, IReadOnlyList<ExecutableResource>> addPrograms,
-        string[] expectedQueues, CancellationToken cancellationToken, string? envFile = null)
+        string[] expectedQueues, CancellationToken cancellationToken, string? envFile = null, string? expectedError = null,
+        string scenarioGroup = "other-languages")
     {
         var directory = Directory.CreateTempSubdirectory("other-language-");
         try
@@ -103,12 +120,18 @@ public sealed class OtherLanguageProgramTests
             await using var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
             var programs = addPrograms(builder, runtime.AddEmulator(builder, emulatorName, emulatorName, Region), directory.FullName);
             await using var app = await builder.BuildAsync(cancellationToken);
-            await ProbeScenario.StartAndRecordImageAsync(app, "other-languages", cancellationToken);
+            await ProbeScenario.StartAndRecordImageAsync(app, scenarioGroup, cancellationToken);
 
             foreach (var program in programs)
             {
                 var ended = await app.ResourceNotifications.WaitForResourceAsync(program.Name,
                     static update => KnownResourceStates.TerminalStates.Contains(update.Snapshot.State?.Text, StringComparer.Ordinal), cancellationToken);
+                if (expectedError is not null)
+                {
+                    await AssertStoppedAsync(app, program, ended.Snapshot.ExitCode, expectedError, cancellationToken);
+                    continue;
+                }
+
                 await Assert.That(ended.Snapshot.ExitCode).IsEqualTo(0).Because(program.Name == Download
                     ? "the packages of the test program have to be downloaded first. Python with pip or npm is missing on this machine, or the network or the package index does not answer. This is not the package under test"
                     : $"'{program.Name}' has to succeed, and its state is {ended.Snapshot.State?.Text}");
@@ -126,10 +149,38 @@ public sealed class OtherLanguageProgramTests
         }
     }
 
+    private static async Task AssertStoppedAsync(
+        DistributedApplication app, ExecutableResource program, int? exitCode, string expectedError, CancellationToken cancellationToken)
+    {
+        await Assert.That(exitCode).IsNotNull().And.IsNotEqualTo(0);
+        var log = app.Services.GetRequiredService<ResourceLoggerService>().GetAllAsync(program);
+        await Assert.That(await log.AnyAsync(batch => batch.Any(line => line.Content.Contains(expectedError, StringComparison.Ordinal)), cancellationToken))
+            .IsTrue().Because($"'{program.Name}' has to stop with \"{expectedError}\"");
+    }
+
+    /// <summary>Aspire creates the virtual environment and installs requirements.txt itself.</summary>
+    private static IReadOnlyList<ExecutableResource> AddPythonApp(
+        IDistributedApplicationBuilder builder, IResourceBuilder<ContainerResource> emulator, string directory)
+    {
+        CopyFiles(FixturePath("OtherLanguageFixturePath", "python-sdk"), directory);
+        var app = builder.AddPythonApp("python-app", directory, "create_queue.py").WithArgs("from-python-app", "test").WaitFor(emulator);
+        KeepActivationTokenAway(builder);
+        return [app.Resource];
+    }
+
     /// <summary>A program that runs once. It uses packages of third parties, so it does not inherit the activation token.</summary>
     private static IResourceBuilder<ExecutableResource> AddProgram(
         IDistributedApplicationBuilder builder, string name, string command, string directory, params string[] arguments) =>
         builder.AddExecutable(name, command, directory, arguments).WithEnvironment("LOCALSTACK_AUTH_TOKEN", string.Empty);
+
+    /// <summary>The same for the programs that Aspire adds itself, such as an installer.</summary>
+    private static void KeepActivationTokenAway(IDistributedApplicationBuilder builder)
+    {
+        foreach (var program in builder.Resources.OfType<ExecutableResource>().ToArray())
+        {
+            builder.CreateResourceBuilder(program).WithEnvironment("LOCALSTACK_AUTH_TOKEN", string.Empty);
+        }
+    }
 
     private static string FixturePath(string metadataKey, string folder = "") =>
         Path.Combine(typeof(OtherLanguageProgramTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()

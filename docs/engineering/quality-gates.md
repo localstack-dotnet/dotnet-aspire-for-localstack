@@ -82,7 +82,7 @@ dotnet tools/localstack-tool.cs -- run-unit artifacts/gate/unit
 
 Then run the container suites that [the diff needs](#choose-checks-for-the-diff). They need Docker, the
 [CDK tooling](../../.github/CONTRIBUTING.md#cdk-tooling-and-bootstrap-template), and for the programs in other languages
-`python3` with `pip`, the AWS CLI, Node.js with `npm`, and access to PyPI and the npm registry:
+`python3` with `pip` and `venv` (`python3-venv` on Debian and Ubuntu), the AWS CLI, Node.js with `npm`, and access to PyPI and the npm registry:
 
 ```sh
 dotnet tools/localstack-tool.cs -- run-azure-floci artifacts/gate/azure-floci
@@ -327,7 +327,9 @@ authenticated runtime pair provide different evidence.
   [repository-owned pins](../../src/Aspire.Hosting.LocalStack/LocalStack/LocalStackContainerImageTags.cs).
   Runnable scenarios check the image reference in a DCP-backed resource snapshot
   with a container ID. The composition-rejection scenario records the declared
-  image because Aspire must reject it before preparing a container.
+  image because Aspire must reject it before preparing a container. Each scenario on LocalStack records its image
+  under a group of its own; a second use of a name fails in the test itself. Whether `common_runtime_tests.json` lists
+  exactly the recorded groups is checked only by a complete run, `run-runtime`.
 - Validate clean current and legacy runs for each evaluated target framework at the same
   revision and configuration. Use fresh output directories. Inspect executed totals,
   shared case identities, image receipts, and the validator result. Skips, missing
