@@ -223,7 +223,7 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
   build switches, generated-code file names and headers, and `.editorconfig` severities and rule options. It also lists an
   `.editorconfig` section that is declared twice or matches no file, and a rule that one file suppresses twice.
 - **Comment residue.** A comment carries no plan, task, question, or finding code and no document path. A link
-  to upstream source is allowed. A new test name carries no such code; `test-name-codes.txt` lists the old ones.
+  to upstream source is allowed. A test name carries no such code.
 - **Feature table.** Each row of the [feature table](../feature-table.md) has a valid state for every backend,
   each note is defined and used, a `Proven` backend names its proof, and each named test exists.
 - **Switched-off tests.** No test and no row carries `[Skip]`, `[Explicit]`, or `Skip = "..."`, and no method under

@@ -21,13 +21,13 @@ public class FlociAzureProvisioningTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var ct = timeout.Token;
 
-        var flociName = $"floci-az8-{Guid.NewGuid():N}"[..16];
+        var flociName = $"floci-task-{Guid.NewGuid():N}"[..16];
         var workloadProjectPath = typeof(FlociAzureProvisioningTests).Assembly
             .GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(static attr => string.Equals(attr.Key, "WorkloadProjectPath", StringComparison.Ordinal))
             .Value!;
         var workloadDir = AzureDockerProcess.LocateWorkloadOutputDirectory();
-        var expectedHostHash = ComputeExpectedPayloadHash("az8-host-seed");
+        var expectedHostHash = ComputeExpectedPayloadHash("both-host-seed");
 
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Azure_Integration_AppHost>(
             new DistributedApplicationTestingBuilderOptions { EnableDashboard = false },
@@ -38,7 +38,7 @@ public class FlociAzureProvisioningTests
         builder.Services.AddLogging(logging => logging.AddProvider(new CapturingLoggerProvider(containerLogs)));
 
         var floci = builder.AddFlociForAzure(flociName);
-        var storage = builder.AddAzureStorage("storage-az8");
+        var storage = builder.AddAzureStorage("storage");
         var blobs = storage.AddBlobs("blobs");
 
         // Control: an earlier completed task with a stale output must not release the workloads before provisioning starts.
@@ -48,7 +48,7 @@ public class FlociAzureProvisioningTests
         storage.Resource.ProvisioningTaskCompletionSource = earlierTcs;
 
         var hostWorkload = builder.AddDotnetProject("host-workload", workloadProjectPath, static options => options.ExcludeLaunchProfile = true)
-            .WithArgs("--container", "az8-box", "--write-blob", "from-host.bin", "--payload-seed", "az8-host-seed")
+            .WithArgs("--container", "both-box", "--write-blob", "from-host.bin", "--payload-seed", "both-host-seed")
             .WithEnvironment("AZURE_CLIENT_SECRET", "competing-dcp-host-secret")
             .WithReference(blobs);
 
@@ -56,8 +56,8 @@ public class FlociAzureProvisioningTests
             .WithBindMount(workloadDir, "/app", isReadOnly: true)
             .WithArgs(
                 "dotnet", "/app/Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll",
-                "--container", "az8-box", "--write-blob", "from-container.bin",
-                "--payload-seed", "az8-container-seed", "--cross-read-blob", "from-host.bin")
+                "--container", "both-box", "--write-blob", "from-container.bin",
+                "--payload-seed", "both-container-seed", "--cross-read-blob", "from-host.bin")
             .WithReference(blobs)
             .WaitForCompletion(hostWorkload);
 
@@ -85,7 +85,7 @@ public class FlociAzureProvisioningTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var ct = timeout.Token;
         var previousExitCode = Environment.ExitCode;
-        var tempDir = Directory.CreateTempSubdirectory("floci-az9-live-");
+        var tempDir = Directory.CreateTempSubdirectory("floci-az-rejected-");
 
         try
         {
@@ -135,11 +135,16 @@ public class FlociAzureProvisioningTests
         await Assert.That(summaryDoc.RootElement.GetProperty("crossReadLength").GetInt32()).IsEqualTo(4102);
         await Assert.That(summaryDoc.RootElement.GetProperty("crossReadHash").GetString()).IsEqualTo(expectedHostHash);
 
-        var healthService = services.GetRequiredService<HealthCheckService>();
-        var healthReport = await healthService.CheckHealthAsync(
-            reg => string.Equals(reg.Name, $"{blobs.Name}_check", StringComparison.Ordinal),
-            ct);
-        await Assert.That(healthReport.Status).IsEqualTo(HealthStatus.Healthy);
+        await Assert.That(await CheckHealthAsync(services, blobs, ct)).IsEqualTo(HealthStatus.Healthy);
+    }
+
+    /// <summary>Runs the health check that the package puts in the place of Aspire's own.</summary>
+    private static async Task<HealthStatus> CheckHealthAsync(IServiceProvider services, AzureBlobStorageResource blobs, CancellationToken ct)
+    {
+        var report = await services.GetRequiredService<HealthCheckService>().CheckHealthAsync(
+            registration => string.Equals(registration.Name, $"{blobs.Name}_check", StringComparison.Ordinal), ct);
+        await Assert.That(report.Entries).HasSingleItem();
+        return report.Status;
     }
 
     private static async Task<string> RunLateRejectionScenarioAsync(string invalidBicepPath, CancellationToken ct)
@@ -215,19 +220,20 @@ public class FlociAzureProvisioningTests
         await Assert.That(storageFresh.Resource.Outputs["blobEndpoint"]?.ToString())
             .IsEqualTo($"https://127.0.0.1:{secondRunPort}/{secondRunAccountName}");
 
-        var healthService = freshApp.Services.GetRequiredService<HealthCheckService>();
-        var healthReport = await healthService.CheckHealthAsync(
-            reg => string.Equals(reg.Name, $"{blobsFresh.Resource.Name}_check", StringComparison.Ordinal),
-            ct);
-        await Assert.That(healthReport.Status).IsEqualTo(HealthStatus.Healthy);
+        await Assert.That(await CheckHealthAsync(freshApp.Services, blobsFresh.Resource, ct)).IsEqualTo(HealthStatus.Healthy);
+
+        var commands = freshApp.Services.GetRequiredService<ResourceCommandService>();
+        var stop = await commands.ExecuteCommandAsync(floci2.Resource, KnownResourceCommands.StopCommand, ct);
+        await Assert.That(stop.Success).IsTrue();
+        await Assert.That(await CheckHealthAsync(freshApp.Services, blobsFresh.Resource, ct)).IsEqualTo(HealthStatus.Unhealthy);
 
         // A restarted Floci container keeps its port but presents a new CA.
-        var commands = freshApp.Services.GetRequiredService<ResourceCommandService>();
-        var restart = await commands.ExecuteCommandAsync(floci2.Resource, KnownResourceCommands.RestartCommand, ct);
-        await Assert.That(restart.Success).IsTrue();
+        var start = await commands.ExecuteCommandAsync(floci2.Resource, KnownResourceCommands.StartCommand, ct);
+        await Assert.That(start.Success).IsTrue();
         await freshApp.ResourceNotifications.WaitForResourceHealthyAsync(floci2.Resource.Name, ct);
         var redeployment = await commands.ExecuteCommandAsync(storageFresh.Resource, "reprovision", ct);
         await Assert.That(redeployment.Success).IsTrue();
+        await Assert.That(await CheckHealthAsync(freshApp.Services, blobsFresh.Resource, ct)).IsEqualTo(HealthStatus.Healthy);
     }
 
     private static async Task AssertWorkloadFinishedCleanlyAsync(

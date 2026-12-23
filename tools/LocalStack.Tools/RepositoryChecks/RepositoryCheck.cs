@@ -22,7 +22,7 @@ internal static class RepositoryCheck
             .. FileSizeCheck.Find(files, List("file-size.txt")),
             .. TestInfrastructureCheck.Find(files, inventory, List("test-infrastructure.txt")),
             .. SuppressionLedgerCheck.Find(files, List("suppressions.txt")),
-            .. CommentResidueCheck.Find(files, inventory, List("test-name-codes.txt")),
+            .. CommentResidueCheck.Find(files, inventory),
             .. FeatureTableCheck.Find(Single(files, FeatureTableCheck.Path), inventory),
             .. SwitchedOffTestsCheck.Find(inventory),
             .. PublishedTestsCheck.Find(release, inventory, publishedTests),

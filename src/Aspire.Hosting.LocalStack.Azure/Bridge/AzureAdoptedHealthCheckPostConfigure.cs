@@ -38,11 +38,20 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
                 continue;
             }
 
-            var capturedResource = resource;
-            AzureHealthCheckIsolation.ReplaceRegistration(
-                options,
-                expectedCheckKey,
-                _ => emulator.CreateAdoptedStorageChildHealthCheck(capturedResource));
+            var existing = options.Registrations.FirstOrDefault(
+                registration => string.Equals(registration.Name, expectedCheckKey, StringComparison.Ordinal));
+            if (existing is null)
+            {
+                continue;
+            }
+
+            options.Registrations.Remove(existing);
+            options.Registrations.Add(new HealthCheckRegistration(
+                existing.Name,
+                _ => emulator.CreateAdoptedStorageChildHealthCheck(resource),
+                existing.FailureStatus,
+                existing.Tags,
+                existing.Timeout));
         }
     }
 

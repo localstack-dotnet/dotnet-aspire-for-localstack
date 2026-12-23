@@ -26,8 +26,8 @@ public class LocalStackAzureDiagnosticProbeTests
         var networkName = $"ls-az-net-{Guid.NewGuid():N}";
         string? firstContainerId = null;
         string? secondContainerId = null;
-        var accountName1 = $"lsaza10a{Guid.NewGuid():N}"[..16];
-        var accountName2 = $"lsaza10b{Guid.NewGuid():N}"[..16];
+        var accountName1 = $"lsazone{Guid.NewGuid():N}"[..16];
+        var accountName2 = $"lsaztwo{Guid.NewGuid():N}"[..16];
 
         try
         {
@@ -45,26 +45,18 @@ public class LocalStackAzureDiagnosticProbeTests
             await WaitForLocalStackHealthAsync(port1, ct);
 
             var advertisedBlob = await ProvisionStorageAccountAsync(port1, accountName1, ct);
-            var hostEndpoint = AzureEndpointTranslator.TranslateForLocalStack(
-                advertisedBlob, accountName1, "localstack-azure", port1, AzureEndpointView.Host);
-            var containerEndpoint = AzureEndpointTranslator.TranslateForLocalStack(
-                advertisedBlob, accountName1, "localstack-azure", port1, AzureEndpointView.Container, containerAliasRegistered: true);
-
-            await Assert.That(hostEndpoint.LogicalUri).IsEqualTo(new Uri($"https://{blobHost}:{port1}/"));
-            await Assert.That(hostEndpoint.IsLocallyConfinedWithoutPublicDns).IsFalse();
-            await Assert.That(containerEndpoint.IsLocallyConfinedWithoutPublicDns).IsTrue();
+            var hostEndpoint = AzureEndpointTranslator.TranslateForLocalStack(advertisedBlob, accountName1, port1);
+            await Assert.That(hostEndpoint).IsEqualTo(new Uri($"https://{blobHost}:{port1}/"));
 
             var token = await AcquireLocalOAuthTokenAsync(port1, ct);
-            await VerifyDiagnosticHostBlobAndGapControlsAsync(port1, accountName1, blobHost, hostEndpoint.LogicalUri, token, ct);
+            await VerifyDiagnosticHostBlobAndGapControlsAsync(port1, accountName1, blobHost, hostEndpoint, token, ct);
             await VerifyIsolatedContainerAliasReachabilityAsync(networkName, blobHost, port1, ct);
 
             var port2 = ReserveDistinctPort(port1);
             secondContainerId = await StartLocalStackAzureContainerAsync(port2, ct);
             await WaitForLocalStackHealthAsync(port2, ct);
             var advertisedBlob2 = await ProvisionStorageAccountAsync(port2, accountName2, ct);
-            var hostEndpoint2 = AzureEndpointTranslator.TranslateForLocalStack(
-                advertisedBlob2, accountName2, "localstack-azure-two", port2, AzureEndpointView.Host);
-            await Assert.That(hostEndpoint2.LogicalUri.Port).IsEqualTo(port2);
+            await Assert.That(AzureEndpointTranslator.TranslateForLocalStack(advertisedBlob2, accountName2, port2).Port).IsEqualTo(port2);
         }
         finally
         {
@@ -192,7 +184,7 @@ public class LocalStackAzureDiagnosticProbeTests
                 "-v", "/var/run/docker.sock:/var/run/docker.sock",
                 "-e", LocalStackAzureConfigurationKeys.AuthToken,
                 "-e", $"{LocalStackAzureConfigurationKeys.LocalStackHost}=localhost.localstack.cloud:{port}",
-                "-e", $"{LocalStackAzureConfigurationKeys.GatewayListen}=0.0.0.0:4566,0.0.0.0:{port}",
+                "-e", $"GATEWAY_LISTEN=0.0.0.0:4566,0.0.0.0:{port}",
                 image,
             ],
             cancellationToken: cancellationToken).ConfigureAwait(false);

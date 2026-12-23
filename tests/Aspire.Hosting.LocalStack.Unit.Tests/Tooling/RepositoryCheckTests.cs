@@ -85,7 +85,7 @@ public sealed class RepositoryCheckTests
     [Arguments("a.js", "const a = '// Q1';\n// Q44", 2, "Q44")]
     public async Task A_Plan_Code_Or_Document_Path_In_A_Comment_Is_Reported(string path, string text, int line, string code)
     {
-        var findings = CommentResidueCheck.Find([new RepositoryFile(path, text)], Inventory(TestClass), new CommittedList("names", ""));
+        var findings = CommentResidueCheck.Find([new RepositoryFile(path, text)], Inventory(TestClass));
 
         await Assert.That(findings.Single().ToString()).StartsWith($"{path}:{line}: Comment residue: '{code}'");
     }
@@ -96,21 +96,20 @@ public sealed class RepositoryCheckTests
     [Arguments("// RFC 3986 §3.2 in zone use1-az1, X11 forwarding, x2 speed")]
     public async Task Strings_And_Upstream_Links_Are_No_Residue(string text)
     {
-        await Assert.That(CommentResidueCheck.Find([new RepositoryFile("src/A.cs", text)], Inventory(TestClass), new CommittedList("names", ""))).IsEmpty();
+        await Assert.That(CommentResidueCheck.Find([new RepositoryFile("src/A.cs", text)], Inventory(TestClass))).IsEmpty();
     }
 
     [Test]
     [Arguments("Rejects_Q44_Input")]
     [Arguments("Rejects_Input_AZ9")]
     [Arguments("Task3_Works")]
-    public async Task A_Plan_Code_In_A_Test_Name_Is_Reported_Unless_Listed(string name)
+    public async Task A_Plan_Code_In_A_Test_Name_Is_Reported(string name)
     {
         var inventory = Inventory($"public class ATests {{\n[Test] public void {name}() {{ }} }}");
 
-        var finding = CommentResidueCheck.Find([], inventory, new CommittedList("names", "")).Single();
+        var finding = CommentResidueCheck.Find([], inventory).Single();
 
         await Assert.That(finding.ToString()).StartsWith($"tests/ATests.cs:2: Comment residue: the test name ATests.{name} ");
-        await Assert.That(CommentResidueCheck.Find([], inventory, new CommittedList("names", $"ATests.{name}"))).IsEmpty();
     }
 
     [Test]

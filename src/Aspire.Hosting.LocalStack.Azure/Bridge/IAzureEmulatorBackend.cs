@@ -10,8 +10,6 @@ internal interface IAzureEmulatorBackend : IResource
 {
     public bool IsEnabled { get; }
 
-    public EndpointReference ArmEndpoint { get; }
-
     public string BackendDisplayName { get; }
 
     public string EnabledConfigurationKey { get; }
@@ -32,10 +30,8 @@ internal interface IAzureEmulatorBackend : IResource
 
     public HttpMessageHandler CreateLocalArmTransportHandler();
 
-    public AzureResolvedEndpoint TranslateAdvertisedStorageEndpoint(
-        string advertisedEndpoint,
-        string expectedAccountName,
-        AzureEndpointView view);
+    /// <summary>Gives the address of the emulator for the storage address that ARM advertised, as the host sees it.</summary>
+    public Uri TranslateAdvertisedStorageEndpoint(string advertisedEndpoint, string expectedAccountName);
 
     public IHealthCheck CreateAdoptedStorageChildHealthCheck(IResource childResource);
 }

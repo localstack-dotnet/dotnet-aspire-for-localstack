@@ -189,7 +189,7 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
                 innerHandler,
                 expectedEndpoint,
                 emulator.BackendDisplayName,
-                (advertised, account) => emulator.TranslateAdvertisedStorageEndpoint(advertised, account, AzureEndpointView.Host));
+                emulator.TranslateAdvertisedStorageEndpoint);
             innerHandler = null;
 
             var client = new HttpClient(validatingHandler, disposeHandler: true);

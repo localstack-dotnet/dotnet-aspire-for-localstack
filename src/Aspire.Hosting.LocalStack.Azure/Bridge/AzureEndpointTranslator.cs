@@ -24,30 +24,19 @@ internal static class AzureEndpointTranslator
         (".dfs.core.azure.localhost.localstack.cloud", "dfs"),
     ];
 
-    internal static AzureResolvedEndpoint TranslateForFloci(
-        string advertisedEndpoint,
-        string expectedAccountName,
-        string emulatorResourceName,
-        int allocatedHostPort,
-        int containerPort,
-        AzureEndpointView view,
-        bool useHttps = true)
+    internal static Uri TranslateForFloci(string advertisedEndpoint, string expectedAccountName, int allocatedHostPort)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(advertisedEndpoint);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedAccountName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(emulatorResourceName);
 
         var uri = ParseAndValidateBaseUri(advertisedEndpoint, "Floci Azure");
         var (account, serviceKind) = ParseStorageAuthority(uri.Host, FlociStorageSuffixes, expectedAccountName, "Floci Azure");
         ValidateEmptyOrRootPath(uri, "Floci Azure");
 
-        var scheme = useHttps ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
-        var peerHost = view == AzureEndpointView.Host ? "127.0.0.1" : emulatorResourceName;
-        var peerPort = view == AzureEndpointView.Host ? allocatedHostPort : containerPort;
-        if (peerPort is <= 0 or > 65535)
+        if (allocatedHostPort is <= 0 or > 65535)
         {
             throw new DistributedApplicationException(
-                $"Floci Azure endpoint translation requires a valid allocated port for '{expectedAccountName}', got {peerPort}.");
+                $"Floci Azure endpoint translation requires a valid allocated port for '{expectedAccountName}', got {allocatedHostPort}.");
         }
 
         var pathSegment = serviceKind switch
@@ -58,31 +47,13 @@ internal static class AzureEndpointTranslator
             _ => throw new DistributedApplicationException($"Unsupported Azure Storage service kind '{serviceKind}'."),
         };
 
-        var logicalUri = new Uri(string.Create(CultureInfo.InvariantCulture, $"{scheme}://{peerHost}:{peerPort}/{pathSegment}"));
-        var hostHeader = string.Create(CultureInfo.InvariantCulture, $"{peerHost}:{peerPort}");
-        return new AzureResolvedEndpoint(
-            LogicalUri: logicalUri,
-            ExpectedHostHeader: hostHeader,
-            TlsServerName: peerHost,
-            ActualPeerHost: peerHost,
-            ActualPeerPort: peerPort,
-            AccountName: account,
-            ServiceKind: serviceKind,
-            RequiresCustomCaTrust: useHttps,
-            IsLocallyConfinedWithoutPublicDns: true);
+        return new Uri(string.Create(CultureInfo.InvariantCulture, $"https://127.0.0.1:{allocatedHostPort}/{pathSegment}"));
     }
 
-    internal static AzureResolvedEndpoint TranslateForLocalStack(
-        string advertisedEndpoint,
-        string expectedAccountName,
-        string emulatorResourceName,
-        int expectedPort,
-        AzureEndpointView view,
-        bool containerAliasRegistered = false)
+    internal static Uri TranslateForLocalStack(string advertisedEndpoint, string expectedAccountName, int expectedPort)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(advertisedEndpoint);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedAccountName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(emulatorResourceName);
 
         var uri = ParseAndValidateBaseUri(advertisedEndpoint, "LocalStack Azure");
         if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
@@ -91,7 +62,7 @@ internal static class AzureEndpointTranslator
                 $"LocalStack Azure rejected non-HTTPS endpoint '{advertisedEndpoint}' for storage account '{expectedAccountName}'.");
         }
 
-        var (account, serviceKind) = ParseStorageAuthority(uri.Host, LocalStackStorageSuffixes, expectedAccountName, "LocalStack Azure");
+        ParseStorageAuthority(uri.Host, LocalStackStorageSuffixes, expectedAccountName, "LocalStack Azure");
         ValidateEmptyOrRootPath(uri, "LocalStack Azure");
 
         if (expectedPort is <= 0 or > 65535 || uri.Port != expectedPort)
@@ -100,20 +71,7 @@ internal static class AzureEndpointTranslator
                 $"LocalStack Azure advertised port {uri.Port} for '{expectedAccountName}', which does not match expected local port {expectedPort}.");
         }
 
-        var peerHost = view == AzureEndpointView.Host ? "127.0.0.1" : emulatorResourceName;
-        var hostHeader = string.Create(CultureInfo.InvariantCulture, $"{uri.Host}:{uri.Port}");
-        var confinedWithoutPublicDns = view == AzureEndpointView.Container && containerAliasRegistered;
-
-        return new AzureResolvedEndpoint(
-            LogicalUri: uri,
-            ExpectedHostHeader: hostHeader,
-            TlsServerName: uri.Host,
-            ActualPeerHost: peerHost,
-            ActualPeerPort: uri.Port,
-            AccountName: account,
-            ServiceKind: serviceKind,
-            RequiresCustomCaTrust: false,
-            IsLocallyConfinedWithoutPublicDns: confinedWithoutPublicDns);
+        return uri;
     }
 
     internal static void ValidateRedirectTarget(Uri currentUri, Uri redirectLocation, string backendName)
