@@ -14,9 +14,9 @@
       "baselinedAt": "2026-11-28T16:47:18.0241947+00:00"
     },
     {
-      "hash": "602b86e1f04356e3",
+      "hash": "61f29ca9066a3c47",
       "ruleId": "SW005",
-      "filePath": "playground/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj",
+      "filePath": "playground/aws/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj",
       "lineNumber": 7,
       "codeSnippet": "<NoWarn>$(NoWarn);ASPIRE004</NoWarn>",
       "message": "Adding warnings to NoWarn: ASPIRE004",

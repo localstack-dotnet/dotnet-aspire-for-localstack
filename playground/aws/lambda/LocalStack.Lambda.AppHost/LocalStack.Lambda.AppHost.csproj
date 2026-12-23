@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\src\Aspire.Hosting.LocalStack\Aspire.Hosting.LocalStack.csproj"/>
+    <ProjectReference Include="..\..\..\..\src\Aspire.Hosting.LocalStack\Aspire.Hosting.LocalStack.csproj"/>
 
     <!-- AWS Lambda uses generated Projects metadata and expects the AppHost build to prebuild the functions. -->
     <ProjectReference Include="..\LocalStack.Lambda.Analyzer\LocalStack.Lambda.Analyzer.csproj;

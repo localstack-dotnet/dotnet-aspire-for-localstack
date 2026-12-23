@@ -21,13 +21,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\LocalStack.Playground.ServiceDefaults\LocalStack.Playground.ServiceDefaults.csproj"/>
+    <ProjectReference Include="..\..\..\LocalStack.Playground.ServiceDefaults\LocalStack.Playground.ServiceDefaults.csproj"/>
   </ItemGroup>
 
   <!-- The same slugs and the same QR images as in the Lambda sample. -->
   <ItemGroup>
-    <Compile Include="..\..\lambda\LocalStack.Lambda.UrlShortener\SlugGenerator.cs" Link="Shared\SlugGenerator.cs"/>
-    <Compile Include="..\..\lambda\LocalStack.Lambda.QrCodeGenerator\QrCodeBitmapExtensions.cs" Link="Shared\QrCodeBitmapExtensions.cs"/>
+    <Compile Include="..\..\..\aws\lambda\LocalStack.Lambda.UrlShortener\SlugGenerator.cs" Link="Shared\SlugGenerator.cs"/>
+    <Compile Include="..\..\..\aws\lambda\LocalStack.Lambda.QrCodeGenerator\QrCodeBitmapExtensions.cs" Link="Shared\QrCodeBitmapExtensions.cs"/>
   </ItemGroup>
 
   <ItemGroup>

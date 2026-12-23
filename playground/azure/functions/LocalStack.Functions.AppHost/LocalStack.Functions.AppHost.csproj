@@ -7,16 +7,13 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost"/>
+    <PackageReference Include="Aspire.Hosting.Azure.AppContainers"/>
+    <PackageReference Include="Aspire.Hosting.Azure.Functions"/>
+    <PackageReference Include="Aspire.Hosting.Azure.Storage"/>
     <PackageReference Include="Aspire.Hosting.Dotnet"/>
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\src\Aspire.Hosting.LocalStack\Aspire.Hosting.LocalStack.csproj"/>
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Update="init\ready.d\01-verify-email.sh">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
+    <ProjectReference Include="..\..\..\..\src\Aspire.Hosting.LocalStack.Azure\Aspire.Hosting.LocalStack.Azure.csproj"/>
   </ItemGroup>
 </Project>
