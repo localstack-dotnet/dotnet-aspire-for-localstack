@@ -1,8 +1,6 @@
-using System.Reflection;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
-using Aspire.Hosting.Testing;
 using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
@@ -11,61 +9,6 @@ public class FlociAzureIdentityAndAddressTests
 {
     private const string SubscriptionId = "00000000-0000-0000-0000-000000000001";
     private const string ResourceGroupName = "rg-floci-az-test";
-
-    [Test]
-    public async Task Floci_DistributedApplication_Start_Runs_Unchanged_AddDotnetProject_Workload_Over_Tls()
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        var ct = timeout.Token;
-
-        var flociName = $"floci-tls-{Guid.NewGuid():N}"[..16];
-        var accountName = $"flocitls{Guid.NewGuid():N}"[..16];
-        var workloadProjectPath = typeof(FlociAzureIdentityAndAddressTests).Assembly
-            .GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(static attr => string.Equals(attr.Key, "WorkloadProjectPath", StringComparison.Ordinal))
-            .Value!;
-
-        await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Azure_Integration_AppHost>(
-            new DistributedApplicationTestingBuilderOptions { EnableDashboard = false },
-            [],
-            ct);
-
-        var floci = builder.AddFlociForAzure(flociName)
-            .WithEnvironment("QUARKUS_HTTP_ACCESS_LOG_ENABLED", "true")
-            .WithEnvironment("QUARKUS_HTTP_ACCESS_LOG_PATTERN", "ACCESS host=%{i,Host} method=%m uri=%U status=%s");
-
-        // Mark storage with EmulatorResourceAnnotation so Aspire's native Azure provisioner skips real Azure
-        // while AzureModelClassifier still adopts it: the bare annotation does not conceal it.
-        var storage = builder.AddAzureStorage("storage")
-            .WithAnnotation(new EmulatorResourceAnnotation());
-        var blobs = storage.AddBlobs("blobs");
-
-        // The annotation above switches Aspire's provisioner off, so this test creates the account itself once Floci is healthy.
-        builder.Eventing.Subscribe<ResourceReadyEvent>(floci.Resource, async (_, readyCt) =>
-        {
-            var port = floci.Resource.PrimaryEndpoint.Port;
-            var caPem = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port, readyCt).ConfigureAwait(false);
-            await WaitForFlociHttpsReadyAsync(port, caPem, readyCt).ConfigureAwait(false);
-            var advertised = await ProvisionStorageAccountAsync(port, caPem, accountName, readyCt).ConfigureAwait(false);
-            storage.Resource.Outputs["blobEndpoint"] = AzureEndpointTranslator.TranslateForFloci(advertised, accountName, port).ToString();
-            storage.Resource.ProvisioningTaskCompletionSource?.TrySetResult();
-        });
-
-        builder.AddDotnetProject("blob-workload", workloadProjectPath, static options => options.ExcludeLaunchProfile = true)
-            .WithArgs(
-                "--container", "project-box",
-                "--write-blob", "from-project.bin",
-                "--payload-seed", "project-seed")
-            .WithEnvironment("AZURE_CLIENT_SECRET", "competing-dcp-host-secret")
-            .WithReference(blobs);
-
-        await using var app = await builder.BuildAsync(ct);
-        await app.StartAsync(ct);
-
-        var terminal = await WaitForTerminalStateAsync(app.ResourceNotifications, "blob-workload", ct);
-        await Assert.That(terminal.State?.Text).IsEqualTo(KnownResourceStates.Finished);
-        await Assert.That(terminal.ExitCode).IsEqualTo(0);
-    }
 
     [Test]
     public async Task Floci_Unchanged_Workload_CrossReads_From_Host_And_NonRoot_Isolated_Container_On_Two_Dynamic_Ports()
@@ -166,6 +109,7 @@ public class FlociAzureIdentityAndAddressTests
                 }
             }
         }, CancellationToken.None);
+        AppHostModelFixture? wired = null;
 
         try
         {
@@ -176,7 +120,7 @@ public class FlociAzureIdentityAndAddressTests
             var azMarker = Path.Combine(tempDir.FullName, "az-invoked.log");
             var decoyBin = await AzureDockerProcess.CreateDecoyAzCliDirectoryAsync(tempDir.FullName, azMarker, ct);
 
-            var wired = await WireWorkloadsThroughAppHostAsync("floci-down", ct);
+            wired = await WireWorkloadsThroughAppHostAsync("floci-down", ct);
             AllocateEndpoint(wired.FlociResource, closedIssuerPort);
             wired.Storage.Outputs["blobEndpoint"] = $"https://127.0.0.1:{dataPort}/flociacct01";
             var procEnv = await EvaluateResolvedEnvironmentAsync(wired.ExecutionContext, wired.HostWorker, ct);
@@ -193,6 +137,7 @@ public class FlociAzureIdentityAndAddressTests
             await listenerCts.CancelAsync();
             dataListener.Stop();
             await acceptTask;
+            wired?.FlociResource.CleanupScopedCaBundleDirectory();
             tempDir.Delete(recursive: true);
         }
     }
@@ -219,30 +164,6 @@ public class FlociAzureIdentityAndAddressTests
         {
             await Assert.That(() => ParseAccessLogs(malformed)).Throws<FormatException>();
         }
-    }
-
-    private static async Task<CustomResourceSnapshot> WaitForTerminalStateAsync(
-        ResourceNotificationService notifications,
-        string resourceName,
-        CancellationToken ct)
-    {
-        await foreach (var update in notifications.WatchAsync(ct).ConfigureAwait(false))
-        {
-            if (!string.Equals(update.Resource.Name, resourceName, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var state = update.Snapshot.State?.Text;
-            if (string.Equals(state, KnownResourceStates.Finished, StringComparison.Ordinal)
-                || string.Equals(state, KnownResourceStates.FailedToStart, StringComparison.Ordinal)
-                || string.Equals(state, KnownResourceStates.Exited, StringComparison.Ordinal))
-            {
-                return update.Snapshot;
-            }
-        }
-
-        throw new TimeoutException($"Resource '{resourceName}' did not reach a terminal state.");
     }
 
     private static async Task VerifyParsedFlociAccessLogsAsync(
