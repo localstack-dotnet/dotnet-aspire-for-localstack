@@ -32,6 +32,11 @@ internal static class AwsConnectionSettings
         var variables = context.EnvironmentVariables;
         var ignoresKeyCase = IgnoresKeyCase(context, profiles);
         await RejectForeignCredentialsAsync(context, emulator, style).ConfigureAwait(false);
+        if (style != AwsConnectionStyle.Contained)
+        {
+            await RejectForeignFilesAsync(context, emulator, style, profiles).ConfigureAwait(false);
+        }
+
         switch (style)
         {
             case AwsConnectionStyle.LocalStackClient:
@@ -66,6 +71,7 @@ internal static class AwsConnectionSettings
         AwsProfileEnvironment profiles)
     {
         await RejectForeignCredentialsAsync(context, emulator, style: null).ConfigureAwait(false);
+        await RejectForeignFilesAsync(context, emulator, style: null, profiles).ConfigureAwait(false);
         await WriteIdentityAsync(context, emulator.Identity, profiles).ConfigureAwait(false);
     }
 
@@ -159,7 +165,7 @@ internal static class AwsConnectionSettings
 
         if (inheritsAppHostEnvironment)
         {
-            profiles.Mask(variables, context.Resource);
+            profiles.Replace(variables, await EmulatorAwsFiles.WriteAsync(context, identity).ConfigureAwait(false));
         }
         else
         {
@@ -183,6 +189,26 @@ internal static class AwsConnectionSettings
             {
                 throw Conflict(context.Resource, key, emulator, style,
                     "holds a credential that differs from the emulator's identity", isCredential: true);
+            }
+        }
+    }
+
+    /// <summary>A profile that a program names wins over the emulator's keys, so the developer's files could bring a real key.</summary>
+    internal static async Task RejectForeignFilesAsync(EnvironmentCallbackContext context, IAwsEmulatorBackend emulator, AwsConnectionStyle? style,
+        AwsProfileEnvironment profiles)
+    {
+        if (!InheritsAppHostEnvironment(context.Resource))
+        {
+            return;
+        }
+
+        var files = await EmulatorAwsFiles.WriteAsync(context, emulator.Identity).ConfigureAwait(false);
+        foreach (var (key, own) in new[] { (AwsSdkSettings.ConfigFile, files.Config), (AwsSdkSettings.CredentialsFile, files.Credentials) })
+        {
+            if (profiles.FindValue(context.EnvironmentVariables, key) is { } value
+                && await ResolveAsync(context, value).ConfigureAwait(false) != own)
+            {
+                throw Conflict(context.Resource, key, emulator, style, "names an AWS file that can hold real keys");
             }
         }
     }

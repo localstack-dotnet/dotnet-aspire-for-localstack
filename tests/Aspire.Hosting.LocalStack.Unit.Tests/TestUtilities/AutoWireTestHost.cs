@@ -28,16 +28,21 @@ internal static class AutoWireTestHost
             new ResourceEndpointsAllocatedEvent(emulator, services), cancellationToken);
     }
 
-    internal static Task<IReadOnlyDictionary<string, string>> EvaluateAsync(
-        IDistributedApplicationBuilder builder, IResource resource, NetworkIdentifier network, CancellationToken cancellationToken = default) =>
-        LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(resource, builder.ExecutionContext, resource, network, cancellationToken);
+    /// <summary>The variables of a resource. A variable that names an existing file has the content of that file.</summary>
+    internal static async Task<IReadOnlyDictionary<string, string>> EvaluateAsync(
+        IDistributedApplicationBuilder builder, IResource resource, NetworkIdentifier network, CancellationToken cancellationToken = default)
+    {
+        var variables = await LocalStackEndpointEnvironmentEvaluator.EvaluateAsync(resource, builder.ExecutionContext, resource, network, cancellationToken);
+        Dictionary<string, string> readable = [with(StringComparer.Ordinal)];
+        foreach (var (key, value) in variables)
+        {
+            readable[key] = File.Exists(value) ? await File.ReadAllTextAsync(value, cancellationToken) : value;
+        }
 
-    /// <summary>
-    /// The identity settings of a host process beside an emulator declared with <c>eu-central-1</c>, <c>synthetic-id</c> and
-    /// <c>synthetic-key</c>. They are the same for every connection style.
-    /// A program that is neither a .NET project nor a JavaScript app of Aspire gets the empty <c>AWS_PROFILE</c> only when the
-    /// AppHost environment selects a profile.
-    /// </summary>
+        return readable;
+    }
+
+    /// <summary>The identity settings of every host process beside an emulator with these values.</summary>
     internal static Dictionary<string, string> HostIdentity(string sessionToken) => new(StringComparer.Ordinal)
     {
         ["AWS_IGNORE_CONFIGURED_ENDPOINT_URLS"] = "false",
@@ -48,7 +53,11 @@ internal static class AutoWireTestHost
         ["AWS_DEFAULT_REGION"] = "eu-central-1",
         ["AWS__Region"] = "eu-central-1",
         ["AWS_EC2_METADATA_DISABLED"] = "true",
-        ["AWS_PROFILE"] = string.Empty,
+        ["AWS_PROFILE"] = "default",
+        ["AWS_DEFAULT_PROFILE"] = "default",
+        ["AWS_CONFIG_FILE"] = "[default]\nregion = eu-central-1\n",
+        ["AWS_SHARED_CREDENTIALS_FILE"] = "[default]\naws_access_key_id = synthetic-id\naws_secret_access_key = synthetic-key\n"
+            + (sessionToken.Length == 0 ? string.Empty : $"aws_session_token = {sessionToken}\n"),
         ["AWS__Profile"] = string.Empty,
     };
 

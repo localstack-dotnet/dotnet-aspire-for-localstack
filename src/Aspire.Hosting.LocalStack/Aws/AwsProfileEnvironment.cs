@@ -1,9 +1,7 @@
-using Aspire.Hosting.ApplicationModel;
-
 namespace Aspire.Hosting.LocalStack.Aws;
 
 /// <summary>
-/// Masks profile selections in a model, and the settings in the AppHost environment that would take its host processes to real AWS.
+/// Replaces profile selections in a model, and the settings in the AppHost environment that would take its host processes to real AWS.
 /// </summary>
 internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheritedNames, bool? ignoresNativeKeyCase = null)
 {
@@ -13,29 +11,17 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
     /// <remarks><see href="https://learn.microsoft.com/dotnet/api/system.environment.getenvironmentvariable#remarks">.NET environment lookup rules</see>.</remarks>
     internal bool IgnoresNativeKeyCase { get; } = ignoresNativeKeyCase ?? OperatingSystem.IsWindows();
 
-    /// <summary>Takes away every profile selection that would decide the keys of the resource's program.</summary>
-    internal void Mask(IDictionary<string, object> variables, IResource? resource)
+    /// <summary>
+    /// Gives a host process the files and the profile of the emulator in place of every profile that the developer has. A file that the
+    /// workload names itself stays: the caller has refused it where the connection style does not allow it.
+    /// </summary>
+    internal void Replace(IDictionary<string, object> variables, EmulatorAwsFiles files)
     {
         string[] inheritedNames = [.. readInheritedNames()];
-
-        // An empty value is the workload's own choice against a profile and stays.
-        foreach (var key in variables.Keys.Where(key => IsNativeProfileKey(key) && variables[key] is not string { Length: 0 }).ToArray())
-        {
-            variables.Remove(key);
-        }
-
-        // boto3 and the AWS CLI look for a profile with an empty name and stop, so any other program gets the empty value only
-        // where it would inherit a profile. AWS_DEFAULT_PROFILE stays: both read it and still take the keys from the environment,
-        // and an empty AWS_PROFILE next to it would stop the AWS CLI.
-        if (ReadsEmptyProfileAsNone(resource))
-        {
-            variables[AwsSdkSettings.Profile] = string.Empty;
-        }
-
-        foreach (var key in inheritedNames.Where(IsNativeProfileKey))
-        {
-            variables[key] = string.Empty;
-        }
+        Set(AwsSdkSettings.Profile, EmulatorAwsFiles.ProfileName);
+        Set(AwsSdkSettings.DefaultProfile, EmulatorAwsFiles.ProfileName);
+        Set(AwsSdkSettings.ConfigFile, FindValue(variables, AwsSdkSettings.ConfigFile) ?? files.Config);
+        Set(AwsSdkSettings.CredentialsFile, FindValue(variables, AwsSdkSettings.CredentialsFile) ?? files.Credentials);
 
         // The configuration provider folds case and maps "__" to ":", but the process may inherit distinct spellings.
         // Empty each spelling so provider precedence does not depend on environment enumeration order.
@@ -52,9 +38,25 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
             variables[key] = ignoresEndpoints;
         }
 
-        // The workload can also have a profile in its own settings file, which the AppHost does not see.
+        // The workload can also have a profile in its own settings file, which the AppHost does not see. On Windows the .NET SDK looks
+        // for it in the store of the AWS Toolkit first, and no variable moves that store.
         variables[AwsSdkSettings.ProfileConfig] = string.Empty;
+
+        void Set(string name, object value)
+        {
+            // On Windows every spelling is one name for the process.
+            foreach (var key in variables.Keys.Concat(inheritedNames).Where(key => IsSameName(key, name)).ToArray())
+            {
+                variables[key] = value;
+            }
+
+            variables[name] = value;
+        }
     }
+
+    /// <summary>The value that the workload itself has for a native name, under any spelling that is the same name for its process.</summary>
+    internal object? FindValue(IDictionary<string, object> variables, string name) =>
+        variables.FirstOrDefault(variable => IsSameName(variable.Key, name)).Value;
 
     /// <summary>Removes every profile selection from the model of a container, which inherits none.</summary>
     internal static void Remove(IDictionary<string, object> variables)
@@ -67,15 +69,8 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
         variables.Remove(AwsSdkSettings.Profile);
     }
 
-    /// <summary>
-    /// Whether the program is a .NET project or a JavaScript app of Aspire. Both can bring a profile of their own, from a launch
-    /// profile or a <c>.env</c> file, which gives way to a variable that exists, also to an empty one.
-    /// </summary>
-    private static bool ReadsEmptyProfileAsNone(IResource? resource) => resource is IDotnetProgramResource
-        || (resource is not null && TypesKnownByName.IsOrDerivesFrom(resource, TypesKnownByName.JavaScriptAppResource));
-
-    private bool IsNativeProfileKey(string key) =>
-        string.Equals(key, AwsSdkSettings.Profile, IgnoresNativeKeyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    private bool IsSameName(string left, string right) =>
+        string.Equals(left, right, IgnoresNativeKeyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     private static bool IsIgnoreEndpointsKey(string key) =>
         AwsSdkSettings.IsSameConfigurationKey(key, AwsSdkSettings.IgnoreConfiguredEndpointUrlsConfig);

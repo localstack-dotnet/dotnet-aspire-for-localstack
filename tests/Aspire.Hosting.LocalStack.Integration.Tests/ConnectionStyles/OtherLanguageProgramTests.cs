@@ -18,6 +18,9 @@ public sealed class OtherLanguageProgramTests
     [Arguments(ProbeScenario.FlociName)]
     public async Task Python_And_The_Aws_Cli_Reach_The_Emulator(string emulatorName, CancellationToken cancellationToken)
     {
+        // boto3 and the AWS CLI stop at a profile with an empty name, so they need one that exists.
+        using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
+
         // boto3 reads only this region setting, so a value from the shell must not decide.
         const string regionKey = "AWS_DEFAULT_REGION";
         var previous = Environment.GetEnvironmentVariable(regionKey);
@@ -50,20 +53,22 @@ public sealed class OtherLanguageProgramTests
     [Timeout(300_000)]
     [Arguments(ProbeScenario.LocalStackName)]
     [Arguments(ProbeScenario.FlociName)]
-    public async Task Python_App_Uses_The_Emulator_Beside_Unselected_Profiles(string emulatorName, CancellationToken cancellationToken)
+    public async Task Python_App_Uses_The_Emulator_Beside_A_Profile_In_The_Shell(string emulatorName, CancellationToken cancellationToken)
     {
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
-        Environment.SetEnvironmentVariable("AWS_PROFILE", null);
         await RunAsync(emulatorName, AddPythonApp, ["from-python-app"], cancellationToken, scenarioGroup: "python-app");
     }
 
     [Test]
     [Timeout(300_000)]
-    public async Task Python_App_Stops_When_The_Shell_Selects_A_Profile(CancellationToken cancellationToken)
+    public async Task A_Program_That_Names_A_Profile_Of_The_Developer_Stops(CancellationToken cancellationToken)
     {
-        // An app that kept the profile could take its keys by name, or hand it to a program of another language.
+        // The profile exists in the files of the shell. With them, the program would take its key.
         using var ambient = await AmbientIdentity.ApplyAsync(cancellationToken);
-        await RunAsync(ProbeScenario.FlociName, AddPythonApp, [], cancellationToken, expectedError: "The config profile () could not be found");
+        await RunAsync(ProbeScenario.FlociName, (builder, emulator, directory) =>
+            [AddProgram(builder, "aws-cli", "aws", directory, "sqs", "list-queues", "--profile", AmbientIdentity.ProfileName)
+                .WithEnvironment("HTTPS_PROXY", "http://127.0.0.1:1").WaitFor(emulator).Resource],
+            [], cancellationToken, expectedError: $"The config profile ({AmbientIdentity.ProfileName}) could not be found");
     }
 
     [Test]

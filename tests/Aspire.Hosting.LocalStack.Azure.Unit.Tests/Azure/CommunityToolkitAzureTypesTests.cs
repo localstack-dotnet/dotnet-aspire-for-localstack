@@ -1,3 +1,5 @@
+using Aspire.Hosting.LocalStack.Shared;
+
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
 /// <summary>Pins the CommunityToolkit Floci Azure type that the Azure composition guard recognizes by name.</summary>
@@ -44,10 +46,10 @@ public class CommunityToolkitAzureTypesTests
         var aws = new FlociAwsContainerResource("aws");
         var gcp = new FlociGcpContainerResource("gcp");
 
-        await Assert.That(CommunityToolkitAzureTypes.IsOrDerivesFrom(azure, CommunityToolkitAzureTypes.FlociAzureContainerResource)).IsTrue();
-        await Assert.That(CommunityToolkitAzureTypes.IsOrDerivesFrom(aws, CommunityToolkitAzureTypes.FlociAzureContainerResource)).IsFalse();
-        await Assert.That(CommunityToolkitAzureTypes.IsOrDerivesFrom(gcp, CommunityToolkitAzureTypes.FlociAzureContainerResource)).IsFalse();
-        await Assert.That(CommunityToolkitAzureTypes.IsOrDerivesFrom(azure, "aspire.hosting.applicationmodel.FlociAzureContainerResource")).IsFalse();
-        await Assert.That(CommunityToolkitAzureTypes.IsOrDerivesFrom(azure, "FlociAzureContainerResource")).IsFalse();
+        await Assert.That(TypeNames.IsOrDerivesFrom(azure, CommunityToolkitAzureTypes.FlociAzureContainerResource)).IsTrue();
+        await Assert.That(TypeNames.IsOrDerivesFrom(aws, CommunityToolkitAzureTypes.FlociAzureContainerResource)).IsFalse();
+        await Assert.That(TypeNames.IsOrDerivesFrom(gcp, CommunityToolkitAzureTypes.FlociAzureContainerResource)).IsFalse();
+        await Assert.That(TypeNames.IsOrDerivesFrom(azure, "aspire.hosting.applicationmodel.FlociAzureContainerResource")).IsFalse();
+        await Assert.That(TypeNames.IsOrDerivesFrom(azure, "FlociAzureContainerResource")).IsFalse();
     }
 }

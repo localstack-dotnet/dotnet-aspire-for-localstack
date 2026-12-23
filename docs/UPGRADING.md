@@ -524,9 +524,18 @@ builder.AddProject<Projects.Api>("api").WithReference(awsConfig); // 13.x: AWS_P
 ```
 
 After, an auto-wired workload gets the emulator's credentials and region
-instead. It does not take the keys of a profile that the AppHost or its shell
-selects. See [how each profile setting is treated](CONFIGURATION.md#aws-sdk-style-notes). To use the profile, disable the emulator
-for that AppHost.
+instead. A program on your machine sees no profile of yours at all: it gets
+[AWS files of the emulator](CONFIGURATION.md#your-own-aws-profiles). A program that names one of your
+profiles therefore stops. To use your profiles, disable the emulator for that AppHost. A single program that needs a
+real account beside the emulator gets your files from the AppHost:
+
+```csharp
+var aws = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".aws");
+builder.AddExecutable("upload", "aws", ".", "s3", "cp", "report.csv", "s3://my-real-bucket/", "--profile", "dev")
+    .WithAwsConnectionStyle(AwsConnectionStyle.Contained)
+    .WithEnvironment("AWS_CONFIG_FILE", Path.Combine(aws, "config"))
+    .WithEnvironment("AWS_SHARED_CREDENTIALS_FILE", Path.Combine(aws, "credentials"));
+```
 
 ### Conflicting settings now fail the workload
 
