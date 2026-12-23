@@ -20,8 +20,8 @@ The application demonstrates a typical AWS messaging flow: messages are publishe
 
 Both projects create the same **messaging resources** (SNS topic, SQS queue, subscription, DynamoDB table) but use different provisioning approaches — the CDK stack additionally creates an S3 bucket:
 
-- **`LocalStack.Provisioning.CloudFormation.AppHost`** - Uses [CloudFormation template](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/app-resources.template) for AWS resource provisioning
-- **`LocalStack.Provisioning.CDK.AppHost`** - Uses [AWS CDK Stack](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/LocalStack.Provisioning.CDK.AppHost/CustomStack.cs) for AWS resource provisioning
+- **`LocalStack.Provisioning.CloudFormation.AppHost`** - Uses [CloudFormation template](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/app-resources.template) for AWS resource provisioning
+- **`LocalStack.Provisioning.CDK.AppHost`** - Uses [AWS CDK Stack](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning/LocalStack.Provisioning.CDK.AppHost/CustomStack.cs) for AWS resource provisioning
 
 ### Application Projects
 
@@ -34,8 +34,8 @@ Both projects create the same **messaging resources** (SNS topic, SQS queue, sub
 
 | Aspect | CloudFormation AppHost | CDK AppHost |
 |--------|----------------------|-------------|
-| **Provisioning** | [JSON Template](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/app-resources.template) | [C# CDK Stack](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/LocalStack.Provisioning.CDK.AppHost/CustomStack.cs) |
-| **Configuration** | See [Program.cs](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/Program.cs) | See [Program.cs](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/LocalStack.Provisioning.CDK.AppHost/Program.cs) |
+| **Provisioning** | [JSON Template](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/app-resources.template) | [C# CDK Stack](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning/LocalStack.Provisioning.CDK.AppHost/CustomStack.cs) |
+| **Configuration** | See [Program.cs](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/Program.cs) | See [Program.cs](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning/LocalStack.Provisioning.CDK.AppHost/Program.cs) |
 | **Resources Created** | SNS, SQS, DynamoDB | SNS, SQS, DynamoDB, S3 |
 | **Frontend Behavior** | Identical | Identical |
 | **Learning Focus** | CloudFormation templates | CDK programmatic approach |
@@ -47,7 +47,7 @@ Both projects create the same **messaging resources** (SNS topic, SQS queue, sub
 Both AppHosts use current-runtime activation from secure `LOCALSTACK_AUTH_TOKEN`
 configuration by default. Their explicit `Playground__LocalStack__UseLegacy=true`
 setting selects the token-free compatibility preset without changing the AWS
-identity. See [runtime selection](../../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
+identity. See [runtime selection](../../../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
 
 Declaring an enabled LocalStack resource auto-wires the AWS resources. No further call is needed:
 
@@ -73,7 +73,7 @@ Each emulator has its own switch. `Aspire:Hosting:LocalStack:Enabled` in `appset
 chosen; `Aspire:Hosting:Floci:Aws:Enabled=false` switches Floci off.
 
 The Frontend reads the stack outputs, so it also receives the LocalStack.Client
-settings. See [what auto-wiring covers](../../docs/CONFIGURATION.md#what-auto-wiring-covers).
+settings. See [what auto-wiring covers](../../../docs/CONFIGURATION.md#what-auto-wiring-covers).
 
 ## Getting Started
 
@@ -93,7 +93,7 @@ Choose your preferred provisioning method:
 aspire run --apphost LocalStack.Provisioning.CloudFormation.AppHost
 ```
 
-👀 **Explore**: [Program.cs](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/Program.cs) | [Template](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/app-resources.template)
+👀 **Explore**: [Program.cs](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/Program.cs) | [Template](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning/LocalStack.Provisioning.CloudFormation.AppHost/app-resources.template)
 
 #### Option 2: AWS CDK Approach
 
@@ -101,7 +101,7 @@ aspire run --apphost LocalStack.Provisioning.CloudFormation.AppHost
 aspire run --apphost LocalStack.Provisioning.CDK.AppHost
 ```
 
-👀 **Explore**: [Program.cs](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/LocalStack.Provisioning.CDK.AppHost/Program.cs) | [CDK Stack](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/LocalStack.Provisioning.CDK.AppHost/CustomStack.cs)
+👀 **Explore**: [Program.cs](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning/LocalStack.Provisioning.CDK.AppHost/Program.cs) | [CDK Stack](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning/LocalStack.Provisioning.CDK.AppHost/CustomStack.cs)
 
 Both create the same messaging infrastructure and provide identical frontend functionality.
 

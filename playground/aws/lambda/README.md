@@ -90,13 +90,13 @@ The sample runs **4 Lambda functions as 5 Lambda resources** (the `Redirector` p
 - **`LocalStack.Lambda.Redirector`** - Lambda function backing two routes: `GET /{slug}` (redirect to the original URL) and `GET /{slug}/qr` (QR status/redirect, registered as the separate `QrStatusLambda` resource)
 - **`LocalStack.Lambda.Analyzer`** - Lambda function for processing analytics events from SQS (demonstrates SQS Event Source with LocalStack)
 - **`LocalStack.Lambda.QrCodeGenerator`** - Lambda function triggered by DynamoDB Streams `INSERT` events; renders a QR PNG, uploads it to S3, and updates the URL item with `QrStatus = Ready`
-- **`LocalStack.Lambda.Frontend`** - ASP.NET Core Command Center page with a live pipeline visualization, link/analytics feeds with per-link hit counts, and a detail drawer exposing raw DynamoDB items. The [Azure Functions sample](../functions/) shows the same page, with Azure tables as its source
+- **`LocalStack.Lambda.Frontend`** - ASP.NET Core Command Center page with a live pipeline visualization, link/analytics feeds with per-link hit counts, and a detail drawer exposing raw DynamoDB items
 
 ## Quick Demo
 
 Supply `LOCALSTACK_AUTH_TOKEN` securely to the AppHost for the current runtime,
 or select the compatibility preset with `Playground__LocalStack__UseLegacy=true`.
-These settings do not replace AWS credentials. See [configuration](../../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
+These settings do not replace AWS credentials. See [configuration](../../../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
 
 To run the same AppHost on Floci, set `Playground__Emulator=floci`. Only the declaration of the emulator changes, and
 Floci needs no activation token. Its own switch is `Aspire:Hosting:Floci:Aws:Enabled`; the LocalStack switch in
@@ -170,7 +170,7 @@ aws s3api list-objects --bucket "qr-bucket" --endpoint-url {LOCALSTACK_ENDPOINT}
 aws sqs get-queue-attributes --queue-url {ANALYTICS_QUEUE_URL} --attribute-names All --endpoint-url {LOCALSTACK_ENDPOINT} --region us-west-2
 ```
 
-> **💡 Region**: The AppHost uses `us-west-2`, or the region in `Playground__Region`. Outside `us-east-1` the event sources need one more line in the AppHost; see [Lambda event sources outside us-east-1](../../docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1).
+> **💡 Region**: The AppHost uses `us-west-2`, or the region in `Playground__Region`. Outside `us-east-1` the event sources need one more line in the AppHost; see [Lambda event sources outside us-east-1](../../../docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1).
 
 ## Request Flow
 
@@ -202,7 +202,7 @@ aws sqs get-queue-attributes --queue-url {ANALYTICS_QUEUE_URL} --attribute-names
 
 ## AWS Emulator Integration
 
-This example uses LocalStack with the [AWS emulators for Aspire](https://aws.amazon.com/blogs/developer/building-lambda-with-aspire-part-1/). The [central package declarations](../../Directory.Packages.props) select the Aspire and AWS integration versions.
+This example uses LocalStack with the [AWS emulators for Aspire](https://aws.amazon.com/blogs/developer/building-lambda-with-aspire-part-1/). The [central package declarations](../../../Directory.Packages.props) select the Aspire and AWS integration versions.
 
 - **Lambda Emulator**: Provides sub-second feedback for Lambda development
 - **API Gateway Emulator**: Local HTTP API Gateway for routing
@@ -226,4 +226,4 @@ Declaring the LocalStack resource auto-wires all these resources, including the 
 - [AWS Lambda with Aspire - Part 1](https://aws.amazon.com/blogs/developer/building-lambda-with-aspire-part-1/)
 - [AWS Lambda with Aspire - Part 2](https://aws.amazon.com/blogs/developer/building-lambda-with-aspire-part-2/)
 - [.NET Aspire Lambda Local Development Feature Tracker](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/issues/17)
-- [Manual Configuration Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning/README.md)
+- [Manual Configuration Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/aws/provisioning/README.md)

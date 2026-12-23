@@ -91,7 +91,7 @@ Read change-prone facts from the file that owns them instead of from a copy:
 - Backlog and progress: the [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) in `localstack-dotnet/.github`
 - Runtime behavior: source and tests
 
-Layout: `src/` package source, `tests/` unit and integration tests, `playground/` sample AppHosts and workloads, `docs/` current project documentation.
+Layout: `src/` package source, `tests/` unit and integration tests, `playground/` sample AppHosts and workloads in a folder for each cloud, `docs/` current project documentation.
 
 ## Quality Gates
 

@@ -1,68 +1,18 @@
-# LocalStack .NET Aspire Playground
+# Examples
 
-This directory contains complete working examples demonstrating how to use `LocalStack.Aspire.Hosting` for local AWS development with .NET Aspire.
+Each example is an AppHost with its apps. They run on emulators on your machine, so you need no cloud account. Every example can be read and copied alone; the only project that they
+share is `LocalStack.Playground.ServiceDefaults`, with the usual telemetry and health checks.
 
-## Available Examples
+| Example | Cloud | What it shows | Emulators | You need, besides .NET 10 and Docker |
+| --- | --- | --- | --- | --- |
+| [Lambda](aws/lambda/) | AWS | A URL shortener with QR codes: Lambda, API Gateway, DynamoDB, S3 and SQS | LocalStack, Floci | Node.js and the AWS CDK CLI |
+| [Provisioning](aws/provisioning/) | AWS | Messages through SNS, SQS and DynamoDB, once with a CloudFormation template and once with a CDK stack | LocalStack, Floci | Node.js and the AWS CDK CLI, for the CDK stack |
+| [Startup initialization](aws/startup-init/) | AWS | Data that exists before the apps start, from a script in the emulator or from a program of your own | LocalStack, Floci | |
+| [Azure Functions](azure/functions/) | Azure | The URL shortener with QR codes: Functions, blobs, queues and tables | Floci | Linux, the Bicep compiler and the Azure Functions Core Tools 4 |
+| [From SQS to Azure Blob](sqs-to-blob/) | Both | One app that takes messages from AWS and writes them to Azure | LocalStack or Floci for AWS, Floci for Azure | Linux and the Bicep compiler |
 
-### 🎮 [Provisioning Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning)
+## Choose the emulator
 
-Complete messaging flow with real-time UI
-
-Demonstrates AWS resource provisioning using CloudFormation templates and CDK stacks with LocalStack. Features both auto-configuration and manual configuration approaches.
-
-- **Technologies**: SNS, SQS, DynamoDB, S3
-- **Provisioning**: CloudFormation templates vs CDK stacks
-- **Configuration**: Auto-configure vs manual reference management
-- **UI**: Real-time Blazor frontend with live DynamoDB monitoring
-
-### 🚀 [Lambda Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/lambda)
-
-Serverless development with hybrid emulators
-
-Shows how LocalStack integrates with AWS Lambda and API Gateway emulators for serverless development. Builds a URL shortener service with QR code generation and analytics processing.
-
-- **Technologies**: Lambda, API Gateway, DynamoDB, S3, SQS
-- **Architecture**: Hybrid (AWS emulators + LocalStack services)
-- **Configuration**: Auto-configure approach (recommended)
-- **Demo**: Complete URL shortener with QR codes and event-driven analytics
-
-### AWS and Azure Together
-
-See [sqs-to-blob/](sqs-to-blob/) for one app that takes messages from an SQS queue and writes them to Azure Blob Storage, with an emulator for each cloud. It needs no token and no cloud account.
-
-### Azure Functions
-
-See [functions/](functions/) for the URL shortener of the Lambda example on Azure Functions, with the same page. It uses blobs, queues and tables on an Azure emulator, and needs no token
-and no cloud account.
-
-### Startup Initialization Examples
-
-See [startup-init/](startup-init/) for creating emulator-only resources (SES v1 email identities) using LocalStack ready-stage init scripts (`WithContainerFiles` into `/etc/localstack/init/ready.d`) and a guarded one-shot .NET seeder workload with `WaitForCompletion`.
-
-## Choose Your Path
-
-| If you want to learn... | Go to... |
-|------------------------|----------|
-| **Resource provisioning** (CloudFormation, CDK) | [Provisioning Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning) |
-| **Serverless development** (Lambda, API Gateway) | [Lambda Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/lambda) |
-| **Manual configuration** examples | [Provisioning Examples](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/tree/master/playground/provisioning) |
-| **Auto-configuration** examples | Both examples use this approach |
-
-## Prerequisites
-
-- .NET 10.0 or later
-- Docker Desktop (for the emulator containers)
-- Node.js 18+ and AWS CDK v2 (needed by both examples: the Lambda example and the provisioning CDK AppHost deploy CDK stacks)
-- For the current LocalStack image: activation through secure AppHost configuration. Without a token,
-  `Playground__LocalStack__UseLegacy=true` selects the older LocalStack image, and `Playground__Emulator=floci` runs the
-  provisioning and Lambda examples on Floci. See [runtime selection and activation](../docs/CONFIGURATION.md#runtime-selection-and-container-activation).
-
-## Building the examples
-
-Aspire restores and builds the frontends when you run an example. A standalone
-build of the Lambda AppHost prebuilds its four function projects for the Lambda
-emulator. Build `LocalStack.slnx` to compile both frontends ahead of time.
-
----
-
-**Next Steps**: Explore the individual README files in each example directory for detailed setup instructions and architectural explanations.
+- **LocalStack** is the default of the AWS examples. The current image needs an [activation token](../docs/CONFIGURATION.md#where-to-put-the-activation-token).
+  `Playground__LocalStack__UseLegacy=true` takes the older image, which needs none.
+- **Floci** needs no token. Set `Playground__Emulator=floci`.

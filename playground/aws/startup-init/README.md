@@ -10,13 +10,13 @@ Demonstrates both native Aspire routes for creating emulator-only AWS resources 
 With the token-free legacy image:
 
 ```sh
-Playground__LocalStack__UseLegacy=true dotnet run --project playground/startup-init/LocalStack.StartupInit.AppHost/LocalStack.StartupInit.AppHost.csproj
+Playground__LocalStack__UseLegacy=true dotnet run --project playground/aws/startup-init/LocalStack.StartupInit.AppHost/LocalStack.StartupInit.AppHost.csproj
 ```
 
 With Floci:
 
 ```sh
-Playground__Emulator=floci dotnet run --project playground/startup-init/LocalStack.StartupInit.AppHost/LocalStack.StartupInit.AppHost.csproj
+Playground__Emulator=floci dotnet run --project playground/aws/startup-init/LocalStack.StartupInit.AppHost/LocalStack.StartupInit.AppHost.csproj
 ```
 
 The sample takes Floci's `-compat` image, because the script calls the AWS CLI and the normal image does not have it.
@@ -24,7 +24,7 @@ The sample takes Floci's `-compat` image, because the script calls the AWS CLI a
 With the default current LocalStack image, configure `LOCALSTACK_AUTH_TOKEN` through secure AppHost configuration or environment before running:
 
 ```sh
-dotnet run --project playground/startup-init/LocalStack.StartupInit.AppHost/LocalStack.StartupInit.AppHost.csproj
+dotnet run --project playground/aws/startup-init/LocalStack.StartupInit.AppHost/LocalStack.StartupInit.AppHost.csproj
 ```
 
-`WaitFor` on the emulator waits for the ready stage to complete successfully. A failed script keeps LocalStack unhealthy, and the dashboard names it. Floci stops, and its log names the script. See [Startup Initialization](../../docs/CONFIGURATION.md#startup-initialization) for the `/_localstack/init/ready` evidence and [Startup initialization callbacks](../../docs/UPGRADING.md#startup-initialization-callbacks) for migrating from 13.x `OnResourceReady` callbacks.
+`WaitFor` on the emulator waits for the ready stage to complete successfully. A failed script keeps LocalStack unhealthy, and the dashboard names it. Floci stops, and its log names the script. See [Startup Initialization](../../../docs/CONFIGURATION.md#startup-initialization) for the `/_localstack/init/ready` evidence and [Startup initialization callbacks](../../../docs/UPGRADING.md#startup-initialization-callbacks) for migrating from 13.x `OnResourceReady` callbacks.

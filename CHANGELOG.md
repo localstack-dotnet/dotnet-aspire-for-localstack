@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The [identity sentinel](docs/CONFIGURATION.md#what-the-guarantee-covers) rejects AWS credential keys and `.aws` mounts on containers outside auto-wiring, and real AWS endpoint settings on workloads, while an emulator is enabled.
 - The dashboard names each emulator, for example "LocalStack for AWS" or "Floci for Azure" in place of "Container". Its details show [the version, whether LocalStack is activated, the required services and the address for containers](docs/CONFIGURATION.md#in-the-dashboard).
 - The [`sqs-to-blob` example](playground/sqs-to-blob/) runs an AWS and an Azure emulator in one AppHost. One app takes messages from SQS and writes them to Azure Blob.
-- The [`functions` example](playground/functions/) runs the URL shortener with QR codes on Azure Functions, with the page of the Lambda example. It uses blobs, queues and tables on Floci.
+- The [`functions` example](playground/azure/functions/) runs the URL shortener with QR codes on Azure Functions. It uses blobs, queues and tables on Floci.
 - Outside `us-east-1`, the package [warns](docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1) when the installed Lambda test tool is too old for an SQS or DynamoDB Streams event source.
 
 ### Fixed
@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The examples have a folder for each cloud: `playground/aws` with `lambda`, `provisioning` and `startup-init`, and `playground/azure` with `functions`. [`playground/README.md`](playground/README.md) lists them.
 - The default current LocalStack image moves to `2026.11.1`.
 - AppHosts now require Aspire 17. The hosting package ships .NET 10 and .NET 11 assets, and the unit and integration suites run on both frameworks. Workloads can target their own frameworks. The 13.x integration no longer receives updates.
 - `LocalStack.Aspire.Hosting` now requires `Aspire.Hosting.AWS` 17.0.0, the release that AWS built for Aspire 17. An AppHost that pins an older `Amazon.CDK.Lib` or older AWS SDK packages [has to raise them](docs/UPGRADING.md#raise-pinned-aws-packages). With `AddAWSCDKEnvironment`, `aspire deploy` now also deploys a project added with `AddDotnetProject` that has no `PublishAs...` call, so [guard a seeder](docs/CONFIGURATION.md#guarding-seeders-when-emulation-is-off-or-publishing) that must stay local.
