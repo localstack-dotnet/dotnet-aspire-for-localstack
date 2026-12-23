@@ -406,7 +406,7 @@ actual export and list the snapshot changes in the pull request.
 
 Run `dotnet tools/localstack-tool.cs -- check-apphosts <new-output-directory>` to start the
 [TypeScript and the Go AppHost](../../tests/compatibility/AppHosts/) with the packed candidate and the Aspire command
-line, once with LocalStack and once with Floci. In each run a program has to create a queue. It takes about two minutes and needs
+line, once with LocalStack and once with Floci. In each run a CloudFormation template creates a queue, and a program has to find it. It takes about two minutes and needs
 Docker, Node.js with `npm`, Go and version 2 of the AWS CLI. Aspire runs these AppHosts on its own server, so the target
 framework makes no difference.
 

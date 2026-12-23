@@ -6,6 +6,7 @@ namespace LocalStack.Tools;
 internal static class AppHostVerification
 {
     private const string Fixtures = "tests/compatibility/AppHosts";
+    private const string Template = "queue.yaml";
     private const string EmptyAwsFile = "empty-aws";
     private const string App = "app";
 
@@ -26,6 +27,7 @@ internal static class AppHostVerification
             {
                 var appHost = Path.Combine(scratch.FullName, directory);
                 ProcessRunner.CopyDirectory(Path.Combine(root, Fixtures, directory), appHost);
+                File.Copy(Path.Combine(root, Fixtures, Template), Path.Combine(appHost, Template));
                 var config = new JsonObject
                 {
                     ["appHost"] = new JsonObject { ["path"] = file, ["language"] = language },

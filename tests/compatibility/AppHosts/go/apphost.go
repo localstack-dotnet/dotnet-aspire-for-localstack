@@ -14,11 +14,16 @@ func main() {
 	}
 
 	region := aspire.StringPtr("eu-central-1")
-	services := []aspire.AwsEmulatorService{aspire.AwsEmulatorServiceSqs}
-	// With this proxy, a program that misses its emulator fails instead of calling AWS.
+	services := []aspire.AwsEmulatorService{aspire.AwsEmulatorServiceCloudFormation, aspire.AwsEmulatorServiceSqs}
+	stack := builder.AddCloudFormationTemplate("stack", "queue.yaml").WithTemplateParameter("QueueName", "orders")
+
+	// The app fails unless the stack is on the emulator and its outputs arrive. With this proxy, a program that misses its emulator
+	// fails instead of calling AWS.
 	program := builder.
-		AddExecutable("app", "aws", ".", []string{"sqs", "create-queue", "--queue-name", "orders", "--no-cli-pager"}).
-		WithEnvironment("HTTPS_PROXY", "http://127.0.0.1:1")
+		AddExecutable("app", "sh", ".", []string{"-c", `test "$AWS__Resources__QueueName" = orders && aws sqs get-queue-url --queue-name "$QUEUE" --no-cli-pager`}).
+		WithEnvironment("HTTPS_PROXY", "http://127.0.0.1:1").
+		WithStackOutputs(stack).
+		WithStackOutput("QUEUE", stack, "QueueName")
 	if os.Getenv("EMULATOR") == "floci" {
 		options := aspire.AddFlociForAwsOptionsValue(&aspire.FlociAwsOptions{Region: region})
 		program.WithReference(builder.AddFlociForAws("emulator", options).WithEagerServices(services))
