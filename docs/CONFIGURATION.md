@@ -256,7 +256,8 @@ A stack that brings files, for example a Lambda function with `Code.FromAsset` o
 
 `Aspire.Hosting.AWS` 17.0.0 [does not upload the files](upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack).
 Until it does, upload them yourself between two stacks. The first stack owns the bucket, the AWS CLI uploads the file, and
-the stack with the function waits for that upload and reads the code from the bucket:
+the stack with the function waits for that upload and reads the code from the bucket. The name `my-code` is enough for an
+emulator; for real AWS choose one that is unique in the world:
 
 ```csharp
 using Amazon.CDK.AWS.Lambda;
