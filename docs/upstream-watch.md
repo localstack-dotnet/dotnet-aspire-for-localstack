@@ -32,6 +32,7 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | `Aspire.Hosting.AWS` or the AWS SDK | [CDK uploads through hooks](#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) | `CdkAssetUploadRedirectTests`, `CdkCredentialsOverrideTests` |
 | `Amazon.CDK.Lib` | [CDK folders in temp](#live-the-cdk-runtime-leaves-its-folders-in-the-temp-directory) | none; look at the temp folder |
 | CommunityToolkit Floci | [AWS emulator](#live-communitytoolkit-floci-aws-emulator-recognized-by-name), [Azure emulator](#live-communitytoolkit-floci-azure-emulator-recognized-by-name) known by name | `TypesKnownByNameTests`, `CommunityToolkitAzureTypesTests` |
+| The AWS CLI | [Version 1 ignores the endpoint](#live-aws-cli-version-1-ignores-the-endpoint-for-four-services) | none; try it as the entry says |
 | LocalStack.Client | [Same values in both families](#live-localstackclient-identical-value-contract) | `ClientStyleStandardSettingsTests` (i) |
 | LocalStack image | [Lost S3 files](#live-localstack-does-not-return-s3-object-bytes-after-a-graceful-container-replacement) | none; try it as the entry says |
 | Floci images | [One address](#live-floci-advertises-one-base-url), [no revocation list](#live-floci-azure-per-run-certificates-publish-no-crl-or-ocsp-endpoints) | `FlociEndpointContractTests` (i), `FlociAzureIdentityAndAddressTests` (i) |
@@ -223,6 +224,19 @@ both cases, give the app the way to sign in that works, and check with an unchan
 
 **When it can go.** `openssl x509 -noout -text` on the certificate from `/_floci/tls-cert` shows an address for a revocation list or OCSP, and it is on the machine or in the container network, not public. Turn the question on in
 `FlociAzureCaTrust`.
+
+## Live: AWS CLI version 1 ignores the endpoint for four services
+
+**What is broken.** Version 1 of the AWS CLI [has a list of addresses of its own](https://github.com/aws/aws-cli/blob/1.44.45/awscli/customizations/overridesslcommonname.py) for some services. When the command has
+no `--endpoint-url`, that address wins over `AWS_ENDPOINT_URL` and `AWS_ENDPOINT_URL_<SERVICE>`. On 1.44.45 we saw it for `sqs`, `rds`, `docdb` and `neptune`. S3, DynamoDB, STS, SNS,
+Lambda and SSM use the variable. Version 2 (2.32.0) uses it for all of them. The report is [aws-cli 8737](https://github.com/aws/aws-cli/issues/8737), open since June 2024.
+
+**What a user sees.** The command calls real AWS although the emulator is on. AWS refuses the emulator's keys with `InvalidClientTokenId`.
+
+**What we do.** Nothing in code: no environment variable turns the list off. The [guide](CONFIGURATION.md#what-the-guarantee-covers) says to use version 2 or `--endpoint-url`. Our tests use version 2.
+
+**When it can go.** The issue is closed and a release of version 1 has the fix. Try it without a network, so that nothing can reach AWS:
+`docker run --rm --network none` with `AWS_ENDPOINT_URL=http://emulator.invalid` and `aws sqs list-queues`. The error names the address that the CLI wanted. Then delete the note in the guide.
 
 ## Live: LocalStack.Client identical-value contract
 
