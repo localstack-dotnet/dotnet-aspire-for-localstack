@@ -8,6 +8,7 @@
     <PackageReference Include="Aspire.Azure.Storage.Blobs"/>
     <PackageReference Include="AWSSDK.Extensions.NETCore.Setup"/>
     <PackageReference Include="AWSSDK.SQS"/>
+    <PackageReference Include="OpenTelemetry.Instrumentation.AWS"/>
   </ItemGroup>
 
   <ItemGroup>

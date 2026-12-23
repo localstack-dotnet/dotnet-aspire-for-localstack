@@ -1,7 +1,7 @@
 # Examples
 
-Each example is an AppHost with its apps. They run on emulators on your machine, so you need no cloud account. Every example can be read and copied alone; the only project that they
-share is `LocalStack.Playground.ServiceDefaults`, with the usual telemetry and health checks.
+Each example is an AppHost with its apps. They run on emulators on your machine, so you need no cloud account. No example uses a file of another one. They share
+`LocalStack.Playground.ServiceDefaults`, with the usual telemetry and health checks. The AWS examples take it through `aws/LocalStack.Playground.Aws.ServiceDefaults`, which adds the traces of the AWS SDK.
 
 | Example | Cloud | What it shows | Emulators | You need, besides .NET 10 and Docker |
 | --- | --- | --- | --- | --- |

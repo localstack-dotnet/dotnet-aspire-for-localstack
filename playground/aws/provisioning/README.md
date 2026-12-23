@@ -26,7 +26,7 @@ Both projects create the same **messaging resources** (SNS topic, SQS queue, sub
 ### Application Projects
 
 - **`LocalStack.Provisioning.Frontend`** - Blazor Server Command Center with a live pipeline visualization, instant message feed, DynamoDB browser, and configuration drawer
-- **`LocalStack.Playground.ServiceDefaults`** (lives in `playground/`, shared with the Lambda example) - Shared service defaults and configurations
+- **`LocalStack.Playground.Aws.ServiceDefaults`** (lives in `playground/aws/`, shared with the Lambda example) - Shared service defaults and configurations
 
 **Note**: The Frontend application behaves identically regardless of which AppHost you use.
 

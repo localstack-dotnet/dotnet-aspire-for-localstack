@@ -5,7 +5,7 @@
   "description": "Reviewed deviations: Aspire public namespaces, ServiceDefaults extension namespace and Lambda project metadata.",
   "entries": [
     {
-      "hash": "676af74c139067a2",
+      "hash": "c81dfb6df30fc6a6",
       "ruleId": "SW002",
       "filePath": "playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs",
       "lineNumber": 1,

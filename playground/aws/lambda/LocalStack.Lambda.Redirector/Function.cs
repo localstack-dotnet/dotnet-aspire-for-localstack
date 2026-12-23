@@ -9,7 +9,8 @@ using Amazon.S3;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using LocalStack.Client.Extensions;
-using LocalStack.Playground.ServiceDefaults.ActivitySources;
+using LocalStack.Playground.Aws.ServiceDefaults;
+using LocalStack.Playground.Aws.ServiceDefaults.ActivitySources;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OpenTelemetry.Instrumentation.AWSLambda;
@@ -40,7 +41,7 @@ public class Function
     {
         var builder = new HostApplicationBuilder();
 
-        builder.AddServiceDefaults();
+        builder.AddAwsServiceDefaults();
 
         builder.Services.AddLocalStack(builder.Configuration);
         builder.Services.AddAwsService<IAmazonDynamoDB>();

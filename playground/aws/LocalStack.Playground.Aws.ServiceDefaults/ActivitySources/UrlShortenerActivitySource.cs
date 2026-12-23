@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace LocalStack.Playground.ServiceDefaults.ActivitySources;
+namespace LocalStack.Playground.Aws.ServiceDefaults.ActivitySources;
 
 public static class UrlShortenerActivitySource
 {
