@@ -149,7 +149,32 @@ builder.AddExecutable("app", "node", "./app", []string{"main.js"}).WithReference
 ```
 
 `addLocalStack` and `AddLocalStack` do the same for LocalStack. Two complete AppHosts, which CI runs, are in
-[`tests/compatibility/AppHosts`](../tests/compatibility/AppHosts/). CloudFormation templates and the Azure package are not available in these languages yet.
+[`tests/compatibility/AppHosts`](../tests/compatibility/AppHosts/). The Azure package is not available in these languages yet.
+
+### A CloudFormation template in TypeScript or Go
+
+`Aspire.Hosting.AWS` has its CloudFormation methods for C# only. This package adds them for both languages, under names of its own:
+
+```typescript
+const stack = await builder
+    .addCloudFormationTemplate('stack', 'queue.yaml', { stackName: 'orders' })
+    .withTemplateParameter('QueueName', 'orders');
+await builder.addExecutable('app', 'node', './app', ['main.js'])
+    .withStackOutputs(stack)                        // every output, such as AWS__Resources__QueueName
+    .withStackOutput('QUEUE', stack, 'QueueName');  // one output in a variable of your choice
+```
+
+| TypeScript | Go | C# |
+| --- | --- | --- |
+| `addCloudFormationTemplate` | `AddCloudFormationTemplate` | `AddAWSCloudFormationTemplate` |
+| `withTemplateParameter` | `WithTemplateParameter` | `WithParameter` |
+| `withStackOutputs` | `WithStackOutputs` | `WithReference(stack)` |
+| `withStackOutput` | `WithStackOutput` | `WithEnvironment(name, stack.GetOutput(...))` |
+
+- **The path** of the template starts at the folder of the AppHost.
+- **With the emulator off,** AWS's package deploys the stack with the AWS profile and region of the shell that starts the AppHost, such as `AWS_PROFILE` and `AWS_REGION`.
+- **A CDK stack** has no method in these languages. A stack without files can take this way: run `cdk synth` and add the template that it writes. Its synthesizer needs
+  `new DefaultStackSynthesizer({ generateBootstrapVersionRule: false })`. With the rule, the template asks for a CDK bootstrap, which the emulator does not have, and the stack fails.
 
 ## Supported Combinations
 

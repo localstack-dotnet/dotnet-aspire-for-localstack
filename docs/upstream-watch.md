@@ -28,6 +28,7 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | Aspire | [`aspire add` does not find our packages](#live-aspire-add-does-not-find-our-packages) | none; try it as the entry says |
 | Aspire or `Aspire.Hosting.AWS` | [Template after the build](#live-aws-template-creation-after-apphost-build-needs-isolated-services), [failed provisioning](#live-aws-provisioning-failures-are-not-terminal-to-aspire-waits) | `DetachedResourceBuilderTests`, `CdkBootstrapProvisioningTests` |
 | `Aspire.Hosting.AWS` | [Internal types known by name](#live-internal-aws-hosting-types-recognized-by-name) | `AwsUpstreamTypesTests`, `WorkloadAutoWireTests`, `EventSourcePollerAutoWireRuleTests` |
+| `Aspire.Hosting.AWS` | [No CloudFormation in TypeScript and Go](#live-aspirehostingaws-has-no-cloudformation-methods-for-typescript-and-go) | none; look at its exports as the entry says |
 | `Aspire.Hosting.AWS` | [Files of a CDK stack](#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack) | none; try it as the entry says |
 | `Aspire.Hosting.AWS` | [Real STS call](#live-the-aws-hosting-integration-validates-a-visible-aws-profile-against-real-sts), [old Lambda test tool](#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1) | none; read the source as the entry says |
 | `Aspire.Hosting.AWS` | [Lambda folders in temp](#live-aws-lambda-wrapper-projects-accumulate-in-the-system-temp-directory) | the Lambda tests without the cleanup, as the entry says |
@@ -103,6 +104,22 @@ which it removes `Profile` and `Region`.
 [`AwsUpstreamTypesTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs) test it. That class reads real annotations made through the public methods;
 [`WorkloadAutoWireTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AutoWire/WorkloadAutoWireTests.cs) covers each kind of reference, and
 [`EventSourcePollerAutoWireRuleTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AutoWire/EventSourcePollerAutoWireRuleTests.cs) the text of the pollers.
+
+## Live: Aspire.Hosting.AWS has no CloudFormation methods for TypeScript and Go
+
+**What is broken.** `Aspire.Hosting.AWS` 17.0.0 gives AppHosts in TypeScript and Go its methods for Lambda, API Gateway, DynamoDB Local and the AWS configuration, but none for CloudFormation or
+CDK. Its [design](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/docs/polyglot-design.md) says that these types have no clean form in TypeScript.
+
+**What a user sees.** Without our methods, `addAWSCloudFormationTemplate` does not exist in these languages.
+
+**What we do.** [`CloudFormationExports`](../src/Aspire.Hosting.LocalStack/Aws/CloudFormationExports.cs) calls AWS's own C# methods and holds no logic, except that a relative path starts at the
+folder of the AppHost. The names differ from those that AWS would choose, because Aspire
+[keeps only one](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.RemoteHost/AtsCapabilityScanner.cs#L1009-L1100) of two methods with the same name
+on the same type: the one whose assembly comes first in the alphabet, which is AWS's. `aspire restore` does not mention it. With equal names, an update of AWS's package would replace our
+methods in the AppHosts of our users.
+
+**When it can go.** With a new `Aspire.Hosting.AWS`, search its source for `AspireExport` under `CloudFormation`. When the methods are there, name them in the
+[guide](CONFIGURATION.md#a-cloudformation-template-in-typescript-or-go) and the upgrade guide, and remove ours with the next major version. Until then both work side by side.
 
 ## Live: Aspire.Hosting.AWS does not upload the files of a CDK stack
 

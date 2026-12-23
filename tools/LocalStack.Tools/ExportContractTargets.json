@@ -4,6 +4,7 @@
     "Aspire.Hosting.ApplicationModel/FlociAwsResource.primaryEndpoint",
     "Aspire.Hosting.ApplicationModel/LocalStackResource.isEnabled",
     "Aspire.Hosting.ApplicationModel/LocalStackResource.primaryEndpoint",
+    "Aspire.Hosting.LocalStack/addCloudFormationTemplate",
     "Aspire.Hosting.LocalStack/addFlociForAws",
     "Aspire.Hosting.LocalStack/addLocalStack",
     "Aspire.Hosting.LocalStack/withAWSSDKConfigReference",
@@ -17,7 +18,10 @@
     "Aspire.Hosting.LocalStack/withFlociEagerServices",
     "Aspire.Hosting.LocalStack/withFlociLogLevel",
     "Aspire.Hosting.LocalStack/withLegacyRuntime",
-    "Aspire.Hosting.LocalStack/withLogLevel"
+    "Aspire.Hosting.LocalStack/withLogLevel",
+    "Aspire.Hosting.LocalStack/withStackOutput",
+    "Aspire.Hosting.LocalStack/withStackOutputs",
+    "Aspire.Hosting.LocalStack/withTemplateParameter"
   ],
   "typescript": {
     "withAwsConnectionStyle": [
