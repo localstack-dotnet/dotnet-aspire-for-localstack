@@ -154,7 +154,7 @@ internal static class EmulatorCommands
             context.AddValidationError(text, "Give either a file or a text.");
         }
 
-        if (!hasFile && string.IsNullOrEmpty(name.Value))
+        if (!string.IsNullOrEmpty(text.Value) && !hasFile && string.IsNullOrEmpty(name.Value))
         {
             context.AddValidationError(name, "A text needs the name of the object.");
         }
