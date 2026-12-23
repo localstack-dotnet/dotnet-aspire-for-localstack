@@ -7,10 +7,14 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 public class AwsConnectionSettingsTests
 {
     private static readonly string[] ProfileKeys = ["AWS_PROFILE", "AWS__Profile"];
+    private static readonly string[] HostFileKeys = ["AWS_DEFAULT_PROFILE", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"];
     private static readonly string HostUrl = $"http://{AutoWireTestHost.HostName}:{AutoWireTestHost.HostPort}";
     private static readonly string ContainerUrl = $"http://{AutoWireTestHost.ContainerAlias}:{AutoWireTestHost.ContainerPort}";
     private static readonly string HostPort = AutoWireTestHost.HostPort.ToString(CultureInfo.InvariantCulture);
     private static readonly string ContainerPort = AutoWireTestHost.ContainerPort.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The native name selects the profile of the emulator. The names of .NET configuration select none.</summary>
+    private static string ReplacedProfile(string key) => key == "AWS_PROFILE" ? "default" : string.Empty;
 
     [Test]
     public async Task Client_Style_Writes_The_Client_Settings_And_The_Identity_For_Each_Consumer_Network()
@@ -39,7 +43,7 @@ public class AwsConnectionSettingsTests
         await Assert.That(contained["LocalStack__Config__LocalStackHost"]).IsEqualTo(AutoWireTestHost.ContainerAlias);
         await Assert.That(contained["LocalStack__Config__EdgePort"]).IsEqualTo(ContainerPort);
         await Assert.That(contained["AWS_ENDPOINT_URL"]).IsEqualTo(ContainerUrl);
-        string[] hostSpecific = ["LocalStack__Config__LocalStackHost", "LocalStack__Config__EdgePort", "AWS_ENDPOINT_URL", .. ProfileKeys];
+        string[] hostSpecific = ["LocalStack__Config__LocalStackHost", "LocalStack__Config__EdgePort", "AWS_ENDPOINT_URL", .. ProfileKeys, .. HostFileKeys];
         foreach (var key in host.Keys.Where(key => !hostSpecific.Contains(key, StringComparer.Ordinal)))
         {
             await Assert.That(contained[key]).IsEqualTo(host[key]);
@@ -673,9 +677,11 @@ public class AwsConnectionSettingsTests
         foreach (var key in ProfileKeys)
         {
             await Assert.That(host).ContainsKey(key);
-            await Assert.That(host[key]).IsEmpty().Because(key);
+            await Assert.That(host[key]).IsEqualTo(ReplacedProfile(key)).Because(key);
             await Assert.That(contained).DoesNotContainKey(key);
         }
+
+        await Assert.That(contained.Keys.Intersect(HostFileKeys, StringComparer.Ordinal)).IsEmpty();
 
         await Assert.That(host["AWS_REGION"]).IsEqualTo("eu-central-1");
         await Assert.That(contained["AWS_REGION"]).IsEqualTo("eu-central-1");
@@ -696,7 +702,7 @@ public class AwsConnectionSettingsTests
         foreach (var key in inheritedAliases.Concat(ProfileKeys))
         {
             await Assert.That(variables.Keys).Contains(key);
-            await Assert.That(variables[key].Length).IsEqualTo(0).Because(key);
+            await Assert.That(variables[key]).IsEqualTo(ReplacedProfile(key)).Because(key);
         }
     }
 
@@ -718,7 +724,7 @@ public class AwsConnectionSettingsTests
             foreach (var key in inheritedKeys.Concat(ProfileKeys))
             {
                 await Assert.That(variables).ContainsKey(key).Because($"'{tool.Name}' must mask {key}.");
-                await Assert.That(variables[key]).IsEmpty().Because($"'{tool.Name}' must empty {key}.");
+                await Assert.That(variables[key]).IsEqualTo(ReplacedProfile(key)).Because($"'{tool.Name}' must replace {key}.");
             }
         }
     }

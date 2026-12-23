@@ -1,5 +1,3 @@
-using Aspire.Hosting.ApplicationModel;
-
 namespace Aspire.Hosting.LocalStack.Aws;
 
 /// <summary>
@@ -13,20 +11,4 @@ internal static class TypesKnownByName
     /// this type and its subclasses count as an AWS emulator.
     /// </summary>
     internal const string FlociAwsContainerResource = "Aspire.Hosting.ApplicationModel.FlociAwsContainerResource";
-
-    /// <summary>The base of every app that Aspire's JavaScript integration adds.</summary>
-    internal const string JavaScriptAppResource = "Aspire.Hosting.JavaScript.JavaScriptAppResource";
-
-    internal static bool IsOrDerivesFrom(IResource resource, string fullName)
-    {
-        for (var type = resource.GetType(); type is not null; type = type.BaseType)
-        {
-            if (string.Equals(type.FullName, fullName, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 }

@@ -312,24 +312,27 @@ URL in code, which the variable does not affect.
 A host process inherits the AppHost's environment. Without a session token in the
 identity, the callback writes an empty `AWS_SESSION_TOKEN` to host processes, so
 that an inherited token is not paired with the emulator's keys; the AWS SDK
-treats an empty token as no token. Likewise, auto-wiring writes an empty
-`AWS_PROFILE` on host processes and AWS local tools over an inherited one.
-Deleting a key from the model alone cannot mask an AppHost environment value.
-Without an inherited value it only deletes the key, because `boto3` and the AWS CLI
-take an empty name for a profile that does not exist and stop. .NET projects and Aspire's
-JavaScript apps always get the empty value: their SDKs read it as no profile, and a
-launch profile or a `.env` loader that keeps existing variables, such as `dotenv`, does not
-replace it.
-A Python app of Aspire gets no exception: `boto3` prefers our keys to an inherited
-profile, but not when the code passes the profile's name, and a Node program that the app
-starts takes the profile's keys. The package does not guess the language of any other
-program from its command. `AWS_DEFAULT_PROFILE`
-stays: an empty `AWS_PROFILE` next to it stops the AWS CLI too, and with it alone every
-SDK that was tried takes the emulator's keys. The empty `AWS__Profile` is always
-written, because a workload can select a profile in its own settings file.
-`AwsProfileEnvironment` inspects names only and applies the same
-[profile overrides](../CONFIGURATION.md#aws-sdk-style-notes) to host processes,
-AWS local tools and both kinds of poller. A poller has a second source: the AWS
+treats an empty token as no token.
+
+A host process also inherits the developer's AWS profiles, through its environment and through
+`~/.aws`. Hiding the selected name is not enough: a program can name another profile, and
+`boto3` and the AWS CLI stop at an empty name. So `EmulatorAwsFiles` writes a config and a
+credentials file with one profile, `default`, that holds the emulator's identity, and
+`AwsProfileEnvironment` points every host process, AWS local tool and poller at them. The rule
+does not depend on the language of the program. Both `AWS_PROFILE` and `AWS_DEFAULT_PROFILE`
+are written, because `boto3` prefers the second one. The files are in Aspire's store, which
+names them by their content: the same identity gives the same file, so nothing has to be deleted. The
+store does not look into a file that exists, so the package restores one that a program has changed. Two AppHosts
+that start at the same moment [take turns](../upstream-watch.md#live-two-apphosts-cannot-create-the-same-generated-file-at-once),
+because the store has no lock. A folder for each run would need none, but its new path would restart a program that Aspire keeps with
+`WithPersistentLifetime` at every start of the AppHost.
+
+A workload that names one of the files itself is refused, because a profile that a program
+names wins over the keys in the environment. Only `Contained` keeps such a file; it has no endpoint of
+the emulator, so [a program that needs a real account](../CONFIGURATION.md#your-own-aws-profiles)
+can use it. An empty `AWS__Profile` is always
+written too, because a .NET workload can select a profile in its own settings file, and on Windows
+the .NET SDK looks for it in the store of the AWS Toolkit first. A poller has a second source: the AWS
 integration copies the profile and region of the Lambda function's AWS SDK configuration into
 the poller's event-source configuration string. The test tool resolves that
 profile ahead of the credential variables, so the poller rule removes both entries.

@@ -1,3 +1,5 @@
+using Aspire.Hosting.LocalStack.Shared;
+
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 /// <summary>Pins the CommunityToolkit Floci type that the composition guard recognizes by name.</summary>
@@ -43,9 +45,9 @@ public class TypesKnownByNameTests
         var aws = new FlociAwsContainerResource("aws");
         var azure = new FlociAzureContainerResource("azure");
 
-        await Assert.That(TypesKnownByName.IsOrDerivesFrom(aws, TypesKnownByName.FlociAwsContainerResource)).IsTrue();
-        await Assert.That(TypesKnownByName.IsOrDerivesFrom(azure, TypesKnownByName.FlociAwsContainerResource)).IsFalse();
-        await Assert.That(TypesKnownByName.IsOrDerivesFrom(aws, "aspire.hosting.applicationmodel.FlociAwsContainerResource")).IsFalse();
-        await Assert.That(TypesKnownByName.IsOrDerivesFrom(aws, "FlociAwsContainerResource")).IsFalse();
+        await Assert.That(TypeNames.IsOrDerivesFrom(aws, TypesKnownByName.FlociAwsContainerResource)).IsTrue();
+        await Assert.That(TypeNames.IsOrDerivesFrom(azure, TypesKnownByName.FlociAwsContainerResource)).IsFalse();
+        await Assert.That(TypeNames.IsOrDerivesFrom(aws, "aspire.hosting.applicationmodel.FlociAwsContainerResource")).IsFalse();
+        await Assert.That(TypeNames.IsOrDerivesFrom(aws, "FlociAwsContainerResource")).IsFalse();
     }
 }

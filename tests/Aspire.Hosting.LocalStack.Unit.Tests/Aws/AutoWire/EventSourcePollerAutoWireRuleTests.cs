@@ -71,7 +71,10 @@ public class EventSourcePollerAutoWireRuleTests
             ["AWS_SESSION_TOKEN"] = expectedToken,
             ["AWS_REGION"] = "eu-central-1",
             ["AWS_DEFAULT_REGION"] = "eu-central-1",
-            ["AWS_PROFILE"] = string.Empty,
+            ["AWS_PROFILE"] = "default",
+            ["AWS_DEFAULT_PROFILE"] = "default",
+            ["AWS_CONFIG_FILE"] = "[default]\nregion = eu-central-1\n",
+            ["AWS_SHARED_CREDENTIALS_FILE"] = AutoWireTestHost.HostIdentity(expectedToken)["AWS_SHARED_CREDENTIALS_FILE"],
             ["AWS__Profile"] = string.Empty,
         });
         await Assert.That(poller.Annotations.OfType<AwsAutoWiredAnnotation>()).HasSingleItem();
@@ -195,11 +198,8 @@ public class EventSourcePollerAutoWireRuleTests
 
         var variables = await StartAndEvaluateAsync(builder, localStack, poller);
 
-        foreach (var profileKey in new[] { "AWS_PROFILE", "AWS__Profile" })
-        {
-            await Assert.That(variables).ContainsKey(profileKey);
-            await Assert.That(variables[profileKey]).IsEmpty().Because(profileKey);
-        }
+        await Assert.That(variables["AWS_PROFILE"]).IsEqualTo("default");
+        await Assert.That(variables["AWS__Profile"]).IsEmpty();
     }
 
     [Test]
@@ -227,7 +227,7 @@ public class EventSourcePollerAutoWireRuleTests
         await Assert.That(variables).DoesNotContainKey("AWS__ProfilesLocation");
         if (OperatingSystem.IsWindows())
         {
-            await Assert.That(variables["aws_profile"]).IsEmpty();
+            await Assert.That(variables["aws_profile"]).IsEqualTo("default");
         }
         else
         {

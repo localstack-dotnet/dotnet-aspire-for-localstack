@@ -143,7 +143,7 @@ internal static class CdkBootstrapProvisioningProcess
         start.Environment[JsiiRuntimeSession.PackageCacheRootKey] = JsiiRuntimeSession.PackageCachePath;
     }
 
-    private static async Task<int> RunToExitAsync(ProcessStartInfo start, TimeSpan limit)
+    internal static async Task<int> RunToExitAsync(ProcessStartInfo start, TimeSpan limit)
     {
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the CDK provisioning test process.");
         using var deadline = new CancellationTokenSource(limit);

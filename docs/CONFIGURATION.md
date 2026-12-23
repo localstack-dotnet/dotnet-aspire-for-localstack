@@ -343,7 +343,8 @@ gets the emulator's container-network address and container port.
 | `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
 | `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
 | `AWS_EC2_METADATA_DISABLED` | `true` | `true` | `true` | `true` |
-| `AWS_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName` | no profile is selected, see [Profiles](#aws-sdk-style-notes) | the same | the same | the same |
+| `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`, `AWS_PROFILE`, `AWS_DEFAULT_PROFILE` | on a host process, [files of the emulator and their only profile](#your-own-aws-profiles) | the same | the same, unless the workload names files itself | the same |
+| `AWS__Profile`, `AWS__AWSProfileName` | no profile is selected | the same | the same | the same |
 
 Every region setting the package writes, `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` and
 `LocalStack__Session__RegionName`, has the same value: the emulator region. `boto3` reads only `AWS_DEFAULT_REGION`. The
@@ -381,8 +382,7 @@ the AppHost's environment and the developer's identity; containers inherit none.
   JavaScript, Python, Go, Java and Rust app resources. The package adds no wait
   and no dashboard relationship, so such a workload starts even while the
   emulator is unhealthy.
-  This includes a terminal that you open in the dashboard: the AWS CLI (version 2) in it uses the emulator, except
-  [with `AWS_PROFILE` in the AppHost's shell](#python-or-the-aws-cli-stops-with-the-config-profile--could-not-be-found).
+  This includes a terminal that you open in the dashboard: the AWS CLI (version 2) in it uses the emulator.
 - **A container** is auto-wired only on a signal: `WithReference(localStack)`,
   `WithAwsConnectionStyle(...)`, `WithReference(awsConfig)`, a reference to a
   CloudFormation template, imported stack, individual stack output, or CDK
@@ -478,83 +478,52 @@ every `AwsSdk` workload, and a .NET project on the `LocalStackClient` style.
 - **Libraries with an S3 client of their own.** They may not read `AWS_ENDPOINT_URL` everywhere. `pyarrow` reads it for
   `s3://` paths, but `S3FileSystem()` does not: it takes the emulator's keys and calls real AWS. Give it the address in
   code, for example `S3FileSystem(endpoint_override=os.environ.get("AWS_ENDPOINT_URL"))`.
-- **Profiles.** A .NET project and an app that is added with Aspire's JavaScript
-  methods, such as `AddNodeApp`, always get an empty `AWS_PROFILE`. It also blocks
-  a profile that the program brings itself, from a launch profile or from a `.env` file
-  whose loader keeps existing variables, as `dotenv` and Next.js do.
-  For every other program the package removes an `AWS_PROFILE` that is set in the model,
-  unless its value is the literal `""`. When the AppHost's own
-  environment has one, the program would inherit it, so the package writes an
-  empty value over it.
-  It always writes an empty `AWS__Profile`, and it empties any present spelling
-  of `AWS:Profile` or the legacy `AWS:AWSProfileName`, regardless of case or
-  whether it uses `:` or `__`. It leaves `AWS_DEFAULT_PROFILE`, `ProfilesLocation` and
-  `AWSProfilesLocation` unchanged.
-  On Windows it treats any spelling of `AWS_PROFILE` that differs only
-  in case the same way, because native environment lookup there is case-insensitive. The AWS
-  SDKs for .NET and JavaScript and `AWSSDK.Extensions.NETCore.Setup` treat empty selections as unset and
-  resolve the emulator's environment credentials. [Python and the AWS CLI do not](#python-or-the-aws-cli-stops-with-the-config-profile--could-not-be-found). Containers do not inherit the
-  AppHost environment, so the package removes `AWS_PROFILE` and every spelling of
-  `AWS:Profile` and `AWS:AWSProfileName` from the model without adding empty
-  values. The Lambda
-  test tool, API Gateway emulator, and SQS and DynamoDB Streams event-source
-  pollers apply the same profile overrides as host workloads. A poller also does
-  not receive the profile or region of its Lambda function's AWS SDK configuration. A profile selected
-  by name in application code remains outside the package's reach.
 - **Service-specific endpoints.** The package relies on the global
   `AWS_ENDPOINT_URL`. The only service-specific keys it writes are
   `AWS_ENDPOINT_URL_DYNAMODB` and `AWS_ENDPOINT_URL_DYNAMODB_STREAMS`, for the
   DynamoDB Streams poller, next to the global key. On a machine with Turkish settings, `AWSSDK.Core`
   before 4.1.1.3 does not find a key with an `i` in the service name, such as `AWS_ENDPOINT_URL_KINESIS`, and says nothing.
 
-### Python or the AWS CLI stops with "The config profile () could not be found"
+### Your own AWS profiles
 
-This happens when `AWS_PROFILE` is set in the shell that starts the AppHost, and the AppHost starts the AWS CLI or a
-Python program that uses `boto3` on your machine, also with `AddPythonApp` or `AddUvicornApp`. The package writes an empty
-`AWS_PROFILE` over the inherited one, so that no program takes your real keys, and these two look for a profile with that
-empty name. The program stops instead of using a real identity.
+A program that the AppHost starts on your machine does not see the profiles in your `~/.aws` folder while an emulator is on. It gets two small files in their
+place, with one profile named `default` that holds the region and the keys of the emulator:
 
-Start the AppHost without the variable:
+| Setting | Value |
+| --- | --- |
+| `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE` | the two files of the emulator |
+| `AWS_PROFILE`, `AWS_DEFAULT_PROFILE` | `default`, also when your shell or the AppHost selects another profile |
 
-```bash
-env -u AWS_PROFILE aspire run
-```
+This holds for .NET projects, programs in any other language, AWS's local tools and the event source pollers. Your own files stay as they are. With the
+emulator off, and when you publish, none of this is written and your profiles work as usual.
 
-In PowerShell, run `Remove-Item Env:AWS_PROFILE` first. The variable can also come from the `launchSettings.json` of the
-AppHost; remove it there. Programs in containers are not affected, because they do not inherit the shell.
+What you may notice:
 
-The message also appears, even without `AWS_PROFILE` in the shell, when a .NET project or an app that is added with Aspire's
-JavaScript methods itself starts the AWS CLI or a Python program. These apps always have the empty value and pass it on.
-Give the program that they start its own environment without `AWS_PROFILE`:
+- **A program that names a profile of yours stops.** This can be a name in the code, `--profile` in a command, or a `.env` file whose loader overwrites existing
+  variables. The message says that the profile was not found. Before, the program took your real keys.
+- **Other settings in your `~/.aws/config` do not count,** for example retries, the output format or S3 options. Put them in the environment or in the code.
+- **The JavaScript SDK warns** that it found a profile and keys together. Both are the emulator's.
+- **You name one of the two files on the resource:** the program does not start, and the message names the setting. The next example shows the exception.
 
-```csharp
-using System.Diagnostics;
-
-var start = new ProcessStartInfo("aws", "sqs list-queues");
-start.Environment.Remove("AWS_PROFILE");
-using var process = Process.Start(start);
-```
-
-In Node, pass `spawn` an `env` without it.
-
-### A JavaScript program that is started with AddExecutable reads a profile from its .env file
-
-The JavaScript SDK prefers a selected profile to the keys in the environment. A program that is started with
-`AddExecutable("web", "node", ...)` and has `AWS_PROFILE` in its own `.env` file therefore takes the keys of that profile.
-Add the app with Aspire's JavaScript methods, or set an empty value on the resource:
+**A program that needs a real account on purpose,** beside the emulator, gets your files from you. It needs the
+[`Contained` style](#selecting-a-style), which writes no address of the emulator, and it has to name its profile:
 
 ```csharp
-builder.AddExecutable("web", "node", "../web", "server.js").WithEnvironment("AWS_PROFILE", "");
+var aws = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".aws");
+builder.AddExecutable("upload", "aws", ".", "s3", "cp", "report.csv", "s3://my-real-bucket/", "--profile", "dev")
+    .WithAwsConnectionStyle(AwsConnectionStyle.Contained)
+    .WithEnvironment("AWS_CONFIG_FILE", Path.Combine(aws, "config"))
+    .WithEnvironment("AWS_SHARED_CREDENTIALS_FILE", Path.Combine(aws, "credentials"));
 ```
 
-- Write the value as the literal `""`. The package removes a parameter, also an empty one.
-- Set it after `WithReference(awsConfig)`, if the resource has one. The later call decides.
-- A loader that overwrites existing variables, such as `env-cmd`, still selects the profile. Remove `AWS_PROFILE` from the
-  file then.
+Details:
 
-A Python program does the same when it gives `boto3` the name of the profile itself, as in
-`boto3.Session(profile_name=os.environ.get("AWS_PROFILE"))`. An empty value stops it with the message of the section above, so
-remove `AWS_PROFILE` from its `.env` file.
+- The files are in Aspire's folder for generated files: `obj/.aspire` of a C# AppHost, and `.aspire` beside an AppHost in another language. Only you can read
+  them. When a program changes one, the package restores it at the next start.
+- The package empties `AWS__Profile` and every present spelling of `AWS:Profile` and `AWS:AWSProfileName`, which .NET reads as configuration.
+- Containers see neither your shell nor your `~/.aws`. The package only removes a profile that the AppHost sets on them.
+- A poller does not get the profile or region of its Lambda function's AWS SDK configuration.
+- **On Windows,** .NET code that names a profile can still find one that the AWS Toolkit has stored. The SDK looks into that store first, and no setting moves it.
 
 ### What the guarantee covers
 
@@ -585,7 +554,7 @@ The package cannot see everything. These stay your responsibility:
   [ignores `AWS_ENDPOINT_URL`](upstream-watch.md#live-aws-cli-version-1-ignores-the-endpoint-for-some-services) and calls real AWS, which refuses the emulator's keys, for SQS with `InvalidClientTokenId`. Use version 2, or add `--endpoint-url "$AWS_ENDPOINT_URL"` to the command;
 - a value that is known only later, such as a parameter or an endpoint reference;
 - a setting that an event handler adds after the package has wired the workload;
-- keys in the code or in a container image, and a profile that the code selects;
+- keys in the code or in a container image, and a program that opens `~/.aws` itself;
 - arguments for the container runtime;
 - a variable of the AppHost's own process that changes after the start.
 

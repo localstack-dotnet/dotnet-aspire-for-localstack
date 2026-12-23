@@ -11,28 +11,23 @@ internal static class ProfileIdentityCheck
     {
         var home = Path.GetDirectoryName(reportPath)
             ?? throw new InvalidOperationException("The profile check needs an isolated report directory.");
-        var configPath = Path.Combine(home, "config");
-        var credentialsPath = Path.Combine(home, "credentials");
-        if (Environment.GetEnvironmentVariable("AWS_CONFIG_FILE") != configPath
-            || Environment.GetEnvironmentVariable("AWS_SHARED_CREDENTIALS_FILE") != credentialsPath
+        var configPath = Environment.GetEnvironmentVariable("AWS_CONFIG_FILE");
+        var credentialsPath = Environment.GetEnvironmentVariable("AWS_SHARED_CREDENTIALS_FILE");
+        var areFilesOfTheCheck = configPath == Path.Combine(home, "config") && credentialsPath == Path.Combine(home, "credentials");
+        var areFilesOfTheEmulator = Path.GetFileName(configPath)?.StartsWith("aws-config.", StringComparison.Ordinal) == true
+            && Path.GetFileName(credentialsPath)?.StartsWith("aws-credentials.", StringComparison.Ordinal) == true;
+        if ((!areFilesOfTheCheck && !areFilesOfTheEmulator)
             || Environment.GetEnvironmentVariable("AWS_EC2_METADATA_DISABLED") != "true"
-            || new FileInfo(configPath) is not { Exists: true, Length: 0 }
-            || !File.Exists(credentialsPath))
+            || !File.Exists(configPath) || !File.Exists(credentialsPath))
         {
-            throw new InvalidOperationException("Only the profile check's isolated files are allowed.");
+            throw new InvalidOperationException("Only the profile check's isolated files and the emulator's are allowed.");
         }
 
         AWSConfigs.DisableLegacyPersistenceStore = true;
         AWSConfigs.AWSProfilesLocation = credentialsPath;
         using var configuration = new ConfigurationManager();
         configuration.AddEnvironmentVariables();
-        // Keep the SDK's profile binding, without letting unrelated client settings affect this check.
-        using var profileConfiguration = new ConfigurationManager
-        {
-            ["AWS:Profile"] = configuration["AWS:Profile"],
-            ["AWS:AWSProfileName"] = configuration["AWS:AWSProfileName"],
-        };
-        var options = profileConfiguration.GetAWSOptions();
+        var options = configuration.GetAWSOptions();
         options.ProfilesLocation = credentialsPath;
         var core = await DefaultAWSCredentialsIdentityResolver.GetCredentialsAsync().ConfigureAwait(false);
         var setup = options.GetCredentials();

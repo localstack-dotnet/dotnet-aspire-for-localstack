@@ -1,5 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS.DynamoDB;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -23,7 +24,7 @@ internal static class AwsCompositionGuard
         }
 
         var toolkitEmulators = model.Resources
-            .Where(resource => TypesKnownByName.IsOrDerivesFrom(resource, TypesKnownByName.FlociAwsContainerResource))
+            .Where(resource => TypeNames.IsOrDerivesFrom(resource, TypesKnownByName.FlociAwsContainerResource))
             .ToArray();
         if (toolkitEmulators.Length > 0)
         {

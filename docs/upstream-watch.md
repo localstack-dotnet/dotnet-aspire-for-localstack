@@ -21,9 +21,9 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | --- | --- | --- |
 | Aspire | [Settings get lost after an early evaluation](#live-appending-an-environment-callback-after-a-gather-can-drop-settings) | `AwsWorkloadAutoWirePhaseTests`, `AwsIdentitySentinelTests` |
 | Aspire | [No hook before DCP starts](#live-no-supported-hook-between-hosted-startingasync-and-dcp-start) | `AwsIdentitySentinelTests`, `LocalStackActivationTests`, `AzureCompositionTests` |
-| Aspire | [JavaScript apps known by name](#live-aspires-javascript-apps-recognized-by-name) | `AwsProfileEnvironmentTests` |
 | Aspire | [Azure address in a private field](#live-aspires-azure-arm-client-options-are-internal-to-defaultarmclientprovider) | `AzureProvisioningTests` |
 | Aspire | [Azure deployment is not canceled](#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment) | none; try it as the entry says |
+| Aspire | [Generated file, two AppHosts](#live-two-apphosts-cannot-create-the-same-generated-file-at-once) | `EmulatorAwsFilesTests` guards our part; try it as the entry says |
 | Aspire | [Vulnerable YamlDotNet](#live-aspirehosting-depends-on-a-vulnerable-yamldotnet) | none; a restore without our pin, as the entry says |
 | Aspire | [`aspire add` does not find our packages](#live-aspire-add-does-not-find-our-packages) | none; try it as the entry says |
 | Aspire or `Aspire.Hosting.AWS` | [Template after the build](#live-aws-template-creation-after-apphost-build-needs-isolated-services), [failed provisioning](#live-aws-provisioning-failures-are-not-terminal-to-aspire-waits) | `DetachedResourceBuilderTests`, `CdkBootstrapProvisioningTests` |
@@ -204,18 +204,6 @@ one cloud would go to two places.
 **When it can go.** The toolkit's emulator works with our automatic settings. Replace both checks, and remove [`TypesKnownByNameTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/TypesKnownByNameTests.cs) and
 [`CommunityToolkitAzureTypesTests`](../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/CommunityToolkitAzureTypesTests.cs), which hold the names.
 
-## Live: Aspire's JavaScript apps recognized by name
-
-**What is broken.** `Aspire.Hosting` has a [public contract for .NET programs](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ApplicationModel/IDotnetProgramResource.cs#L15) and none for JavaScript.
-
-**What a user sees.** Nothing.
-
-**What we do.** These apps get an empty `AWS_PROFILE`, so that a `.env` file cannot select the developer's keys. The package knows them by the name of their base type,
-[`JavaScriptAppResource`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.JavaScript/JavaScriptAppResource.cs#L15), because a reference would bring that integration to every user.
-
-**When it can go.** `Aspire.Hosting` has a public contract for JavaScript programs. Use it instead of the name. [`AwsProfileEnvironmentTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsProfileEnvironmentTests.cs) holds the name, and that every app of the
-integration has this base type.
-
 ## Live: Azure.Core EnvironmentCredential performs MSAL instance discovery without an environment opt-out
 
 **What is broken.** Two things together. `EnvironmentCredential` in `Azure.Core` 1.63.0 asks `login.microsoftonline.com` for information about the cloud before it uses its values, also when another sign-in address is set, and no
@@ -372,6 +360,20 @@ when AWS fails while it writes the project.
 sign and no proof. **If a Windows runner is lost again, the explanation is wrong or not complete.** Do not only repeat the job.
 
 **When it can go.** The issue is fixed in the image that we use, and 20 runners in a row finish the unit tests three times without the setting.
+
+## Live: two AppHosts cannot create the same generated file at once
+
+**What is broken.** `IAspireStore.GetFileNameWithContent` of Aspire 17.0.0 [looks whether the file exists and then copies it](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ApplicationModel/AspireStore.cs#L66-L69),
+without a lock. When two processes do that for the same file at the same moment, one of them gets an `IOException` on Linux. On Windows the call returns a file that the other process still
+writes, and reading it fails. It is [reported](https://github.com/microsoft/aspire/issues/23528).
+
+**What a user sees.** Without our part, a program does not start, because its AWS files are "being used by another process". It needs one AppHost that starts twice at the same moment on a clean
+checkout, as the tests of two target frameworks do.
+
+**What we do.** `EmulatorAwsFiles` lets the processes take turns, with a named mutex for each store folder.
+
+**When it can go.** Take the mutex out of `EmulatorAwsFiles.Create` and run `Two_AppHosts_Can_Start_At_The_Same_Moment` five times on Linux and on Windows. When it passes every time, the
+store has a lock of its own.
 
 ## Live: Aspire.Hosting depends on a vulnerable YamlDotNet
 

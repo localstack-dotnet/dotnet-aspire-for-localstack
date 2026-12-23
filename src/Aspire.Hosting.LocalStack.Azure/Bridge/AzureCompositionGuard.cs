@@ -1,5 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -23,7 +24,7 @@ internal static class AzureCompositionGuard
         }
 
         var toolkitEmulators = model.Resources
-            .Where(resource => CommunityToolkitAzureTypes.IsOrDerivesFrom(resource, CommunityToolkitAzureTypes.FlociAzureContainerResource))
+            .Where(resource => TypeNames.IsOrDerivesFrom(resource, CommunityToolkitAzureTypes.FlociAzureContainerResource))
             .ToArray();
         if (toolkitEmulators.Length > 0)
         {

@@ -6,14 +6,14 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
 /// <summary>
 /// Starts the integration AppHost in a separate process with a test-owned ambient AWS profile, and checks that the
-/// probe it starts resolves no profile and takes its credentials from the injected environment.
+/// probe it starts resolves no profile of the developer and takes its credentials from the injected environment.
 /// </summary>
 internal static class ProfileOverrideCheck
 {
     /// <summary>Runs the check with the profile selected through <c>AWS_PROFILE</c>, or through
     /// <paramref name="nativeProfileKey"/> when the platform matches environment names without case.</summary>
     internal static async Task RunAsync(
-        string? alias, CancellationToken cancellationToken, bool malformedBufferSize = false, string? nativeProfileKey = null)
+        string? alias, CancellationToken cancellationToken, string? nativeProfileKey = null)
     {
         if (nativeProfileKey is null && !OperatingSystem.IsLinux())
         {
@@ -51,14 +51,14 @@ internal static class ProfileOverrideCheck
             var start = CreateStart(appHost, "--profile-overrides", probe, report);
             await Assert.That(await RunAsync(start, cancellationToken)).IsEqualTo(0)
                 .Because("the isolated AppHost and its probe finished");
-            string[] expected = ["empty", "empty", "env", "env", "empty"];
+            string[] expected = ["set", "empty", "env", "env", "empty"];
             await Assert.That(await File.ReadAllLinesAsync(report, cancellationToken))
                 .IsEquivalentTo(expected, TUnit.Assertions.Enums.CollectionOrdering.Matching)
-                .Because("both profile selections are empty and both SDK credential paths use the injected environment");
+                .Because("only the emulator's profile is selected and both SDK credential paths use the injected environment");
 
             ProcessStartInfo CreateStart(string assembly, params string[] arguments)
             {
-                var process = CreateProfileProcess(dotnet, assembly, home.FullName, alias, malformedBufferSize, arguments);
+                var process = CreateProfileProcess(dotnet, assembly, home.FullName, alias, arguments);
                 process.Environment[nativeProfileKey ?? "AWS_PROFILE"] = "marker";
                 return process;
             }
@@ -75,7 +75,7 @@ internal static class ProfileOverrideCheck
         ?? throw new InvalidOperationException($"The {key} metadata is missing.");
 
     private static ProcessStartInfo CreateProfileProcess(
-        string dotnet, string assembly, string home, string? alias, bool malformedBufferSize, string[] arguments)
+        string dotnet, string assembly, string home, string? alias, string[] arguments)
     {
         // Aspire starts a detached DCP process in the AppHost's working directory, and it can outlive the AppHost.
         // Windows cannot delete a directory that a running process uses, so the scratch directory is never one.
@@ -102,11 +102,6 @@ internal static class ProfileOverrideCheck
         if (alias == "AWS__AWSProfileName")
         {
             start.Environment["AWS__Profile"] = string.Empty;
-        }
-
-        if (malformedBufferSize)
-        {
-            start.Environment["AWS__BufferSize"] = "not-an-integer";
         }
 
         start.ArgumentList.Add(assembly);

@@ -33,6 +33,12 @@ internal static class AwsSdkSettings
     internal const string DefaultRegion = "AWS_DEFAULT_REGION";
     internal const string Profile = "AWS_PROFILE";
 
+    /// <summary>boto3 prefers it to <see cref="Profile"/>.</summary>
+    internal const string DefaultProfile = "AWS_DEFAULT_PROFILE";
+
+    internal const string ConfigFile = "AWS_CONFIG_FILE";
+    internal const string CredentialsFile = "AWS_SHARED_CREDENTIALS_FILE";
+
     /// <summary>The profile key that AWSSDK.Extensions.NETCore.Setup reads through configuration.</summary>
     internal const string ProfileConfig = "AWS__Profile";
 
