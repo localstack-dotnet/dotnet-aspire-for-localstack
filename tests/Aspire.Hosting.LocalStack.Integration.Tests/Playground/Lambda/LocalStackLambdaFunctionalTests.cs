@@ -1,17 +1,5 @@
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda;
 
-/// <summary>The functional tests of the Lambda playground on LocalStack.</summary>
-[InheritsTests]
-[NotInParallel("IntegrationTests")]
-[ClassDataSource<LocalStackLambdaFixture>(Shared = SharedType.PerTestSession)]
-public sealed class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture) : LambdaFunctionalTests(fixture);
-
-/// <summary>The functional tests of the Lambda playground on Floci.</summary>
-[InheritsTests]
-[NotInParallel("IntegrationTests")]
-[ClassDataSource<FlociLambdaFixture>(Shared = SharedType.PerTestSession)]
-public sealed class FlociLambdaFunctionalTests(FlociLambdaFixture fixture) : LambdaFunctionalTests(fixture);
-
 /// <summary>
 /// End-to-end functional tests for the Lambda playground.
 /// These tests validate the complete URL shortener and analytics flow.
@@ -34,8 +22,7 @@ public abstract class LambdaFunctionalTests(LambdaPlaygroundFixture fixture)
         PropertyNamingPolicy = null, // Use default PascalCase, not camelCase
     };
 
-    private string AnalyticsTableName => fixture.StackOutputs.GetOutput("AnalyticsTableName")
-        ?? throw new InvalidOperationException("AnalyticsTableName not found");
+    private string AnalyticsTableName => fixture.StackOutputs.GetOutput("AnalyticsTableName") ?? throw new InvalidOperationException("AnalyticsTableName not found");
 
     [Test]
     public async Task Frontend_Should_Reach_LocalStack_DynamoDB(CancellationToken cancellationToken)
@@ -316,3 +303,15 @@ public abstract class LambdaFunctionalTests(LambdaPlaygroundFixture fixture)
     /// </summary>
     private sealed record ShortenResponse(string? Id, string? QrStatus, string? QrPath);
 }
+
+/// <summary>The functional tests of the Lambda playground on LocalStack.</summary>
+[InheritsTests]
+[NotInParallel("IntegrationTests")]
+[ClassDataSource<LocalStackLambdaFixture>(Shared = SharedType.PerTestSession)]
+public sealed class LocalStackLambdaFunctionalTests(LocalStackLambdaFixture fixture) : LambdaFunctionalTests(fixture);
+
+/// <summary>The functional tests of the Lambda playground on Floci.</summary>
+[InheritsTests]
+[NotInParallel("IntegrationTests")]
+[ClassDataSource<FlociLambdaFixture>(Shared = SharedType.PerTestSession)]
+public sealed class FlociLambdaFunctionalTests(FlociLambdaFixture fixture) : LambdaFunctionalTests(fixture);
