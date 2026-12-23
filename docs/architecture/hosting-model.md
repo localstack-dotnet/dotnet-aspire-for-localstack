@@ -159,8 +159,8 @@ generated from the AWS Service Ledger under `catalog/`, so the package does not 
   for it;
 - refuses a service that this version does not have, or whose state Floci does not report.
 
-After the start, every required service has to report `running`. LocalStack gets the list in `SERVICES` with `EAGER_SERVICE_LOADING=1`. Floci gets nothing, because
-its services run already. The list is no exact set of the services that run: the emulator adds what these need.
+After the start, every required service has to report `running`. LocalStack gets the list in `SERVICES` with `EAGER_SERVICE_LOADING=1`, and switches off every service that is
+neither in the list nor needed by one of them. Floci gets nothing, because its services run already.
 
 [`LocalStackHealthCheckTests`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackHealthCheckTests.cs), [`FlociHealthCheckTests`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Floci/FlociHealthCheckTests.cs), [`FlociReadinessTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociReadinessTests.cs), and [`StartupInitScriptTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitScriptTests.cs) pin each outcome.
 
@@ -489,6 +489,10 @@ machine is emptied for a program and removed for a container (`WorkloadIdentity`
 **Which apps:** those with a reference to the emulator, or to a marked resource or a child of one (`AzureWorkloadAutoWire`). A resource that is used only inside a
 callback leaves no trace in the model. The app then needs `WithReference(emulator)`.
 
+**An app without a reference is neither changed nor checked.** It keeps the Azure login of the developer and can reach real Azure. This is a choice, so that an app can work
+with another Azure account beside the emulator. On AWS it is different: there, every program on the machine is [wired](#auto-wire-by-reach). The maintainer has not
+confirmed the choice yet (note 54 of the [feature table](../feature-table.md)).
+
 **Two addresses.** The outputs of a deployment hold the address that works on the machine. For a container, `FlociContainerEndpointValueProvider` wraps each value that
 comes from a marked resource and replaces the address when the value is read. It passes on the references of the value, so that Aspire still knows what the
 container depends on. Floci listens on port 10000 in the container, because the Azure SDK accepts an account name in the path only on certain ports.
@@ -499,7 +503,8 @@ Floci makes a new certificate authority each time its container starts. The app 
 know. **The package gives it to each app that it wires,** and never changes the certificate stores of the machine or the user:
 
 - **A program on Linux** gets it through Aspire's `CertificateAuthorityCollection`.
-- **A container** gets a file through a read-only mount, and `SSL_CERT_FILE` with its path. Every user can read the file, because many images do not run as root.
+- **A container** gets a file through a read-only mount, and `SSL_CERT_FILE` with its path. Every user can read the file, because many images do not run as root. .NET reads this
+  variable; Node and Java do not.
 - **A .NET program on Windows or macOS** gets a warning instead. It trusts only the stores of the system.
 
 The [guide](../CONFIGURATION.md#certificates-on-floci-azure) says what this means for certificates of your own.
