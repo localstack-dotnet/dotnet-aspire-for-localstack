@@ -51,10 +51,13 @@ internal sealed class TestInventory
     internal bool Contains(string name) => _names.Contains(name);
 
     /// <summary>The methods with a name, the hooks around them, and every checking helper that these call.</summary>
-    internal IReadOnlyCollection<TestMethod> WithHelpers(string name)
+    /// <param name="name">The name of the methods.</param>
+    /// <param name="others">Hooks and helpers to leave out, with everything that only they reach.</param>
+    internal IReadOnlyCollection<TestMethod> WithHelpers(string name, ILookup<string, TestMethod>? others = null)
     {
         var found = new HashSet<TestMethod>(ReferenceEqualityComparer.Instance);
-        var open = new Queue<TestMethod>(Checking[name].Concat(Checking[name].Any(static method => method.Role == TestMethodRole.Test) ? _hooks[name.Split('.')[0]] : []));
+        var hooks = Checking[name].Any(static method => method.Role == TestMethodRole.Test) ? _hooks[name.Split('.')[0]] : [];
+        var open = new Queue<TestMethod>(Checking[name].Concat(hooks.Where(IsIncluded)));
         while (open.TryDequeue(out var method))
         {
             if (!found.Add(method))
@@ -62,13 +65,15 @@ internal sealed class TestInventory
                 continue;
             }
 
-            foreach (var helper in method.Calls.SelectMany(call => _helpers[call]))
+            foreach (var helper in method.Calls.SelectMany(call => _helpers[call]).Where(IsIncluded))
             {
                 open.Enqueue(helper);
             }
         }
 
         return found;
+
+        bool IsIncluded(TestMethod method) => others?.Contains(method.Name) != true;
     }
 }
 

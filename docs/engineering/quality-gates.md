@@ -230,7 +230,9 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
   `tests/` calls `Skip.Test` without a condition. A test that can run on one platform only calls it with the reason inside an `if`.
 - **Published tests.** Every test of the latest stable release, and every helper that asserts for the tests, has the
   same name, all its argument rows and all its assertions, and no new way around them, or it has a line in
-  `published-tests.txt`. A test in a base class counts for each class that runs it with `[InheritsTests]`, and an abstract
+  `published-tests.txt`. A line holds the test of today with a fingerprint of what it and its new helpers check. A helper that
+  the release has too needs a line of its own when it changed, and only that one. A `removed` line whose reason names a test
+  of today is refused: write that test in the line, so that it has to stay. A test in a base class counts for each class that runs it with `[InheritsTests]`, and an abstract
   class runs none. The check reads the release from its Git tag and compares text. An assertion counts with every
   `if` around it. A way around the checks is a `Skip` call in the test, in a `[Before]` hook or constructor of its class, or in a
   helper that it calls, a `return` without a value before an assertion in the test or helper, and `[RunOn]` or `[ExcludeOn]`.
