@@ -3,8 +3,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace LocalStack.Tools.RepositoryChecks;
 
 /// <summary>
-/// The methods under <c>tests/</c> that check something, as <c>Class.Method</c>. A test in an inactive <c>#if</c> region
-/// proves nothing and is left out.
+/// The methods under <c>tests/</c> that check something, as <c>Class.Method</c>. The class of a test is the one that runs it.
+/// A test in an inactive <c>#if</c> region or in an abstract class without heirs proves nothing and is left out.
 /// </summary>
 internal sealed class TestInventory
 {
@@ -21,7 +21,13 @@ internal sealed class TestInventory
              where method is MethodDeclarationSyntax or ConstructorDeclarationSyntax && method.Parent is TypeDeclarationSyntax
              select (File: file.Path, Method: method)).ToArray();
         var helpers = new TestHelpers([.. declarations.Select(static item => item.Method).OfType<MethodDeclarationSyntax>()]);
-        var methods = declarations.Select(item => TestMethodReader.Read(item.File, item.Method, helpers)).ToArray();
+        var classes = new TestClasses(files.Where(static file => file.IsCSharp && file.Path.StartsWith("tests/", StringComparison.Ordinal))
+            .SelectMany(static file => file.Regions[0].Root.DescendantNodes().OfType<TypeDeclarationSyntax>()));
+        var methods =
+            (from item in declarations
+             let declaring = (TypeDeclarationSyntax)item.Method.Parent!
+             from runner in TestMethodReader.RoleOf(item.Method) == TestMethodRole.Helper ? [declaring] : classes.ThatRunTestsOf(declaring)
+             select TestMethodReader.Read(item.File, item.Method, runner, helpers)).ToArray();
         _helpers = methods.Where(static method => method.Role == TestMethodRole.Helper).ToLookup(static method => method.Name, StringComparer.Ordinal);
         _hooks = methods.Where(static method => method.Role == TestMethodRole.Hook).ToLookup(static method => method.Name.Split('.')[0], StringComparer.Ordinal);
         Tests = [.. methods.Where(static method => method is { Role: TestMethodRole.Test, IsSwitchedOff: false })];

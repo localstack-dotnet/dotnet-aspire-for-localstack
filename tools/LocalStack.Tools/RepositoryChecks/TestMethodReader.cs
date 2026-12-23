@@ -12,23 +12,24 @@ internal static class TestMethodReader
 {
     private const string Skip = "Skip";
 
-    internal static TestMethod Read(string file, BaseMethodDeclarationSyntax method, TestHelpers helpers)
+    /// <summary>Reads a method as a member of the class that runs it, which can be an heir of the class that declares it.</summary>
+    internal static TestMethod Read(string file, BaseMethodDeclarationSyntax method, TypeDeclarationSyntax runner, TestHelpers helpers)
     {
         var skips = Calls(method).Where(IsSkip).ToArray();
         var assertions = Assertions(method, helpers).ToArray();
         var role = RoleOf(method);
         var isSwitchedOff = skips.Any(call => IsUnconditional(call, method))
-            || (role == TestMethodRole.Test && (HasAround(method, Skip) || HasAround(method, "Explicit") || Rows(method).Any(SkipsRow)));
-        return new TestMethod(file, RepositoryFile.LineOf(TestHelpers.IdentifierOf(method)), TestHelpers.NameOf(method), role, isSwitchedOff,
+            || (role == TestMethodRole.Test && (HasAround(method, runner, Skip) || HasAround(method, runner, "Explicit") || Rows(method).Any(SkipsRow)));
+        return new TestMethod(file, RepositoryFile.LineOf(TestHelpers.IdentifierOf(method)), $"{runner.Identifier.ValueText}.{TestHelpers.IdentifierOf(method).ValueText}", role, isSwitchedOff,
             [.. Rows(method).Select(TextOf), .. assertions.Select(call => WithConditions(call, method))],
             [
                 .. skips.Concat<SyntaxNode>(role == TestMethodRole.Hook ? [] : EarlyReturns(method, assertions)).Select(node => WithConditions(node, method)),
-                .. role == TestMethodRole.Test ? LimitingAttributes(method).Select(TextOf) : [],
+                .. role == TestMethodRole.Test ? LimitingAttributes(method, runner).Select(TextOf) : [],
             ],
             [.. Calls(method).SelectMany(call => helpers.Resolve(call, TestHelpers.TypeOf(method))).Distinct(StringComparer.Ordinal)]);
     }
 
-    private static TestMethodRole RoleOf(BaseMethodDeclarationSyntax method)
+    internal static TestMethodRole RoleOf(BaseMethodDeclarationSyntax method)
     {
         if (IsTest(method))
         {
@@ -68,8 +69,8 @@ internal static class TestMethodReader
         row.ArgumentList?.Arguments.Any(static argument => argument.NameEquals?.Name.Identifier.ValueText == Skip) == true;
 
     /// <summary>The attributes, also those of the class, that let a test run on some systems only.</summary>
-    private static IEnumerable<AttributeSyntax> LimitingAttributes(BaseMethodDeclarationSyntax method) =>
-        method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().SelectMany(Attributes).Where(static attribute => NameOf(attribute) is "RunOn" or "ExcludeOn");
+    private static IEnumerable<AttributeSyntax> LimitingAttributes(BaseMethodDeclarationSyntax method, TypeDeclarationSyntax runner) =>
+        Around(method, runner).SelectMany(Attributes).Where(static attribute => NameOf(attribute) is "RunOn" or "ExcludeOn");
 
     /// <summary><c>Skip.When</c> and <c>Skip.Unless</c> bring their condition with them.</summary>
     private static bool IsUnconditional(InvocationExpressionSyntax skip, BaseMethodDeclarationSyntax method) =>
@@ -129,10 +130,13 @@ internal static class TestMethodReader
 
     private static IEnumerable<AttributeSyntax> Attributes(MemberDeclarationSyntax member) => member.AttributeLists.SelectMany(static list => list.Attributes);
 
-    private static bool Has(MemberDeclarationSyntax member, string attribute) => Attributes(member).Any(candidate => NameOf(candidate) == attribute);
+    internal static bool Has(MemberDeclarationSyntax member, string attribute) => Attributes(member).Any(candidate => NameOf(candidate) == attribute);
 
-    private static bool HasAround(BaseMethodDeclarationSyntax method, string attribute) =>
-        method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().Any(member => Has(member, attribute));
+    private static bool HasAround(BaseMethodDeclarationSyntax method, TypeDeclarationSyntax runner, string attribute) =>
+        Around(method, runner).Any(member => Has(member, attribute));
+
+    private static IEnumerable<MemberDeclarationSyntax> Around(BaseMethodDeclarationSyntax method, TypeDeclarationSyntax runner) =>
+        method.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().Union([runner]);
 
     /// <summary>The simple name of an attribute, however the source spells it.</summary>
     private static string NameOf(AttributeSyntax attribute)

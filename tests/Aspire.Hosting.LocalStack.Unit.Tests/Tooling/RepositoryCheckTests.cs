@@ -184,6 +184,26 @@ public sealed class RepositoryCheckTests
     }
 
     [Test]
+    [Arguments("[InheritsTests] public class ATests : Shared { }", "")]
+    [Arguments("public abstract class Middle : Shared { } [InheritsTests] public class ATests : Middle { }", "")]
+    [Arguments("public class ATests : Shared { }", "list:1: Published tests: ATests.Works is gone")]
+    [Arguments("[InheritsTests] public abstract class ATests : Shared { }", "list:1: Published tests: ATests.Works is gone")]
+    [Arguments("[InheritsTests] public class BTests : Shared { }", "list:1: Published tests: ATests.Works is gone")]
+    [Arguments("[InheritsTests, Skip(\"reason\")] public class ATests : Shared { }", "list:1: Published tests: ATests.Works is gone")]
+    [Arguments("[InheritsTests, RunOn(OS.Windows)] public class ATests : Shared { }", "tests/ATests.cs:1: Published tests: ATests.Works can now end without its checks: RunOn")]
+    [Arguments("[InheritsTests] public class ATests : Shared { public ATests() { Skip.When(true, \"\"); } }", "tests/ATests.cs:1: Published tests: ATests.Works can now end without its checks: Skip")]
+    public async Task A_Published_Test_In_A_Base_Class_Needs_A_Class_Of_Its_Name_That_Runs_It(string heir, string finding)
+    {
+        const string test = "[Test] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }";
+        var today = Inventory($"public abstract class Shared {{ {test} }} public class Other {{ [Test] public void Runs() {{ }} }} {heir}");
+
+        var findings = PublishedTestsCheck.Find(Inventory($"public class ATests {{ {test} }}"), today, new CommittedList("list", ""));
+
+        await Assert.That(string.Concat(findings)).StartsWith(finding);
+        await Assert.That(findings.Any()).IsEqualTo(finding.Length > 0);
+    }
+
+    [Test]
     [Arguments("[Arguments(1)]", "await Assert.That(a).IsEqualTo(1); CheckAll();", "Arguments ( 2 )")]
     [Arguments("[Arguments(1)] [Arguments(2)]", "await Assert.That(a).IsNotNull(); CheckAll();", "Assert . That ( a ) . IsEqualTo ( 1 )")]
     [Arguments("[Arguments(1)] [Arguments(2)]", "if (a > 1) { await Assert.That(a).IsEqualTo(1); } CheckAll();", "Assert . That ( a ) . IsEqualTo ( 1 )")]

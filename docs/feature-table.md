@@ -79,7 +79,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 26 | Region and local keys can be set, and the region of the AWS configuration is used when none is set | Proven | Proven | LocalStack AWS: `AddLocalStackTests.Explicit_Region_Beats_The_Referenced_AwsSdkConfig`, `AddLocalStackTests.Configure_Can_Enable_A_Disabled_Section_And_Override_Credentials`; Floci AWS: `FlociContainerTests.Default_Region_Follows_Late_AwsSdkConfig_Reference`, `AddFlociForAwsTests.Configure_Runs_After_The_Floci_Section` |
 | 27 | AWS services chosen from a typed list must be running before apps start | Proven | Proven | LocalStack AWS: `EagerServicesTests.LocalStack_Should_Eagerly_Load_Multiple_Services_Async`; Floci AWS: `FlociReadinessTests.Shared_Status_Key_Is_Required_Once_And_Unrelated_Services_Stay_Enabled` |
 | 28 | A chosen service that the emulator does not have is refused before anything starts | Proven | Proven | LocalStack AWS: `LocalStackContainerTests.Unmapped_Service_Fails_Before_Start_With_Zero_Provisioning`; Floci AWS: `FlociContainerTests.Explicit_Unlisted_Service_Fails_Before_Start`, `FlociContainerTests.Explicit_Hidden_Service_Fails_Before_Start` |
-| 29 | Every service of the emulator can be used; the package keeps no list of allowed services | Partly [27] | Partly [28] | LocalStack AWS: `StartupInitScriptTests.Ready_Stage_Script_Runs_Before_Dependents_Start`, `LambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously`; Floci AWS: `FlociReadinessTests.Shared_Status_Key_Is_Required_Once_And_Unrelated_Services_Stay_Enabled`, `FlociEndpointContractTests.Data_Volume_Survives_Container_Replacement` |
+| 29 | Every service of the emulator can be used; the package keeps no list of allowed services | Partly [27] | Partly [28] | LocalStack AWS: `StartupInitScriptTests.Ready_Stage_Script_Runs_Before_Dependents_Start`, `LocalStackLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously`; Floci AWS: `FlociReadinessTests.Shared_Status_Key_Is_Required_Once_And_Unrelated_Services_Stay_Enabled`, `FlociEndpointContractTests.Data_Volume_Survives_Container_Replacement` |
 | 30 | A script in the emulator creates data before the apps start | Proven | Planned | LocalStack AWS: `StartupInitScriptTests.Ready_Stage_Script_Runs_Before_Dependents_Start` |
 | 31 | A one-time app of the developer creates data, and the other apps wait until it has succeeded | Proven | Planned | LocalStack AWS: `StartupSeederTests.Seeder_Completes_Before_Its_Consumers` |
 
@@ -109,10 +109,10 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 
 | # | Capability | LocalStack AWS | Floci AWS | Proof |
 | --- | --- | --- | --- | --- |
-| 39 | A Lambda function in AWS's own local Lambda tool uses the emulator's tables and buckets | Proven | Proven | LocalStack AWS, Floci AWS: `LambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously` |
-| 40 | AWS's own local API Gateway tool calls functions that use the emulator | Proven | Proven | LocalStack AWS, Floci AWS: `LambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed` |
-| 41 | An SQS message in the emulator starts a local Lambda function | Partly [34] | Partly [34] | LocalStack AWS, Floci AWS: `LambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed` |
-| 42 | A DynamoDB change in the emulator starts a local Lambda function | Partly [35] | Partly [35] | LocalStack AWS, Floci AWS: `LambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously` |
+| 39 | A Lambda function in AWS's own local Lambda tool uses the emulator's tables and buckets | Proven | Proven | LocalStack AWS: `LocalStackLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously`; Floci AWS: `FlociLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously` |
+| 40 | AWS's own local API Gateway tool calls functions that use the emulator | Proven | Proven | LocalStack AWS: `LocalStackLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed`; Floci AWS: `FlociLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed` |
+| 41 | An SQS message in the emulator starts a local Lambda function | Partly [34] | Partly [34] | LocalStack AWS: `LocalStackLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed`; Floci AWS: `FlociLambdaFunctionalTests.Redirecting_Url_Should_Send_Analytics_Event_And_Be_Processed` |
+| 42 | A DynamoDB change in the emulator starts a local Lambda function | Partly [35] | Partly [35] | LocalStack AWS: `LocalStackLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously`; Floci AWS: `FlociLambdaFunctionalTests.UrlShortener_Should_Generate_QrCode_Asynchronously` |
 | 43 | AWS's local tools get a local identity and no emulator address | Proven | Proven | LocalStack AWS, Floci AWS: `AllowedCompositionTests.Emulator_With_Aws_Local_Tools_Routes_Both_Sides` |
 | 44 | DynamoDB Local runs next to the emulator | Not offered [36] | Not offered [36] | LocalStack AWS: `ForbiddenCompositionTests.DynamoDb_Local_Fails_Before_Any_Container_Starts` |
 
@@ -236,7 +236,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 89 | A preview package of the current state can be installed | Partly [67] | Partly [67] | Planned | Planned | None |
 | 90 | The released package is on NuGet.org: stable for AWS, preview for Azure | Planned | Planned | Planned | Planned | None |
 | 91 | A guide leads from 13.x to 17.0 with examples that compile | Partly [68] | Partly [68] | Not offered [69] | Not offered [69] | None |
-| 92 | An example application in the repository runs on the emulator | Proven | Proven | Planned | Planned | LocalStack AWS: `LambdaFunctionalTests.Frontend_Should_Reach_LocalStack_DynamoDB`; Floci AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend` |
+| 92 | An example application in the repository runs on the emulator | Proven | Proven | Planned | Planned | LocalStack AWS: `LocalStackLambdaFunctionalTests.Frontend_Should_Reach_LocalStack_DynamoDB`; Floci AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend` |
 
 - [66] The code exists, but no CI test starts this backend.
 - [67] Each push to the release branch publishes one to GitHub Packages. No test checks its version number.
