@@ -60,7 +60,10 @@ internal static class AwsConnectionSettings
                 throw new ArgumentOutOfRangeException(nameof(style), style, "The connection style is not a defined value.");
         }
 
-        await WriteIdentityAsync(context, emulator.Identity, profiles).ConfigureAwait(false);
+        // A program with AWS files of its own works with a real account on purpose, and that account has a region of its own.
+        var namesOwnFiles = style == AwsConnectionStyle.Contained
+            && (profiles.FindValue(variables, AwsSdkSettings.ConfigFile) ?? profiles.FindValue(variables, AwsSdkSettings.CredentialsFile)) is not null;
+        await WriteIdentityAsync(context, emulator.Identity, profiles, writesRegion: !namesOwnFiles).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -115,10 +118,13 @@ internal static class AwsConnectionSettings
     internal static void KeepEndpointsInForce(Dictionary<string, object> variables) =>
         variables[AwsSdkSettings.IgnoreConfiguredEndpointUrls] = bool.FalseString.ToLowerInvariant();
 
-    private static async Task WriteIdentityAsync(EnvironmentCallbackContext context, AwsEmulatorIdentity identity, AwsProfileEnvironment profiles)
+    private static async Task WriteIdentityAsync(EnvironmentCallbackContext context, AwsEmulatorIdentity identity, AwsProfileEnvironment profiles,
+        bool writesRegion = true)
     {
         var variables = context.EnvironmentVariables;
         var inheritsAppHostEnvironment = InheritsAppHostEnvironment(context.Resource);
+
+        // A program with AWS files of its own gets these keys too: when it forgets to name its profile, real AWS refuses them.
         variables[AwsSdkSettings.AccessKeyId] = identity.AccessKeyId;
         variables[AwsSdkSettings.SecretAccessKey] = identity.SecretAccessKey;
         if (identity.SessionToken is { } token)
@@ -136,11 +142,15 @@ internal static class AwsConnectionSettings
             variables.Remove(AwsSdkSettings.SessionToken);
         }
 
-        // The SDK reads the endpoint's region from these keys, not from the client: S3 takes the bucket location from it.
-        // boto3 reads only AWS_DEFAULT_REGION.
-        variables[AwsSdkSettings.Region] = identity.Region;
-        variables[AwsSdkSettings.DefaultRegion] = identity.Region;
-        variables[AwsSdkSettings.RegionConfig] = identity.Region;
+        if (writesRegion)
+        {
+            // The SDK reads the endpoint's region from these keys, not from the client: S3 takes the bucket location from it.
+            // boto3 reads only AWS_DEFAULT_REGION.
+            variables[AwsSdkSettings.Region] = identity.Region;
+            variables[AwsSdkSettings.DefaultRegion] = identity.Region;
+            variables[AwsSdkSettings.RegionConfig] = identity.Region;
+        }
+
         variables[AwsSdkSettings.Ec2MetadataDisabled] = bool.TrueString.ToLowerInvariant();
 
         // A workload without the emulator endpoint may have its own. Its explicit choice to ignore endpoints stays.

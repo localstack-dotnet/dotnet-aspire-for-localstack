@@ -341,7 +341,7 @@ gets the emulator's container-network address and container port.
 | `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` | `false` | `false` | `false`, unless the workload sets it | the same as `Contained` |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | written | written | written | written |
 | `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
-| `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` | the emulator region | the emulator region | the emulator region | the emulator region |
+| `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` | the emulator region | the emulator region | the same, but not written when the workload [names AWS files itself](#your-own-aws-profiles) | the emulator region |
 | `AWS_EC2_METADATA_DISABLED` | `true` | `true` | `true` | `true` |
 | `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`, `AWS_PROFILE`, `AWS_DEFAULT_PROFILE` | on a host process, [files of the emulator and their only profile](#your-own-aws-profiles) | the same | the same, unless the workload names files itself | the same |
 | `AWS__Profile`, `AWS__AWSProfileName` | no profile is selected | the same | the same | the same |
@@ -515,6 +515,10 @@ builder.AddExecutable("upload", "aws", ".", "s3", "cp", "report.csv", "s3://my-r
     .WithEnvironment("AWS_CONFIG_FILE", Path.Combine(aws, "config"))
     .WithEnvironment("AWS_SHARED_CREDENTIALS_FILE", Path.Combine(aws, "credentials"));
 ```
+
+- **The region is yours too.** The package writes no region for this program. It takes the one that you set on it or that your shell has, and otherwise the one of the profile.
+- **Name the profile in the program,** with `--profile`, in the code, or in Terraform's provider. `AWS_PROFILE` is not enough: the program also has the keys of the emulator, and they win over it.
+  Real AWS refuses these keys, so a forgotten profile changes nothing there.
 
 Details:
 

@@ -94,6 +94,33 @@ public class AwsProfileEnvironmentTests
         await Assert.That(variables["AWS_SHARED_CREDENTIALS_FILE"]).StartsWith("[default]\naws_access_key_id = synthetic-id\n");
     }
 
+    /// <summary>A real deployment would otherwise go to the region of the emulator, because the AWS tools prefer these settings over the profile.</summary>
+    [Test]
+    [Arguments("AWS_CONFIG_FILE", null, null)]
+    [Arguments("AWS_SHARED_CREDENTIALS_FILE", "eu-west-3", "eu-west-3")]
+    [Arguments("OTHER", "eu-west-3", "eu-central-1")]
+    public async Task Contained_Leaves_The_Region_To_A_Program_With_Files_Of_The_Developer(string file, string? region, string? expected)
+    {
+        string[] keys = [AwsSdkSettings.Region, AwsSdkSettings.DefaultRegion, AwsSdkSettings.RegionConfig];
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var localStack = AwsConnectionSettingsTests.AddEmulator(builder, sessionToken: null);
+        var executable = builder.AddExecutable("worker", "not-run", ".").WithAwsConnectionStyle(AwsConnectionStyle.Contained)
+            .WithEnvironment(file, "/home/developer/.aws/file");
+        foreach (var key in keys.Where(_ => region is not null))
+        {
+            executable.WithEnvironment(key, region);
+        }
+
+        await using var app = await AutoWiredAppHost.StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        foreach (var key in keys)
+        {
+            await Assert.That(variables.GetValueOrDefault(key)).IsEqualTo(expected);
+        }
+    }
+
     [Test]
     public async Task A_File_That_A_Program_Changed_Is_Written_Again()
     {

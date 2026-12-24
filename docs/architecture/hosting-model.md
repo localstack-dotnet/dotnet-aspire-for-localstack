@@ -345,7 +345,8 @@ because the store has no lock. A folder for each run would need none, but its ne
 A workload that names one of the files itself is refused, because a profile that a program
 names wins over the keys in the environment. Only `Contained` keeps such a file; it has no endpoint of
 the emulator, so [a program that needs a real account](../CONFIGURATION.md#your-own-aws-profiles)
-can use it. An empty `AWS__Profile` is always
+can use it. The package then writes no region either: the AWS tools prefer `AWS_REGION` over the region of a profile, so a real deployment
+would go to the region of the emulator. The keys of the emulator stay, because real AWS refuses them when the program forgets to name its profile. An empty `AWS__Profile` is always
 written too, because a .NET workload can select a profile in its own settings file, and on Windows
 the .NET SDK looks for it in the store of the AWS Toolkit first. A poller has a second source: the AWS
 integration copies the profile and region of the Lambda function's AWS SDK configuration into
