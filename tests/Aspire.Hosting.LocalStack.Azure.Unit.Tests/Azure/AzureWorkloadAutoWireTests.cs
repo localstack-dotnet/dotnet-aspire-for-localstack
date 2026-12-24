@@ -338,16 +338,16 @@ public class AzureWorkloadAutoWireTests
     }
 
     [Test]
-    [Arguments(true, false, false, false, "this package skips OpenSSL certificate trust injection")]
-    [Arguments(true, false, false, true, "Aspire disables custom certificate trust")]
-    [Arguments(false, true, false, false, "Apple Keychain/SecTrust")]
-    [Arguments(false, false, true, false, "Floci's per-run CA will not be trusted")]
+    [Arguments(true, false, false, false, "Run 'aspire certs trust'")]
+    [Arguments(true, false, false, true, "Run 'aspire certs trust'")]
+    [Arguments(false, true, false, false, "Run 'aspire certs trust'")]
+    [Arguments(false, false, true, false, "Remove that setting")]
     public async Task Floci_Emits_One_Startup_Warning_And_Skips_Ca_Attachment_When_Host_Trust_Is_Unsupported(
         bool simulateWindows,
         bool simulateMacOs,
         bool explicitScopeNone,
         bool useProjectResource,
-        string expectedReasonFragment)
+        string expectedWayOut)
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
         var floci = builder.AddFlociForAzure("floci-az");
@@ -386,7 +386,7 @@ public class AzureWorkloadAutoWireTests
 
         var warnings = GetWarningMessages(logger);
         await Assert.That(warnings).HasSingleItem();
-        await Assert.That(warnings[0]).Contains("host-app").And.Contains("floci-az").And.Contains(expectedReasonFragment);
+        await Assert.That(warnings[0]).Contains("host-app").And.Contains("floci-az").And.Contains(expectedWayOut);
 
         var caCollections = workerResource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>()
             .SelectMany(static a => a.CertificateAuthorityCollections)

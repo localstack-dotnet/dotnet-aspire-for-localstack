@@ -1008,7 +1008,7 @@ Aspire's `WithoutHttpsCertificate()` on Floci. Aspire marks that method as exper
 | --- | --- |
 | A .NET app on Linux | Yes, with both certificates. |
 | A .NET app in a container | Yes, with both. The package mounts the certificate and sets `SSL_CERT_FILE`. If you had set it, a warning says that it was replaced. |
-| A .NET app on Windows or macOS | With the developer certificate. Without it, no, and a warning at the start says so. |
+| A .NET app on Windows or macOS | With the developer certificate. Without it, no, and a warning at the start says what to do. |
 | A Go app on Linux | Yes, with both. |
 | An app in another language | Not tried. It gets the certificate through `SSL_CERT_FILE` or `SSL_CERT_DIR`. Node and Java do not read these two. On your machine, Aspire's own methods, such as `AddNodeApp`, set what those need. In a container, the package sets only `SSL_CERT_FILE`, so a Node or Java container does not trust Floci. |
 

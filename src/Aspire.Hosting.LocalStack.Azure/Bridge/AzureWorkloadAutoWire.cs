@@ -208,37 +208,6 @@ internal static partial class AzureWorkloadAutoWire
     private static bool InheritsAppHostEnvironment(IResource resource) =>
         resource is ExecutableResource or ProjectResource;
 
-    private static bool TryGetUnsupportedHostTrustReason(
-        IResource workload,
-        bool isWindows,
-        bool isMacOs,
-        out string reason)
-    {
-        if (isWindows && IsDotnetHostResource(workload))
-        {
-            reason = workload is ProjectResource
-                ? "Aspire disables custom certificate trust (CertificateTrustScope.None) for .NET projects on Windows (Schannel)"
-                : "this package skips OpenSSL certificate trust injection for .NET host executables on Windows because .NET uses Schannel rather than SSL_CERT_DIR/SSL_CERT_FILE";
-            return true;
-        }
-
-        if (workload.TryGetLastAnnotation<CertificateAuthorityCollectionAnnotation>(out var caAnnotation)
-            && caAnnotation.Scope == CertificateTrustScope.None)
-        {
-            reason = "the resource configured CertificateTrustScope.None, so Floci's per-run CA will not be trusted by this workload";
-            return true;
-        }
-
-        if (isMacOs && IsDotnetHostResource(workload))
-        {
-            reason = ".NET host processes on macOS use Apple Keychain/SecTrust rather than OpenSSL SSL_CERT_DIR/SSL_CERT_FILE";
-            return true;
-        }
-
-        reason = string.Empty;
-        return false;
-    }
-
     private static bool IsDotnetHostResource(IResource resource) =>
         resource is ProjectResource
         || (resource is ExecutableResource executable
@@ -275,21 +244,23 @@ internal static partial class AzureWorkloadAutoWire
                     isReadOnly: true));
             }
         }
-        else if ((isWindows || isMacOs) && IsDotnetHostResource(workload) && systemTrustsFloci())
+        else if ((isWindows || isMacOs) && IsDotnetHostResource(workload))
         {
-            // The system trusts Floci then, and .NET asks only the system here.
+            // .NET asks only the system here.
+            if (!systemTrustsFloci())
+            {
+                LogHostTrustWarning(startupLogger, workload.Name, floci.Name,
+                    "On Windows and macOS, .NET trusts only what the system trusts. Run 'aspire certs trust' and restart the AppHost, so that Floci serves a certificate that the system trusts");
+            }
         }
-        else if (TryGetUnsupportedHostTrustReason(workload, isWindows, isMacOs, out var unsupportedReason))
+        else if (workload.TryGetLastAnnotation<CertificateAuthorityCollectionAnnotation>(out var trust) && trust.Scope == CertificateTrustScope.None)
         {
-            LogHostTrustWarning(startupLogger, workload.Name, floci.Name, unsupportedReason);
+            LogHostTrustWarning(startupLogger, workload.Name, floci.Name,
+                "The AppHost sets CertificateTrustScope.None on it. Remove that setting, or let the program trust the certificate itself");
         }
         else if (!TryAttachCertificateAuthorityCollection(builder, workload, floci.CertificateAuthorityCollection))
         {
-            LogHostTrustWarning(
-                startupLogger,
-                workload.Name,
-                floci.Name,
-                $"host resource type '{workload.GetType().Name}' does not support Aspire CertificateAuthorityCollection attachment");
+            LogHostTrustWarning(startupLogger, workload.Name, floci.Name, $"Aspire cannot give a certificate to a resource of the type '{workload.GetType().Name}'");
         }
 
         // BeforeStart subscriptions run before ApplicationOrchestrator subscribes WaitFor, so this handler
@@ -422,6 +393,6 @@ internal static partial class AzureWorkloadAutoWire
     private static partial void LogLoginTaken(ILogger logger, string resourceName, string emulatorName);
 
     [LoggerMessage(Level = LogLevel.Warning, SkipEnabledCheck = true,
-        Message = "Host workload '{ResourceName}' targeting Floci Azure '{EmulatorName}' cannot receive caller-scoped TLS trust automatically because {Reason}. Machine and user certificate stores are not modified.")]
+        Message = "'{ResourceName}' does not trust the certificate of '{EmulatorName}', so its requests to it fail. {Reason}.")]
     private static partial void LogHostCertificateTrustUnsupported(ILogger logger, string resourceName, string emulatorName, string reason);
 }
