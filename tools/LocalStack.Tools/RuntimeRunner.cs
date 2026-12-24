@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using Aspire.Hosting.LocalStack.Floci;
+using Aspire.Hosting.LocalStack.LocalStack;
 
 namespace LocalStack.Tools;
 
@@ -22,6 +24,29 @@ internal static class RuntimeRunner
 
     internal static string SessionLimitArgument =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(int)SessionLimit.TotalMinutes}m");
+
+    /// <summary>Stops before the tests when the registry refuses an emulator. Each test would otherwise wait for its own time limit.</summary>
+    internal static async Task PullImagesAsync(string root, string runtime, CancellationToken cancellationToken)
+    {
+        var tag = runtime is "legacy" ? LocalStackContainerImageTags.LegacyTag : LocalStackContainerImageTags.Tag;
+        string[] images =
+        [
+            $"{LocalStackContainerImageTags.Registry}/{LocalStackContainerImageTags.Image}:{tag}",
+            $"{FlociAwsContainerImageTags.Registry}/{FlociAwsContainerImageTags.Image}:{FlociAwsContainerImageTags.Tag}",
+        ];
+        foreach (var image in images)
+        {
+            if ((await DockerAsync("image", "inspect", image).ConfigureAwait(false)).ExitCode != 0
+                && await DockerAsync("pull", "--quiet", image).ConfigureAwait(false) is { ExitCode: not 0, Output: var answer })
+            {
+                // A registry can answer with a whole web page.
+                throw new InvalidOperationException($"The image {image} could not be pulled; no tests ran.{Environment.NewLine}{answer[..Math.Min(answer.Length, 500)]}");
+            }
+        }
+
+        Task<(int ExitCode, string Output)> DockerAsync(params string[] arguments) =>
+            ProcessRunner.RunAsync(ProcessRunner.Create("docker", root, arguments), null, null, echo: false, cancellationToken);
+    }
 
     internal static Task<int> RunAsync(string root, string runtime, string outputPath, string framework, string? secret, CancellationToken cancellationToken) =>
         RunAsync(root, runtime, outputPath, framework, secret,

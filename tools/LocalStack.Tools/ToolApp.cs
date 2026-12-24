@@ -227,6 +227,7 @@ public static class ToolApp
         var selected = await SelectRuntimeFrameworksAsync(root, framework, cancellationToken).ConfigureAwait(false);
 
         var secret = RuntimeRunner.GetActivationToken(runtime);
+        await RuntimeRunner.PullImagesAsync(root, runtime, cancellationToken).ConfigureAwait(false);
         var results = framework is null ? NewOutput(output) : output;
         var status = 0;
         foreach (var target in selected)
