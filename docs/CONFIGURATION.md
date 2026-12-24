@@ -791,8 +791,8 @@ aspire resource localstack list-resources
 ```
 
 To have no rows, and no question to the emulator every five seconds, set `ShowResources` to `false`: in the callback (`options.ShowResources = false`), in the configuration
-(`Aspire:Hosting:LocalStack:ShowResources` or `Aspire:Hosting:Floci:Aws:ShowResources`), or in the options of a TypeScript or Go AppHost. **List resources** stays; the commands on the
-rows go with the rows.
+(`Aspire:Hosting:LocalStack:ShowResources` or `Aspire:Hosting:Floci:Aws:ShowResources`), or in the options of a TypeScript or Go AppHost. **List resources** and the commands that
+create stay; the commands on the rows go with the rows.
 
 ### Work with what is inside the emulator
 
@@ -800,7 +800,7 @@ The emulator and its rows of SQS, S3 and Lambda have commands. In the dashboard 
 
 | Row | Command | What it does |
 | --- | --- | --- |
-| The emulator | `create-queue`, `create-bucket` | Creates an SQS queue or an S3 bucket. A name that ends in `.fifo` makes a FIFO queue. |
+| The emulator | `create-queue`, `create-bucket` | Creates an SQS queue or an S3 bucket. A name that ends in `.fifo` makes a FIFO queue. Floci accepts names that AWS refuses. |
 | SQS | `look-at-messages` | Shows up to 20 messages of a queue, also those that an app is working on. Looking does not take them and does not count as a receive. |
 | SQS | `send-message` | Sends a text to a queue. |
 | SQS | `empty-queue` | Deletes all messages of a queue, after a question. Only in the dashboard: called from anywhere else, it refuses. |

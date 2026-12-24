@@ -52,12 +52,12 @@ internal static class EmulatorCommands
         {
             Description = description,
             IconName = icon,
-            Arguments = [Text("name", "Name", required: true)],
+            Arguments = [Text("name", "Name", required: true, maxLength: 80)], // The longest name of a queue. A bucket has at most 63.
             UpdateState = OnlyWhenHealthy,
         });
 
-    private static InteractionInput Text(string name, string label, bool required = false, string? placeholder = null) =>
-        new() { Name = name, Label = label, InputType = InputType.Text, Required = required, Placeholder = placeholder, MaxLength = MaxInputLength };
+    private static InteractionInput Text(string name, string label, bool required = false, string? placeholder = null, int maxLength = MaxInputLength) =>
+        new() { Name = name, Label = label, InputType = InputType.Text, Required = required, Placeholder = placeholder, MaxLength = maxLength };
 
     /// <summary>Adds a command whose first input is one of the resources of the row.</summary>
     private static void Add(IResourceBuilder<EmulatorServiceRow> row, string name, string displayName, string description, string icon, InteractionInput[] inputs, Func<Call, Task<ExecuteCommandResult>> run,
@@ -185,7 +185,7 @@ internal static class EmulatorCommands
         }
 
         var answer = await person.PromptConfirmationAsync("Empty a queue", $"Delete all messages of the queue '{call.Name}' in '{call.Emulator.Name}'? This cannot be undone.",
-            new MessageBoxInteractionOptions { Intent = MessageIntent.Warning, PrimaryButtonText = "Delete all messages" }, call.CancellationToken).ConfigureAwait(false);
+            new MessageBoxInteractionOptions { PrimaryButtonText = "Delete all messages" }, call.CancellationToken).ConfigureAwait(false);
         if (answer.Canceled || !answer.Data)
         {
             return CommandResults.Canceled();
