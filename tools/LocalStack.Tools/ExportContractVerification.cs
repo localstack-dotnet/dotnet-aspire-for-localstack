@@ -77,14 +77,11 @@ internal static class ExportContractVerification
 
             var expected = DeriveExpectedContract(assembly);
             var failures = new List<string>();
-            var exportedFiles = new JsonObject();
             foreach (var language in SupportedLanguages)
             {
                 var json = await ExportSdkAsync(root, packages, properties.AspireVersion, language, properties.PackageId, candidateVersion, output, cancellationToken)
                     .ConfigureAwait(false);
-                var fileName = $"{language}.json";
-                await File.WriteAllTextAsync(Path.Combine(output, fileName), json, cancellationToken).ConfigureAwait(false);
-                exportedFiles[language] = fileName;
+                await File.WriteAllTextAsync(Path.Combine(output, $"{language}.json"), json, cancellationToken).ConfigureAwait(false);
                 failures.AddRange(ValidateExport(language, json, expected, properties.PackageId, candidateVersion, snapshot));
             }
 
@@ -94,19 +91,6 @@ internal static class ExportContractVerification
                     $"Polyglot SDK export contract failed with {failures.Count} violation(s):{Environment.NewLine}- {string.Join(Environment.NewLine + "- ", failures)}");
             }
 
-            var evidence = new JsonObject
-            {
-                ["package_id"] = properties.PackageId,
-                ["candidate_version"] = candidateVersion,
-                ["aspire_cli_version"] = properties.AspireVersion,
-                ["package_sha512_verified"] = true,
-                ["exports"] = exportedFiles,
-                ["builder_entries"] = expected.BuilderEntries.Count,
-                ["resources"] = expected.Resources.Count,
-                ["generic_extensions"] = expected.GenericExtensions.Count,
-                ["enums"] = expected.Enums.Count,
-            };
-            await File.WriteAllTextAsync(Path.Combine(output, "result.json"), evidence.ToJsonString(), cancellationToken).ConfigureAwait(false);
             await Console.Out.WriteLineAsync(
                 $"Verified TypeScript and Go ATS exports for {properties.PackageId}@{candidateVersion} ({expected.BuilderEntries.Count} entry, {expected.Resources.Count} resource, {expected.Enums.Count} enums).".AsMemory(),
                 cancellationToken).ConfigureAwait(false);

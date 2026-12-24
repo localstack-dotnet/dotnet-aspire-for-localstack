@@ -19,10 +19,6 @@ internal static class CatalogCodeGenerator
 
     private static string GenerateEnum(VerifiedCatalogInputs inputs)
     {
-        var summaryOverrides = inputs.Overrides.Entries
-            .Where(static entry => entry.Summary is not null)
-            .ToDictionary(static entry => entry.ServiceId, static entry => entry.Summary!, StringComparer.Ordinal);
-
         var sb = new StringBuilder(16_384);
         AppendHeader(sb, inputs.Lock);
         sb.Append("namespace Aspire.Hosting.LocalStack;\n\n");
@@ -34,11 +30,8 @@ internal static class CatalogCodeGenerator
 
         foreach (var service in inputs.Ledger.Services)
         {
-            var summary = summaryOverrides.TryGetValue(service.ServiceId, out var overrideSummary)
-                ? overrideSummary
-                : CatalogValidator.DefaultEnumSummary(service.ServiceId);
             sb.Append("    /// <summary>");
-            sb.Append(EscapeXml(summary));
+            sb.Append(EscapeXml($"AWS service '{service.ServiceId}'."));
             sb.Append("</summary>\n");
             sb.Append(CultureInfo.InvariantCulture, $"    {service.EnumName} = {service.Ordinal},\n");
         }

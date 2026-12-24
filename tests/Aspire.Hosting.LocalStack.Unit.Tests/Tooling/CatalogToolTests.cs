@@ -234,24 +234,7 @@ public sealed class CatalogToolTests : IDisposable
     }
 
     [Test]
-    [Arguments("""{"entries":[{"serviceId":"DoesNotExist","reason":"stale","summary":"Custom."}]}""")]
-    [Arguments("""{"entries":[{"serviceId":"SQS","reason":"no-op","summary":"AWS service 'SQS'."}]}""")]
-    public async Task Refuses_Stale_Override_And_Leaves_Previous_Pin_Usable(string overridesJson)
-    {
-        var root = await CopyCurrentPinAsync();
-        var overridesPath = Path.Combine(root, CatalogTool.OverridesRelativePath);
-        await File.WriteAllTextAsync(overridesPath, overridesJson);
-
-        var error = await Assert.ThrowsAsync<InvalidDataException>(
-            () => CatalogTool.CheckAsync(root, CancellationToken.None));
-        await Assert.That(error!.Message).Contains("Stale override");
-
-        File.Delete(overridesPath);
-        await AssertPreviousPinIntactAsync(root);
-    }
-
-    [Test]
-    public async Task Refuses_Unexpected_Field_In_Lock_Or_Overrides()
+    public async Task Refuses_Unexpected_Field_In_The_Lock()
     {
         var lockRoot = await CopyCurrentPinAsync();
         var lockPath = Path.Combine(lockRoot, CatalogTool.LockRelativePath);
@@ -262,15 +245,6 @@ public sealed class CatalogToolTests : IDisposable
         var lockError = await Assert.ThrowsAsync<InvalidDataException>(
             () => CatalogTool.CheckAsync(lockRoot, CancellationToken.None));
         await Assert.That(lockError!.Message).Contains("Unexpected field 'unexpectedField'");
-
-        var overrideRoot = await CopyCurrentPinAsync();
-        var overridesPath = Path.Combine(overrideRoot, CatalogTool.OverridesRelativePath);
-        await File.WriteAllTextAsync(overridesPath,
-            """{"entries":[{"serviceId":"SQS","reason":"test","summary":"Custom SQS.","ordinal":999}]}""");
-
-        var overrideError = await Assert.ThrowsAsync<InvalidDataException>(
-            () => CatalogTool.CheckAsync(overrideRoot, CancellationToken.None));
-        await Assert.That(overrideError!.Message).Contains("Unexpected field 'ordinal'");
     }
 
     [Test]

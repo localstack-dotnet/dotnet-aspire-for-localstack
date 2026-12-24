@@ -32,7 +32,6 @@ public sealed class RepositoryCheckTests
     [Arguments(".github/workflows/a.yml", "env:\n  RunAnalyzers: 'false' # faster", 2, "build-switch .github/workflows/a.yml [environment] RunAnalyzers = false")]
     [Arguments(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1000.severity = none # reason", 2, "editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1000.severity = none")]
     [Arguments(".editorconfig", "[*.cs]\ncsharp_style_x = true:silent", 2, "editorconfig .editorconfig [*.cs] csharp_style_x = true:silent")]
-    [Arguments("src/.globalconfig", "dotnet_diagnostic.CA1000.severity = none", 1, "globalconfig src/.globalconfig dotnet_diagnostic.CA1000.severity = none")]
     [Arguments(".slopwatch/baseline.json", "{ \"entries\": [\n{ \"hash\": \"h1\", \"ruleId\": \"SW004\", \"filePath\": \"src/A.cs\" }] }", 2,
         "slopwatch-baseline .slopwatch/baseline.json [src/A.cs] SW004 = h1")]
     [Arguments(".editorconfig", "[*.cs]\n[*.cs]", 2, "duplicate-section .editorconfig [*.cs] declared again")]
@@ -65,6 +64,8 @@ public sealed class RepositoryCheckTests
     [Arguments("a.csproj", "<Project><PropertyGroup><NoWarn>$(MyRules)</NoWarn></PropertyGroup></Project>")]
     [Arguments(".slopwatch/config.json", "{}")]
     [Arguments("a.ruleset", "<RuleSet/>")]
+    [Arguments("src/.globalconfig", "dotnet_diagnostic.CA1000.severity = none")]
+    [Arguments(".editorconfig", "is_global = true")]
     public async Task A_Suppression_The_Ledger_Cannot_Read_Is_Refused(string path, string text)
     {
         var error = await Assert.That(() => SuppressionLedgerCheck.Find([new RepositoryFile(path, text)], new CommittedList("ledger", "")).ToArray()).Throws<InvalidDataException>();

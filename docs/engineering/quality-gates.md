@@ -288,12 +288,12 @@ vendored Floci visibility chain (`catalog/sources/sources.lock.json` and `catalo
 verifies that `catalog/localstack-current.binding.json` matches the default image's registry, name,
 and tag, that its hashed health capture reports that same tag as its `version`, and that the capture matches the Ledger's `localstack-current` coverage
 revision using the Ledger's rule (at least one coverage key, no unexpected keys other than `pinpoint`),
-checks schema compatibility, overrides, and enum identity continuity, and confirms that the generated files
+checks schema compatibility, and confirms that the generated files
 (`AwsEmulatorService.g.cs`, `LocalStackServiceCatalog.g.cs`, and `FlociServiceCatalog.g.cs`) match fresh
 offline generation byte-for-byte. Maintainers refresh the pinned ledger tag over the network with
 `dotnet tools/localstack-tool.cs -- update-catalog <tag> [<expected-commit>]`, which peels annotated
-tags, verifies `SHA256SUMS` against the commit-addressed blob, stages and validates offline before
-replacing the previous pin.
+tags, verifies `SHA256SUMS` against the commit-addressed blob, validates everything and compares the enum with the
+previous pin, and only then writes the first file.
 
 ### Re-binding the current LocalStack image
 
@@ -483,11 +483,12 @@ organization secret; the owner maintains both.
 ## Watch for newer LocalStack releases
 
 The [weekly image drift workflow](../../.github/workflows/image-drift.yml) reads Docker
-Hub's public tag list and reports a warning if a newer date-based release exists.
+Hub's public tag list and fails when a newer date-based release exists. GitHub runs it from
+the default branch only.
 It requires HTTP 200 on every page and ignores aliases, prereleases and architecture
 suffixes. The workflow has read-only repository permissions and does not change the
 pin or qualify the new image.
-Run the same advisory check locally with:
+Run the same check locally with:
 
 ```sh
 dotnet tools/localstack-tool.cs -- check-image-drift

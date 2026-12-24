@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Xml;
 using LocalStack.Tools.Catalog;
 using LocalStack.Tools.Clones;
@@ -209,17 +208,9 @@ public static class ToolApp
 
     private static async Task<string[]> ReadFrameworksAsync(string project, CancellationToken cancellationToken)
     {
-        var evaluation = await ReadProjectPropertyAsync(project, "TargetFrameworks,TargetFramework", cancellationToken).ConfigureAwait(false);
-        var properties = JsonNode.Parse(evaluation)?["Properties"];
-        var frameworks = properties?["TargetFrameworks"]?.GetValue<string>();
-        if (string.IsNullOrWhiteSpace(frameworks))
-        {
-            frameworks = properties?["TargetFramework"]?.GetValue<string>();
-        }
-
-        var selected = frameworks?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Distinct(StringComparer.Ordinal).ToArray();
-        return selected is { Length: > 0 } ? selected : throw new InvalidDataException($"No target frameworks were evaluated for {project}.");
+        var frameworks = await ReadProjectPropertyAsync(project, "TargetFrameworks", cancellationToken).ConfigureAwait(false);
+        var selected = frameworks.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal).ToArray();
+        return selected is not [] ? selected : throw new InvalidDataException($"No target frameworks were evaluated for {project}.");
     }
 
     private static async Task<int> RunRuntimeAsync(string root, string runtime, string output, string? framework, CancellationToken cancellationToken)

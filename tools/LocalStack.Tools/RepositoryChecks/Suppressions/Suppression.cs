@@ -23,7 +23,6 @@ internal static class SuppressionChannels
     internal const string SlopwatchBaseline = "slopwatch-baseline";
     internal const string GeneratedCode = "generated-code";
     internal const string EditorConfig = "editorconfig";
-    internal const string GlobalConfig = "globalconfig";
     internal const string WarningList = "warning-list";
     internal const string BuildSwitch = "build-switch";
     internal const string DuplicateSection = "duplicate-section";

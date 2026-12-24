@@ -9,13 +9,6 @@ internal sealed record CatalogLock(
     string SchemaVersion,
     string LedgerSha256);
 
-internal sealed record CatalogOverrideEntry(
-    string ServiceId,
-    string Reason,
-    string? Summary);
-
-internal sealed record CatalogOverrides(ImmutableArray<CatalogOverrideEntry> Entries);
-
 internal sealed record LedgerVendor(
     string Id,
     string Product,
@@ -73,7 +66,6 @@ internal sealed record VerifiedCatalogInputs(
     LedgerDocument Ledger,
     SourcesLockDocument SourcesLock,
     FlociSnapshotDocument FlociSnapshot,
-    LocalStackCurrentBinding LocalStackCurrentBinding,
-    CatalogOverrides Overrides);
+    LocalStackCurrentBinding LocalStackCurrentBinding);
 
 internal sealed record GeneratedCatalogFile(string RelativePath, string Content);

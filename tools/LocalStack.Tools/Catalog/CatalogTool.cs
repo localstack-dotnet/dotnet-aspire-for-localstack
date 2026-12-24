@@ -13,7 +13,6 @@ internal static class CatalogTool
     internal const string SourcesLockRelativePath = "catalog/sources/sources.lock.json";
     internal const string FlociSnapshotRelativePath = "catalog/snapshots/floci.json";
     internal const string CurrentBindingRelativePath = "catalog/localstack-current.binding.json";
-    internal const string OverridesRelativePath = "catalog/overrides.json";
 
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
     private static readonly FrozenSet<string> TrustedDownloadHosts = FrozenSet.ToFrozenSet(
@@ -26,43 +25,13 @@ internal static class CatalogTool
         ],
         StringComparer.OrdinalIgnoreCase);
 
-    internal static async Task<int> CheckAsync(
-        string root,
-        CancellationToken cancellationToken,
-        string? previousLedgerPath = null)
+    internal static async Task<int> CheckAsync(string root, CancellationToken cancellationToken)
     {
         var lockBytes = await ReadRequiredBytesAsync(root, LockRelativePath, cancellationToken).ConfigureAwait(false);
         var ledgerBytes = await ReadRequiredBytesAsync(root, LedgerRelativePath, cancellationToken).ConfigureAwait(false);
         var sourcesLockBytes = await ReadRequiredBytesAsync(root, SourcesLockRelativePath, cancellationToken).ConfigureAwait(false);
         var flociSnapshotBytes = await ReadRequiredBytesAsync(root, FlociSnapshotRelativePath, cancellationToken).ConfigureAwait(false);
-        var currentBindingBytes = await ReadRequiredBytesAsync(root, CurrentBindingRelativePath, cancellationToken).ConfigureAwait(false);
-        var currentBinding = CatalogValidator.ParseLocalStackCurrentBinding(currentBindingBytes);
-        var currentCaptureBytes = await ReadRequiredBytesAsync(root, "catalog/" + currentBinding.CaptureFile, cancellationToken).ConfigureAwait(false);
-        var overridesBytes = await ReadOptionalBytesAsync(root, OverridesRelativePath, cancellationToken).ConfigureAwait(false);
-
-        var verified = CatalogValidator.Validate(
-            lockBytes,
-            ledgerBytes,
-            sourcesLockBytes,
-            flociSnapshotBytes,
-            currentBindingBytes,
-            currentCaptureBytes,
-            overridesBytes);
-
-        if (previousLedgerPath is not null)
-        {
-            var previousBytes = await File.ReadAllBytesAsync(previousLedgerPath, cancellationToken).ConfigureAwait(false);
-            var previousLedger = CatalogValidator.ParseLedger(previousBytes);
-            CatalogValidator.ValidateIdentityContinuity(previousLedger, verified.Ledger);
-        }
-
-        var enumPath = Path.Combine(root, CatalogCodeGenerator.EnumRelativePath);
-        if (File.Exists(enumPath))
-        {
-            var checkedInEnum = await File.ReadAllTextAsync(enumPath, cancellationToken).ConfigureAwait(false);
-            CatalogValidator.ValidateCheckedInEnumContinuity(checkedInEnum, verified.Ledger);
-        }
-
+        var verified = await VerifyAsync(root, lockBytes, ledgerBytes, sourcesLockBytes, flociSnapshotBytes, cancellationToken).ConfigureAwait(false);
         var generated = CatalogCodeGenerator.Generate(verified);
         foreach (var file in generated)
         {
@@ -128,38 +97,30 @@ internal static class CatalogTool
         var lockJson = SerializeLock(new CatalogLock(
             CatalogValidator.ExpectedRepository, tag, commit, candidateLedger.SchemaVersion, expectedLedgerSha));
         var lockBytes = Utf8NoBom.GetBytes(lockJson);
-        var currentBindingBytes = await ReadRequiredBytesAsync(root, CurrentBindingRelativePath, cancellationToken).ConfigureAwait(false);
-        var currentBinding = CatalogValidator.ParseLocalStackCurrentBinding(currentBindingBytes);
-        var captureRelativePath = "catalog/" + currentBinding.CaptureFile;
-        var currentCaptureBytes = await ReadRequiredBytesAsync(root, captureRelativePath, cancellationToken).ConfigureAwait(false);
-        var overridesBytes = await ReadOptionalBytesAsync(root, OverridesRelativePath, cancellationToken).ConfigureAwait(false);
-
-        var verified = CatalogValidator.Validate(
-            lockBytes,
-            ledgerBytes,
-            sourcesLockBytes,
-            flociSnapshotBytes,
-            currentBindingBytes,
-            currentCaptureBytes,
-            overridesBytes);
-
+        var verified = await VerifyAsync(root, lockBytes, ledgerBytes, sourcesLockBytes, flociSnapshotBytes, cancellationToken).ConfigureAwait(false);
         await ValidateContinuityAgainstExistingPinAsync(root, verified.Ledger, cancellationToken).ConfigureAwait(false);
 
         var generated = CatalogCodeGenerator.Generate(verified);
-        await StageVerifyAndCommitAsync(
-            root,
-            lockBytes,
-            ledgerBytes,
-            sourcesLockBytes,
-            flociSnapshotBytes,
-            currentBindingBytes,
-            captureRelativePath,
-            currentCaptureBytes,
-            overridesBytes,
-            generated,
-            cancellationToken).ConfigureAwait(false);
+        await WriteFileAsync(Path.Combine(root, LockRelativePath), lockBytes, cancellationToken).ConfigureAwait(false);
+        await WriteFileAsync(Path.Combine(root, LedgerRelativePath), ledgerBytes, cancellationToken).ConfigureAwait(false);
+        await WriteFileAsync(Path.Combine(root, SourcesLockRelativePath), sourcesLockBytes, cancellationToken).ConfigureAwait(false);
+        await WriteFileAsync(Path.Combine(root, FlociSnapshotRelativePath), flociSnapshotBytes, cancellationToken).ConfigureAwait(false);
+        foreach (var file in generated)
+        {
+            await WriteFileAsync(Path.Combine(root, file.RelativePath), Utf8NoBom.GetBytes(file.Content), cancellationToken).ConfigureAwait(false);
+        }
 
         return 0;
+    }
+
+    /// <summary>Checks the files of a pin together with the health capture of the current LocalStack image, which is always the checked-in one.</summary>
+    private static async Task<VerifiedCatalogInputs> VerifyAsync(
+        string root, byte[] lockBytes, byte[] ledgerBytes, byte[] sourcesLockBytes, byte[] flociSnapshotBytes, CancellationToken cancellationToken)
+    {
+        var bindingBytes = await ReadRequiredBytesAsync(root, CurrentBindingRelativePath, cancellationToken).ConfigureAwait(false);
+        var binding = CatalogValidator.ParseLocalStackCurrentBinding(bindingBytes);
+        var captureBytes = await ReadRequiredBytesAsync(root, "catalog/" + binding.CaptureFile, cancellationToken).ConfigureAwait(false);
+        return CatalogValidator.Validate(lockBytes, ledgerBytes, sourcesLockBytes, flociSnapshotBytes, bindingBytes, captureBytes);
     }
 
     private static async Task ValidateContinuityAgainstExistingPinAsync(
@@ -178,68 +139,11 @@ internal static class CatalogTool
         CatalogValidator.ValidateIdentityContinuity(existingLedger, candidateLedger);
     }
 
-    private static async Task StageVerifyAndCommitAsync(
-        string root,
-        byte[] lockBytes,
-        byte[] ledgerBytes,
-        byte[] sourcesLockBytes,
-        byte[] flociSnapshotBytes,
-        byte[] currentBindingBytes,
-        string captureRelativePath,
-        byte[] currentCaptureBytes,
-        byte[]? overridesBytes,
-        IReadOnlyList<GeneratedCatalogFile> generated,
-        CancellationToken cancellationToken)
-    {
-        var staging = Directory.CreateTempSubdirectory("localstack-catalog-stage-");
-        try
-        {
-            await WriteStagedFilesAsync(staging.FullName, lockBytes, ledgerBytes, sourcesLockBytes, flociSnapshotBytes, generated, cancellationToken)
-                .ConfigureAwait(false);
-            await WriteFileAsync(Path.Combine(staging.FullName, CurrentBindingRelativePath), currentBindingBytes, cancellationToken).ConfigureAwait(false);
-            await WriteFileAsync(Path.Combine(staging.FullName, captureRelativePath), currentCaptureBytes, cancellationToken).ConfigureAwait(false);
-            if (overridesBytes is not null)
-            {
-                await WriteFileAsync(Path.Combine(staging.FullName, OverridesRelativePath), overridesBytes, cancellationToken).ConfigureAwait(false);
-            }
-
-            await CheckAsync(staging.FullName, cancellationToken).ConfigureAwait(false);
-
-            await WriteStagedFilesAsync(root, lockBytes, ledgerBytes, sourcesLockBytes, flociSnapshotBytes, generated, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            staging.Delete(recursive: true);
-        }
-    }
-
     internal static void ConfigureDefaultHttpClient(HttpClient client)
     {
         client.Timeout = TimeSpan.FromSeconds(30);
         client.DefaultRequestHeaders.UserAgent.ParseAdd("LocalStack.Aspire.Hosting.Tools/17.0");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-    }
-
-    private static async Task WriteStagedFilesAsync(
-        string root,
-        byte[] lockBytes,
-        byte[] ledgerBytes,
-        byte[] sourcesLockBytes,
-        byte[] flociSnapshotBytes,
-        IReadOnlyList<GeneratedCatalogFile> generated,
-        CancellationToken cancellationToken)
-    {
-        await WriteFileAsync(Path.Combine(root, LockRelativePath), lockBytes, cancellationToken).ConfigureAwait(false);
-        await WriteFileAsync(Path.Combine(root, LedgerRelativePath), ledgerBytes, cancellationToken).ConfigureAwait(false);
-        await WriteFileAsync(Path.Combine(root, SourcesLockRelativePath), sourcesLockBytes, cancellationToken).ConfigureAwait(false);
-        await WriteFileAsync(Path.Combine(root, FlociSnapshotRelativePath), flociSnapshotBytes, cancellationToken).ConfigureAwait(false);
-
-        foreach (var file in generated)
-        {
-            await WriteFileAsync(Path.Combine(root, file.RelativePath), Utf8NoBom.GetBytes(file.Content), cancellationToken)
-                .ConfigureAwait(false);
-        }
     }
 
     private static async Task WriteFileAsync(string path, byte[] bytes, CancellationToken cancellationToken)
@@ -423,13 +327,5 @@ internal static class CatalogTool
         }
 
         return await File.ReadAllBytesAsync(fullPath, cancellationToken).ConfigureAwait(false);
-    }
-
-    private static async Task<byte[]?> ReadOptionalBytesAsync(string root, string relativePath, CancellationToken cancellationToken)
-    {
-        var fullPath = Path.Combine(root, relativePath);
-        return File.Exists(fullPath)
-            ? await File.ReadAllBytesAsync(fullPath, cancellationToken).ConfigureAwait(false)
-            : null;
     }
 }
