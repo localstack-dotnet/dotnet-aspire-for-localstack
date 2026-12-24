@@ -33,11 +33,7 @@ internal static partial class AwsBridge
             }
         }
 
-        if (!registration.Backends.Contains(backend, ReferenceEqualityComparer.Instance))
-        {
-            registration.Backends.Add(backend);
-        }
-
+        registration.Backends.Add(backend);
         if (builder.ExecutionContext.IsRunMode && backend.IsEnabled && !registration.WorkloadServicesRegistered)
         {
             AddWorkloadSubscriber(builder.Services);

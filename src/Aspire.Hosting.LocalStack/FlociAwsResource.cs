@@ -31,7 +31,6 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
     internal FlociAwsResource(string name, FlociAwsHostingOptions options)
         : base(name)
     {
-        ArgumentNullException.ThrowIfNull(options);
         IsEnabled = options.Enabled;
         _configuredRegion = options.Region;
         _accessKeyId = options.AccessKeyId;
@@ -46,8 +45,6 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
 
     internal AwsEmulatorIdentity Identity => AwsEmulatorIdentityBinding.Resolve(
         _configuredRegion, _accessKeyId, _secretAccessKey, _sessionToken, Annotations);
-
-    bool IAwsEmulatorBackend.IsEnabled => IsEnabled;
 
     EndpointReference IAwsEmulatorBackend.Edge => PrimaryEndpoint;
 
@@ -67,7 +64,7 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
     string IAwsEmulatorBackend.EnabledConfigurationKey => FlociConfigurationKeys.Enabled;
 
     void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent) =>
-        FlociServiceRequirements.ValidateBeforeStart(this);
+        _ = ResolveRequiredServiceKeys();
 
     internal ImmutableArray<AwsEmulatorService> RequiredServices { get; private set; } = [];
 

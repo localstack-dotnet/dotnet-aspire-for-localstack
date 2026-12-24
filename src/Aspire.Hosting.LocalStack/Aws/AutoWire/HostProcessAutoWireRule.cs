@@ -10,7 +10,7 @@ internal sealed class HostProcessAutoWireRule : IAwsAutoWireRule
 {
     internal const string Reason = "host process";
 
-    public bool Applies(IResource resource) => resource is ProjectResource or ExecutableResource;
+    public bool Applies(IResource resource, IReadOnlyCollection<IResource> modelResources) => resource is ProjectResource or ExecutableResource;
 
     public void AutoWire(IResource resource, AwsAutoWireContext context) => AwsWorkloadAutoWire.ConnectionStyle(resource, context, Reason);
 }

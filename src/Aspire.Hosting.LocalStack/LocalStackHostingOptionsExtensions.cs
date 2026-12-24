@@ -38,7 +38,6 @@ public static class LocalStackHostingOptionsExtensions
     public static LocalStackHostingOptions WithRegion(this LocalStackHostingOptions options, string region)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(region);
         ArgumentException.ThrowIfNullOrWhiteSpace(region);
 
         options.Region = region;
@@ -64,9 +63,7 @@ public static class LocalStackHostingOptionsExtensions
         string? sessionToken = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(accessKeyId);
         ArgumentException.ThrowIfNullOrWhiteSpace(accessKeyId);
-        ArgumentNullException.ThrowIfNull(secretAccessKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(secretAccessKey);
         if (sessionToken is not null)
         {

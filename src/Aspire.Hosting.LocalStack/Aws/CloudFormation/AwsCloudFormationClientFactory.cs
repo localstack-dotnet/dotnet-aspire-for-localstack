@@ -10,9 +10,6 @@ internal static class AwsCloudFormationClientFactory
     /// </summary>
     internal static AmazonCloudFormationClient Create(Uri hostUrl, AwsEmulatorIdentity identity)
     {
-        ArgumentNullException.ThrowIfNull(hostUrl);
-        ArgumentNullException.ThrowIfNull(identity);
-
         var config = new AmazonCloudFormationConfig
         {
             ServiceURL = hostUrl.ToString(),

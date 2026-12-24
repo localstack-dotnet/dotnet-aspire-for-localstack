@@ -2,6 +2,7 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack;
+using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Floci;
 using Microsoft.Extensions.Logging;
 
@@ -98,7 +99,7 @@ public static partial class FlociAwsResourceBuilderExtensions
             return builder;
         }
 
-        FlociServiceRequirements.ValidateArguments(services);
+        AwsServiceRequirements.ValidateArguments(services);
 
         if (services.Length > 0)
         {

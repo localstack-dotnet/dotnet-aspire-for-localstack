@@ -104,9 +104,9 @@ internal sealed class RuntimeTestConfiguration
     internal static LocalStackRuntimeImage ReadEffectiveImage(IResource resource)
     {
         ArgumentNullException.ThrowIfNull(resource);
-        var annotation = resource.Annotations.OfType<ContainerImageAnnotation>().LastOrDefault()
+        var image = resource.Annotations.OfType<ContainerImageAnnotation>().LastOrDefault()
             ?? throw new InvalidOperationException("The selected resource has no container image annotation.");
-        return LocalStackRuntimeResolver.FromAnnotation(annotation);
+        return new LocalStackRuntimeImage(image.Registry ?? LocalStackContainerImageTags.Registry, image.Image, image.Tag, image.SHA256);
     }
 
     internal Task<string> WriteModelImageReceiptAsync(

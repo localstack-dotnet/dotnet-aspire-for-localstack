@@ -96,9 +96,7 @@ internal sealed class AwsIdentitySentinel(Func<ImmutableArray<AwsIdentitySentine
         }
     }
 
-    internal static void ValidateMounts(DistributedApplicationModel model, OSPlatform platform) => ValidateMounts(model.Resources, platform);
-
-    private static void ValidateMounts(IEnumerable<IResource> resources, OSPlatform platform)
+    internal static void ValidateMounts(IEnumerable<IResource> resources, OSPlatform platform)
     {
         var resource = resources.FirstOrDefault(resource =>
             resource is not IAwsEmulatorBackend && IsContainerWithoutAutoWire(resource)

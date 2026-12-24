@@ -120,13 +120,13 @@ public class AwsIdentitySentinelTests
 
         if (rejects)
         {
-            var error = await Assert.That(() => AwsIdentitySentinel.ValidateMounts(model, OSPlatform.Create(platform)))
+            var error = await Assert.That(() => AwsIdentitySentinel.ValidateMounts(model.Resources, OSPlatform.Create(platform)))
                 .ThrowsExactly<DistributedApplicationException>();
             await Assert.That(error!.Message).Contains(WorkloadName).And.DoesNotContain(source);
         }
         else
         {
-            await Assert.That(() => AwsIdentitySentinel.ValidateMounts(model, OSPlatform.Create(platform))).ThrowsNothing();
+            await Assert.That(() => AwsIdentitySentinel.ValidateMounts(model.Resources, OSPlatform.Create(platform))).ThrowsNothing();
         }
     }
 

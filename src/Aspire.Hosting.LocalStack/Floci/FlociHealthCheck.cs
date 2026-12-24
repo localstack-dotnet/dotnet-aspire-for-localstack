@@ -76,7 +76,7 @@ internal sealed class FlociHealthCheck(
             return HealthCheckResult.Unhealthy("Floci init endpoint returned malformed JSON.");
         }
 
-        if (FindFailedHooks(initObject["scripts"]) is { Count: > 0 } failedHooks)
+        if (FindFailedHooks(initObject["scripts"]) is { Length: > 0 } failedHooks)
         {
             return HealthCheckResult.Unhealthy($"Floci init hook failed: {string.Join(", ", failedHooks)}.");
         }
@@ -129,58 +129,11 @@ internal sealed class FlociHealthCheck(
             : HealthCheckResult.Unhealthy($"Floci is unhealthy. The following required services are not enabled: {string.Join(',', failingServices)}");
     }
 
-    private static List<string> FindFailedHooks(JsonNode? scriptsNode)
-    {
-        var failed = new List<string>();
-        if (scriptsNode is JsonArray array)
-        {
-            CollectFailedScripts(array, failed);
-        }
-        else if (scriptsNode is JsonObject stageMap)
-        {
-            foreach (var stage in stageMap)
-            {
-                if (stage.Value is JsonArray stageScripts)
-                {
-                    CollectFailedScripts(stageScripts, failed);
-                }
-            }
-        }
-
-        return failed;
-    }
-
-    private static void CollectFailedScripts(JsonArray scripts, List<string> failed)
-    {
-        foreach (var entry in scripts)
-        {
-            if (entry is not JsonObject script)
-            {
-                failed.Add("<invalid>");
-                continue;
-            }
-
-            if (script["state"] is JsonValue stateValue
-                && stateValue.TryGetValue<string>(out var state)
-                && string.Equals(state, "successful", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (script["state"] is JsonValue pendingValue
-                && pendingValue.TryGetValue<string>(out var pendingState)
-                && string.Equals(pendingState, "running", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var name = TryReadString(script["script"]) ?? TryReadString(script["name"]) ?? "<unnamed>";
-            failed.Add(name);
-        }
-    }
-
-    private static string? TryReadString(JsonNode? node) =>
-        node is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text)
-            ? text
-            : null;
+    /// <summary>Floci keeps a list for each stage. A state that this does not know counts as failed.</summary>
+    private static string[] FindFailedHooks(JsonNode? scripts) =>
+    [
+        .. (scripts as JsonObject ?? []).SelectMany(static stage => stage.Value as JsonArray ?? []).Select(static script => script as JsonObject)
+            .Where(static script => script?["state"]?.ToString() is not ("successful" or "running"))
+            .Select(static script => script?["script"]?.ToString() ?? "<unnamed>"),
+    ];
 }
