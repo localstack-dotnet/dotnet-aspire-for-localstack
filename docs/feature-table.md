@@ -154,7 +154,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 57 | The app's own Bicep file deploys to the emulator | Partly [45] | Partly [48] | Floci Azure: `FlociAzureProvisioningTests.Rejected_Deployment_Never_Releases_A_Successful_Output_And_Recovers_Fresh_After_Restart` |
 | 58 | A deployment that the emulator rejects ends the AppHost with the reason and an error exit code | Partly [49] | Proven | Floci Azure: `FlociAzureProvisioningTests.Rejected_Deployment_Never_Releases_A_Successful_Output_And_Recovers_Fresh_After_Restart` |
 | 59 | Every run deploys afresh, and the developer's saved Azure deployment state is neither read nor changed | Partly [50] | Proven | LocalStack Azure: `AzureProvisioningTests.Enabled_Backend_Wires_InMemory_State_And_Synthetic_Credential_Regardless_Of_Declaration_Order`; Floci Azure: `FlociAzureProvisioningTests.Rejected_Deployment_Never_Releases_A_Successful_Output_And_Recovers_Fresh_After_Restart`, `AzureProvisioningTests.LocalDeploymentState_Isolates_Azure_Sections_In_Memory_And_Delegates_Parameters` |
-| 60 | A LocalStack plan without Azure is reported before anything is deployed | Planned | Not offered [51] | None |
+| 60 | A LocalStack plan without Azure is reported before anything is deployed | Partly [84] | Not offered [51] | LocalStack Azure: `AzureBridgeTests.A_License_Without_Azure_Is_Named_As_The_Reason` |
 
 - [45] No test deploys a Bicep file of its own to this backend.
 - [46] The code has no such list, but only Storage was deployed through the package.
@@ -164,6 +164,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 - [50] The state is kept in memory on both backends, but only Floci has a test with two runs.
 - [51] Floci has no paid plan.
 - [82] The named test of LocalStack Azure covers this. It passed by hand, and [CI cannot run it](#rules).
+- [84] The test uses the answer that the emulator gave on 2026-12-24, not a container. An AppHost without an Azure resource asks nothing, so it reports nothing.
 
 ## Isolation from the real cloud
 

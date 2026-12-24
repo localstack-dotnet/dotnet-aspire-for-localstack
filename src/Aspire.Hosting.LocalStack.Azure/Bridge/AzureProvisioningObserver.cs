@@ -108,6 +108,11 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
                 case MissingFieldException:
                 case TypeLoadException when current is not (DllNotFoundException or EntryPointNotFoundException):
                     return ArmTargetGuard.SeamUnavailableReason;
+                // The first request of a deployment, a read, gets this answer. The reason is our own text and copies nothing from it.
+                case RequestFailedException { Status: 501 } refused
+                    when refused.Message.Contains("not part of your LocalStack license", StringComparison.Ordinal):
+                    return "the LocalStack license behind the activation token does not include the Azure emulator. " +
+                        "Use a license that includes it, or AddFlociForAzure";
                 case RequestFailedException requestFailed:
                     // ErrorCode, Message, Content and Headers come from the provider and can echo secrets, so the package never logs them.
                     return string.Create(CultureInfo.InvariantCulture, $"ARM deployment rejected with HTTP {requestFailed.Status}");

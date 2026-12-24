@@ -1,10 +1,22 @@
 using Aspire.Hosting.LocalStack.Azure.Ats;
+using Azure;
 using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
 public class AzureBridgeTests
 {
+    [Test]
+    [Arguments("The Azure emulator is not part of your LocalStack license.",
+        "the LocalStack license behind the activation token does not include the Azure emulator. Use a license that includes it, or AddFlociForAzure")]
+    [Arguments("This operation is not implemented.", "ARM deployment rejected with HTTP 501")]
+    public async Task A_License_Without_Azure_Is_Named_As_The_Reason(string answer, string reason)
+    {
+        var refused = new RequestFailedException(501, answer, "NotImplemented", innerException: null);
+
+        await Assert.That(AzureProvisioningObserver.FormatSanitizedCause(new InvalidOperationException("Unable to provision.", refused))).IsEqualTo(reason);
+    }
+
     [Test]
     [Arguments("localstack")]
     [Arguments("floci")]

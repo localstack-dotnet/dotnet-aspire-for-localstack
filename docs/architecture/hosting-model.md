@@ -555,8 +555,7 @@ The requests of the package itself trust only this certificate and check the hos
 ### The health checks of Storage
 
 Aspire's health check of `AddBlobs` and `AddQueues` signs in with `DefaultAzureCredential` inside the AppHost: that is a real login. `AzureAdoptedHealthCheckPostConfigure` replaces
-this check for the children of marked resources, and no other check. On Floci, the new one asks the emulator with its own identity and certificate. On LocalStack, it
-always reports unhealthy and says why.
+this check for the children of marked resources, and no other check. The new one asks the emulator, with a token of the emulator.
 
 ### The Azure sentinel
 

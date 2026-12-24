@@ -34,7 +34,7 @@ The functions, their triggers and the Functions host sign in with a managed iden
 
 ## Choose the vendor
 
-`Playground__Emulator` accepts `floci`, which is also the default. On LocalStack Azure, [an app cannot sign in yet](../../../docs/CONFIGURATION.md#what-works-on-localstack-azure-today).
+`Playground__Emulator` accepts `floci`, which is also the default. The example was not tried on LocalStack Azure.
 
 To use real Azure, turn the emulator off with `Aspire__Hosting__Floci__Azure__Enabled=false`. `aspire deploy` puts the two apps into Azure Container Apps. We checked the
 files that it generates, but never deployed them.

@@ -9,7 +9,7 @@ switch (builder.Configuration["Playground:Emulator"]?.ToLowerInvariant())
         builder.AddFlociForAzure("floci-azure");
         break;
     case var other:
-        throw new InvalidOperationException($"Playground:Emulator is '{other}'. Use 'floci': on LocalStack Azure an app cannot sign in yet.");
+        throw new InvalidOperationException($"Playground:Emulator is '{other}'. Use 'floci': this example was not tried on LocalStack Azure.");
 }
 
 // From here on, everything is the same with real Azure.

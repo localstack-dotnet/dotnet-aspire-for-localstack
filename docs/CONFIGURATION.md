@@ -880,7 +880,8 @@ AWS package. So far, **we have deployed only Azure Storage**. Other resources ar
 - `AddFlociForAzure` is the one to start with: it needs no token and starts faster.
 - `AddLocalStackForAzure` [needs the Docker socket for Storage](#what-works-on-localstack-azure-today) and an activation token, in one of the
   [same places](#where-to-put-the-activation-token) as LocalStack for AWS. The LocalStack license behind the token has to include the Azure emulator. Without that, the emulator
-  starts, but the first deployment fails with `The Azure emulator is not part of your LocalStack license.` in the log of the Azure resource, and the AppHost stops.
+  starts, but refuses the first request of a deployment with `The Azure emulator is not part of your LocalStack license.` Nothing is deployed, and the AppHost stops with a message
+  that says so.
 
 ```csharp
 var floci = builder.AddFlociForAzure();
@@ -950,7 +951,7 @@ Aspire deploys your Azure resources to the emulator, with its own provisioning. 
   package finds a public Azure address in an output that it cannot translate. It can do that for Storage only.
 - **Not every public address is found.** The package checks an output when its name ends in `Endpoint`, `Uri` or `Url`, or when the value looks like a URL or like
   the address of some Azure services. A bare host name in another output can pass, for example `myregistry.azurecr.io` or `myhub.service.signalr.net`, and your app would call it. Only Storage is tested.
-- On Floci, the health checks of `AddBlobs` and `AddQueues` ask the emulator, not Azure. On LocalStack they always report unhealthy.
+- The health checks of `AddBlobs` and `AddQueues` ask the emulator, not Azure.
 
 ### Certificates on Floci Azure
 
