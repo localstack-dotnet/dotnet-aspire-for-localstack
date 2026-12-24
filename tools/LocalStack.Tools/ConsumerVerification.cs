@@ -287,7 +287,8 @@ internal static class ConsumerVerification
         string[] fixtureProperties, CancellationToken cancellationToken)
     {
         var directory = Directory.CreateDirectory(Path.Combine(scratch, name)).FullName;
-        foreach (var file in Directory.EnumerateFiles(fixture).Where(static file => Path.GetFileName(file) is not "global.json"))
+        string[] files = [.. Directory.EnumerateFiles(fixture).Where(static file => Path.GetFileName(file) is not "global.json"), Path.Combine(fixture, "..", "Directory.Packages.props")];
+        foreach (var file in files)
         {
             File.Copy(file, Path.Combine(directory, Path.GetFileName(file)));
         }

@@ -6,7 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="[$(AspireAppHostVersion)]"/>
-    <PackageVersion Include="AWSSDK.SQS" Version="[$(AwsSdkSqsVersion)]"/>
+    <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="[$(AspireAppHostVersion)]"/>
+    <PackageVersion Include="AWSSDK.SQS" Version="[$(AwsSdkSqsVersion)]" Condition="'$(AwsSdkSqsVersion)' != ''"/>
     <PackageVersion Include="$(ConsumerPackageId)" Version="[$(ConsumerPackageVersion)]"/>
   </ItemGroup>
 </Project>
