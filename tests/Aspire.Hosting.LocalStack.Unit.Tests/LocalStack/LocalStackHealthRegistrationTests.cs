@@ -108,6 +108,22 @@ public class LocalStackHealthRegistrationTests
         await Assert.That(report.Entries["localstack_health_eager"].Status).IsEqualTo(HealthStatus.Unhealthy);
     }
 
+    [Test]
+    [Arguments("LocalStack")]
+    [Arguments("Floci")]
+    public async Task An_AppHost_That_Asks_Too_Early_For_The_Address_Does_Not_Stop_The_Health_Check(string vendor)
+    {
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var address = vendor is "Floci" ? builder.AddFlociForAws("aws").Resource.PrimaryEndpoint : builder.AddLocalStack("aws").Resource.PrimaryEndpoint;
+        await Assert.That(address.IsAllocated).IsFalse();
+        address.EndpointAnnotation.AllocatedEndpoint = new AllocatedEndpoint(address.EndpointAnnotation, "localhost", 12346);
+        await using var app = builder.Build();
+
+        var registration = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations.Single();
+
+        await Assert.That(() => registration.Factory(app.Services)).ThrowsNothing();
+    }
+
     private static void Allocate(LocalStackResource resource, int port)
     {
         var endpoint = resource.Annotations.OfType<EndpointAnnotation>().Single(annotation => annotation.Name == "http");

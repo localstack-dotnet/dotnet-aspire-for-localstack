@@ -216,7 +216,7 @@ public static partial class LocalStackResourceBuilderExtensions
         AwsEmulatorHealthClient.EnsureRegistered(builder.Services);
 
         var resource = resourceBuilder.Resource;
-        var endpoint = resource.PrimaryEndpoint;
+        var endpoint = resourceBuilder.GetEndpoint(LocalStackResource.PrimaryEndpointName); // Not the public object: it keeps the first answer of IsAllocated, also a "no".
         var registration = new HealthCheckRegistration(
             healthCheckName,
             sp =>

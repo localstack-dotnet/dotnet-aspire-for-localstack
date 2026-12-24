@@ -988,6 +988,9 @@ aspire resource floci-azure list-resources
 The package only reads. To have no rows, and no question to the emulator every five seconds, set `ShowResources` to `false` as [on AWS](#what-is-inside-the-emulator); the configuration
 is `Aspire:Hosting:Floci:Azure:ShowResources` or `Aspire:Hosting:LocalStack:Azure:ShowResources`. **List resources** stays.
 
+Aspire links each Azure deployment to the real Azure portal. The package takes this link away, because the resource is not there. Aspire still writes the address into the log of the
+resource and into the answer of its command `get-azure-resource`. Do not follow it.
+
 ### Certificates on Floci Azure
 
 An app has to trust Floci's certificate, or its requests fail. There are two:

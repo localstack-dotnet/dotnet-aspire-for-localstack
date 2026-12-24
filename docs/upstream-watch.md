@@ -23,6 +23,7 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | Aspire | [No hook before DCP starts](#live-no-supported-hook-between-hosted-startingasync-and-dcp-start) | `AwsIdentitySentinelTests`, `LocalStackActivationTests`, `AzureCompositionTests` |
 | Aspire | [Dashboard rows placed by name](#live-the-dashboard-places-rows-through-properties-without-a-public-name) | none; look at the dashboard as the entry says |
 | Aspire | [Azure address in a private field](#live-aspires-azure-arm-client-options-are-internal-to-defaultarmclientprovider) | `AzureProvisioningTests` |
+| Aspire | [Links to the real portal](#live-aspire-links-a-deployment-on-an-emulator-to-the-real-azure-portal) | `FlociAzureFunctionsTests` (i) |
 | Aspire | [Azure deployment is not canceled](#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment) | none; try it as the entry says |
 | Aspire | [Generated file, two AppHosts](#live-two-apphosts-cannot-create-the-same-generated-file-at-once) | `EmulatorAwsFilesTests` guards our part; try it as the entry says |
 | Aspire | [Vulnerable YamlDotNet](#live-aspirehosting-depends-on-a-vulnerable-yamldotnet) | none; a restore without our pin, as the entry says |
@@ -354,6 +355,20 @@ SQS queue and a Step Functions state machine, and look at the dashboard: the thr
 
 **When it can go.** `Aspire.Hosting.Azure` has a public option for the address and the transport in run mode. Use it in `ArmTargetGuard`, and change
 [`Upstream_Aspire_ArmClientProvider_Seam_Contract_Matches_Pinned_Assembly`](../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureProvisioningTests.cs), which holds the type and the field today.
+
+## Live: Aspire links a deployment on an emulator to the real Azure portal
+
+**What is broken.** Aspire 17.0.0 writes the [fixed address `portal.azure.com`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Shared/AzurePortalUrls.cs#L14-L15) for every deployment, also when it went to an emulator: as
+[a link on the row](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure/Provisioning/Provisioners/BicepProvisioner.cs#L686-L695), in the log of the resource, and in the
+[answer of the command `get-azure-resource`](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure/AzureProvisioningController.cs#L2641).
+
+**What a user sees.** No link on the row. The log and the answer of the command still have the address. It leads to the real portal, to a subscription that does not exist.
+
+**What we do.** [`AzurePortalLinks`](../src/Aspire.Hosting.LocalStack.Azure/Bridge/AzurePortalLinks.cs) takes the link off the row each time Aspire adds it. Aspire has no public way to change
+a line in a log, and we would have to copy its command to change the answer.
+
+**When it can go.** Aspire takes the address of the portal from a public setting, or leaves the links out when the deployment goes somewhere else. Use that, and delete `AzurePortalLinks` with
+its test.
 
 ## Live: stopping the AppHost does not cancel Aspire's in-flight Azure deployment
 
