@@ -78,9 +78,9 @@ internal static partial class MSBuildSuppressionReader
 
     private static bool Is(string actual, string expected) => string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
 
-    [GeneratedRegex("""(?:^|\s)(?:(?:--?property|-p|/p)(?::|\s+)(?<name>[A-Za-z]+)=|(?:--?|/)nowarn:)(?<value>"[^"]*"|'[^']*'|\S+)""", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("""(?:^|\s)(?:(?:--?property|-p|/p)(?::|\s+)(?<name>[A-Za-z]+)=|(?:--?|/)nowarn:)(?<value>"[^"]*"|'[^']*'|\S+)""", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex CommandLineProperty();
 
-    [GeneratedRegex(@"^\s*(?<environment>(?<name>[A-Za-z]+)):\s+(?<value>[^\s=]+)\s*(?:#.*)?$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^\s*(?<environment>(?<name>[A-Za-z]+)):\s+(?<value>[^\s=]+)\s*(?:#.*)?$", RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex EnvironmentProperty();
 }

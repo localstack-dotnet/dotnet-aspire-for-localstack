@@ -114,7 +114,7 @@ internal static partial class FeatureTableCheck
     [GeneratedRegex(@"^(?:Proven|Planned|(?:Partly|Not offered) \[(?<note>[0-9]+)\])$", RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex State();
 
-    [GeneratedRegex(@"^(?<backends>[^:`]+): `(?<test>[^`]+)`(?:, `(?<test>[^`]+)`)*$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^(?<backends>[^:`]+): `(?<test>[^`]+)`(?:, `(?<test>[^`]+)`)*$", RegexOptions.None, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex Proof();
 
     /// <summary>The table and the notes under one heading.</summary>

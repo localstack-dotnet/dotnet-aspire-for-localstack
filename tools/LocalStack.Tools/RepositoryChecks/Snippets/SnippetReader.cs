@@ -67,7 +67,7 @@ internal static partial class SnippetReader
         (lines[index].Trim() == Fragment || (lines[index].Trim() == Previous && page.Path == UpgradeGuide))
         && index + 1 < lines.Length && Fence().Match(lines[index + 1]).Groups["info"].Value.Trim() == "csharp";
 
-    [GeneratedRegex("^ *(?<fence>`{3,}|~{3,})(?<info>[^`]*)$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex("^ *(?<fence>`{3,}|~{3,})(?<info>[^`]*)$", RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex Fence();
 }
 
