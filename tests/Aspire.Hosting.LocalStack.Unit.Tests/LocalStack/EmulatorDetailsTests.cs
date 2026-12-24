@@ -48,7 +48,7 @@ public class EmulatorDetailsTests
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
         builder.AddLocalStack().WithLegacyRuntime().WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.S3);
-        builder.Services.AddHttpClient(AwsEmulatorHealthClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => new AnswerHandler(answer));
+        builder.Services.AddHttpClient(Constants.LocalStackHealthClientName).ConfigurePrimaryHttpMessageHandler(() => new AnswerHandler(answer));
         var app = builder.Build();
         await AutoWireTestHost.AllocateEndpointsAsync(app, Emulator(app));
         return app;

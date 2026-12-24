@@ -12,7 +12,6 @@ using Aspire.Hosting.LocalStack.Internal;
 using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 #pragma warning disable IDE0130
 namespace Aspire.Hosting;
@@ -75,8 +74,9 @@ public static partial class FlociAwsResourceBuilderExtensions
             .WithExternalHttpEndpoints()
             .ExcludeFromManifest(); // Floci is for local development only
 
-        resourceBuilder.ConfigureHealthCheck(builder);
-        EmulatorDetails.Show(resourceBuilder, "Floci for AWS", resource.PrimaryEndpoint, AwsEmulatorHealthClient.ClientName, "/_floci/info", resource.ResolveRequiredServiceKeys);
+        AwsEmulatorHealth.AddCheck(resourceBuilder, FlociHealthCheck.RegistrationName(name), ["floci"],
+            (clients, address) => new FlociHealthCheck(clients, new Uri($"{address}/_floci/init"), resource.ResolveRequiredServiceKeys()));
+        EmulatorDetails.Show(resourceBuilder, "Floci for AWS", resource.PrimaryEndpoint, Constants.LocalStackHealthClientName, "/_floci/info", resource.ResolveRequiredServiceKeys);
         EmulatorCommands.AddTo(resourceBuilder);
         return resourceBuilder;
     }
@@ -138,31 +138,5 @@ public static partial class FlociAwsResourceBuilderExtensions
         return builder.Resource.IsEnabled
             ? builder.WithAnnotation(new AwsSdkConfigReferenceAnnotation(awsConfig), ResourceAnnotationMutationBehavior.Replace)
             : builder;
-    }
-
-    private static void ConfigureHealthCheck(
-        this IResourceBuilder<FlociAwsResource> resourceBuilder,
-        IDistributedApplicationBuilder builder)
-    {
-        var healthCheckName = FlociHealthCheck.RegistrationName(resourceBuilder.Resource.Name);
-        AwsEmulatorHealthClient.EnsureRegistered(builder.Services);
-
-        var resource = resourceBuilder.Resource;
-        var endpoint = resource.PrimaryEndpoint;
-        var registration = new HealthCheckRegistration(
-            healthCheckName,
-            sp =>
-            {
-                var httpClientFactory = sp.GetRequiredService<IHttpClientFactory>();
-                var baseUrl = endpoint.Url.TrimEnd('/');
-                var healthCheckUrl = new Uri($"{baseUrl}/_floci/init");
-
-                return new FlociHealthCheck(httpClientFactory, healthCheckUrl, resource.ResolveRequiredServiceKeys());
-            },
-            failureStatus: null,
-            tags: ["floci"]);
-        builder.Services.AddHealthChecks().Add(registration);
-
-        resourceBuilder.WithHealthCheck(healthCheckName);
     }
 }

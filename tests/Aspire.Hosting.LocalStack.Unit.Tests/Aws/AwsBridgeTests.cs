@@ -150,16 +150,16 @@ public class AwsBridgeTests
     {
         var builder = CreateRunBuilder();
 
-        AwsEmulatorHealthClient.EnsureRegistered(builder.Services);
-        AwsEmulatorHealthClient.EnsureRegistered(builder.Services);
+        EmulatorHttpClient.Add(builder.Services, Constants.LocalStackHealthClientName);
+        EmulatorHttpClient.Add(builder.Services, Constants.LocalStackHealthClientName);
         await using var app = builder.Build();
 
         var clients = app.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>();
-        await Assert.That(clients.Get(AwsEmulatorHealthClient.ClientName).HttpClientActions).HasSingleItem();
+        await Assert.That(clients.Get(Constants.LocalStackHealthClientName).HttpClientActions).HasSingleItem();
         var filters = app.Services.GetRequiredService<IOptions<LoggerFilterOptions>>().Value.Rules;
         foreach (var handler in new[] { "ClientHandler", "LogicalHandler" })
         {
-            var category = $"System.Net.Http.HttpClient.{AwsEmulatorHealthClient.ClientName}.{handler}";
+            var category = $"System.Net.Http.HttpClient.{Constants.LocalStackHealthClientName}.{handler}";
             await Assert.That(filters.Single(filter => filter.CategoryName == category).LogLevel).IsEqualTo(LogLevel.Warning);
         }
     }
