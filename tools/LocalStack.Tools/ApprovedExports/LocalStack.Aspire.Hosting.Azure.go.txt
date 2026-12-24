@@ -1,0 +1,28 @@
+type DistributedApplicationBuilder interface
+  AddFlociForAzure(name string, options ...AddFlociForAzureOption) FlociAzureResource
+  AddLocalStackForAzure(name string, options ...AddLocalStackForAzureOption) LocalStackAzureResource
+type AzureEmulatorOptions struct
+  Enabled *bool `json:"enabled,omitempty"`
+  ShowResources *bool `json:"showResources,omitempty"`
+  ToMap() map[string]any
+func AddFlociForAzureOptionsValue(value *AzureEmulatorOptions) AddFlociForAzureOption
+func AddLocalStackForAzureOptionsValue(value *AzureEmulatorOptions) AddLocalStackForAzureOption
+type FlociAzureResource interface
+  isContainerResource()
+  IsEnabled() (bool, error)
+  PrimaryEndpoint() EndpointReference
+  Err() error
+type LocalStackAzureResource interface
+  isContainerResource()
+  IsEnabled() (bool, error)
+  PrimaryEndpoint() EndpointReference
+  WithAuthToken(authToken ParameterResource) LocalStackAzureResource
+  Err() error
+type AddFlociForAzureOptions struct
+  Options *AzureEmulatorOptions `json:"options,omitempty"`
+  ToMap() map[string]any
+type AddLocalStackForAzureOptions struct
+  Options *AzureEmulatorOptions `json:"options,omitempty"`
+  ToMap() map[string]any
+type AddFlociForAzureOption interface
+type AddLocalStackForAzureOption interface
