@@ -56,7 +56,7 @@ internal static class ExportContractVerification
 
                 var file = $"{properties.PackageId}.{language}.txt";
                 var received = Path.Combine(output, file);
-                await File.WriteAllLinesAsync(received, Describe(json, properties.PackageId), cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(received, Describe(json, properties.PackageId), cancellationToken).ConfigureAwait(false);
                 var comparison = ProcessRunner.Create("git", root, ["diff", "--no-index", "--", $"{ApprovedDirectory}/{file}", received]);
                 if ((await ProcessRunner.RunAsync(comparison, null, null, echo: true, cancellationToken).ConfigureAwait(false)).ExitCode != 0)
                 {
@@ -75,12 +75,10 @@ internal static class ExportContractVerification
         }
     }
 
-    /// <summary>One line for each type, function and member, as Aspire declares it in that language, in Aspire's order.</summary>
-    private static string[] Describe(string exportJson, string packageId) =>
-    [
-        .. JsonNode.Parse(exportJson)!["modules"]!.AsArray().Single(module => (string?)module!["name"] == packageId)!["items"]!.AsArray()
-            .SelectMany(static item => (item!["members"]?.AsArray() ?? []).Select(static member => $"  {member!["declaration"]}").Prepend($"{item["declaration"]}")),
-    ];
+    /// <summary>One line for each type, function and member, as Aspire declares it in that language, in Aspire's order. The approved files end their lines with a line feed on every system.</summary>
+    private static string Describe(string exportJson, string packageId) =>
+        string.Concat(JsonNode.Parse(exportJson)!["modules"]!.AsArray().Single(module => (string?)module!["name"] == packageId)!["items"]!.AsArray()
+            .SelectMany(static item => (item!["members"]?.AsArray() ?? []).Select(static member => $"  {member!["declaration"]}\n").Prepend($"{item["declaration"]}\n")));
 
     private static async Task RestoreStageAsync(
         string stage,
