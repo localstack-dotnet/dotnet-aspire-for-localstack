@@ -14,9 +14,6 @@ internal interface IAwsEmulatorBackend : IResourceWithEndpoints, IResourceWithWa
     /// <summary>Gets the connection style every auto-wired workload gets unless it selects its own; null selects by workload type.</summary>
     public AwsConnectionStyle? ConnectionStyle { get; }
 
-    /// <summary>Lists what is inside the emulator, in its region.</summary>
-    public Task<ImmutableArray<ServiceInventory>> ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken);
-
     /// <summary>Reads the answer of <c>/_aws/sqs/messages</c>. Both emulators have this address, each with a form of its own.</summary>
     public ImmutableArray<QueueMessage> ReadMessages(string answer);
 
@@ -24,9 +21,5 @@ internal interface IAwsEmulatorBackend : IResourceWithEndpoints, IResourceWithWa
 
     string IEmulatorWithInventory.Region => Identity.Region;
 
-    async Task<ImmutableArray<ServiceInventory>> IEmulatorWithInventory.ReadInventoryAsync(IHttpClientFactory clients, CancellationToken cancellationToken)
-    {
-        using var client = EmulatorRequest.Connect(this, clients);
-        return await ReadInventoryAsync(client, cancellationToken).ConfigureAwait(false);
-    }
+    Task<HttpClient> IEmulatorWithInventory.ConnectAsync(IHttpClientFactory clients, CancellationToken cancellationToken) => Task.FromResult(EmulatorRequest.Connect(this, clients));
 }

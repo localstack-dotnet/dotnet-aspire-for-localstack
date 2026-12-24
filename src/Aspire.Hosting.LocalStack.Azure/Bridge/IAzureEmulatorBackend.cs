@@ -34,10 +34,11 @@ internal interface IAzureEmulatorBackend : ICloudEmulator
     /// <summary>An Azure resource has a region of its own, and a list returns all of them.</summary>
     string? IEmulatorWithInventory.Region => null;
 
-    async Task<ImmutableArray<ServiceInventory>> IEmulatorWithInventory.ReadInventoryAsync(IHttpClientFactory clients, CancellationToken cancellationToken)
+    async Task<HttpClient> IEmulatorWithInventory.ConnectAsync(IHttpClientFactory clients, CancellationToken cancellationToken)
     {
         await EnsureArmReadyAsync(cancellationToken).ConfigureAwait(false);
-        using var client = new HttpClient(CreateLocalArmTransportHandler()) { Timeout = TimeSpan.FromSeconds(5) };
-        return await AzureInventory.ReadAsync(client, this, cancellationToken).ConfigureAwait(false);
+        return new HttpClient(CreateLocalArmTransportHandler()) { Timeout = TimeSpan.FromSeconds(5) };
     }
+
+    Task<ImmutableArray<ServiceInventory>> IEmulatorWithInventory.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) => AzureInventory.ReadAsync(client, this, cancellationToken);
 }

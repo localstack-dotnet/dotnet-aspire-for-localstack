@@ -56,7 +56,7 @@ internal static class AwsBridge
         CdkBootstrapTemplate.AddIfNeeded(builder, startEvent);
         if (emulator.ShowResources)
         {
-            EmulatorInventoryRows.AddTo(builder, startEvent.Model, emulator, EmulatorCommands.AddTo);
+            EmulatorInventoryRows.AddTo(builder, startEvent.Model, emulator, AwsCommands.AddTo);
         }
 
         var autoWireContext = new AwsAutoWireContext(builder, emulator,

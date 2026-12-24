@@ -92,7 +92,7 @@ public static partial class LocalStackResourceBuilderExtensions
         resource.HealthCheckRegistration = AwsEmulatorHealth.AddCheck(resourceBuilder, GetHealthCheckName(name), ["localstack", "lazy"],
             (clients, address) => new LocalStackHealthCheck(clients, new Uri($"{address}{Constants.LocalStackHealthPath}"), resource.ResolveRequiredServiceKeys()));
         EmulatorDetails.Show(resourceBuilder, "LocalStack for AWS", resource.PrimaryEndpoint, Constants.LocalStackHealthClientName, "/_localstack/info", resource.ResolveRequiredServiceKeys);
-        EmulatorCommands.AddTo(resourceBuilder);
+        AwsCommands.AddTo(resourceBuilder);
         return resourceBuilder;
     }
 

@@ -12,6 +12,9 @@ internal interface IEmulatorWithInventory : IResource
     /// <summary>Gets the region that the lists are limited to, if there is one.</summary>
     public string? Region { get; }
 
+    /// <summary>Gives a client that reaches only the emulator, for the lists and for the commands.</summary>
+    public Task<HttpClient> ConnectAsync(IHttpClientFactory clients, CancellationToken cancellationToken);
+
     /// <summary>Lists what is inside the emulator, in its region.</summary>
-    public Task<ImmutableArray<ServiceInventory>> ReadInventoryAsync(IHttpClientFactory clients, CancellationToken cancellationToken);
+    public Task<ImmutableArray<ServiceInventory>> ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken);
 }

@@ -3,7 +3,6 @@
 using System.Collections.Immutable;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Aws;
-using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.Floci;
 using Aspire.Hosting.LocalStack.Shared;
 
@@ -54,7 +53,7 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
 
     bool ICloudEmulator.ShowResources => _showResources;
 
-    Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
+    Task<ImmutableArray<ServiceInventory>> IEmulatorWithInventory.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
         FlociInventory.ReadAsync(client, Identity, cancellationToken);
 
     ImmutableArray<QueueMessage> IAwsEmulatorBackend.ReadMessages(string answer) => FlociInventory.ReadMessages(answer);

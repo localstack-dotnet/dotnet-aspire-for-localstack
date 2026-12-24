@@ -3,7 +3,6 @@
 using System.Collections.Immutable;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Aws;
-using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -60,7 +59,7 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
 
     bool ICloudEmulator.ShowResources => _showResources;
 
-    Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
+    Task<ImmutableArray<ServiceInventory>> IEmulatorWithInventory.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
         LocalStackInventory.ReadAsync(client, Identity, cancellationToken);
 
     ImmutableArray<QueueMessage> IAwsEmulatorBackend.ReadMessages(string answer) => LocalStackInventory.ReadMessages(answer);
