@@ -6,35 +6,19 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
-internal static partial class AzureBridge
+internal static class AzureBridge
 {
     internal static void EnsureRegistered(IDistributedApplicationBuilder builder, IAzureEmulatorBackend backend)
     {
-        var marker = builder.Services.SingleOrDefault(service => service.ServiceType == typeof(AzureBridgeRegistration));
-        if (marker?.ImplementationInstance is not AzureBridgeRegistration registration)
-        {
-            registration = new AzureBridgeRegistration();
-            builder.Services.TryAddSingleton(registration);
-            if (builder.ExecutionContext.IsRunMode)
-            {
-                builder.Eventing.Subscribe<BeforeStartEvent>((startEvent, _) =>
-                {
-                    BeforeStart(builder, startEvent, registration);
-                    return Task.CompletedTask;
-                });
-            }
-        }
-
-        registration.Backends.Add(backend);
-        if (builder.ExecutionContext.IsRunMode && backend.IsEnabled && !registration.PreOrchestratorRegistered)
+        var registration = CloudEmulators.Register(builder, backend, (startEvent, registered) => BeforeStart(builder, startEvent, registered));
+        if (builder.ExecutionContext.IsRunMode && backend.IsEnabled && !registration.ServicesRegistered)
         {
             RegisterEnabledRunModeServices(builder, backend);
-            registration.PreOrchestratorRegistered = true;
+            registration.ServicesRegistered = true;
         }
     }
 
@@ -100,18 +84,16 @@ internal static partial class AzureBridge
                 .OnBeforeResourceStartedAsync(startedEvent, cancellationToken));
     }
 
-    private static void BeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent, AzureBridgeRegistration registration)
+    private static void BeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent, CloudEmulatorRegistration<IAzureEmulatorBackend> registration)
     {
         var emulator = AzureCompositionGuard.SingleEnabledEmulatorOrThrow(startEvent.Model);
-        var droppedWaits = DropDisabledWaits(startEvent.Model);
-
-        ReportDisabledBackends(startEvent, registration, emulator, droppedWaits);
+        CloudEmulators.SwitchOffDisabled(startEvent, registration, emulator, "Azure");
         if (emulator is null)
         {
             return;
         }
 
-        AzureCompositionGuard.RequireSequentialHostedStartup(startEvent.Services, emulator);
+        CloudEmulators.RequireSequentialHostedStartup(startEvent.Services, emulator, "Azure");
         emulator.ValidateBeforeStart(builder, startEvent);
         if (emulator.ShowResources)
         {
@@ -121,58 +103,5 @@ internal static partial class AzureBridge
         AdoptEligibleResources(startEvent.Model);
         AzureCompositionGuard.EnsureAllEligibleResourcesAdoptedOrThrow(startEvent.Model, emulator);
         AzureWorkloadAutoWire.WireAndInspectModel(builder, startEvent.Model, emulator);
-    }
-
-    private static void ReportDisabledBackends(
-        BeforeStartEvent startEvent,
-        AzureBridgeRegistration registration,
-        IAzureEmulatorBackend? enabled,
-        List<string> droppedWaits)
-    {
-        var disabled = registration.Backends.Where(backend => !backend.IsEnabled).ToArray();
-        if (disabled.Length == 0)
-        {
-            return;
-        }
-
-        var logger = startEvent.Services.GetRequiredService<ILogger<DistributedApplication>>();
-        if (!logger.IsEnabled(LogLevel.Information))
-        {
-            return;
-        }
-
-        var status = string.Join("; ", disabled.Select(backend =>
-            $"Azure cloud emulator '{backend.Name}' is disabled ({backend.EnabledConfigurationKey}=false)"));
-        var outcome = enabled is null
-            ? "Azure resources use the configured Azure account"
-            : $"Azure cloud emulator '{enabled.Name}' remains enabled";
-        LogDisabledEmulators(logger, status, outcome, droppedWaits.Count == 0 ? "none" : string.Join(", ", droppedWaits));
-    }
-
-    private static List<string> DropDisabledWaits(DistributedApplicationModel model)
-    {
-        List<string> droppedWaits = [];
-        foreach (var resource in model.Resources)
-        {
-            var annotations = resource.Annotations;
-            var waits = annotations.OfType<WaitAnnotation>().Where(wait => wait.Resource is IAzureEmulatorBackend { IsEnabled: false }).ToArray();
-            foreach (var wait in waits)
-            {
-                annotations.Remove(wait);
-                droppedWaits.Add($"{resource.Name} -> {wait.Resource.Name}");
-            }
-        }
-
-        return droppedWaits;
-    }
-
-    [LoggerMessage(Level = LogLevel.Information, SkipEnabledCheck = true,
-        Message = "{EmulatorStatus}; {Outcome}. Dropped waits: {DroppedWaits}.")]
-    private static partial void LogDisabledEmulators(ILogger logger, string emulatorStatus, string outcome, string droppedWaits);
-
-    private sealed class AzureBridgeRegistration
-    {
-        internal List<IAzureEmulatorBackend> Backends { get; } = [];
-        internal bool PreOrchestratorRegistered { get; set; }
     }
 }

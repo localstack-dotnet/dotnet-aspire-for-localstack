@@ -3,6 +3,7 @@ using Aspire.Hosting.Azure;
 using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
 using Aspire.Hosting.LocalStack.Azure.Floci;
 using Aspire.Hosting.LocalStack.Azure.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -150,7 +151,7 @@ internal static partial class AzureWorkloadAutoWire
 
     internal static bool ReferencesAdoptedAzureResource(IResource workload, IAzureEmulatorBackend emulator)
     {
-        if (AzureCloudEmulatorReference.References(workload, emulator))
+        if (EmulatorReference.References(workload, emulator))
         {
             return true;
         }

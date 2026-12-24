@@ -137,11 +137,7 @@ public static partial class LocalStackResourceBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(emulator);
 
-        if (emulator.Resource.IsEnabled)
-        {
-            CloudEmulatorReference.Add(builder, emulator.Resource);
-        }
-
+        EmulatorReference.Add(builder, emulator.Resource);
         return builder;
     }
 

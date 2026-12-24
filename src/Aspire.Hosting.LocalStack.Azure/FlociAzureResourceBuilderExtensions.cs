@@ -101,11 +101,7 @@ public static class FlociAzureResourceBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(emulator);
 
-        if (emulator.Resource.IsEnabled && builder.ApplicationBuilder.ExecutionContext.IsRunMode)
-        {
-            AzureCloudEmulatorReference.Add(builder, emulator.Resource);
-        }
-
+        EmulatorReference.Add(builder, emulator.Resource);
         return builder;
     }
 

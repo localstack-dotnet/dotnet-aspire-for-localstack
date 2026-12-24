@@ -145,22 +145,17 @@ internal sealed class AzureBicepCompilerPreflight
         }
         catch (OperationCanceledException)
         {
-            _ = TryKillProcess(process);
+            KillIfRunning(process);
             cancellationToken.ThrowIfCancellationRequested();
             return false;
         }
     }
 
-    private static bool TryKillProcess(Process process)
+    private static void KillIfRunning(Process process)
     {
-        try
+        if (!process.HasExited)
         {
             process.Kill(entireProcessTree: true);
-            return true;
-        }
-        catch (InvalidOperationException) when (process.HasExited)
-        {
-            return false;
         }
     }
 }

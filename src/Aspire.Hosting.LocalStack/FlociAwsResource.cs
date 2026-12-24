@@ -52,18 +52,18 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
 
     AwsConnectionStyle? IAwsEmulatorBackend.ConnectionStyle => _connectionStyle;
 
-    bool IAwsEmulatorBackend.ShowResources => _showResources;
+    bool ICloudEmulator.ShowResources => _showResources;
 
     Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
         FlociInventory.ReadAsync(client, Identity, cancellationToken);
 
     ImmutableArray<QueueMessage> IAwsEmulatorBackend.ReadMessages(string answer) => FlociInventory.ReadMessages(answer);
 
-    string IAwsEmulatorBackend.BackendDisplayName => "Floci";
+    string ICloudEmulator.BackendDisplayName => "Floci";
 
-    string IAwsEmulatorBackend.EnabledConfigurationKey => FlociConfigurationKeys.Enabled;
+    string ICloudEmulator.EnabledConfigurationKey => FlociConfigurationKeys.Enabled;
 
-    void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent) =>
+    void ICloudEmulator.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent) =>
         _ = ResolveRequiredServiceKeys();
 
     internal ImmutableArray<AwsEmulatorService> RequiredServices { get; private set; } = [];
@@ -79,5 +79,5 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
 
     static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<FlociAwsResource>.TryWithReference<TDestination>(
         IResourceBuilder<TDestination> builder, IResourceBuilder<IResource> source, string? connectionName, bool optional, string? name) =>
-        CloudEmulatorReference.TryWithReference<FlociAwsResource, TDestination>(builder, source, connectionName, optional, name);
+        EmulatorReference.TryWithReference<FlociAwsResource, TDestination>(builder, source, connectionName, optional, name);
 }

@@ -23,6 +23,7 @@ internal static class AzureModelClassifier
     /// </summary>
     internal static bool IsEligible(IResource resource)
     {
+        // Aspire deploys no resource that is excluded from publish, also when the AppHost runs. An app would wait for its address forever.
         if (resource.IsExcludedFromPublish() || resource.IsContainer())
         {
             return false;

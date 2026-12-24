@@ -120,11 +120,7 @@ public static partial class FlociAwsResourceBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(emulator);
 
-        if (emulator.Resource.IsEnabled)
-        {
-            CloudEmulatorReference.Add(builder, emulator.Resource);
-        }
-
+        EmulatorReference.Add(builder, emulator.Resource);
         return builder;
     }
 
