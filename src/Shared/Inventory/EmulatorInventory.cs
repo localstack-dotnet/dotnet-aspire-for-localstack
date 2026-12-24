@@ -41,7 +41,8 @@ internal static class EmulatorInventory
     /// <summary>Every service that holds something or could not be listed, by name.</summary>
     internal static async Task<ImmutableArray<ServiceInventory>> ReadAsync(IEmulatorWithInventory emulator, IHttpClientFactory clients, CancellationToken cancellationToken)
     {
-        var inventory = await emulator.ReadInventoryAsync(clients, cancellationToken).ConfigureAwait(false);
+        using var client = await emulator.ConnectAsync(clients, cancellationToken).ConfigureAwait(false);
+        var inventory = await emulator.ReadInventoryAsync(client, cancellationToken).ConfigureAwait(false);
         return
         [
             .. inventory.Where(static service => service.Items.Length > 0 || service.Failure is not null)
