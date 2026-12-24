@@ -14,15 +14,14 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 - `Not offered [n]`: 17.0 does not have it. Note `n` says why. Only the maintainer decides this state; the note says so while a decision is still open.
 - The proof names the backend and then its tests as `Class.Method`. `check-export`, `check-apphosts` and `verify-consumer` are commands of `tools/localstack-tool.cs` that CI runs. A proof on a `Partly` or `Not offered` state covers only the part that exists.
 - CI runs the tests with containers on Linux only, on both target frameworks. LocalStack AWS runs them on the older image and on the current one.
-- CI cannot run LocalStack Azure, because the LocalStack license behind its token does not include the Azure emulator. The container test, `LocalStackAzureSignInTests`, runs by hand with `run-azure-localstack`. It passed on 2026-12-25 on both target frameworks.
-- A pull request runs the older LocalStack image and Floci. The current LocalStack image and `verify-consumer` run on pushes to the integration branch and on manual runs.
+- A pull request runs the older LocalStack image and Floci. The current LocalStack image, LocalStack Azure and `verify-consumer` run on pushes to the integration branch and on manual runs.
 - The change that adds, breaks or proves a capability, or removes its proof, updates its row.
 
 ## Start and switch
 
 | # | Capability | LocalStack AWS | Floci AWS | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | One line in the AppHost starts the emulator and points its cloud's resources and apps at it | Proven | Proven | Partly [82] | Proven | LocalStack AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`; Floci AWS: `FlociEndpointContractTests.Host_And_Container_Compare_Endpoints_With_Returned_QueueUrl_And_Round_Trip`; LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
+| 1 | One line in the AppHost starts the emulator and points its cloud's resources and apps at it | Proven | Proven | Proven | Proven | LocalStack AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`; Floci AWS: `FlociEndpointContractTests.Host_And_Container_Compare_Endpoints_With_Returned_QueueUrl_And_Round_Trip`; LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
 | 2 | One setting switches the emulator off; the AppHost is then as if it had never been declared, so resources and app code stay as they are | Proven | Proven | Proven | Proven | LocalStack AWS: `AddLocalStackTests.AddLocalStack_Returns_A_Builder_When_Disabled_And_Adds_No_Resource`, `CloudFormationAutoWireRuleTests.Nothing_Is_AutoWired_When_Disabled`; Floci AWS: `AddFlociForAwsTests.AddFlociForAws_Returns_A_Builder_When_Disabled_And_Adds_No_Resource`; LocalStack Azure, Floci Azure: `AzureBridgeTests.Disabled_And_Publish_Preserve_The_Original_Model` |
 | 3 | Changing the vendor means changing only the emulator's declaration | Proven | Proven | Partly [3] | Partly [3] | LocalStack AWS, Floci AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`; LocalStack Azure, Floci Azure: `AzureBridgeTests.Nested_Configuration_Keys_Bind_Independently_For_Each_Azure_Vendor` |
 | 4 | The order of the declarations in the AppHost does not matter | Proven | Proven | Proven | Proven | LocalStack AWS: `AllowedCompositionTests.Lambda_Playground_Stack_And_Tools_Before_Emulator_Route_Both_Sides`; Floci AWS: `AllowedCompositionTests.Cdk_Playground_Stack_Before_Emulator_Provisions`; LocalStack Azure, Floci Azure: `AzureProvisioningTests.Enabled_Backend_Wires_InMemory_State_And_Synthetic_Credential_Regardless_Of_Declaration_Order`, `AzureBridgeTests.Only_Eligible_Resources_Are_Adopted` |
@@ -31,14 +30,13 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 
 - [3] Each vendor has its own switch, but no test runs the same resources and apps on both vendors.
 - [5] The code is shared by both Azure backends, but the named test declares only Floci.
-- [82] The named test of LocalStack Azure covers this. It passed by hand, and [CI cannot run it](#rules).
 
 ## Emulator container
 
 | # | Capability | LocalStack AWS | Floci AWS | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
 | 7 | An app that waits starts only when the emulator reports ready, not when its container runs | Proven | Proven | Partly [6] | Partly [7] | LocalStack AWS: `StartupInitScriptTests.Failed_Ready_Script_Is_Observable`; Floci AWS: `FlociReadinessTests.Disabled_Required_Service_Via_Differing_Config_Switch_Is_Never_Healthy`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
-| 8 | The emulator gets a free port, so several AppHosts can run side by side | Proven | Proven | Partly [82] | Proven | LocalStack AWS: `LocalStackEndpointContractTests.Host_And_Managed_Container_Client_Requests_Use_Their_Own_Network`; Floci AWS: `FlociEndpointContractTests.Host_And_Container_Compare_Endpoints_With_Returned_QueueUrl_And_Round_Trip`; LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
+| 8 | The emulator gets a free port, so several AppHosts can run side by side | Proven | Proven | Proven | Proven | LocalStack AWS: `LocalStackEndpointContractTests.Host_And_Managed_Container_Client_Requests_Use_Their_Own_Network`; Floci AWS: `FlociEndpointContractTests.Host_And_Container_Compare_Endpoints_With_Returned_QueueUrl_And_Round_Trip`; LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
 | 9 | The activation token comes from configuration or a secret parameter; without one, no container starts and the message says what to do | Proven | Not offered [9] | Partly [10] | Not offered [9] | LocalStack AWS: `ActivationGuardStartupTests.Blank_Activation_Fails_Before_A_Container_Is_Created`, `LocalStackActivationTests.Caller_Token_Wins_Over_Configuration_And_A_Raw_Environment_Value`; LocalStack Azure: `AzureBridgeTests.LocalStack_Azure_Requires_Activation_Token_For_Pinned_Image_And_Redacts_Errors` |
 | 10 | An older image runs without a token | Proven | Not offered [11] | Not offered [11] | Not offered [11] | LocalStack AWS: `PersistentLifetimeTests.Persistent_Explicit_Start_With_A_Late_Legacy_Selection_Reaches_Healthy_Without_A_Token` |
 | 11 | Another image, tag or registry can be chosen with Aspire's own methods | Proven | Partly [12] | Partly [12] | Partly [12] | LocalStack AWS: `LocalStackContainerTests.Native_Image_Overrides_Win_Over_The_Legacy_Preset_In_Either_Order` |
@@ -61,7 +59,6 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 - [18] The mount is checked in the model. No test runs anything in the emulator that needs it.
 - [19] There is no helper, although Storage on this emulator needs the socket.
 - [20] There is no helper, and no planned scenario needs one.
-- [82] The named test of LocalStack Azure covers this. It passed by hand, and [CI cannot run it](#rules).
 
 ## AWS apps
 
@@ -127,29 +124,28 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 
 | # | Capability | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- |
-| 45 | A .NET app with the unchanged `AddAzureBlobServiceClient` writes and reads blobs, on a Linux machine and in a container | Partly [82] | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
+| 45 | A .NET app with the unchanged `AddAzureBlobServiceClient` writes and reads blobs, on a Linux machine and in a container | Proven | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
 | 46 | The same app does this when it runs directly on Windows or macOS | Partly [37] | Partly [38] | Floci Azure: `AzureWorkloadAutoWireTests.Floci_Emits_One_Startup_Warning_And_Skips_Ca_Attachment_When_Host_Trust_Is_Unsupported` |
-| 47 | An app sends and receives messages in an Azure Storage queue | Partly [82] | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureFunctionsTests.Link_Gets_Its_Qr_Image_And_Its_Analytics_Through_Queues_And_Tables` |
-| 48 | An app writes and reads entities in an Azure Storage table | Partly [82] | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureFunctionsTests.Link_Gets_Its_Qr_Image_And_Its_Analytics_Through_Queues_And_Tables` |
-| 49 | An app uses at least one Azure service other than Storage: Key Vault on LocalStack, AI Search on Floci | Partly [82] | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureSearchTests.An_Unchanged_App_Writes_And_Reads_A_Search_Document_On_The_Machine_And_In_A_Container` |
-| 50 | An app can wait until its Azure Storage is ready | Partly [82] | Partly [40] | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
+| 47 | An app sends and receives messages in an Azure Storage queue | Proven | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureFunctionsTests.Link_Gets_Its_Qr_Image_And_Its_Analytics_Through_Queues_And_Tables` |
+| 48 | An app writes and reads entities in an Azure Storage table | Proven | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureFunctionsTests.Link_Gets_Its_Qr_Image_And_Its_Analytics_Through_Queues_And_Tables` |
+| 49 | An app uses at least one Azure service other than Storage: Key Vault on LocalStack, AI Search on Floci | Proven | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureSearchTests.An_Unchanged_App_Writes_And_Reads_A_Search_Document_On_The_Machine_And_In_A_Container` |
+| 50 | An app can wait until its Azure Storage is ready | Proven | Partly [40] | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
 | 51 | A Storage account that already runs on Azurite stays on Azurite | Partly [41] | Partly [41] | LocalStack Azure, Floci Azure: `AzureBridgeTests.Only_Eligible_Resources_Are_Adopted` |
-| 52 | Certificates are checked as usual, and the app trusts the emulator's certificate without a change to the machine | Partly [82] | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads`, `FlociAzureIdentityAndAddressTests.Floci_Unchanged_Workload_CrossReads_From_Host_And_NonRoot_Isolated_Container_On_Two_Dynamic_Ports` |
+| 52 | Certificates are checked as usual, and the app trusts the emulator's certificate without a change to the machine | Proven | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads`, `FlociAzureIdentityAndAddressTests.Floci_Unchanged_Workload_CrossReads_From_Host_And_NonRoot_Isolated_Container_On_Two_Dynamic_Ports` |
 | 53 | An access rule that Azure would enforce is enforced locally too | Not offered [43] | Not offered [43] | None |
 
-- [37] On Linux it worked [by hand](#rules). The app was not tried on Windows or macOS.
+- [37] It works on Linux. The app was not tried on Windows or macOS.
 - [38] It works when the machine trusts Aspire's developer certificate, which Floci then serves. CI tests both certificates on Linux only. On macOS and Windows 11 the `sqs-to-blob` sample ran from start to end once by hand; without the developer certificate the app on the machine stops with `UntrustedRoot`. Both machines already had a trusted certificate, so these runs do not show what a user sees at the very first `aspire run`.
 - [40] Only the healthy case is proven. No test stops the emulator and starts it again.
 - [41] The model leaves the Azurite account alone. No test stores data in both accounts of one AppHost.
 - [43] Access rules are the emulator's job, and the package does not imitate them.
-- [82] The named test of LocalStack Azure covers this. It passed by hand, and [CI cannot run it](#rules).
 
 ## Azure provisioning
 
 | # | Capability | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- |
-| 54 | A typed Azure Storage resource deploys to the emulator through Aspire's own provisioning, without a second definition | Partly [82] | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
-| 55 | No Azure account, subscription, login or Azure CLI is needed; the Bicep tool is enough | Partly [82] | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
+| 54 | A typed Azure Storage resource deploys to the emulator through Aspire's own provisioning, without a second definition | Proven | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
+| 55 | No Azure account, subscription, login or Azure CLI is needed; the Bicep tool is enough | Proven | Proven | LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
 | 56 | Every type of Azure resource can be tried; the package keeps no list of allowed types | Partly [46] | Partly [47] | Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
 | 57 | The app's own Bicep file deploys to the emulator | Partly [45] | Partly [48] | Floci Azure: `FlociAzureProvisioningTests.Rejected_Deployment_Never_Releases_A_Successful_Output_And_Recovers_Fresh_After_Restart` |
 | 58 | A deployment that the emulator rejects ends the AppHost with the reason and an error exit code | Partly [49] | Proven | Floci Azure: `FlociAzureProvisioningTests.Rejected_Deployment_Never_Releases_A_Successful_Output_And_Recovers_Fresh_After_Restart` |
@@ -163,7 +159,6 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 - [49] The code is shared by both Azure backends, but the named test runs only with Floci.
 - [50] The state is kept in memory on both backends, but only Floci has a test with two runs.
 - [51] Floci has no paid plan.
-- [82] The named test of LocalStack Azure covers this. It passed by hand, and [CI cannot run it](#rules).
 - [84] The test uses the answer that the emulator gave on 2026-12-24, not a container. An AppHost without an Azure resource asks nothing, so it reports nothing.
 
 ## Isolation from the real cloud
@@ -195,13 +190,12 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | # | Capability | LocalStack AWS | Floci AWS | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
 | 70 | An AWS and an Azure emulator run in one AppHost, and a change to one does not affect the other | Partly [71] | Partly [71] | Partly [72] | Partly [71] | LocalStack AWS, Floci AWS, LocalStack Azure, Floci Azure: `AwsAndAzureEmulatorTests.An_App_Gets_The_Settings_Of_Each_Cloud_As_If_It_Were_Alone`; LocalStack Azure: `LocalStackAzureSignInTests.Sqs_Messages_Become_Azure_Blobs_Beside_Each_Aws_Emulator`; LocalStack AWS, Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
-| 71 | One app takes a message from an SQS queue and writes it to an Azure blob, on every pair of vendors, on the machine and in a container | Partly [73] | Partly [73] | Partly [82] | Proven | LocalStack Azure: `LocalStackAzureSignInTests.Sqs_Messages_Become_Azure_Blobs_Beside_Each_Aws_Emulator`; LocalStack AWS, Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
+| 71 | One app takes a message from an SQS queue and writes it to an Azure blob, on every pair of vendors, on the machine and in a container | Partly [73] | Partly [73] | Proven | Proven | LocalStack Azure: `LocalStackAzureSignInTests.Sqs_Messages_Become_Azure_Blobs_Beside_Each_Aws_Emulator`; LocalStack AWS, Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
 | 72 | One cloud is local while the other one is real, in both directions | Planned | Planned | Planned | Planned | None |
 
 - [71] No test restarts one emulator beside the other. Each side alone has one: `FlociEndpointContractTests.Restart_With_A_Different_Allocated_Port_Updates_Floci_Base_Url_And_Queue_Url` for AWS, and `FlociAzureProvisioningTests.Rejected_Deployment_Never_Releases_A_Successful_Output_And_Recovers_Fresh_After_Restart` for Azure.
-- [72] The two run together in the named test, which passed by hand; [CI cannot run it](#rules). No test restarts one emulator beside the other.
+- [72] The two run together in the named test. No test restarts one emulator beside the other.
 - [73] Tested with Floci Azure, and LocalStack AWS only on the older image.
-- [82] The named test of LocalStack Azure covers this. It passed by hand, and [CI cannot run it](#rules).
 
 ## Dashboard, commands and agents
 
@@ -209,21 +203,20 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | --- | --- | --- | --- | --- | --- | --- |
 | 73 | The dashboard shows what exists inside the emulator, by service, also when an app created it later | Partly [80] | Proven | Partly [85] | Partly [86] | LocalStack AWS, Floci AWS: `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator`; Floci Azure: `FlociAzureFunctionsTests.Link_Gets_Its_Qr_Image_And_Its_Analytics_Through_Queues_And_Tables` |
 | 74 | The dashboard shows the vendor, version, activation, addresses and required services of the emulator | Proven | Proven | Partly [75] | Proven | LocalStack AWS: `EmulatorDetailsTests.A_Ready_Emulator_Shows_What_It_Is_Even_When_It_Does_Not_Describe_Itself`, `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container`; Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
-| 75 | Commands list resources, look at messages without taking them, and send, upload or invoke | Partly [81] | Partly [81] | Partly [87] | Partly [88] | LocalStack AWS, Floci AWS: `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator`; Floci Azure: `FlociAzureCommandsTests.The_Commands_Work_With_What_Is_Inside` |
-| 76 | Commands that delete data exist only in the dashboard and ask for a confirmation | Partly [83] | Partly [83] | Partly [87] | Partly [83] | LocalStack AWS, Floci AWS: `EmulatorCommandsTests.A_Queue_Is_Emptied_Only_After_A_Person_Has_Said_Yes`, `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator`; Floci Azure: `FlociAzureCommandsTests.The_Commands_Work_With_What_Is_Inside` |
-| 77 | The command line and AI agents use the same commands, also those that write; neither can delete | Partly [81] | Partly [81] | Partly [87] | Partly [88] | LocalStack AWS, Floci AWS: `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator`; Floci Azure: `FlociAzureCommandsTests.The_Commands_Work_With_What_Is_Inside` |
+| 75 | Commands list resources, look at messages without taking them, and send, upload or invoke | Partly [81] | Partly [81] | Partly [88] | Partly [88] | LocalStack AWS, Floci AWS: `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator`; LocalStack Azure: `LocalStackAzureSignInTests.The_Commands_Work_With_What_Is_Inside`; Floci Azure: `FlociAzureCommandsTests.The_Commands_Work_With_What_Is_Inside` |
+| 76 | Commands that delete data exist only in the dashboard and ask for a confirmation | Partly [83] | Partly [83] | Partly [83] | Partly [83] | LocalStack AWS, Floci AWS: `EmulatorCommandsTests.A_Queue_Is_Emptied_Only_After_A_Person_Has_Said_Yes`, `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator`; LocalStack Azure: `LocalStackAzureSignInTests.The_Commands_Work_With_What_Is_Inside`; Floci Azure: `FlociAzureCommandsTests.The_Commands_Work_With_What_Is_Inside` |
+| 77 | The command line and AI agents use the same commands, also those that write; neither can delete | Partly [81] | Partly [81] | Partly [88] | Partly [88] | LocalStack AWS, Floci AWS: `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator`; LocalStack Azure: `LocalStackAzureSignInTests.The_Commands_Work_With_What_Is_Inside`; Floci Azure: `FlociAzureCommandsTests.The_Commands_Work_With_What_Is_Inside` |
 | 78 | A link opens the vendor's own management page for exactly this emulator | Planned | Partly [76] | Planned | Planned | Floci AWS: `FlociDashboardTests.Floci_Page_Shows_What_The_Shell_Created_And_Agents_Can_Only_Read` |
 | 79 | A local shell has the emulator's settings and no real login | Partly [77] | Partly [77] | Planned | Planned | Floci AWS: `FlociDashboardTests.Floci_Page_Shows_What_The_Shell_Created_And_Agents_Can_Only_Read` |
 
-- [75] The code is the same as for Floci Azure, but no CI test starts this image.
+- [75] The code is the same as for Floci Azure, but no test looks at these rows on this image.
 - [76] The page is a container that the developer adds with a few lines from the guide. The package has no method for it, and the page does not show the Azure storage account of the AppHost.
 - [77] The developer adds the shell with one line from the guide. The named test uses Floci; the settings come from the same code on both.
 - [80] DynamoDB, Lambda, Parameter Store, S3, Secrets Manager, SNS and SQS. LocalStack has no list of everything, so other services do not show. A service that has not run since the emulator started does not show either, because a question would start it.
 - [81] The commands list resources, look at messages, send, upload and invoke. No test invokes a function in a container; tried by hand on 2026-12-24 with LocalStack 4.14.0 and 2026.11.1 and with Floci 2.5.0.
 - [83] One command deletes: it empties a queue. No other command deletes anything.
-- [85] Tried by hand on 2026-12-24 with LocalStack Azure 2026.12.0: containers, queues, tables and a key vault. CI cannot hold it, because [the LocalStack license there has no Azure](#rules). The code is the same as for Floci Azure. The limit of note 86 holds here too.
+- [85] Tried by hand on 2026-12-24 with LocalStack Azure 2026.12.0: containers, queues, tables and a key vault. No test holds it. The code is the same as for Floci Azure. The limit of note 86 holds here too.
 - [86] The containers, queues and tables of a storage account. Every other Azure resource shows with its name and its type, and nothing of what is inside it. Aspire writes the address of the real Azure portal beside its own rows. The package takes the link away; the address stays [in the log and in the answer of one command](upstream-watch.md#live-aspire-links-a-deployment-on-an-emulator-to-the-real-azure-portal).
-- [87] The code is the same as for Floci Azure, and so are the limits of its notes. The same test ran by hand on 2026-12-25 with LocalStack Azure 2026.12.2. CI cannot hold it, because [the LocalStack license there has no Azure](#rules).
 - [88] Queues and blob containers of a storage account. Tables and other Azure services have no command. There is none that invokes: Azure Functions run beside the emulator, not in it.
 
 ## TypeScript and Go
@@ -236,7 +229,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 83 | An AppHost in TypeScript or Go can declare the cloud's resources, such as a CloudFormation template or Azure Storage, and deploy them to the emulator | Partly [78] | Partly [78] | Planned | Proven | LocalStack AWS, Floci AWS, Floci Azure: `check-apphosts` |
 
 - [78] A CloudFormation template works, with parameters and outputs. A CDK stack does not: the stack of a TypeScript or Go program lives in that program, and Aspire can hand only plain values and Aspire's own resources to the .NET process that deploys. The [guide](CONFIGURATION.md#a-cloudformation-template-in-typescript-or-go) shows the way with `cdk synth` for a stack without files, which was tried once by hand on 2026-12-23, on Floci 2.5.0 and LocalStack 4.14.0.
-- [79] No CI test starts this image. Tried once by hand on 2026-12-23, in TypeScript with version 2026.12.0: the token came from a secret parameter, and the app started after the emulator was healthy.
+- [79] No CI test starts an AppHost in TypeScript or Go with this image. Tried once by hand on 2026-12-23, in TypeScript with version 2026.12.0: the token came from a secret parameter, and the app started after the emulator was healthy.
 
 ## Publish
 
@@ -253,14 +246,14 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | # | Capability | LocalStack AWS | Floci AWS | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
 | 86 | A package brings only what its own cloud needs; the AWS package does not bring LocalStack.Client | Proven | Proven | Proven | Proven | LocalStack AWS, Floci AWS: `AssemblyReferenceTests.Package_Does_Not_Reference_LocalStack_Client`, `verify-consumer`; LocalStack Azure, Floci Azure: `AzureAssemblyReferenceTests.Azure_Package_Does_Not_Reference_Aws_Client_Or_Typed_Azure_Service_Packages` |
-| 87 | The AppHost can run on .NET 10 and on .NET 11 | Proven | Proven | Partly [66] | Proven | LocalStack AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`; Floci AWS: `FlociEndpointContractTests.Host_And_Container_Compare_Endpoints_With_Returned_QueueUrl_And_Round_Trip`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
+| 87 | The AppHost can run on .NET 10 and on .NET 11 | Proven | Proven | Proven | Proven | LocalStack AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`; Floci AWS: `FlociEndpointContractTests.Host_And_Container_Compare_Endpoints_With_Returned_QueueUrl_And_Round_Trip`; LocalStack Azure: `LocalStackAzureSignInTests.An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
 | 88 | The built package works in a new AppHost that knows nothing of this repository | Proven | Proven | Partly [66] | Proven | LocalStack AWS: `verify-consumer`, `check-apphosts`; Floci AWS, Floci Azure: `check-apphosts`; LocalStack Azure: `verify-consumer` |
 | 89 | A preview package of the current state can be installed | Partly [67] | Partly [67] | Partly [67] | Partly [67] | None |
 | 90 | The released package is on NuGet.org: stable for AWS, preview for Azure | Planned | Planned | Planned | Planned | None |
 | 91 | A guide leads from 13.x to 17.0 with examples that compile | Partly [68] | Partly [68] | Not offered [69] | Not offered [69] | None |
-| 92 | An example application in the repository runs on the emulator | Proven | Proven | Planned | Proven | LocalStack AWS: `LocalStackLambdaFunctionalTests.Frontend_Should_Reach_LocalStack_DynamoDB`; Floci AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`; Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
+| 92 | An example application in the repository runs on the emulator | Proven | Proven | Proven | Proven | LocalStack AWS: `LocalStackLambdaFunctionalTests.Frontend_Should_Reach_LocalStack_DynamoDB`; Floci AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`; LocalStack Azure: `LocalStackAzureSignInTests.Sqs_Messages_Become_Azure_Blobs_Beside_Each_Aws_Emulator`; Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
 
-- [66] The code exists, but no CI test starts this backend.
+- [66] An AppHost outside the repository builds with the package. No CI test starts one with this image.
 - [67] Each push to the release branch publishes both packages to GitHub Packages. No test checks its version number.
 - [68] `check-repository` compiles the 17.0 examples. Nothing compiles the 13.x examples against 13.6.0.
 - [69] The Azure package has no earlier version.

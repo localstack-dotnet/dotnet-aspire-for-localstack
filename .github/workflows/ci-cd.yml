@@ -399,6 +399,7 @@ jobs:
     uses: ./.github/workflows/runtime-pair.yml
     secrets:
       LOCALSTACK_CI_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+      LOCALSTACK_CI_AZURE_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AZURE_AUTH_TOKEN }}
 
   continuous-deployment:
     name: "Continuous Deployment"

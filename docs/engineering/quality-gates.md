@@ -92,8 +92,8 @@ dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/gate/legacy
 dotnet tools/localstack-tool.cs -- check-apphosts artifacts/gate/apphosts
 ```
 
-`run-azure-localstack` needs `LOCALSTACK_AUTH_TOKEN` in the environment, from a LocalStack license that includes the Azure emulator. The license behind the CI token does not
-include it, so CI does not run this suite. Run it by hand for a change to LocalStack Azure, and say so in the pull request.
+`run-azure-localstack` and `run-runtime current` need `LOCALSTACK_AUTH_TOKEN` in the environment. LocalStack gives out CI tokens for one product each, so a CI token for AWS does not start the Azure
+emulator. In CI the two steps have a token each.
 
 What the steps cover:
 
@@ -446,11 +446,19 @@ dotnet tools/localstack-tool.cs -- validate-runtime artifacts/runtime/current ar
 
 The CI and dependency review workflows cover PRs targeting `master` and `release/**`.
 The CI build, unit tests and legacy integration suite
-run without the LocalStack CI token. The trusted pair runs in the
+run without a LocalStack CI token. The trusted pair runs in the
 reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-current`
-GitHub environment. The calling workflows pass the organization's `LOCALSTACK_AUTH_TOKEN`
-secret, a LocalStack CI token, to the reusable workflow as `LOCALSTACK_CI_AUTH_TOKEN`;
-the jobs that run the profiles expose it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never uses a
+GitHub environment. The calling workflows pass two LocalStack CI tokens to the reusable workflow, one for each product:
+
+| Secret | Name in the reusable workflow | The only step that gets it, as `LOCALSTACK_AUTH_TOKEN` |
+| --- | --- | --- |
+| `LOCALSTACK_AUTH_TOKEN` of the organization, for AWS | `LOCALSTACK_CI_AUTH_TOKEN` | `run-runtime current` |
+| `LOCALSTACK_AZURE_AUTH_TOKEN` of the repository, for Azure | `LOCALSTACK_CI_AZURE_AUTH_TOKEN` | `run-azure-localstack`; without the secret it fails and names it |
+
+Both kinds of token are made in the LocalStack account, in the section of their product. The log of the emulator shows which one is in use: `activated new license <id>:preview` is a token with the
+Azure emulator. With `<id>:freemium`, which our token for AWS activates, every Azure request ends with `The Azure emulator is not part of your LocalStack license.`
+
+The workflow never uses a
 developer's personal token or a fork PR checkout. It runs on canonical pushes to `master` or a `release/**` branch,
 and on a manual run of the CI workflow or of `publish-nuget.yml` in the canonical
 repository whose `trusted_revision` input equals the selected ref's SHA. A SHA
@@ -465,11 +473,11 @@ The trust decision is the owner's: a manual run names the exact SHA, and master
 receives only what the owner merges. The environment's protection rules are not an
 additional approval gate.
 
-The CI token is an organization secret, so GitHub supplies it to every workflow run in
+The CI tokens are secrets of the organization and of the repository, so GitHub supplies them to every workflow run in
 this repository except fork pull requests. A pull request from a branch of this
-repository runs its own edited workflow files and can therefore read it. The model
+repository runs its own edited workflow files and can therefore read them. The model
 assumes that only the owner has write access; giving others write access requires
-moving the token to an environment-only secret first.
+moving the tokens to environment-only secrets first.
 
 Because only the owner has write access, pushes to a canonical `release/**` branch publish a preview of both packages to GitHub Packages after the same-SHA checks pass, except when only Markdown files or the root `LICENSE` change.
 To publish a preview manually, run **CI/CD Pipeline** on the release branch
@@ -481,8 +489,8 @@ differ; `N` is the workflow run number. The list of packages stands in
 [`PackageVerification`](../../tools/LocalStack.Tools/PackageVerification.cs) and nowhere else, except for the choice in the manual workflow. Rerunning
 the same run reuses the version, and the package push skips duplicates. Pull requests do not publish previews.
 
-The environment and its protection rules are repository settings, and the CI token is an
-organization secret; the owner maintains both.
+The environment and its protection rules are repository settings, and the CI tokens are
+secrets; the owner maintains both.
 
 ## Watch for newer LocalStack releases
 
