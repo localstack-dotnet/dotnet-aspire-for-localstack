@@ -15,8 +15,6 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
 {
     public void PostConfigure(string? name, HealthCheckServiceOptions options)
     {
-        ArgumentNullException.ThrowIfNull(options);
-
         var enabledEmulators = model.Resources.OfType<IAzureEmulatorBackend>().Where(static b => b.IsEnabled).ToArray();
         if (enabledEmulators is not [var emulator])
         {
@@ -55,25 +53,6 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
         }
     }
 
-    private static bool IsChildOfEligibleAzureResource(IResource resource)
-    {
-        if (resource is not IResourceWithParent)
-        {
-            return false;
-        }
-
-        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
-        var current = resource is IResourceWithParent withParent ? withParent.Parent : null;
-        while (current is not null && visited.Add(current))
-        {
-            if (current is AzureBicepResource && AzureModelClassifier.IsEligible(current))
-            {
-                return true;
-            }
-
-            current = current is IResourceWithParent parent ? parent.Parent : null;
-        }
-
-        return false;
-    }
+    private static bool IsChildOfEligibleAzureResource(IResource resource) =>
+        AzureModelClassifier.SelfAndParents(resource).Skip(1).Any(static parent => parent is AzureBicepResource && AzureModelClassifier.IsEligible(parent));
 }

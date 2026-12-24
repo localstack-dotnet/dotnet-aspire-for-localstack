@@ -2,14 +2,6 @@ using System.Diagnostics;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
-internal enum AzureBicepCompilerKind
-{
-    StandaloneBicep,
-    AzureCliBicep,
-}
-
-internal readonly record struct AzureBicepCompilerChoice(AzureBicepCompilerKind Kind, string ExecutablePath);
-
 /// <summary>
 /// Verifies Bicep compiler availability before local ARM deployment begins, matching Aspire's lookup order
 /// (standalone <c>bicep</c> first, then an already-installed Azure CLI Bicep compiler) without silently
@@ -31,46 +23,28 @@ internal sealed class AzureBicepCompilerPreflight
         Func<string, string?> findExecutable,
         Func<string, CancellationToken, Task<bool>> probeAzureCliBicepAsync)
     {
-        ArgumentNullException.ThrowIfNull(findExecutable);
-        ArgumentNullException.ThrowIfNull(probeAzureCliBicepAsync);
-
         _findExecutable = findExecutable;
         _probeAzureCliBicepAsync = probeAzureCliBicepAsync;
     }
 
-    internal async Task<AzureBicepCompilerChoice> EnsureCompilerAvailableAsync(
-        string resourceName,
-        string backendDisplayName,
-        CancellationToken cancellationToken)
+    internal async Task EnsureCompilerAvailableAsync(string resourceName, string backendDisplayName, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(backendDisplayName);
-
-        var bicepPath = _findExecutable("bicep");
-        if (!string.IsNullOrWhiteSpace(bicepPath))
+        if (_findExecutable("bicep") is not null)
         {
-            return new AzureBicepCompilerChoice(AzureBicepCompilerKind.StandaloneBicep, bicepPath);
+            return;
         }
 
-        var azPath = _findExecutable("az");
-        if (string.IsNullOrWhiteSpace(azPath))
+        if (_findExecutable("az") is not { } azPath)
         {
-            throw new AzureBicepCompilerUnavailableException(
-                resourceName,
-                backendDisplayName,
-                "neither standalone 'bicep' nor 'az' was found on PATH; install standalone Bicep or an already-configured Azure CLI Bicep compiler");
+            throw new AzureDeploymentRejectedException(
+                $"Cannot deploy '{resourceName}' on {backendDisplayName}: neither standalone 'bicep' nor 'az' was found on PATH; install standalone Bicep or an already-configured Azure CLI Bicep compiler");
         }
 
-        var azHasUsableBicep = await _probeAzureCliBicepAsync(azPath, cancellationToken).ConfigureAwait(false);
-        if (!azHasUsableBicep)
+        if (!await _probeAzureCliBicepAsync(azPath, cancellationToken).ConfigureAwait(false))
         {
-            throw new AzureBicepCompilerUnavailableException(
-                resourceName,
-                backendDisplayName,
-                "Azure CLI ('az') was found on PATH, but its Bicep compiler is not already installed; silent installation is disabled");
+            throw new AzureDeploymentRejectedException(
+                $"Cannot deploy '{resourceName}' on {backendDisplayName}: Azure CLI ('az') was found on PATH, but its Bicep compiler is not already installed; silent installation is disabled");
         }
-
-        return new AzureBicepCompilerChoice(AzureBicepCompilerKind.AzureCliBicep, azPath);
     }
 
     internal static string? FindExecutableOnPath(string commandName)
@@ -169,25 +143,16 @@ internal sealed class AzureBicepCompilerPreflight
             return process.ExitCode == 0
                 && !stderr.Contains("Installing Bicep", StringComparison.OrdinalIgnoreCase);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            _ = TryKillProcess(process);
-            return false;
-        }
         catch (OperationCanceledException)
         {
             _ = TryKillProcess(process);
-            throw;
+            cancellationToken.ThrowIfCancellationRequested();
+            return false;
         }
     }
 
     private static bool TryKillProcess(Process process)
     {
-        if (process.HasExited)
-        {
-            return false;
-        }
-
         try
         {
             process.Kill(entireProcessTree: true);

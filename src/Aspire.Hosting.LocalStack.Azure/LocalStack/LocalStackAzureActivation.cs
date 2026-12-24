@@ -11,7 +11,7 @@ internal static partial class LocalStackAzureActivation
         IDistributedApplicationBuilder builder,
         BeforeStartEvent startEvent)
     {
-        if (!builder.ExecutionContext.IsRunMode || resource.ActivationSelected)
+        if (resource.ActivationSelected)
         {
             return;
         }

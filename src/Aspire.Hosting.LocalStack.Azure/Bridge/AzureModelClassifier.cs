@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
@@ -28,5 +29,16 @@ internal static class AzureModelClassifier
         }
 
         return resource is IAzureResource || resource.HasAnnotationOfType<AzureBicepResourceAnnotation>();
+    }
+
+    internal static bool IsAdopted(IResource resource) => resource.HasAnnotationOfType<AzureAdoptedResourceAnnotation>();
+
+    internal static IEnumerable<IResource> SelfAndParents(IResource resource)
+    {
+        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
+        for (var current = resource; current is not null && visited.Add(current); current = (current as IResourceWithParent)?.Parent)
+        {
+            yield return current;
+        }
     }
 }

@@ -18,34 +18,27 @@ internal static class ArmTargetGuard
     internal const string ArmClientOptionsFieldName = "_options";
     internal const string SeamUnavailableReason = "Aspire ARM client seam '_options' is not usable; provisioning stopped";
 
-    private static readonly object SanitizedReasonKey = new();
-
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = ArmClientOptionsFieldName)]
     private static extern ref ArmClientOptions GetArmClientOptionsField(
         [UnsafeAccessorType(DefaultArmClientProviderAssemblyQualifiedName)] object provider);
 
     internal static ArmClientOptions ResolveArmClientOptionsOrThrow(IServiceProvider services)
     {
-        ArgumentNullException.ThrowIfNull(services);
-
         var azureAssembly = typeof(ITokenCredentialProvider).Assembly;
         var contractType = azureAssembly.GetType(ArmClientProviderInterfaceName, throwOnError: false)
-            ?? throw CreateRejection(
-                SeamUnavailableReason,
-                $"Upstream Aspire seam '{ArmClientProviderInterfaceName}' was not found in '{azureAssembly.GetName().Name}'.");
+            ?? throw new AzureDeploymentRejectedException(
+                $"{SeamUnavailableReason}: Upstream Aspire seam '{ArmClientProviderInterfaceName}' was not found in '{azureAssembly.GetName().Name}'");
 
         var provider = services.GetService(contractType);
         if (provider is null || !string.Equals(provider.GetType().FullName, DefaultArmClientProviderTypeName, StringComparison.Ordinal))
         {
-            throw CreateRejection(
-                SeamUnavailableReason,
-                $"Expected Aspire ARM client provider '{DefaultArmClientProviderTypeName}'.");
+            throw new AzureDeploymentRejectedException(
+                $"{SeamUnavailableReason}: Expected Aspire ARM client provider '{DefaultArmClientProviderTypeName}'");
         }
 
         return GetArmClientOptionsField(provider)
-            ?? throw CreateRejection(
-                SeamUnavailableReason,
-                $"Upstream Aspire ARM provider field '{DefaultArmClientProviderTypeName}.{ArmClientOptionsFieldName}' was null.");
+            ?? throw new AzureDeploymentRejectedException(
+                $"{SeamUnavailableReason}: Upstream Aspire ARM provider field '{DefaultArmClientProviderTypeName}.{ArmClientOptionsFieldName}' was null");
     }
 
     internal static void ConfigureAndVerifyLocalTarget(
@@ -55,15 +48,9 @@ internal static class ArmTargetGuard
         HttpClient localArmHttpClient,
         string backendDisplayName)
     {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(expectedEndpoint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(expectedAudience);
-        ArgumentNullException.ThrowIfNull(localArmHttpClient);
-        ArgumentException.ThrowIfNullOrWhiteSpace(backendDisplayName);
-
         if (!IsAllowedLocalArmUri(expectedEndpoint))
         {
-            throw CreateRejection($"{backendDisplayName} refused a non-local or non-HTTPS ARM endpoint");
+            throw new AzureDeploymentRejectedException($"{backendDisplayName} refused a non-local or non-HTTPS ARM endpoint");
         }
 
         var options = ResolveArmClientOptionsOrThrow(services);
@@ -78,18 +65,14 @@ internal static class ArmTargetGuard
         Uri expectedEndpoint,
         string backendDisplayName)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(expectedEndpoint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(backendDisplayName);
-
         if (!IsAllowedLocalArmUri(expectedEndpoint))
         {
-            throw CreateRejection($"{backendDisplayName} expected a valid local HTTPS ARM endpoint");
+            throw new AzureDeploymentRejectedException($"{backendDisplayName} expected a valid local HTTPS ARM endpoint");
         }
 
         if (options.Environment is not { } environment)
         {
-            throw CreateRejection(
+            throw new AzureDeploymentRejectedException(
                 $"{backendDisplayName} stopped provisioning because the resolved ARM target was unset (would default to public Azure ARM)");
         }
 
@@ -97,19 +80,9 @@ internal static class ArmTargetGuard
         if (!IsAllowedLocalArmUri(resolvedEndpoint)
             || !Equals(resolvedEndpoint, expectedEndpoint))
         {
-            throw CreateRejection(
+            throw new AzureDeploymentRejectedException(
                 $"{backendDisplayName} stopped provisioning because the resolved ARM target does not match the selected local emulator '{expectedEndpoint.GetLeftPart(UriPartial.Authority)}'");
         }
-    }
-
-    internal static string? GetSanitizedReason(DistributedApplicationException exception) =>
-        exception.Data[SanitizedReasonKey] as string;
-
-    private static DistributedApplicationException CreateRejection(string reason, string? details = null)
-    {
-        var rejection = new DistributedApplicationException(details ?? reason);
-        rejection.Data[SanitizedReasonKey] = reason;
-        return rejection;
     }
 
     internal static bool IsAllowedLocalArmUri(Uri uri) =>
@@ -117,8 +90,6 @@ internal static class ArmTargetGuard
 
     internal static bool IsAllowedLocalArmRequestUri(Uri uri)
     {
-        ArgumentNullException.ThrowIfNull(uri);
-
         if (!uri.IsAbsoluteUri
             || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             || uri.Port is <= 0 or > 65535

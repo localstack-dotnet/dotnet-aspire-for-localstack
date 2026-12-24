@@ -22,8 +22,6 @@ internal interface IAzureEmulatorBackend : IEmulatorWithInventory
 
     public string DefaultTenantId { get; }
 
-    public string DefaultLocation { get; }
-
     public string ArmAudience { get; }
 
     public void ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent);

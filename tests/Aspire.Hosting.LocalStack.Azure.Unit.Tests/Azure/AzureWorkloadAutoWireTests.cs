@@ -554,7 +554,7 @@ public class AzureWorkloadAutoWireTests
         IDistributedApplicationBuilder builder, FlociAzureResource floci, bool isWindows = false, bool isMacOs = false, bool systemTrustsFloci = false)
     {
         var model = new DistributedApplicationModel(builder.Resources);
-        AzureBridge.AdoptEligibleResources(model, floci);
+        AzureBridge.AdoptEligibleResources(model);
         AzureWorkloadAutoWire.WireAndInspectModel(builder, model, floci, () => isWindows, () => isMacOs, () => systemTrustsFloci);
     }
 

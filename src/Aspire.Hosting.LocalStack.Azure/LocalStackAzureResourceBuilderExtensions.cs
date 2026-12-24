@@ -133,8 +133,7 @@ public static class LocalStackAzureResourceBuilderExtensions
 
         if (!authToken.Resource.Secret)
         {
-            throw new DistributedApplicationException(
-                $"LocalStack Azure activation token parameter '{authToken.Resource.Name}' must be marked as secret.");
+            throw new ArgumentException("The LocalStack activation parameter must be secret.", nameof(authToken));
         }
 
         builder.Resource.ActivationParameter = authToken;

@@ -32,9 +32,14 @@ public class AzureBridgeTests
         var azurite = builder.AddAzureStorage("storage-azurite").RunAsEmulator();
         var blobsAzurite = azurite.AddBlobs("blobs-azurite");
 
-        IResource emulator = backendKind == "localstack"
-            ? builder.AddLocalStackForAzure("ls-az").Resource
-            : builder.AddFlociForAzure("floci-az").Resource;
+        if (backendKind == "localstack")
+        {
+            builder.AddLocalStackForAzure("ls-az");
+        }
+        else
+        {
+            builder.AddFlociForAzure("floci-az");
+        }
 
         var storageAfter = builder.AddAzureStorage("storage-after");
         var blobsAfter = storageAfter.AddBlobs("blobs-after");
@@ -64,7 +69,6 @@ public class AzureBridgeTests
         {
             var annotations = adopted.Annotations.OfType<AzureAdoptedResourceAnnotation>().ToArray();
             await Assert.That(annotations).HasSingleItem();
-            await Assert.That(annotations[0].Emulator).IsSameReferenceAs(emulator);
         }
 
         // Preserve Azurite, child references, unrelated container and existing user check.

@@ -1,5 +1,4 @@
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
 using Microsoft.Extensions.Hosting;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
@@ -12,7 +11,7 @@ internal sealed class AzurePortalLinks(ResourceNotificationService notifications
     {
         await foreach (var update in notifications.WatchAsync(stoppingToken).ConfigureAwait(false))
         {
-            if (update.Snapshot.Urls.Any(IsPortal) && update.Resource.HasAnnotationOfType<AzureAdoptedResourceAnnotation>())
+            if (update.Snapshot.Urls.Any(IsPortal) && AzureModelClassifier.IsAdopted(update.Resource))
             {
                 await notifications.PublishUpdateAsync(update.Resource, static snapshot => snapshot with { Urls = snapshot.Urls.RemoveAll(IsPortal) }).ConfigureAwait(false);
             }

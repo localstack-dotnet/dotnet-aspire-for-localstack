@@ -105,9 +105,9 @@ public class AzureOutputMappingTests
         using var wrongPortHandler = new LocalArmDelegatingHandler(wrongPortStub, armEndpoint, "LocalStack Azure", (address, name) => AzureEndpointTranslator.TranslateForLocalStack(address, name, expectedPort), NoOtherService);
         using var wrongPortClient = new HttpClient(wrongPortHandler);
 
-        var ex = await Assert.ThrowsAsync<AzureOutputValidationException>(() =>
+        var ex = await Assert.ThrowsAsync<AzureDeploymentRejectedException>(() =>
             wrongPortClient.GetAsync(new Uri(armEndpoint, DeploymentPath)));
-        await Assert.That(ex!.SanitizedReason).Contains("4566").And.Contains("44888");
+        await Assert.That(ex!.Message).Contains("4566").And.Contains("44888");
     }
 
     [Test]
@@ -139,9 +139,9 @@ public class AzureOutputMappingTests
         using var handler = new LocalArmDelegatingHandler(stub, armEndpoint, "Floci Azure", (address, name) => AzureEndpointTranslator.TranslateForFloci(address, name, hostPort), NoOtherService);
         using var client = new HttpClient(handler);
 
-        var ex = await Assert.ThrowsAsync<AzureOutputValidationException>(() =>
+        var ex = await Assert.ThrowsAsync<AzureDeploymentRejectedException>(() =>
             client.GetAsync(new Uri(armEndpoint, DeploymentPath)));
-        await Assert.That(ex!.SanitizedReason).Contains(expectedReasonFragment);
+        await Assert.That(ex!.Message).Contains(expectedReasonFragment);
     }
 
     [Test]
@@ -166,12 +166,12 @@ public class AzureOutputMappingTests
             stub, armEndpoint, "Floci Azure", (_, _) => throw new InvalidOperationException("Not a Storage endpoint"), NoOtherService);
         using var client = new HttpClient(handler);
 
-        var failure = await Assert.ThrowsAsync<AzureOutputValidationException>(async () =>
+        var failure = await Assert.ThrowsAsync<AzureDeploymentRejectedException>(async () =>
         {
             using var response = await client.GetAsync(new Uri(armEndpoint, DeploymentPath));
         });
 
-        await Assert.That(failure!.SanitizedReason).IsEqualTo($"Floci Azure rejected {expectedReason}.");
+        await Assert.That(failure!.Message).IsEqualTo($"Floci Azure rejected {expectedReason}.");
     }
 
     [Test]
@@ -196,9 +196,9 @@ public class AzureOutputMappingTests
     [Arguments("https://azure.localhost.localstack.cloud:41555", "https://kv-1.vault.azure.localhost.localstack.cloud:41555/;Other=https://public.invalid/", "public.invalid")]
     public async Task An_Address_That_Can_End_Elsewhere_Stops_The_Deployment(string emulator, string advertised, string refusedHost)
     {
-        var failure = await Assert.ThrowsAsync<AzureOutputValidationException>(() => DeployAsync(emulator, advertised));
+        var failure = await Assert.ThrowsAsync<AzureDeploymentRejectedException>(() => DeployAsync(emulator, advertised));
 
-        await Assert.That(failure!.SanitizedReason).IsEqualTo($"Emulator rejected unrecognized public or non-local host '{refusedHost}' on ARM output 'address'.");
+        await Assert.That(failure!.Message).IsEqualTo($"Emulator rejected unrecognized public or non-local host '{refusedHost}' on ARM output 'address'.");
     }
 
     [Test]
@@ -208,9 +208,9 @@ public class AzureOutputMappingTests
     [Arguments("https://127.0.0.1:41555", "Endpoint=https://res-1.search.windows.net/,https://public.invalid/")]
     public async Task A_Second_Address_Behind_A_Good_One_Stops_The_Deployment(string emulator, string advertised)
     {
-        var failure = await Assert.ThrowsAsync<AzureOutputValidationException>(() => DeployAsync(emulator, advertised));
+        var failure = await Assert.ThrowsAsync<AzureDeploymentRejectedException>(() => DeployAsync(emulator, advertised));
 
-        await Assert.That(failure!.SanitizedReason).IsEqualTo("Emulator rejected ARM output 'address' because another address follows the first one.");
+        await Assert.That(failure!.Message).IsEqualTo("Emulator rejected ARM output 'address' because another address follows the first one.");
     }
 
     [Test]
@@ -236,13 +236,13 @@ public class AzureOutputMappingTests
         using var client = new HttpClient(handler);
 
         // Unsafe redirect from ARM fails immediately.
-        var redirectEx = await Assert.ThrowsAsync<AzureOutputValidationException>(() =>
+        var redirectEx = await Assert.ThrowsAsync<AzureDeploymentRejectedException>(() =>
             client.GetAsync(new Uri(armEndpoint, DeploymentPath)));
-        await Assert.That(redirectEx!.SanitizedReason).Contains(expectedReasonFragment);
+        await Assert.That(redirectEx!.Message).Contains(expectedReasonFragment);
 
         // Outbound request to public ARM is blocked before reaching the inner transport.
         var callsBefore = Volatile.Read(ref innerCalls);
-        await Assert.ThrowsAsync<AzureOutputValidationException>(() =>
+        await Assert.ThrowsAsync<AzureDeploymentRejectedException>(() =>
             client.GetAsync(new Uri("https://management.azure.com/subscriptions?api-version=2022-12-01")));
         await Assert.That(Volatile.Read(ref innerCalls)).IsEqualTo(callsBefore);
     }

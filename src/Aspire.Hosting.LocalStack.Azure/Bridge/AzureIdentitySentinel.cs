@@ -48,17 +48,9 @@ internal static class AzureIdentitySentinel
         bool isContainer,
         bool inheritsAppHostEnvironment = false)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
-        ArgumentNullException.ThrowIfNull(environmentVariables);
-
         var hasShadowingTokenCredentials = false;
         foreach (var (key, value) in environmentVariables)
         {
-            if (IsAwsOrUnrelatedKey(key))
-            {
-                continue;
-            }
-
             if (string.Equals(key, WorkloadIdentity.TokenCredentialsKey, StringComparison.OrdinalIgnoreCase))
             {
                 if (string.Equals(key, WorkloadIdentity.TokenCredentialsKey, WorkloadIdentity.EnvironmentKeyComparison))
@@ -113,11 +105,6 @@ internal static class AzureIdentitySentinel
 
     internal static bool IsForbiddenPublicAzureHost(string host)
     {
-        if (string.IsNullOrWhiteSpace(host))
-        {
-            return false;
-        }
-
         if (IPAddress.TryParse(host, out var address) && address.GetAddressBytes() is [169, 254, ..])
         {
             // An Azure machine gives out its real identity at a link-local address.
@@ -220,11 +207,6 @@ internal static class AzureIdentitySentinel
         text.Contains("AccountName=", StringComparison.OrdinalIgnoreCase)
         && !text.Contains("Endpoint=", StringComparison.OrdinalIgnoreCase)
         && !text.Contains("EndpointSuffix=", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsAwsOrUnrelatedKey(string key) =>
-        key.StartsWith("AWS_", StringComparison.OrdinalIgnoreCase)
-        || key.StartsWith("AWS__", StringComparison.OrdinalIgnoreCase)
-        || key.StartsWith("LocalStack__", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsAzureIdentityKey(string key) =>
         WorkloadIdentity.AmbientAzureCredentialKeys.Any(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));

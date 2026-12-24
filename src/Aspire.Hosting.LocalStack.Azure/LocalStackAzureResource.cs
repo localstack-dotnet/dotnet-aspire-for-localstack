@@ -24,7 +24,6 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
     internal LocalStackAzureResource(string name, LocalStackAzureHostingOptions options)
         : base(name)
     {
-        ArgumentNullException.ThrowIfNull(options);
         IsEnabled = options.Enabled;
         _showResources = options.ShowResources;
     }
@@ -43,8 +42,6 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
         IResourceBuilder<TDestination> builder, IResourceBuilder<IResource> source, string? connectionName, bool optional, string? name) =>
         AzureCloudEmulatorReference.TryWithReference<LocalStackAzureResource, TDestination>(builder, source, connectionName, optional, name);
 
-    bool IAzureEmulatorBackend.IsEnabled => IsEnabled;
-
     bool IAzureEmulatorBackend.ShowResources => _showResources;
 
     string IAzureEmulatorBackend.BackendDisplayName => "LocalStack Azure";
@@ -55,43 +52,18 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
 
     string IAzureEmulatorBackend.DefaultTenantId => "00000000-0000-0000-0000-000000000000";
 
-    string IAzureEmulatorBackend.DefaultLocation => "eastus";
-
     string IAzureEmulatorBackend.ArmAudience => "https://azure.localhost.localstack.cloud";
 
     void IAzureEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent) =>
         LocalStackAzureActivation.ValidateBeforeStart(this, builder, startEvent);
 
-    Uri IAzureEmulatorBackend.GetLocalArmEndpoint()
-    {
-        if (!PrimaryEndpoint.IsAllocated)
-        {
-            throw new DistributedApplicationException(
-                $"LocalStack Azure endpoint '{PrimaryEndpointName}' must be allocated before ARM provisioning begins.");
-        }
+    Uri IAzureEmulatorBackend.GetLocalArmEndpoint() =>
+        new(string.Create(CultureInfo.InvariantCulture, $"https://azure.localhost.localstack.cloud:{PrimaryEndpoint.Port}"));
 
-        return new Uri(string.Create(CultureInfo.InvariantCulture, $"https://azure.localhost.localstack.cloud:{PrimaryEndpoint.Port}"));
-    }
-
-    Task IAzureEmulatorBackend.EnsureArmReadyAsync(CancellationToken cancellationToken)
-    {
-        if (!PrimaryEndpoint.IsAllocated)
-        {
-            throw new DistributedApplicationException(
-                $"LocalStack Azure endpoint '{PrimaryEndpointName}' must be allocated before ARM provisioning begins.");
-        }
-
-        return Task.CompletedTask;
-    }
+    Task IAzureEmulatorBackend.EnsureArmReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     HttpMessageHandler IAzureEmulatorBackend.CreateLocalArmTransportHandler()
     {
-        if (!PrimaryEndpoint.IsAllocated)
-        {
-            throw new DistributedApplicationException(
-                $"LocalStack Azure endpoint '{PrimaryEndpointName}' must be allocated before creating the ARM transport.");
-        }
-
         var localPort = PrimaryEndpoint.Port;
         return new SocketsHttpHandler
         {
@@ -117,16 +89,8 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
         };
     }
 
-    Uri IAzureEmulatorBackend.TranslateAdvertisedStorageEndpoint(string advertisedEndpoint, string expectedAccountName)
-    {
-        if (!PrimaryEndpoint.IsAllocated)
-        {
-            throw new DistributedApplicationException(
-                $"LocalStack Azure endpoint '{PrimaryEndpointName}' must be allocated before translating storage outputs.");
-        }
-
-        return AzureEndpointTranslator.TranslateForLocalStack(advertisedEndpoint, expectedAccountName, PrimaryEndpoint.Port);
-    }
+    Uri IAzureEmulatorBackend.TranslateAdvertisedStorageEndpoint(string advertisedEndpoint, string expectedAccountName) =>
+        AzureEndpointTranslator.TranslateForLocalStack(advertisedEndpoint, expectedAccountName, PrimaryEndpoint.Port);
 
     /// <summary>The transport connects to the emulator whatever the address says, so this request needs no forwarder.</summary>
     HttpRequestMessage IAzureEmulatorBackend.CreateTokenRequest(string audience) =>

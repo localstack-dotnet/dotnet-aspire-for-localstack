@@ -17,22 +17,9 @@ internal sealed class LocalDeploymentState(IDeploymentStateManager inner) : IDep
 
     internal static void Register(IServiceCollection services)
     {
-        ArgumentNullException.ThrowIfNull(services);
-
-        var existing = services.LastOrDefault(static descriptor => descriptor.ServiceType == typeof(IDeploymentStateManager));
-        if (existing is null || existing.ImplementationType == typeof(LocalDeploymentState))
-        {
-            return;
-        }
-
-        services.Remove(existing);
-        services.AddSingleton<IDeploymentStateManager>(sp =>
-        {
-            var innerManager = ResolveInner(sp, existing);
-            return innerManager is LocalDeploymentState alreadyWrapped
-                ? alreadyWrapped
-                : new LocalDeploymentState(innerManager);
-        });
+        var aspires = services.Last(static descriptor => descriptor.ServiceType == typeof(IDeploymentStateManager));
+        services.Remove(aspires);
+        services.AddSingleton<IDeploymentStateManager>(provider => new LocalDeploymentState(ResolveInner(provider, aspires)));
     }
 
     public Task<DeploymentStateSection> AcquireSectionAsync(string sectionName, CancellationToken cancellationToken = default) =>
@@ -57,8 +44,6 @@ internal sealed class LocalDeploymentState(IDeploymentStateManager inner) : IDep
 
     private Task<DeploymentStateSection> ReadSectionAsync(string sectionName, bool currentOnly, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(sectionName);
-
         if (!IsAzureDeploymentSection(sectionName))
         {
             return currentOnly
@@ -77,8 +62,6 @@ internal sealed class LocalDeploymentState(IDeploymentStateManager inner) : IDep
 
     private Task WriteSectionAsync(DeploymentStateSection section, bool deleting, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(section);
-
         if (!IsAzureDeploymentSection(section.SectionName))
         {
             return deleting

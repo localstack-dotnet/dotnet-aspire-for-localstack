@@ -5,6 +5,16 @@ namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 public class AzureCompositionTests
 {
     [Test]
+    public async Task An_Activation_Token_That_Is_Not_Secret_Is_Refused()
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var localStack = builder.AddLocalStackForAzure("azure");
+        var parameter = builder.AddParameter("token", "any");
+
+        await Assert.That(() => localStack.WithAuthToken(parameter)).ThrowsExactly<ArgumentException>();
+    }
+
+    [Test]
     [Arguments("ls+ls")]
     [Arguments("floci+floci")]
     [Arguments("ls+floci")]
