@@ -264,6 +264,12 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
                 $"{_backendDisplayName} rejected ARM output URI for '{outputKey}' containing userinfo, query, or fragment.");
         }
 
+        // In a list such as "https://a/,https://b/", everything after the first address reads as its path.
+        if (IsEndpointOrUriOutput(outputKey: string.Empty, uri.AbsolutePath))
+        {
+            throw new AzureOutputValidationException($"{_backendDisplayName} rejected ARM output '{outputKey}' because another address follows the first one.");
+        }
+
         if (IsStorageEndpointOutput(outputKey, uri.Host))
         {
             if (string.IsNullOrWhiteSpace(expectedAccountName) || !AzureEndpointTranslator.IsValidStorageAccountName(expectedAccountName))

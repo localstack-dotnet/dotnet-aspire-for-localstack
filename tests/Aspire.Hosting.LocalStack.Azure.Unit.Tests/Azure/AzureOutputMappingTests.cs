@@ -176,6 +176,7 @@ public class AzureOutputMappingTests
 
     [Test]
     [Arguments("https://azure.localhost.localstack.cloud:41555", "https://kv-1.vault.azure.localhost.localstack.cloud:41555/", "https://kv-1.vault.azure.localhost.localstack.cloud:41555/")]
+    [Arguments("https://azure.localhost.localstack.cloud:41555", "https://kv-1.vault.azure.localhost.localstack.cloud:41555/secrets/greeting", "https://kv-1.vault.azure.localhost.localstack.cloud:41555/secrets/greeting")]
     [Arguments("https://127.0.0.1:41555", "https://res-1.search.windows.net", "https://127.0.0.1:41555/res-1-search")]
     [Arguments("https://127.0.0.1:41555", "Endpoint=https://res-1.search.windows.net;Key=a=b", "Endpoint=https://127.0.0.1:41555/res-1-search;Key=a=b")]
     public async Task An_Address_Of_Another_Service_Passes_When_It_Ends_At_The_Emulator(string emulator, string advertised, string expected)
@@ -198,6 +199,18 @@ public class AzureOutputMappingTests
         var failure = await Assert.ThrowsAsync<AzureOutputValidationException>(() => DeployAsync(emulator, advertised));
 
         await Assert.That(failure!.SanitizedReason).IsEqualTo($"Emulator rejected unrecognized public or non-local host '{refusedHost}' on ARM output 'address'.");
+    }
+
+    [Test]
+    [Arguments("https://azure.localhost.localstack.cloud:41555", "https://kv-1.vault.azure.localhost.localstack.cloud:41555/,https://public.invalid/")]
+    [Arguments("https://azure.localhost.localstack.cloud:41555", "https://kv-1.vault.azure.localhost.localstack.cloud:41555/ Other=https://public.invalid/")]
+    [Arguments("https://azure.localhost.localstack.cloud:41555", "https://kv-1.vault.azure.localhost.localstack.cloud:41555/,my.database.windows.net")]
+    [Arguments("https://127.0.0.1:41555", "Endpoint=https://res-1.search.windows.net/,https://public.invalid/")]
+    public async Task A_Second_Address_Behind_A_Good_One_Stops_The_Deployment(string emulator, string advertised)
+    {
+        var failure = await Assert.ThrowsAsync<AzureOutputValidationException>(() => DeployAsync(emulator, advertised));
+
+        await Assert.That(failure!.SanitizedReason).IsEqualTo("Emulator rejected ARM output 'address' because another address follows the first one.");
     }
 
     [Test]
