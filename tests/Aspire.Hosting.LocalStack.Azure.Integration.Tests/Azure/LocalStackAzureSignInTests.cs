@@ -1,3 +1,4 @@
+using Aspire.Hosting.Azure;
 using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
 using Aspire.Hosting.Testing;
 
@@ -27,10 +28,46 @@ public class LocalStackAzureSignInTests
         }
         finally
         {
-            if (storage.Resource.Outputs.TryGetValue("name", out var account))
+            await RemoveStorageContainersAsync(storage.Resource);
+        }
+    }
+
+    /// <summary>Runs the sample in <c>playground/sqs-to-blob</c> beside each AWS emulator. Its page lists the blobs of the app on the machine and of the one in the container.</summary>
+    [Test]
+    [Arguments("localstack")]
+    [Arguments("floci")]
+    public async Task Sqs_Messages_Become_Azure_Blobs_Beside_Each_Aws_Emulator(string awsEmulator)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var ct = timeout.Token;
+        var (builder, project, blobs) = await FlociAzureWithAwsTests.CreateSampleAsync(awsEmulator, "Playground:AzureEmulator=localstack", ct);
+        await using var builderLifetime = builder;
+        try
+        {
+            await using var app = await builder.BuildAsync(ct);
+            await app.StartAsync(ct);
+            var sent = await FlociAzureWithAwsTests.SendToBothAppsAsync(app, awsEmulator, ct);
+
+            await app.ResourceNotifications.WaitForResourceHealthyAsync(project.Resource.Name, ct);
+            using var page = app.CreateHttpClient(project.Resource.Name, "http");
+            await AzureDockerProcess.WaitUntilAsync(async token =>
             {
-                await LocalStackAzureDiagnosticProbeTests.RemoveSpawnedStorageContainersAsync($"{account}");
-            }
+                // The app creates the blob container itself, so its page can fail at first.
+                using var answer = await page.GetAsync(new Uri("/", UriKind.Relative), token);
+                return answer.IsSuccessStatusCode && sent.All((await answer.Content.ReadFromJsonAsync<Dictionary<string, string>>(token))!.ContainsValue);
+            }, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), "the blobs of both apps", ct);
+        }
+        finally
+        {
+            await RemoveStorageContainersAsync(blobs.Resource.Parent);
+        }
+    }
+
+    private static async Task RemoveStorageContainersAsync(AzureStorageResource storage)
+    {
+        if (storage.Outputs.TryGetValue("name", out var account))
+        {
+            await LocalStackAzureDiagnosticProbeTests.RemoveSpawnedStorageContainersAsync($"{account}");
         }
     }
 

@@ -1,6 +1,7 @@
 global using System.Diagnostics;
 global using System.Globalization;
 global using System.Net;
+global using System.Net.Http.Json;
 global using System.Net.Sockets;
 global using System.Security.Cryptography;
 global using System.Security.Cryptography.X509Certificates;

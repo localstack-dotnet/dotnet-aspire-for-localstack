@@ -20,8 +20,8 @@ public class FlociAzureFunctionsTests
 
         var floci = builder.Resources.OfType<FlociAzureResource>().Single();
         var functions = builder.CreateResourceBuilder(builder.Resources.OfType<AzureFunctionsProjectResource>().Single());
-        FlociAzureWithAwsTests.KeepAwayFromRealClouds(functions, floci).WithEnvironment("FUNCTIONS_CORE_TOOLS_TELEMETRY_OPTOUT", "1");
-        FlociAzureWithAwsTests.KeepAwayFromRealClouds(builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single()), floci);
+        FlociAzureWithAwsTests.KeepAwayFromRealClouds(functions).WithEnvironment("FUNCTIONS_CORE_TOOLS_TELEMETRY_OPTOUT", "1");
+        FlociAzureWithAwsTests.KeepAwayFromRealClouds(builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single()));
 
         await using var app = await builder.BuildAsync(ct);
         // The start waits for the page, and the page for the functions. Without the Azure Functions Core Tools they end at once, and only this wait notices it.
