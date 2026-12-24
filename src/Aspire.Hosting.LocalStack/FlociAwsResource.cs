@@ -55,7 +55,7 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
 
     AwsConnectionStyle? IAwsEmulatorBackend.ConnectionStyle => _connectionStyle;
 
-    bool IEmulatorWithInventory.ShowResources => _showResources;
+    bool IAwsEmulatorBackend.ShowResources => _showResources;
 
     Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
         FlociInventory.ReadAsync(client, Identity, cancellationToken);

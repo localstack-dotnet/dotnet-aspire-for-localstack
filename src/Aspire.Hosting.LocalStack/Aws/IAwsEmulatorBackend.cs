@@ -16,6 +16,9 @@ internal interface IAwsEmulatorBackend : IResourceWithEndpoints, IResourceWithWa
     /// <summary>Gets the connection style every auto-wired workload gets unless it selects its own; null selects by workload type.</summary>
     public AwsConnectionStyle? ConnectionStyle { get; }
 
+    /// <summary>Gets whether the dashboard has a row for each service that holds something.</summary>
+    public bool ShowResources { get; }
+
     public string BackendDisplayName { get; }
 
     /// <summary>Gets the enablement configuration key for diagnostics only.</summary>

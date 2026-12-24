@@ -59,7 +59,7 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
 
     AwsConnectionStyle? IAwsEmulatorBackend.ConnectionStyle => _connectionStyle;
 
-    bool IEmulatorWithInventory.ShowResources => _showResources;
+    bool IAwsEmulatorBackend.ShowResources => _showResources;
 
     Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
         LocalStackInventory.ReadAsync(client, Identity, cancellationToken);
