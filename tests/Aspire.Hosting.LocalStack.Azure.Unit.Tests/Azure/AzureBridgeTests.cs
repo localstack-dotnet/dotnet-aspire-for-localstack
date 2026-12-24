@@ -10,9 +10,10 @@ public class AzureBridgeTests
     [Arguments("The Azure emulator is not part of your LocalStack license.",
         "the LocalStack license behind the activation token does not include the Azure emulator. Use a license that includes it, or AddFlociForAzure")]
     [Arguments("This operation is not implemented.", "ARM deployment rejected with HTTP 501")]
-    public async Task A_License_Without_Azure_Is_Named_As_The_Reason(string answer, string reason)
+    [Arguments("Resource not found.", "the emulator could not deploy the template; the log of the resource says why", 200)]
+    public async Task A_Refused_Deployment_Names_The_Reason(string answer, string reason, int status = 501)
     {
-        var refused = new RequestFailedException(501, answer, "NotImplemented", innerException: null);
+        var refused = new RequestFailedException(status, answer, "NotImplemented", innerException: null);
 
         await Assert.That(AzureProvisioningObserver.FormatSanitizedCause(new InvalidOperationException("Unable to provision.", refused))).IsEqualTo(reason);
     }

@@ -8,7 +8,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Azure.Data.Tables"/>
+    <PackageReference Include="Aspire.Azure.Search.Documents"/>
+    <PackageReference Include="Aspire.Azure.Security.KeyVault"/>
     <PackageReference Include="Aspire.Azure.Storage.Blobs"/>
+    <PackageReference Include="Aspire.Azure.Storage.Queues"/>
   </ItemGroup>
 
 </Project>

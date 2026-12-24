@@ -113,6 +113,9 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
                     when refused.Message.Contains("not part of your LocalStack license", StringComparison.Ordinal):
                     return "the LocalStack license behind the activation token does not include the Azure emulator. " +
                         "Use a license that includes it, or AddFlociForAzure";
+                case RequestFailedException { Status: >= 200 and < 300 }:
+                    // The emulator accepted the deployment and failed later. The status belongs to the question about its progress.
+                    return "the emulator could not deploy the template; the log of the resource says why";
                 case RequestFailedException requestFailed:
                     // ErrorCode, Message, Content and Headers come from the provider and can echo secrets, so the package never logs them.
                     return string.Create(CultureInfo.InvariantCulture, $"ARM deployment rejected with HTTP {requestFailed.Status}");
@@ -194,7 +197,8 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
                 innerHandler,
                 expectedEndpoint,
                 emulator.BackendDisplayName,
-                emulator.TranslateAdvertisedStorageEndpoint);
+                emulator.TranslateAdvertisedStorageEndpoint,
+                emulator.TranslateServiceAddress);
             innerHandler = null;
 
             var client = new HttpClient(validatingHandler, disposeHandler: true);

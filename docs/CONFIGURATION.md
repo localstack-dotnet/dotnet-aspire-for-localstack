@@ -875,7 +875,7 @@ method instead where there is one: `WithAuthToken`, `WithEagerServices`, `WithLo
 ## Azure Emulators (Preview)
 
 The package `LocalStack.Aspire.Hosting.Azure` runs resources of `Aspire.Hosting.Azure` on an emulator. Your apps keep their code. It does not need the
-AWS package. So far, **we have deployed only Azure Storage**. Other resources are not blocked, but not tried.
+AWS package.
 
 - `AddFlociForAzure` is the one to start with: it needs no token and starts faster.
 - `AddLocalStackForAzure` [needs the Docker socket for Storage](#what-works-on-localstack-azure-today) and an activation token, in one of the
@@ -888,6 +888,20 @@ var floci = builder.AddFlociForAzure();
 var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
 builder.AddProject<Projects.Api>("api").WithReference(blobs);
 ```
+
+**Which services were tried:**
+
+| Service | LocalStack Azure | Floci Azure |
+| --- | --- | --- |
+| Storage: blobs, queues, tables | Works | Works |
+| Key Vault | Works | Does not work with Floci 0.20.0 |
+| AI Search | LocalStack does not have it | Works. A full-text search needs the Docker socket, because Floci starts another container for it |
+
+- **Key Vault on Floci 0.20.0** has two gaps. A deployment fails as soon as the AppHost declares a secret with `AddSecret`. And the Key Vault client refuses Floci's address,
+  because Floci says that it is `vault.azure.net`.
+- **Floci and the Docker socket:** the package does not mount it. Add `.WithBindMount("/var/run/docker.sock", "/var/run/docker.sock")` to `AddFlociForAzure`. It gives the emulator full
+  control over Docker on your machine.
+- **Every other service was not tried.** You can declare it, but [its address can stop the deployment](#deployments-run-on-your-machine).
 
 Both are enabled by default and always return a builder. Turn one off in the configuration:
 
@@ -948,9 +962,10 @@ Aspire deploys your Azure resources to the emulator, with its own provisioning. 
 - **Every start deploys again.** The package keeps the state of the deployment in memory. It neither reads nor changes the Azure deployment state in your
   user secrets.
 - **When a deployment fails, the AppHost stops** with exit code 1. The log names the resource and the reason. This also happens when the
-  package finds a public Azure address in an output that it cannot translate. It can do that for Storage only.
+  package finds an address in an output and cannot show that it ends at the emulator. On LocalStack, an address passes when it is LocalStack's own name with the port of
+  the emulator. On Floci, only the addresses of Storage and AI Search pass, because Floci gives out the public names of Azure and the package has to translate them.
 - **Not every public address is found.** The package checks an output when its name ends in `Endpoint`, `Uri` or `Url`, or when the value looks like a URL or like
-  the address of some Azure services. A bare host name in another output can pass, for example `myregistry.azurecr.io` or `myhub.service.signalr.net`, and your app would call it. Only Storage is tested.
+  the address of some Azure services. A bare host name in another output can pass, for example `myregistry.azurecr.io` or `myhub.service.signalr.net`, and your app would call it.
 - The health checks of `AddBlobs` and `AddQueues` ask the emulator, not Azure.
 
 ### Certificates on Floci Azure

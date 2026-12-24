@@ -1,14 +1,22 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Aspire.Hosting.LocalStack.Azure.Integration.Workload;
 using Azure.Storage.Blobs;
 
 // Unchanged application workload: registers only Aspire's standard AddAzureBlobServiceClient("blobs")
 // with no vendor-specific branches, custom transports, or TLS overrides.
 var builder = Host.CreateApplicationBuilder(args);
 builder.AddAzureBlobServiceClient("blobs");
+OtherServices.AddClients(builder);
 
 using var host = builder.Build();
+await OtherServices.UseAsync(builder, host.Services).ConfigureAwait(false);
+if (OtherServices.IsGiven(builder, "search"))
+{
+    return 0;
+}
+
 var client = host.Services.GetRequiredService<BlobServiceClient>();
 
 var containerName = GetArg(args, "--container") ?? "az-probe";

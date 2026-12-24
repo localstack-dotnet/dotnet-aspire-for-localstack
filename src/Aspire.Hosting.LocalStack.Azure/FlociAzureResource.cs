@@ -143,6 +143,9 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         return AzureEndpointTranslator.TranslateForFloci(advertisedEndpoint, expectedAccountName, PrimaryEndpoint.Port);
     }
 
+    Uri? IAzureEmulatorBackend.TranslateServiceAddress(Uri advertised, string? resourceName) =>
+        AzureEndpointTranslator.TranslateFlociService(advertised, resourceName, PrimaryEndpoint.Port);
+
     HttpRequestMessage IAzureEmulatorBackend.CreateTokenRequest(string audience) => new(HttpMethod.Get, new Uri(string.Create(
         System.Globalization.CultureInfo.InvariantCulture,
         $"https://127.0.0.1:{PrimaryEndpoint.Port}{FlociAzureConfigurationKeys.ManagedIdentityTokenPath}?api-version=2019-08-01&resource={Uri.EscapeDataString(audience)}")))
