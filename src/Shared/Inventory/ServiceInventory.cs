@@ -20,7 +20,11 @@ internal sealed record ServiceInventory(EmulatorService Service, ImmutableArray<
         return $"{Items.Length} {kind}{(Items.Length == 1 ? string.Empty : "s")}{(Service.IsRegional ? $" in {region}" : string.Empty)}";
     }
 
-    internal string CountWithNames(string? region) => Items.IsEmpty ? Count(region) : $"{Count(region)}: {string.Join(", ", Items.Select(NameOf))}{(Gap is null ? string.Empty : $". {Gap}")}";
+    internal string CountWithNames(string? region)
+    {
+        var gap = Gap is null ? string.Empty : $". {Gap}";
+        return Items.IsEmpty ? Count(region) : $"{Count(region)}: {string.Join(", ", Items.Select(NameOf))}{gap}";
+    }
 
     internal string? Gap => Failure is null || Items.IsEmpty ? null : $"Not everything could be listed: {Failure}";
 

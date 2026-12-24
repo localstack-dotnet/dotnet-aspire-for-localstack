@@ -1,3 +1,4 @@
+using System.Net;
 using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
@@ -11,16 +12,17 @@ public class AzureInventoryTests
         var endpoint = emulator.PrimaryEndpoint.EndpointAnnotation;
         endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "127.0.0.1", 43210);
         const string storage = "core.azure.localhost.localstack.cloud:43210/";
-        using var client = new HttpClient(new AnswerHandler(static address => address switch
+        using var handler = new AnswerHandler(static address => address switch
         {
             _ when address.Contains("/metadata/identity/", StringComparison.Ordinal) => """{"access_token":"any"}""",
             _ when address.EndsWith("/resources?api-version=2021-04-01", StringComparison.Ordinal) => """{"value":[{"id":"/a/good","name":"good","type":"Microsoft.Storage/storageAccounts"},{"id":"/a/bad","name":"bad","type":"Microsoft.Storage/storageAccounts"},{"id":"/v/keys","name":"keys","type":"Microsoft.KeyVault/vaults"}]}""",
-            _ when address.Contains("/a/good?", StringComparison.Ordinal) => $$"""{"properties":{"primaryEndpoints":{"blob":"https://good.blob.{{storage}}","queue":"https://good.queue.{{storage}}","table":"https://good.table.{{storage}}"}}}""",
+            _ when address.Contains("/a/good?", StringComparison.Ordinal) => $$"""{"properties":{"primaryEndpoints":{"blob":"https://good.blob.{{storage}}","queue":"https://good.queue.{{storage}}","table":"https://good.table.{{storage}}" } } }""",
             $"https://good.blob.{storage}?comp=list" => "<EnumerationResults><Containers><Container><Name>uploads</Name></Container></Containers></EnumerationResults>",
             $"https://good.queue.{storage}?comp=list" => "<EnumerationResults><Queues /></EnumerationResults>",
             $"https://good.table.{storage}Tables" => """{"value":[{"TableName":"Urls"}]}""",
             _ => null,
-        }));
+        });
+        using var client = new HttpClient(handler);
 
         var inventory = await AzureInventory.ReadAsync(client, emulator, cancellationToken);
 

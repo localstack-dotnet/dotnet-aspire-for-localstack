@@ -52,10 +52,12 @@ namespace Aspire.Hosting.LocalStack.Azure
     {
         public FlociAzureHostingOptions() { }
         public bool Enabled { get; set; }
+        public bool ShowResources { get; set; }
     }
     public sealed class LocalStackAzureHostingOptions
     {
         public LocalStackAzureHostingOptions() { }
         public bool Enabled { get; set; }
+        public bool ShowResources { get; set; }
     }
 }
