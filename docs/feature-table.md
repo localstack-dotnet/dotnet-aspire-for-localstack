@@ -250,7 +250,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | --- | --- | --- | --- | --- | --- | --- |
 | 86 | A package brings only what its own cloud needs; the AWS package does not bring LocalStack.Client | Proven | Proven | Proven | Proven | LocalStack AWS, Floci AWS: `AssemblyReferenceTests.Package_Does_Not_Reference_LocalStack_Client`, `verify-consumer`; LocalStack Azure, Floci Azure: `AzureAssemblyReferenceTests.Azure_Package_Does_Not_Reference_Aws_Client_Or_Typed_Azure_Service_Packages` |
 | 87 | The AppHost can run on .NET 10 and on .NET 11 | Proven | Proven | Partly [66] | Proven | LocalStack AWS: `AllowedCompositionTests.CloudFormation_Playground_Provisions_And_Routes_Frontend`; Floci AWS: `FlociEndpointContractTests.Host_And_Container_Compare_Endpoints_With_Returned_QueueUrl_And_Round_Trip`; Floci Azure: `FlociAzureProvisioningTests.Current_Provisioning_Task_Releases_Both_Workloads` |
-| 88 | The built package works in a new AppHost that knows nothing of this repository | Proven | Planned | Planned | Planned | LocalStack AWS: `verify-consumer` |
+| 88 | The built package works in a new AppHost that knows nothing of this repository | Proven | Proven | Planned | Proven | LocalStack AWS: `verify-consumer`, `check-apphosts`; Floci AWS, Floci Azure: `check-apphosts` |
 | 89 | A preview package of the current state can be installed | Partly [67] | Partly [67] | Planned | Planned | None |
 | 90 | The released package is on NuGet.org: stable for AWS, preview for Azure | Planned | Planned | Planned | Planned | None |
 | 91 | A guide leads from 13.x to 17.0 with examples that compile | Partly [68] | Partly [68] | Not offered [69] | Not offered [69] | None |
