@@ -1,4 +1,3 @@
-using System.Reflection;
 using Aspire.Hosting.LocalStack.Aws.Inventory;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Inventory;
@@ -62,8 +61,14 @@ public class EmulatorCommandsTests
     public async Task A_Queue_Is_Emptied_Only_After_A_Person_Has_Said_Yes(bool yes, CancellationToken cancellationToken)
     {
         var emptied = 0;
-        var person = DispatchProxy.Create<IInteractionService, Person>();
-        ((Person)person).Yes = yes;
+        string? question = null;
+        var person = Substitute.For<IInteractionService>();
+        person.IsAvailable.Returns(true);
+        person.PromptConfirmationAsync(default!, default!, default, cancellationToken).ReturnsForAnyArgs(call =>
+        {
+            question = call.ArgAt<string>(1);
+            return InteractionResult.Ok(yes);
+        });
         await using var app = await EmulatorInventoryRowsTests.StartAsync((path, body, _) =>
         {
             emptied += body.StartsWith("{\"QueueUrl\"", StringComparison.Ordinal) ? 1 : 0;
@@ -74,28 +79,9 @@ public class EmulatorCommandsTests
 
         var result = await RunAsync(app, "sqs", "empty-queue", cancellationToken, ("queue", "orders"));
 
-        await Assert.That(((Person)person).Question).Contains("'orders' in 'localstack'");
+        await Assert.That(question).Contains("'orders' in 'localstack'");
         await Assert.That(result.Success).IsEqualTo(yes);
         await Assert.That(emptied).IsEqualTo(yes ? 1 : 0);
-    }
-
-    /// <summary>Sits in front of the dashboard and gives one answer.</summary>
-    public class Person : DispatchProxy
-    {
-        internal bool Yes { get; set; }
-
-        internal string? Question { get; private set; }
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-        {
-            if (targetMethod?.Name is not nameof(IInteractionService.PromptConfirmationAsync))
-            {
-                return true; // IsAvailable
-            }
-
-            Question = (string?)args![1];
-            return Task.FromResult(InteractionResult.Ok(Yes));
-        }
     }
 
     private static EmulatorServiceRow Row(DistributedApplication app, string service) =>
