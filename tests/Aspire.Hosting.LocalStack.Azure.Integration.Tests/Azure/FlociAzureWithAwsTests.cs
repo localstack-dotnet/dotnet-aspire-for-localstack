@@ -22,24 +22,10 @@ public class FlociAzureWithAwsTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
-        await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LocalStack_SqsToBlob_AppHost>(
-            new DistributedApplicationTestingBuilderOptions { EnableDashboard = false },
-            [$"Playground:Emulator={awsEmulator}", "Playground:LocalStack:UseLegacy=true",
-                // One case always runs with Floci's own certificate, the other with the developer certificate where the machine trusts it.
-                $"ASPIRE_DEVELOPER_CERTIFICATE_DEFAULT_HTTPS_TERMINATION={awsEmulator is "floci"}"],
-            ct);
-
+        // One case always runs with Floci's own certificate, the other with the developer certificate where the machine trusts it.
+        var (builder, project, blobs) = await CreateSampleAsync(awsEmulator, $"ASPIRE_DEVELOPER_CERTIFICATE_DEFAULT_HTTPS_TERMINATION={awsEmulator is "floci"}", ct);
+        await using var builderLifetime = builder;
         var floci = builder.Resources.OfType<FlociAzureResource>().Single();
-        var blobs = builder.CreateResourceBuilder(builder.Resources.OfType<AzureBlobStorageResource>().Single());
-        var project = KeepAwayFromRealClouds(builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single()), floci);
-
-        // A queue of its own, because two readers of one queue take each other's messages.
-        var containerQueue = builder.AddAWSCloudFormationTemplate(ContainerQueue, Path.Combine(builder.AppHostDirectory, "queue.template"));
-        KeepAwayFromRealClouds(builder.AddContainer("archiver-container", AzureDockerProcess.ContainerDotnetRuntimeImage), floci)
-            .WithBindMount(Metadata("ArchiverOutput"), "/app", isReadOnly: true)
-            .WithArgs("dotnet", "/app/LocalStack.SqsToBlob.Archiver.dll")
-            .WithReference(containerQueue)
-            .WithReference(blobs);
 
         await using var app = await builder.BuildAsync(ct);
         await app.StartAsync(ct);
@@ -49,14 +35,7 @@ public class FlociAzureWithAwsTests
         using var served = X509Certificate2.CreateFromPem(await FlociAzureCaTrust.FetchCaCertificatePemAsync(floci.PrimaryEndpoint.Port, ct));
         await Assert.That(served.Subject).IsEqualTo(FlociAzureDeveloperCertificate.IsUsed(floci, app.Services) ? "CN=localhost" : "CN=floci-az-ca");
 
-        using var sqs = new AmazonSQSClient(new BasicAWSCredentials("test", "test"), new AmazonSQSConfig
-        {
-            ServiceURL = app.GetEndpoint(awsEmulator, "http").AbsoluteUri,
-            AuthenticationRegion = "us-west-2",
-        });
-        string[] sent = [$"for the project: ğüşİ {Guid.NewGuid()}", $"for the container: ğüşİ {Guid.NewGuid()}"];
-        await sqs.SendMessageAsync(await QueueUrlAsync(app, "queue", ct), sent[0], ct);
-        await sqs.SendMessageAsync(await QueueUrlAsync(app, ContainerQueue, ct), sent[1], ct);
+        var sent = await SendToBothAppsAsync(app, awsEmulator, ct);
 
         await app.ResourceNotifications.WaitForResourceHealthyAsync(project.Resource.Name, ct);
         var command = await app.Services.GetRequiredService<ResourceCommandService>().ExecuteCommandAsync(project.Resource, "send-message", ct);
@@ -66,6 +45,39 @@ public class FlociAzureWithAwsTests
 
         await Assert.That(archived).Contains(sent[0]).And.Contains(sent[1]);
         await Assert.That(archived.Except(sent, StringComparer.Ordinal).Single()).StartsWith("Hello, it is ");
+    }
+
+    /// <summary>The AppHost of the sample, with its app a second time in a container.</summary>
+    internal static async Task<(IDistributedApplicationTestingBuilder Builder, IResourceBuilder<DotnetProjectResource> Project, IResourceBuilder<AzureBlobStorageResource> Blobs)>
+        CreateSampleAsync(string awsEmulator, string setting, CancellationToken ct)
+    {
+        var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LocalStack_SqsToBlob_AppHost>(
+            new DistributedApplicationTestingBuilderOptions { EnableDashboard = false },
+            [$"Playground:Emulator={awsEmulator}", "Playground:LocalStack:UseLegacy=true", setting],
+            ct);
+        var blobs = builder.CreateResourceBuilder(builder.Resources.OfType<AzureBlobStorageResource>().Single());
+
+        // A queue of its own, because two readers of one queue take each other's messages.
+        var containerQueue = builder.AddAWSCloudFormationTemplate(ContainerQueue, Path.Combine(builder.AppHostDirectory, "queue.template"));
+        KeepAwayFromRealClouds(builder.AddContainer("archiver-container", AzureDockerProcess.ContainerDotnetRuntimeImage))
+            .WithBindMount(Metadata("ArchiverOutput"), "/app", isReadOnly: true)
+            .WithArgs("dotnet", "/app/LocalStack.SqsToBlob.Archiver.dll")
+            .WithReference(containerQueue)
+            .WithReference(blobs);
+        return (builder, KeepAwayFromRealClouds(builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single())), blobs);
+    }
+
+    internal static async Task<string[]> SendToBothAppsAsync(DistributedApplication app, string awsEmulator, CancellationToken ct)
+    {
+        using var sqs = new AmazonSQSClient(new BasicAWSCredentials("test", "test"), new AmazonSQSConfig
+        {
+            ServiceURL = app.GetEndpoint(awsEmulator, "http").AbsoluteUri,
+            AuthenticationRegion = "us-west-2",
+        });
+        string[] sent = [$"for the project: ğüşİ {Guid.NewGuid()}", $"for the container: ğüşİ {Guid.NewGuid()}"];
+        await sqs.SendMessageAsync(await QueueUrlAsync(app, "queue", ct), sent[0], ct);
+        await sqs.SendMessageAsync(await QueueUrlAsync(app, ContainerQueue, ct), sent[1], ct);
+        return sent;
     }
 
     /// <summary>The version comes from the running emulator, and has to be the one of its image.</summary>
@@ -82,8 +94,8 @@ public class FlociAzureWithAwsTests
     }
 
     /// <summary>Real AWS and real Azure are HTTPS. A request that wants to leave the machine ends at a closed port.</summary>
-    internal static IResourceBuilder<T> KeepAwayFromRealClouds<T>(IResourceBuilder<T> app, FlociAzureResource floci) where T : IResourceWithEnvironment =>
-        app.WithEnvironment("HTTPS_PROXY", "http://127.0.0.1:1").WithEnvironment("NO_PROXY", $"127.0.0.1,localhost,{floci.ContainerHostName}");
+    internal static IResourceBuilder<T> KeepAwayFromRealClouds<T>(IResourceBuilder<T> app) where T : IResourceWithEnvironment =>
+        app.WithEnvironment("HTTPS_PROXY", "http://127.0.0.1:1").WithEnvironment("NO_PROXY", "127.0.0.1,localhost,.localhost.localstack.cloud,.dev.internal");
 
     private static async Task<string> QueueUrlAsync(DistributedApplication app, string stack, CancellationToken ct)
     {

@@ -194,14 +194,14 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 
 | # | Capability | LocalStack AWS | Floci AWS | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
-| 70 | An AWS and an Azure emulator run in one AppHost, and a change to one does not affect the other | Partly [71] | Partly [71] | Partly [72] | Partly [71] | LocalStack AWS, Floci AWS, LocalStack Azure, Floci Azure: `AwsAndAzureEmulatorTests.An_App_Gets_The_Settings_Of_Each_Cloud_As_If_It_Were_Alone`; LocalStack AWS, Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
-| 71 | One app takes a message from an SQS queue and writes it to an Azure blob, on every pair of vendors, on the machine and in a container | Partly [73] | Partly [73] | Partly [74] | Proven | LocalStack AWS, Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
+| 70 | An AWS and an Azure emulator run in one AppHost, and a change to one does not affect the other | Partly [71] | Partly [71] | Partly [72] | Partly [71] | LocalStack AWS, Floci AWS, LocalStack Azure, Floci Azure: `AwsAndAzureEmulatorTests.An_App_Gets_The_Settings_Of_Each_Cloud_As_If_It_Were_Alone`; LocalStack Azure: `LocalStackAzureSignInTests.Sqs_Messages_Become_Azure_Blobs_Beside_Each_Aws_Emulator`; LocalStack AWS, Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
+| 71 | One app takes a message from an SQS queue and writes it to an Azure blob, on every pair of vendors, on the machine and in a container | Partly [73] | Partly [73] | Partly [82] | Proven | LocalStack Azure: `LocalStackAzureSignInTests.Sqs_Messages_Become_Azure_Blobs_Beside_Each_Aws_Emulator`; LocalStack AWS, Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
 | 72 | One cloud is local while the other one is real, in both directions | Planned | Planned | Planned | Planned | None |
 
 - [71] No test restarts one emulator beside the other. Each side alone has one: `FlociEndpointContractTests.Restart_With_A_Different_Allocated_Port_Updates_Floci_Base_Url_And_Queue_Url` for AWS, and `FlociAzureProvisioningTests.Rejected_Deployment_Never_Releases_A_Successful_Output_And_Recovers_Fresh_After_Restart` for Azure.
-- [72] Only the settings of an app are compared. No test starts this image beside an AWS emulator.
+- [72] The two run together in the named test, which passed by hand; [CI cannot run it](#rules). No test restarts one emulator beside the other.
 - [73] Tested with Floci Azure, and LocalStack AWS only on the older image.
-- [74] Each side works on its own. No test runs the two together with this image.
+- [82] The named test of LocalStack Azure covers this. It passed by hand, and [CI cannot run it](#rules).
 
 ## Dashboard, commands and agents
 
