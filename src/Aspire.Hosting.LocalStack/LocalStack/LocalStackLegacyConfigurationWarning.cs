@@ -17,6 +17,17 @@ internal sealed partial class LocalStackLegacyConfigurationWarning : IDistribute
                 LocalStackConfigurationKeys.LegacySection, LocalStackConfigurationKeys.Enabled);
             return Task.CompletedTask;
         });
+        // `aspire run` does not show the log of the AppHost.
+        eventing.Subscribe<BeforeResourceStartedEvent>(static (started, _) =>
+        {
+            if (started.Resource is LocalStackResource)
+            {
+                LogLegacySection(started.Services.GetRequiredService<ResourceLoggerService>().GetLogger(started.Resource),
+                    LocalStackConfigurationKeys.LegacySection, LocalStackConfigurationKeys.Enabled);
+            }
+
+            return Task.CompletedTask;
+        });
         return Task.CompletedTask;
     }
 

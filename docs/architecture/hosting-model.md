@@ -184,6 +184,11 @@ fails changes neither the start of an app nor the health of the emulator. It end
 - **The seven services are resources in the model.** The command line and agents see only those. Rows for other Floci services exist only in the dashboard, because Aspire takes no new
   resource into the model after the start.
 
+## A warning stands in the log of a resource
+
+`aspire run` does not show the log of the AppHost: it goes into a file under `~/.aspire/logs`. With the CLI installed, `dotnet run` on an AppHost does the same. So a warning for the
+developer goes into the log of the resource that it is about, and also into the log of the AppHost for everybody who starts without the CLI.
+
 ## Advertised addresses follow the caller
 
 The package sets `SQS_ENDPOINT_STRATEGY=dynamic` and does not set
@@ -540,7 +545,7 @@ The app calls Floci over HTTPS, for the login and for the data, and refuses a ce
 - **A container** gets a file through a read-only mount, and `SSL_CERT_FILE` with its path. Every user can read the file, because many images do not run as root. .NET reads this
   variable; Node and Java do not.
 - **A .NET program on Windows or macOS** is the exception. It trusts only the stores of the system, so the developer certificate works there without any help. Without
-  it, the program gets a warning.
+  it, the program gets a warning [in its own log](#a-warning-stands-in-the-log-of-a-resource).
 
 A container calls Floci by the name `<resource>.dev.internal`, which Aspire gives every container in its network. The developer certificate has that name and
 not the bare name of the resource.

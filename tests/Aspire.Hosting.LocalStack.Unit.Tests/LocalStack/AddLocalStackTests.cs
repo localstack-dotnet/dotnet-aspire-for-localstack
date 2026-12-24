@@ -178,6 +178,19 @@ public class AddLocalStackTests
     }
 
     [Test]
+    public async Task Legacy_Section_Is_Also_Reported_In_The_Log_Of_The_Emulator()
+    {
+        var builder = TestApplicationBuilder.CreateBuilder([]);
+        var localStack = builder.AddLocalStack().WithLegacyRuntime();
+        await new LocalStackLegacyConfigurationWarning().SubscribeAsync(builder.Eventing, builder.ExecutionContext, CancellationToken.None);
+        await using var app = builder.Build();
+
+        await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(localStack.Resource, app.Services));
+
+        await Assert.That(string.Join('\n', await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource))).Contains("'LocalStack' AppHost configuration section is ignored");
+    }
+
+    [Test]
     public async Task Configure_Runs_After_The_Canonical_Section()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);

@@ -67,25 +67,16 @@ public class AzureWorkloadAutoWireTests
         var adoptedBlobs = builder.AddAzureStorage("adopted-storage").AddBlobs("adopted-blobs");
 
         var projectWorker = builder.AddResource(new ProjectResource("project-app")).WithReference(adoptedBlobs);
-        _ = builder.AddResource(new CustomEnvironmentHostResource("custom-host")).WithReference(adoptedBlobs);
+        var customHost = builder.AddResource(new CustomEnvironmentHostResource("custom-host")).WithReference(adoptedBlobs);
 
-        var logger = CreateWarningLogger();
-        var model = new DistributedApplicationModel(builder.Resources);
-        AzureBridge.AdoptEligibleResources(model, floci.Resource);
-        AzureWorkloadAutoWire.WireAndInspectModel(
-            builder,
-            model,
-            floci.Resource,
-            logger,
-            isWindows: static () => false,
-            isMacOs: static () => false);
+        WireModel(builder, floci.Resource);
 
         var projectCa = projectWorker.Resource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().LastOrDefault();
         await Assert.That(projectCa).IsNotNull();
         await Assert.That(projectCa!.CertificateAuthorityCollections).Contains(floci.Resource.CertificateAuthorityCollection);
         await Assert.That(projectCa.Scope).IsNull();
 
-        var warnings = GetWarningMessages(logger);
+        var warnings = await ReadStartLogAsync(builder, customHost.Resource);
         await Assert.That(warnings).HasSingleItem();
         await Assert.That(warnings[0]).Contains("custom-host").And.Contains(nameof(CustomEnvironmentHostResource));
     }
@@ -338,16 +329,16 @@ public class AzureWorkloadAutoWireTests
     }
 
     [Test]
-    [Arguments(true, false, false, false, "this package skips OpenSSL certificate trust injection")]
-    [Arguments(true, false, false, true, "Aspire disables custom certificate trust")]
-    [Arguments(false, true, false, false, "Apple Keychain/SecTrust")]
-    [Arguments(false, false, true, false, "Floci's per-run CA will not be trusted")]
+    [Arguments(true, false, false, false, "Run 'aspire certs trust'")]
+    [Arguments(true, false, false, true, "Run 'aspire certs trust'")]
+    [Arguments(false, true, false, false, "Run 'aspire certs trust'")]
+    [Arguments(false, false, true, false, "Remove that setting")]
     public async Task Floci_Emits_One_Startup_Warning_And_Skips_Ca_Attachment_When_Host_Trust_Is_Unsupported(
         bool simulateWindows,
         bool simulateMacOs,
         bool explicitScopeNone,
         bool useProjectResource,
-        string expectedReasonFragment)
+        string expectedWayOut)
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
         var floci = builder.AddFlociForAzure("floci-az");
@@ -375,18 +366,13 @@ public class AzureWorkloadAutoWireTests
             workerResource = executable.Resource;
         }
 
-        var logger = CreateWarningLogger();
-        var model = new DistributedApplicationModel(builder.Resources);
-        AzureBridge.AdoptEligibleResources(model, floci.Resource);
-        AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, logger, () => simulateWindows, () => simulateMacOs, static () => false);
+        WireModel(builder, floci.Resource, simulateWindows, simulateMacOs);
         // Repeat call must not emit a duplicate warning.
-        AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, logger, () => simulateWindows, () => simulateMacOs, static () => false);
+        WireModel(builder, floci.Resource, simulateWindows, simulateMacOs);
 
-        var warnings = GetWarningMessages(logger);
+        var warnings = await ReadStartLogAsync(builder, workerResource);
         await Assert.That(warnings).HasSingleItem();
-        await Assert.That(warnings[0]).Contains("host-app").And.Contains("floci-az").And.Contains(expectedReasonFragment);
+        await Assert.That(warnings[0]).Contains("host-app").And.Contains("floci-az").And.Contains(expectedWayOut);
 
         var caCollections = workerResource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>()
             .SelectMany(static a => a.CertificateAuthorityCollections)
@@ -407,15 +393,10 @@ public class AzureWorkloadAutoWireTests
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
         var floci = builder.AddFlociForAzure("floci-az");
         var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
-        builder.AddExecutable("host-app", "dotnet", ".").WithReference(blobs);
-        var logger = CreateWarningLogger();
-        var model = new DistributedApplicationModel(builder.Resources);
-        AzureBridge.AdoptEligibleResources(model, floci.Resource);
+        var app = builder.AddExecutable("host-app", "dotnet", ".").WithReference(blobs);
+        WireModel(builder, floci.Resource, simulateWindows, simulateMacOs, systemTrustsFloci: true);
 
-        AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, logger, () => simulateWindows, () => simulateMacOs, static () => true);
-
-        await Assert.That(GetWarningMessages(logger)).IsEmpty();
+        await Assert.That(await ReadStartLogAsync(builder, app.Resource)).IsEmpty();
     }
 
     [Test]
@@ -434,10 +415,7 @@ public class AzureWorkloadAutoWireTests
             .WithCertificateTrustScope(CertificateTrustScope.System)
             .WithReference(blobs);
 
-        var model = new DistributedApplicationModel(builder.Resources);
-        AzureBridge.AdoptEligibleResources(model, floci.Resource);
-        AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, isWindows: static () => false, isMacOs: static () => false);
+        WireModel(builder, floci.Resource);
 
         var appendCa = defaultAppend.Resource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().Last();
         await Assert.That(appendCa.Scope).IsNull();
@@ -570,6 +548,33 @@ public class AzureWorkloadAutoWireTests
         }
 
         await Assert.That(containerEnv["AWS_REGION"]).IsEqualTo("eu-central-1");
+    }
+
+    private static void WireModel(
+        IDistributedApplicationBuilder builder, FlociAzureResource floci, bool isWindows = false, bool isMacOs = false, bool systemTrustsFloci = false)
+    {
+        var model = new DistributedApplicationModel(builder.Resources);
+        AzureBridge.AdoptEligibleResources(model, floci);
+        AzureWorkloadAutoWire.WireAndInspectModel(builder, model, floci, () => isWindows, () => isMacOs, () => systemTrustsFloci);
+    }
+
+    /// <summary>Starts the program as far as the wait for the emulator, and reads what stands in its own log then.</summary>
+    private static async Task<List<string>> ReadStartLogAsync(IDistributedApplicationBuilder builder, IResource program)
+    {
+        await using var app = builder.Build();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => app.Services.GetRequiredService<IDistributedApplicationEventing>()
+            .PublishAsync(new BeforeResourceStartedEvent(program, app.Services), new CancellationToken(canceled: true)));
+
+        var logs = app.Services.GetRequiredService<ResourceLoggerService>();
+        _ = logs.GetLogger(program); // Complete does nothing for a log that nobody has opened.
+        logs.Complete(program);
+        List<string> lines = [];
+        await foreach (var batch in logs.WatchAsync(program).WithCancellation(CancellationToken.None))
+        {
+            lines.AddRange(batch.Select(static line => line.Content));
+        }
+
+        return lines;
     }
 
     private static ILogger CreateWarningLogger()

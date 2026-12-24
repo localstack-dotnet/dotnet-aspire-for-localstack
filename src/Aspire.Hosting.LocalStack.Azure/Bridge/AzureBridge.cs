@@ -107,11 +107,7 @@ internal static partial class AzureBridge
         IAzureEmulatorBackend backend,
         AzureBridgeRegistration registration)
     {
-        builder.Services.TryAddSingleton(sp =>
-            new AzurePreOrchestratorGuard(
-                builder,
-                sp.GetRequiredService<DistributedApplicationModel>(),
-                sp.GetRequiredService<ILogger<DistributedApplication>>()));
+        builder.Services.TryAddSingleton(provider => new AzurePreOrchestratorGuard(builder, provider.GetRequiredService<DistributedApplicationModel>()));
         AzurePreOrchestratorHostedService.Add<AzurePreOrchestratorGuard>(builder.Services);
 
         // An emulator run neither reads nor changes the developer's saved Azure deployments, so that state stays in memory; parameters keep their store.
@@ -190,8 +186,7 @@ internal static partial class AzureBridge
 
         AdoptEligibleResources(startEvent.Model, emulator);
         AzureCompositionGuard.EnsureAllEligibleResourcesAdoptedOrThrow(startEvent.Model, emulator);
-        var logger = startEvent.Services.GetRequiredService<ILogger<DistributedApplication>>();
-        AzureWorkloadAutoWire.WireAndInspectModel(builder, startEvent.Model, emulator, logger);
+        AzureWorkloadAutoWire.WireAndInspectModel(builder, startEvent.Model, emulator);
     }
 
     private static void ReportDisabledBackends(

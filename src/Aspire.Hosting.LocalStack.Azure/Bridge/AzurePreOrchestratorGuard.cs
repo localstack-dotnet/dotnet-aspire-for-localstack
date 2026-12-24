@@ -1,6 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
@@ -10,8 +9,7 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 /// </summary>
 internal sealed class AzurePreOrchestratorGuard(
     IDistributedApplicationBuilder builder,
-    DistributedApplicationModel model,
-    ILogger logger) : IHostedService
+    DistributedApplicationModel model) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -23,7 +21,7 @@ internal sealed class AzurePreOrchestratorGuard(
 
         AzureBridge.AdoptGeneratedChildrenOfAdoptedResources(model, emulator);
         AzureCompositionGuard.EnsureAllEligibleResourcesAdoptedOrThrow(model, emulator);
-        AzureWorkloadAutoWire.WireAndInspectModel(builder, model, emulator, logger);
+        AzureWorkloadAutoWire.WireAndInspectModel(builder, model, emulator);
         AzureWorkloadAutoWire.TakeLoginFromProgramsWithoutReference(model, emulator);
         return Task.CompletedTask;
     }
