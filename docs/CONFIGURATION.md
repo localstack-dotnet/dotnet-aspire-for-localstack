@@ -678,9 +678,9 @@ floci.WithDataVolume();
 It works with both lifetimes. Give the volume a name if you want to find it again, otherwise Aspire makes one. A test replaces the container and reads
 back an S3 file, an SQS queue and a DynamoDB table.
 
-**On LocalStack, do not rely on a volume. You can lose files.** We tried `PERSISTENCE=1` with a volume on `localstack/localstack:2026.11.1`. After the
+**On LocalStack, do not rely on a volume. You can lose files.** We tried `PERSISTENCE=1` with a volume on `localstack/localstack:2026.11.1` and `2026.12.2`. After the
 container was replaced, S3 still knew the files and answered a download with status 200 and the right size, but the content ended early.
-No setting for saving and loading that we tried changed this. That is why the package has no `WithDataVolume` for LocalStack.
+No setting for saving and loading that we tried on 2026.11.1 changed this. That is why the package has no `WithDataVolume` for LocalStack.
 [Upstream Watch](upstream-watch.md#live-localstack-does-not-return-s3-object-bytes-after-a-graceful-container-replacement) has the details, and
 LocalStack describes the setting in [its own documentation](https://docs.localstack.cloud/aws/capabilities/state-management/persistence/).
 
@@ -1030,7 +1030,7 @@ Aspire replaces a value that you set directly in `SSL_CERT_DIR`. Aspire's `Certi
 
 ### What works on LocalStack Azure today
 
-These statements are for `localstack/localstack-azure:2026.12.0`.
+These statements are for `localstack/localstack-azure:2026.12.2`. The one about startup scripts was tried on 2026.12.0.
 
 - **Deployments reach the emulator.** It answers deployment requests only for the host and port it advertises. The package
   sets `LOCALSTACK_HOST` to `localhost.localstack.cloud:<host port>`. To use another value, call

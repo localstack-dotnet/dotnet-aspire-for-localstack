@@ -122,8 +122,9 @@ internal static partial class CatalogValidator
         Require(capture.Version == binding.ImageTag,
             $"LocalStack current capture '{binding.CaptureFile}' reports version '{capture.Version}', but the binding pins image tag '{binding.ImageTag}'. Capture the pinned image and update the binding.");
 
-        // The ledger's own health check knows this one extra key, which is absent from the coverage index.
-        var reported = capture.Services.Keys.Where(static key => key is not "pinpoint").ToArray();
+        // The image serves other clouds and apps too, and reports them beside AWS. The coverage index does not have pinpoint.
+        var reported = capture.Services.Keys.Where(static key => key is not "pinpoint" && !key.StartsWith("Microsoft.", StringComparison.Ordinal)
+            && !key.StartsWith("gcp-", StringComparison.Ordinal) && !key.EndsWith("-app-emulator", StringComparison.Ordinal)).ToArray();
         var unexpected = reported.Except(Keys(ledger, LocalStackCurrentVendorId), StringComparer.Ordinal).ToArray();
         Require(reported is not [] && unexpected is [],
             $"{LocalStackCurrentVendorId} health drift: {unexpected.Length} unexpected of {reported.Length} keys.");

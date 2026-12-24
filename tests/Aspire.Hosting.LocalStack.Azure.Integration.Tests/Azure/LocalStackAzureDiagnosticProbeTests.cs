@@ -3,7 +3,7 @@ using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
 /// <summary>
-/// Diagnostic probe for <c>localstack/localstack-azure:2026.12.0</c> (requires <c>LOCALSTACK_AUTH_TOKEN</c>
+/// Diagnostic probe for <c>localstack/localstack-azure:2026.12.2</c> (requires <c>LOCALSTACK_AUTH_TOKEN</c>
 /// and <c>/var/run/docker.sock</c>). Uses a custom loopback dialer and static bearer token, so it is a
 /// diagnostic probe only — not qualification of an unchanged <c>AddAzureBlobServiceClient</c> product path.
 /// Excluded from secret-free CI (<c>run-azure-floci</c>).
@@ -18,7 +18,7 @@ public class LocalStackAzureDiagnosticProbeTests
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(LocalStackAzureConfigurationKeys.AuthToken)))
         {
-            Assert.Fail("LOCALSTACK_AUTH_TOKEN is required to run the LocalStack Azure 2026.12.0 diagnostic probe.");
+            Assert.Fail("LOCALSTACK_AUTH_TOKEN is required to run the LocalStack Azure 2026.12.2 diagnostic probe.");
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));

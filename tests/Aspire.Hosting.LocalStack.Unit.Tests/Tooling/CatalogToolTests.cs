@@ -328,7 +328,7 @@ public sealed class CatalogToolTests : IDisposable
     }
 
     [Test]
-    public async Task Enforces_Ledger_Current_Health_Capture_Rule_Including_Pinpoint_Exception()
+    public async Task Enforces_Ledger_Current_Health_Capture_Rule_And_Passes_Over_Other_Clouds()
     {
         var unexpectedRoot = await CopyCurrentPinAsync();
         await WriteCaptureAndUpdateBindingHashAsync(unexpectedRoot, """{"services":{"sqs":"available","unknown-svc":"available"}}""");
@@ -342,9 +342,10 @@ public sealed class CatalogToolTests : IDisposable
             () => CatalogTool.CheckAsync(pinpointOnlyRoot, CancellationToken.None));
         await Assert.That(pinpointOnlyError!.Message).Contains("health drift: 0 unexpected of 0 keys.");
 
-        var validPinpointRoot = await CopyCurrentPinAsync();
-        await WriteCaptureAndUpdateBindingHashAsync(validPinpointRoot, """{"services":{"sqs":"available","pinpoint":"available"}}""");
-        await Assert.That(await CatalogTool.CheckAsync(validPinpointRoot, CancellationToken.None)).IsEqualTo(0);
+        var validRoot = await CopyCurrentPinAsync();
+        await WriteCaptureAndUpdateBindingHashAsync(validRoot,
+            """{"services":{"sqs":"available","pinpoint":"available","Microsoft.Storage":"available","gcp-something":"available","slack-app-emulator":"available"}}""");
+        await Assert.That(await CatalogTool.CheckAsync(validRoot, CancellationToken.None)).IsEqualTo(0);
     }
 
     private static async Task WriteCaptureAndUpdateBindingHashAsync(string root, string captureJson)
