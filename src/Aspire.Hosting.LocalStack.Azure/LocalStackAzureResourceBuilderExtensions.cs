@@ -67,7 +67,7 @@ public static class LocalStackAzureResourceBuilderExtensions
         LocalStackAzureIdentityForwarder.Add(resourceBuilder);
         resourceBuilder.WithHttpHealthCheck("/_localstack/health", endpointName: LocalStackAzureResource.PrimaryEndpointName);
         EmulatorDetails.Show(resourceBuilder, "LocalStack for Azure", resource.PrimaryEndpoint, AzureBridge.HttpClientName, "/_localstack/info");
-        EmulatorInventory.AddCommand(resourceBuilder, "Shows the Azure resources inside the emulator, by service.");
+        AzureCommands.AddTo(resourceBuilder);
         return resourceBuilder;
     }
 

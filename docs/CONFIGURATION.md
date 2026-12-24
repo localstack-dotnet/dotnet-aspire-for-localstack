@@ -808,7 +808,7 @@ The emulator and its rows of SQS, S3 and Lambda have commands. In the dashboard 
 | SQS | `look-at-messages` | Shows up to 20 messages of a queue, also those that an app is working on. Looking does not take them and does not count as a receive. |
 | SQS | `send-message` | Sends a text to a queue. |
 | SQS | `empty-queue` | Deletes all messages of a queue, after a question. Only in the dashboard: called from anywhere else, it refuses. |
-| S3 | `upload` | Stores a file or a text in a bucket. |
+| S3 | `upload` | Stores a file or a text in a bucket. An object that has this name already is replaced. |
 | Lambda | `invoke` | Runs a function that is in the emulator, with a JSON payload. A Lambda project of your AppHost runs in AWS's own test tool, not here. |
 
 The command line and AI agents use the same commands except `empty-queue`, and `list-resources` gives them the names:
@@ -985,11 +985,32 @@ aspire resource floci-azure list-resources
 - **The name of the storage account stands before each name,** as in `storage1a2b3c/orders`. Aspire makes a new account name at each start.
 - **When one account does not answer,** the others still show, and the row says what is missing.
 
-The package only reads. To have no rows, and no question to the emulator every five seconds, set `ShowResources` to `false` as [on AWS](#what-is-inside-the-emulator); the configuration
-is `Aspire:Hosting:Floci:Azure:ShowResources` or `Aspire:Hosting:LocalStack:Azure:ShowResources`. **List resources** stays.
+To have no rows, and no question to the emulator every five seconds, set `ShowResources` to `false` as [on AWS](#what-is-inside-the-emulator); the configuration
+is `Aspire:Hosting:Floci:Azure:ShowResources` or `Aspire:Hosting:LocalStack:Azure:ShowResources`. **List resources** and the commands that create stay; the commands on the rows go with the rows.
 
 Aspire links each Azure deployment to the real Azure portal. The package takes this link away, because the resource is not there. Aspire still writes the address into the log of the
 resource and into the answer of its command `get-azure-resource`. Do not follow it.
+
+### Work with what is inside the Azure emulator
+
+The commands work as [on AWS](#work-with-what-is-inside-the-emulator), with the same rules for the command line, for AI agents and for what goes into a log:
+
+| Row | Command | What it does |
+| --- | --- | --- |
+| The emulator | `create-queue`, `create-container` | Creates a queue or a blob container in a storage account that you choose. Floci accepts names that Azure refuses. |
+| Queue Storage | `look-at-messages` | Shows up to 20 messages of a queue. Looking does not take them. A message that is Base64 shows as text, and its line says so. |
+| Queue Storage | `send-message` | Sends a text to a queue. |
+| Queue Storage | `empty-queue` | Deletes all messages of a queue, after a question. Only in the dashboard: called from anywhere else, it refuses. |
+| Blob Storage | `upload` | Stores a file or a text in a container. A blob that has this name already is replaced. |
+
+```sh
+aspire resource floci-azure-queues send-message --queue storage1a2b3c/orders --message hello
+```
+
+**Encode as Base64** is on when you send a message, because Azure Functions moves a message in another form to the poison queue. Turn it off (`--base64 false`) for an app that reads plain text:
+
+- **Azure Functions:** when `host.json` has `"messageEncoding": "none"` under `extensions` and `queues`. The [`functions` example](../playground/azure/functions/) has it.
+- **An app with the queue client of the Azure SDK for .NET:** unless it sets `MessageEncoding` to `Base64`.
 
 ### Certificates on Floci Azure
 

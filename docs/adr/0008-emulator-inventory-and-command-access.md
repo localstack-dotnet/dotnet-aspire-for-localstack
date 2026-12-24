@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0; the rows, the list, peek, send, upload, invoke, create and purge on AWS are implemented, the rest is pending)
+status: accepted (17.0; the rows, the list, peek, send, upload, invoke, create and purge on AWS, and the same without invoke for Azure Storage are implemented, the rest is pending)
 ---
 
 # Group emulator resources by service and delete only from the dashboard
@@ -14,7 +14,7 @@ Use Aspire commands and its existing agent integration. Offer only operations ve
 | --- | --- | --- |
 | Health, inventory, describe, bounded reads and peek | Yes | Yes |
 | Send, publish, invoke and upload | Yes | Yes |
-| Create a queue or a bucket | Yes | Yes |
+| Create a queue, a bucket or a container | Yes | Yes |
 | Purge, clear and reset | Confirmation required | No |
 | Sensitive diagnostic bundle | Yes | No |
 

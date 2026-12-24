@@ -44,7 +44,11 @@ internal static class AwsCommands
         var queueUrl = await GetQueueUrlAsync(call).ConfigureAwait(false);
         // Not ReceiveMessage: it counts as a receive, and can move a message to the dead-letter queue.
         var request = EmulatorRequest.Get(Identity(call), "sqs", $"/_aws/sqs/messages?QueueUrl={Uri.EscapeDataString(queueUrl)}&ShowInvisible=true&ShowDelayed=true");
-        return await EmulatorCommands.AnswerAsync(call, request, (_, answer) => EmulatorCommands.ShowMessages(call.Name, ((IAwsEmulatorBackend)call.Emulator).ReadMessages(answer))).ConfigureAwait(false);
+        return await EmulatorCommands.AnswerAsync(call, request, (_, answer) =>
+        {
+            var messages = ((IAwsEmulatorBackend)call.Emulator).ReadMessages(answer);
+            return EmulatorCommands.ShowMessages(call.Name, messages.Length, [.. messages.Take(EmulatorCommands.MaxMessages)]);
+        }).ConfigureAwait(false);
     }
 
     private static async Task<ExecuteCommandResult> SendMessageAsync(EmulatorCall call)
@@ -63,7 +67,7 @@ internal static class AwsCommands
         return await EmulatorCommands.AnswerAsync(call, Sqs(call, "SendMessage", body), static (_, answer) =>
         {
             using var sent = JsonDocument.Parse(answer);
-            return EmulatorCommands.Show($"Sent. The id of the message is {sent.RootElement.GetProperty("MessageId").GetString()}.");
+            return EmulatorCommands.ShowSent(sent.RootElement.GetProperty("MessageId").GetString());
         }).ConfigureAwait(false);
     }
 
@@ -93,7 +97,7 @@ internal static class AwsCommands
     }
 
     private static Task<ExecuteCommandResult> UploadAsync(EmulatorCall call, string name, HttpContent content) =>
-        EmulatorCommands.AnswerAsync(call, EmulatorRequest.Put(Identity(call), "s3", $"/{call.Name}/{EmulatorCommands.EscapePath(name)}", content),
+        EmulatorCommands.AnswerAsync(call, EmulatorRequest.Put(Identity(call), "s3", $"/{Uri.EscapeDataString(call.Name)}/{EmulatorCommands.EscapePath(name)}", content),
             (_, _) => EmulatorCommands.Show($"Stored as s3://{call.Name}/{name}"));
 
     private static Task<ExecuteCommandResult> InvokeAsync(EmulatorCall call)
