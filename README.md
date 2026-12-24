@@ -218,6 +218,9 @@ dotnet nuget add source https://nuget.pkg.github.com/localstack-dotnet/index.jso
 
 # Install development packages
 dotnet add package LocalStack.Aspire.Hosting --prerelease --source github-localstack-for-aspire
+
+# The Azure package is a preview and exists only here
+dotnet add package LocalStack.Aspire.Hosting.Azure --prerelease --source github-localstack-for-aspire
 ```
 
 > **Note**: GitHub Packages requires a [Personal Access Token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token) with `read:packages` permission.

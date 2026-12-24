@@ -433,21 +433,11 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: dotnet tools/localstack-tool.cs -- package-version "$GITHUB_REF" "$DEFAULT_BRANCH" "$GITHUB_RUN_NUMBER" "$GITHUB_OUTPUT"
 
-      - name: "Pack NuGet Package"
-        id: package
-        run: |
-          project=src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj
-          package_id=$(dotnet msbuild "$project" -p:Configuration=Release -getProperty:PackageId)
-          echo "id=$package_id" >> "$GITHUB_OUTPUT"
-          echo "📦 Packing $package_id..."
-          dotnet pack "$project" \
-            --configuration Release \
-            --no-build \
-            --output ./artifacts \
-            /p:PackageVersion=${{ steps.version.outputs.version }}
+      - name: "Pack NuGet Packages"
+        run: dotnet tools/localstack-tool.cs -- pack all "${{ steps.version.outputs.version }}" artifacts/packages
 
       - name: "Verify packed consumer compatibility"
-        run: dotnet tools/localstack-tool.cs -- verify-consumer "$GITHUB_WORKSPACE/artifacts" "$GITHUB_WORKSPACE/artifacts/compatibility"
+        run: dotnet tools/localstack-tool.cs -- verify-consumer artifacts/packages artifacts/compatibility
 
       # Added only for the push: a second package source makes restores under central package
       # management fail with NU1507, so the consumer check above must run without it.
@@ -463,7 +453,7 @@ jobs:
       - name: "Push to GitHub Packages"
         run: |
           echo "📦 Publishing to GitHub Packages..."
-          dotnet nuget push ./artifacts/*.nupkg \
+          dotnet nuget push ./artifacts/packages/*.nupkg \
             --source github-packages \
             --api-key ${{ secrets.GITHUB_TOKEN }} \
             --skip-duplicate
@@ -473,16 +463,15 @@ jobs:
         with:
           name: "packages-${{ steps.version.outputs.artifact_suffix }}"
           path: |
-            artifacts/*.nupkg
-            artifacts/*.snupkg
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
           retention-days: 7
 
       - name: "Generate Build Summary"
         run: |
           echo "📦 Generating build summary..."
           echo "## 📦 Package Build Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- **Package**: ${{ steps.package.outputs.id }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Version**: ${{ steps.version.outputs.version }} (NuGet SemVer 2.0.0)" >> $GITHUB_STEP_SUMMARY
+          for package in artifacts/packages/*.nupkg; do echo "- **Package**: $(basename "$package" .nupkg)" >> $GITHUB_STEP_SUMMARY; done
           echo "- **Branch/Ref**: $GITHUB_REF_NAME" >> $GITHUB_STEP_SUMMARY
           echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Published to**: GitHub Packages" >> $GITHUB_STEP_SUMMARY

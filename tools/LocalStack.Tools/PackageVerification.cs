@@ -4,19 +4,26 @@ using System.Xml.Linq;
 
 namespace LocalStack.Tools;
 
-/// <summary>What the archive of one package must contain.</summary>
+/// <summary>A package of this repository, and what its archive must contain.</summary>
+/// <param name="Name">The name of its cloud, which selects it on the command line.</param>
+/// <param name="Project">The project that packs it.</param>
 /// <param name="Library">The assembly that every target framework folder holds.</param>
 /// <param name="Dependencies">The complete set of package IDs that every dependency group declares.</param>
 /// <param name="Tags">Search tags that must be present.</param>
-internal sealed record PackageContract(string Library, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Tags);
+internal sealed record PackageContract(string Name, string Project, string Library, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Tags);
 
 internal static class PackageVerification
 {
     internal static readonly PackageContract Aws = new(
+        "aws", "src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj",
         "Aspire.Hosting.LocalStack.dll", ["Aspire.Hosting", "Aspire.Hosting.AWS"], ["aspire", "localstack", "aws"]);
 
     internal static readonly PackageContract Azure = new(
+        "azure", "src/Aspire.Hosting.LocalStack.Azure/Aspire.Hosting.LocalStack.Azure.csproj",
         "Aspire.Hosting.LocalStack.Azure.dll", ["Aspire.Hosting", "Aspire.Hosting.Azure"], ["aspire", "localstack", "floci", "azure"]);
+
+    /// <summary>Every package that this repository publishes. The checks, the version and the publication read this list.</summary>
+    internal static readonly PackageContract[] All = [Aws, Azure];
 
     private static readonly string[] RequiredAssets = ["README.md", "LICENSE", "localstack-dotnet-square.png"];
 
@@ -113,6 +120,25 @@ internal static class PackageVerification
         }
 
         return (packageId, versionPrefix, aspireVersion, frameworks);
+    }
+
+    /// <summary>Packs one package, or with <c>all</c> every one, for a publication.</summary>
+    internal static async Task<int> PackSelectedAsync(string root, string selection, string version, string output, CancellationToken cancellationToken)
+    {
+        PackageContract[] selected = [.. All.Where(package => selection is "all" || package.Name == selection)];
+        if (selected.Length == 0)
+        {
+            throw new ArgumentException($"Unknown package '{selection}'. Use all, {string.Join(" or ", All.Select(static package => package.Name))}.", nameof(selection));
+        }
+
+        var directory = ToolApp.NewOutput(output);
+        foreach (var project in selected.Select(package => Path.Combine(root, package.Project)))
+        {
+            var (packageId, _, _, _) = await ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
+            await PackAsync(root, project, directory, packageId, version, directory, cancellationToken).ConfigureAwait(false);
+        }
+
+        return 0;
     }
 
     internal static async Task<string> PackAsync(

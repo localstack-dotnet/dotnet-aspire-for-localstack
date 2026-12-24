@@ -3,6 +3,14 @@
 on:
   workflow_dispatch:
     inputs:
+      package:
+        type: choice
+        description: "Package; all publishes both under the same version"
+        required: true
+        options:
+        - aws
+        - azure
+        - all
       package-version:
         description: "Package Version"
         required: true
@@ -64,6 +72,7 @@ jobs:
 
       - name: "Print Package Information"
         run: |
+          echo "📦 Package: ${{ github.event.inputs.package }}"
           echo "🏷️ Version: ${{ github.event.inputs.package-version }}"
           echo "🎯 Target: ${{ github.event.inputs.package-source }}"
           echo "🔗 Repository: ${{ github.repository }}"
@@ -85,26 +94,16 @@ jobs:
           cp .github/nuget.config nuget.config
 
       - name: "Pack NuGet Package"
-        id: package
-        run: |
-          project=src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj
-          package_id=$(dotnet msbuild "$project" -p:Configuration=Release -getProperty:PackageId)
-          slug=${package_id,,}
-          echo "slug=${slug//./-}" >> "$GITHUB_OUTPUT"
-          echo "🔨 Packing $package_id..."
-          dotnet pack "$project" \
-            --configuration Release \
-            --output ./artifacts \
-            /p:PackageVersion=${{ github.event.inputs.package-version }}
+        run: dotnet tools/localstack-tool.cs -- pack "${{ github.event.inputs.package }}" "${{ github.event.inputs.package-version }}" artifacts/packages
 
       - name: "Verify packed consumer compatibility"
-        run: dotnet tools/localstack-tool.cs -- verify-consumer "$GITHUB_WORKSPACE/artifacts" "$GITHUB_WORKSPACE/artifacts/compatibility"
+        run: dotnet tools/localstack-tool.cs -- verify-consumer artifacts/packages artifacts/compatibility
 
       - name: "Publish to GitHub Packages"
         if: ${{ github.event.inputs.package-source == 'github' }}
         run: |
           echo "📦 Publishing to GitHub Packages..."
-          dotnet nuget push ./artifacts/*.nupkg \
+          dotnet nuget push ./artifacts/packages/*.nupkg \
             --source github-packages \
             --api-key ${{ secrets.GITHUB_TOKEN }} \
             --skip-duplicate
@@ -125,7 +124,7 @@ jobs:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           echo "📦 Publishing to NuGet.org..."
-          dotnet nuget push ./artifacts/*.nupkg \
+          dotnet nuget push ./artifacts/packages/*.nupkg \
             --source https://api.nuget.org/v3/index.json \
             --api-key "$NUGET_API_KEY" \
             --skip-duplicate
@@ -133,8 +132,8 @@ jobs:
       - name: "Upload Package Artifacts"
         uses: actions/upload-artifact@v7
         with:
-          name: "packages-${{ steps.package.outputs.slug }}-${{ github.event.inputs.package-version }}"
+          name: "packages-${{ github.event.inputs.package }}-${{ github.event.inputs.package-version }}"
           path: |
-            artifacts/*.nupkg
-            artifacts/*.snupkg
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
           retention-days: 30

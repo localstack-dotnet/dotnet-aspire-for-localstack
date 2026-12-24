@@ -380,11 +380,13 @@ validation, which rejects an API that one target framework has and a later one l
 
 The [archive check](../../tools/LocalStack.Tools/PackageVerification.cs) verifies the packed
 archive: `AllTargetFrameworks` assets, required files, tags and the exact set of dependency IDs, not their versions.
-CI runs it for both packages in `check-export`, which packs into a temporary directory and publishes nothing, and for the AWS package on
-the archive it publishes.
+CI runs it for both packages in `check-export`, which packs into a temporary directory and publishes nothing, and on every archive that it
+publishes.
 
 The [packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) runs the
-archive check, builds the
+archive check on each package in the directory. For the Azure package it then builds
+[an AppHost](../../tests/compatibility/LocalStack.Aspire.Hosting.Azure.Consumer/Program.cs) on every target framework and does not start it; `check-apphosts` starts
+both packages. For the AWS package it builds the
 [17.0 consumer fixture](../../tests/compatibility/LocalStack.Consumer/Program.cs) against the
 packed candidate with the fixture's own SDK and C# version, checks the resolved assemblies
 in `project.assets.json` and the output directory, and runs the consumer against a running
@@ -398,7 +400,8 @@ earlier release. No check sweeps the entire previous-release surface or exercise
 both assets at runtime. Review enforces the extra comparisons needed for broader claims.
 Do not call a package compatible with a runtime or consumer path that was not exercised.
 
-Run it on one locally packed archive with
+Run it on local packages with
+`dotnet tools/localstack-tool.cs -- pack all 17.0.0-local.0 <new-package-directory>` and
 `dotnet tools/localstack-tool.cs -- verify-consumer <package-directory> <new-output-directory>`.
 
 Run `dotnet tools/localstack-tool.cs -- check-export <new-output-directory>` to verify
@@ -456,7 +459,7 @@ needs the passing pair for the same SHA, plus a `verify-consumer` pass on the pa
 archive:
 
 - the CI workflow's continuous deployment;
-- the manual `publish-nuget.yml` workflow.
+- the manual `publish-nuget.yml` workflow, for the package that you choose there, or for both under one version.
 
 The trust decision is the owner's: a manual run names the exact SHA, and master
 receives only what the owner merges. The environment's protection rules are not an
@@ -468,12 +471,14 @@ repository runs its own edited workflow files and can therefore read it. The mod
 assumes that only the owner has write access; giving others write access requires
 moving the token to an environment-only secret first.
 
-Because only the owner has write access, pushes to a canonical `release/**` branch publish a GitHub Packages preview after the same-SHA checks pass, except when only Markdown files or the root `LICENSE` change.
+Because only the owner has write access, pushes to a canonical `release/**` branch publish a preview of both packages to GitHub Packages after the same-SHA checks pass, except when only Markdown files or the root `LICENSE` change.
 To publish a preview manually, run **CI/CD Pipeline** on the release branch
 in the canonical repository. Set `trusted_revision` to the full SHA of the reviewed
 commit at the selected branch tip and enable `publish_packages`. The build, both
 runtime profiles and the packed-consumer check must pass for that revision before CI
-pushes `<VersionPrefix>-preview.N` to GitHub Packages. `VersionPrefix` is the hosting project's evaluated MSBuild value; `N` is the workflow run number. Rerunning
+pushes both packages as `<VersionPrefix>-preview.N` to GitHub Packages. `VersionPrefix` is the evaluated MSBuild value of the projects, and the run stops when they
+differ; `N` is the workflow run number. The list of packages stands in
+[`PackageVerification`](../../tools/LocalStack.Tools/PackageVerification.cs) and nowhere else, except for the choice in the manual workflow. Rerunning
 the same run reuses the version, and the package push skips duplicates. Pull requests do not publish previews.
 
 The environment and its protection rules are repository settings, and the CI token is an

@@ -10,27 +10,66 @@ internal static class ConsumerVerification
 {
     private const string Fixture = "tests/compatibility/LocalStack.Consumer";
     private static readonly string Library = PackageVerification.Aws.Library;
-    private static readonly string[] FixtureFiles = ["LocalStack.Consumer.csproj", "Directory.Packages.props", "Program.cs"];
 
+    /// <summary>Checks every package that lies in the directory, on the files that a publication would push.</summary>
     internal static async Task<int> RunAsync(string root, string packages, string outputPath, CancellationToken cancellationToken)
     {
-        var packageId = await ToolApp.ReadProjectPropertyAsync(Path.Combine(root, ToolApp.HostingProject), "PackageId", cancellationToken).ConfigureAwait(false);
-        var aspireVersion = await ToolApp.ReadProjectPropertyAsync(Path.Combine(root, "Directory.Packages.props"), "AspireVersion", cancellationToken).ConfigureAwait(false);
-        var sqsVersion = await ReadPackageVersionAsync(Path.Combine(root, "Directory.Packages.props"), "AWSSDK.SQS", cancellationToken).ConfigureAwait(false);
-        var targets = (await ToolApp.ReadProjectPropertyAsync(Path.Combine(root, "Directory.Build.props"), "AllTargetFrameworks", cancellationToken).ConfigureAwait(false))
-            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var (archive, version) = await FindPackageAsync(packages, packageId, cancellationToken).ConfigureAwait(false);
-        await PackageVerification.VerifyArchiveAsync(archive, PackageVerification.Aws, packageId, version, targets, cancellationToken).ConfigureAwait(false);
         var output = ToolApp.NewOutput(outputPath);
+        var verified = 0;
+        foreach (var package in PackageVerification.All)
+        {
+            var (packageId, _, aspireVersion, targets) = await PackageVerification.ReadProjectMetadataAsync(Path.Combine(root, package.Project), cancellationToken)
+                .ConfigureAwait(false);
+            if (await FindPackageAsync(packages, packageId, cancellationToken).ConfigureAwait(false) is not var (archive, version))
+            {
+                continue;
+            }
+
+            await PackageVerification.VerifyArchiveAsync(archive, package, packageId, version, targets, cancellationToken).ConfigureAwait(false);
+            var candidate = new Candidate(packageId, version, aspireVersion, targets, archive);
+            await (package == PackageVerification.Aws
+                ? VerifyRunningConsumerAsync(root, candidate, output, cancellationToken)
+                : VerifyBuildingConsumerAsync(root, candidate, output, cancellationToken)).ConfigureAwait(false);
+            verified++;
+        }
+
+        return verified > 0 ? 0 : throw new InvalidDataException($"'{packages}' holds no package of this repository.");
+    }
+
+    /// <summary>
+    /// Builds an AppHost that knows only the packed files, on every target framework and with the newest installed SDK. Nothing else compiles C# against
+    /// a package that has no fixture to run: <c>check-export</c> and <c>check-apphosts</c> use both packages without a C# compiler.
+    /// </summary>
+    private static async Task VerifyBuildingConsumerAsync(string root, Candidate candidate, string output, CancellationToken cancellationToken)
+    {
+        var scratch = Directory.CreateTempSubdirectory("localstack-consumer-");
+        try
+        {
+            var feed = CreateFeed(scratch.FullName, candidate.Archive);
+            foreach (var framework in candidate.TargetFrameworks)
+            {
+                await BuildAsync(Path.Combine(root, $"tests/compatibility/{candidate.PackageId}.Consumer"), scratch.FullName, $"{candidate.PackageId}-{framework}",
+                    output, candidate, framework, feed, [], cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            scratch.Delete(recursive: true);
+        }
+    }
+
+    private static async Task VerifyRunningConsumerAsync(string root, Candidate package, string output, CancellationToken cancellationToken)
+    {
+        var (packageId, version, _, targets, archive) = package;
+        var sqsVersion = await ReadPackageVersionAsync(Path.Combine(root, "Directory.Packages.props"), "AWSSDK.SQS", cancellationToken).ConfigureAwait(false);
         var scratch = Directory.CreateTempSubdirectory("localstack-consumer-");
         try
         {
             var sdkFamily = await ResolveConsumerSdkAsync(root, scratch.FullName, output, cancellationToken).ConfigureAwait(false);
             var framework = ResolveConsumerFramework(targets, sdkFamily);
-            var feed = Path.Combine(scratch.FullName, "feed");
-            Directory.CreateDirectory(feed);
-            File.Copy(archive, Path.Combine(feed, Path.GetFileName(archive)));
-            var candidate = await BuildAsync(root, scratch.FullName, output, version, aspireVersion, sqsVersion, framework, feed, packageId, cancellationToken).ConfigureAwait(false);
+            var feed = CreateFeed(scratch.FullName, archive);
+            var candidate = await BuildAsync(Path.Combine(root, Fixture), scratch.FullName, "candidate", output, package, framework, feed,
+                [$"-p:AwsSdkSqsVersion={sqsVersion}"], cancellationToken).ConfigureAwait(false);
             var candidateDirectory = Path.GetDirectoryName(candidate)!;
             var caller = Path.GetFileName(candidate);
             var cached = Path.Combine(scratch.FullName, "candidate-packages", packageId.ToLowerInvariant(), version.ToLowerInvariant());
@@ -64,7 +103,6 @@ internal static class ConsumerVerification
                     throw new InvalidDataException("The missing-candidate negative control unexpectedly passed.");
                 }
             }
-            return 0;
         }
         finally
         {
@@ -170,7 +208,14 @@ internal static class ConsumerVerification
         }
     }
 
-    private static async Task<(string Path, string Version)> FindPackageAsync(string directory, string packageId, CancellationToken cancellationToken)
+    private static string CreateFeed(string scratch, string archive)
+    {
+        var feed = Directory.CreateDirectory(Path.Combine(scratch, "feed")).FullName;
+        File.Copy(archive, Path.Combine(feed, Path.GetFileName(archive)));
+        return feed;
+    }
+
+    private static async Task<(string Path, string Version)?> FindPackageAsync(string directory, string packageId, CancellationToken cancellationToken)
     {
         var matches = new List<(string Path, string Version)>();
         foreach (var path in Directory.EnumerateFiles(directory, "*.nupkg"))
@@ -184,7 +229,12 @@ internal static class ConsumerVerification
             }
         }
 
-        return matches.Count == 1 ? matches[0] : throw new InvalidDataException($"Exactly one {packageId} candidate archive is required.");
+        return matches.Count switch
+        {
+            0 => null,
+            1 => matches[0],
+            _ => throw new InvalidDataException($"Only one {packageId} candidate archive is allowed."),
+        };
     }
 
     private static async Task<byte[]> ReadEntryAsync(string archive, string name, CancellationToken cancellationToken)
@@ -233,23 +283,22 @@ internal static class ConsumerVerification
             ?? throw new InvalidDataException($"Package '{packageId}' has no version in '{packagesPropsPath}'.");
     }
 
-    private static async Task<string> BuildAsync(string root, string scratch, string output,
-        string version, string aspireVersion, string sqsVersion, string framework, string feed, string candidateId, CancellationToken cancellationToken)
+    private static async Task<string> BuildAsync(string fixture, string scratch, string name, string output, Candidate candidate, string framework, string feed,
+        string[] fixtureProperties, CancellationToken cancellationToken)
     {
-        const string name = "candidate";
-        var directory = Path.Combine(scratch, name);
-        Directory.CreateDirectory(directory);
-        foreach (var file in FixtureFiles)
+        var directory = Directory.CreateDirectory(Path.Combine(scratch, name)).FullName;
+        string[] files = [.. Directory.EnumerateFiles(fixture).Where(static file => Path.GetFileName(file) is not "global.json"), Path.Combine(fixture, "..", "Directory.Packages.props")];
+        foreach (var file in files)
         {
-            File.Copy(Path.Combine(root, Fixture, file), Path.Combine(directory, file));
+            File.Copy(file, Path.Combine(directory, Path.GetFileName(file)));
         }
 
         var packages = Path.Combine(scratch, name + "-packages");
         List<string> properties =
         [
-            $"-p:Configuration={ToolApp.Configuration}", $"-p:TargetFramework={framework}", $"-p:ConsumerPackageVersion={version}",
-            $"-p:AspireAppHostVersion={aspireVersion}", $"-p:AwsSdkSqsVersion={sqsVersion}", $"-p:ConsumerPackageId={candidateId}",
-            "-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false",
+            $"-p:Configuration={ToolApp.Configuration}", $"-p:TargetFramework={framework}", $"-p:ConsumerPackageVersion={candidate.Version}",
+            $"-p:AspireAppHostVersion={candidate.AspireVersion}", $"-p:ConsumerPackageId={candidate.PackageId}",
+            "-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false", .. fixtureProperties,
         ];
 
         var restore = await CreateCandidateRestoreAsync(directory, feed, packages, properties, cancellationToken).ConfigureAwait(false);
@@ -300,4 +349,6 @@ internal static class ConsumerVerification
         return info;
     }
 
+    /// <summary>The packed file under test, and what its consumer has to be built with.</summary>
+    private sealed record Candidate(string PackageId, string Version, string AspireVersion, string[] TargetFrameworks, string Archive);
 }

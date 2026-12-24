@@ -13,9 +13,9 @@ internal static class AppHostVerification
 
     internal static async Task<int> RunAsync(string root, string outputPath, CancellationToken cancellationToken)
     {
-        var project = Path.Combine(root, ToolApp.HostingProject);
+        var project = Path.Combine(root, PackageVerification.Aws.Project);
         var metadata = await PackageVerification.ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
-        var azureProject = Path.Combine(root, ToolApp.AzureHostingProject);
+        var azureProject = Path.Combine(root, PackageVerification.Azure.Project);
         var azure = await PackageVerification.ReadProjectMetadataAsync(azureProject, cancellationToken).ConfigureAwait(false);
         var version = $"{metadata.VersionPrefix}-apphost.0";
         var output = ToolApp.NewOutput(outputPath);

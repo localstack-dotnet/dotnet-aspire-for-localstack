@@ -12,8 +12,6 @@ namespace LocalStack.Tools;
 public static class ToolApp
 {
     internal const string Configuration = "Release";
-    internal const string HostingProject = "src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj";
-    internal const string AzureHostingProject = "src/Aspire.Hosting.LocalStack.Azure/Aspire.Hosting.LocalStack.Azure.csproj";
     internal const string RuntimeProject = "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj";
 
     private static readonly TestSuite[] UnitSuites =
@@ -57,6 +55,7 @@ public static class ToolApp
                 ["check-image-drift"] => await CheckImageDriftAsync(cancellation.Token).ConfigureAwait(false),
                 ["package-version", var gitRef, var defaultBranch, var run, var output] =>
                     await PackageBuildVersion.WriteAsync(root, gitRef, defaultBranch, run, output, cancellation.Token).ConfigureAwait(false),
+                ["pack", var package, var version, var output] => await PackageVerification.PackSelectedAsync(root, package, version, output, cancellation.Token).ConfigureAwait(false),
                 ["run-runtime", var runtime, var output] => await RunRuntimeAsync(root, runtime, output, null, cancellation.Token).ConfigureAwait(false),
                 ["run-runtime", var runtime, var output, var framework] => await RunRuntimeAsync(root, runtime, output, framework, cancellation.Token).ConfigureAwait(false),
                 ["validate-runtime", var current, var legacy] => await ValidatePairAsync(root, current, legacy, null, cancellation.Token).ConfigureAwait(false),
@@ -80,6 +79,7 @@ public static class ToolApp
                       check-apphosts <output>
                       check-image-drift
                       package-version <git-ref> <default-branch> <run-number> <output-file>
+                      pack <all|aws|azure> <version> <output>
                       run-runtime <current|legacy> <output-root> [<framework>]
                       validate-runtime <current-dir> <legacy-dir> [<framework>]
                       run-unit <results-root>

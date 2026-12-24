@@ -12,8 +12,13 @@ internal static class PackageBuildVersion
             throw new ArgumentException("A positive workflow run number is required.", nameof(runNumber));
         }
 
-        var project = Path.Combine(root, ToolApp.HostingProject);
-        var prefix = await ToolApp.ReadProjectPropertyAsync(project, "VersionPrefix", cancellationToken).ConfigureAwait(false);
+        var prefixes = await Task.WhenAll(PackageVerification.All.Select(package =>
+            ToolApp.ReadProjectPropertyAsync(Path.Combine(root, package.Project), "VersionPrefix", cancellationToken))).ConfigureAwait(false);
+        if (prefixes.Distinct(StringComparer.Ordinal).ToArray() is not [var prefix])
+        {
+            throw new InvalidDataException($"The packages get one version, but their projects have different values of VersionPrefix: {string.Join(", ", prefixes)}.");
+        }
+
         var channel = GetChannel(gitRef, defaultBranch);
         await File.AppendAllLinesAsync(output, [$"version={prefix}-{channel}.{runNumber}", $"artifact_suffix={channel}-{runNumber}"],
             cancellationToken).ConfigureAwait(false);
