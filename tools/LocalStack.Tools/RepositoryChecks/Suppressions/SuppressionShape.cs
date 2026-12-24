@@ -13,8 +13,6 @@ namespace LocalStack.Tools.RepositoryChecks.Suppressions;
 internal static class SuppressionShape
 {
     private const string Root = "/repository/";
-    private const string DiagnosticPrefix = "dotnet_diagnostic.";
-    private const string SeveritySuffix = ".severity";
     private static readonly char[] Wildcards = ['*', '?', '[', '{'];
 
     internal static IEnumerable<Suppression> Find(IReadOnlyList<RepositoryFile> files, IReadOnlyList<Suppression> suppressions)
@@ -23,7 +21,7 @@ internal static class SuppressionShape
         return
         [
             .. configs.SelectMany(DuplicateSections),
-            .. configs.Where(static config => !config.IsGlobal).SelectMany(config => UnmatchedSections(config, files)),
+            .. configs.SelectMany(config => UnmatchedSections(config, files)),
             .. SecondChannels(files, suppressions, configs),
         ];
     }
@@ -36,7 +34,7 @@ internal static class SuppressionShape
     private static IEnumerable<Suppression> UnmatchedSections(AnalyzerConfigFile config, IReadOnlyList<RepositoryFile> files)
     {
         var probes = config.Sections.Where(static section => section.Glob.Contains('/', StringComparison.Ordinal) || section.Glob.IndexOfAny(Wildcards) < 0)
-            .SelectMany(static section => GlobAlternatives.Expand(section.Glob).Select(alternative => (section.Glob, section.Line, Alternative: alternative)))
+            .SelectMany(static section => Alternatives(section.Glob).Select(alternative => (section.Glob, section.Line, Alternative: alternative)))
             .ToArray();
         var text = new StringBuilder();
         for (var index = 0; index < probes.Length; index++)
@@ -52,26 +50,28 @@ internal static class SuppressionShape
             .Select(probe => new Suppression(SuppressionChannels.UnmatchedSection, config.File.Path, probe.Line, probe.Glob, probe.Alternative, "no file"));
     }
 
+    /// <summary>One glob for each alternative of a brace group. A nested group ends as a glob that matches nothing, so it is reported.</summary>
+    private static IEnumerable<string> Alternatives(string glob) =>
+        glob.Split('{', 2) is [var before, var rest] && rest.Split('}', 2) is [var group, var after]
+            ? group.Split(',').SelectMany(alternative => Alternatives(before + alternative + after))
+            : [glob];
+
     private static IEnumerable<Suppression> SecondChannels(IReadOnlyList<RepositoryFile> files, IReadOnlyList<Suppression> suppressions, AnalyzerConfigFile[] configs)
     {
         var includes = files.Where(static file => file.Path.EndsWith(".csproj", StringComparison.Ordinal) || Path.GetFileName(file.Path).StartsWith("Directory.Build.", StringComparison.Ordinal))
             .ToDictionary(static file => file.Path, LinkedFiles, StringComparer.Ordinal);
-        var editorConfigs = AnalyzerConfigSet.Create(configs.Where(static config => !config.IsGlobal)
-            .Select(static config => AnalyzerConfig.Parse(config.File.Text, Root + config.File.Path)).ToList());
+        var editorConfigs = AnalyzerConfigSet.Create(configs.Select(static config => AnalyzerConfig.Parse(config.File.Text, Root + config.File.Path)).ToList());
         foreach (var path in files.Where(static file => file.IsCSharp).Select(static file => file.Path))
         {
             var severities = editorConfigs.GetOptionsForSourcePath(Root + path).TreeOptions;
             var reaching = suppressions.Where(suppression => Reaches(suppression, path, includes))
-                .GroupBy(static suppression => Rule(suppression), StringComparer.Ordinal);
+                .GroupBy(static suppression => suppression.Rule, StringComparer.Ordinal);
             foreach (var rule in reaching)
             {
                 var channels = rule.Select(static suppression => suppression.Channel).ToHashSet(StringComparer.Ordinal);
-                if (severities.TryGetValue(rule.Key, out var severity))
+                if (severities.TryGetValue(rule.Key, out var severity) && severity is ReportDiagnostic.Suppress or ReportDiagnostic.Hidden or ReportDiagnostic.Info)
                 {
-                    // The file-level severity wins over a global config, so it either adds a channel or cancels that one.
-                    _ = severity is ReportDiagnostic.Suppress or ReportDiagnostic.Hidden or ReportDiagnostic.Info
-                        ? channels.Add(SuppressionChannels.EditorConfig)
-                        : channels.Remove(SuppressionChannels.GlobalConfig);
+                    channels.Add(SuppressionChannels.EditorConfig);
                 }
 
                 if (channels.Count > 1)
@@ -89,18 +89,12 @@ internal static class SuppressionShape
         _ when suppression.Rule == "*" => false,
         SuppressionChannels.Pragma or SuppressionChannels.SuppressMessage or SuppressionChannels.SlopwatchSuppress or SuppressionChannels.SlopwatchIgnore => suppression.File == path,
         SuppressionChannels.SlopwatchBaseline => suppression.Scope == path,
-        SuppressionChannels.GlobalConfig => suppression.Rule.StartsWith(DiagnosticPrefix, StringComparison.OrdinalIgnoreCase),
         SuppressionChannels.WarningList when suppression.File.EndsWith(".cs", StringComparison.Ordinal) => suppression.File == path,
         SuppressionChannels.WarningList when includes.TryGetValue(suppression.File, out var linked) =>
             path.StartsWith(Folder(suppression.File), StringComparison.Ordinal) || Array.Exists(linked, prefix => path.StartsWith(prefix, StringComparison.Ordinal)),
         SuppressionChannels.WarningList => true,
         _ => false,
     };
-
-    private static string Rule(Suppression suppression) =>
-        suppression.Channel == SuppressionChannels.GlobalConfig && suppression.Rule.EndsWith(SeveritySuffix, StringComparison.OrdinalIgnoreCase)
-            ? SuppressionLedgerCheck.NormalizeRule(suppression.Rule[DiagnosticPrefix.Length..^SeveritySuffix.Length])
-            : suppression.Rule;
 
     /// <summary>The files an MSBuild file compiles from another folder, up to the first wildcard of each.</summary>
     private static string[] LinkedFiles(RepositoryFile file) =>

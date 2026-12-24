@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace LocalStack.Tools.RepositoryChecks.Suppressions;
 
 /// <summary>
-/// An <c>.editorconfig</c> or global config, read the way Roslyn reads it. Every entry that can lower a diagnostic is a
+/// An <c>.editorconfig</c>, read the way Roslyn reads it. Every entry that can lower a diagnostic is a
 /// suppression: a severity of none, silent, refactoring or suggestion, a code-style option with such a suffix,
 /// generated code, Roslynator switched off, and every rule option, because a looser threshold lowers a rule too. A line
 /// that is no section, entry or comment is refused.
@@ -19,11 +19,9 @@ internal sealed partial class AnalyzerConfigFile
     /// <summary>The section globs as written, with their 1-based lines.</summary>
     internal List<(string Glob, int Line)> Sections { get; } = [];
 
-    internal bool IsGlobal { get; private set; }
-
     private List<(string Section, string Key, string Value, int Line)> Entries { get; } = [];
 
-    internal static bool Is(RepositoryFile file) => Path.GetExtension(file.Path) is ".editorconfig" or ".globalconfig";
+    internal static bool Is(RepositoryFile file) => Path.GetExtension(file.Path) is ".editorconfig";
 
     internal static AnalyzerConfigFile Parse(RepositoryFile file)
     {
@@ -51,14 +49,14 @@ internal sealed partial class AnalyzerConfigFile
             }
         }
 
-        config.IsGlobal = file.Path.EndsWith(".globalconfig", StringComparison.Ordinal)
-            || config.Entries.Exists(static entry => entry.Section.Length == 0 && Same(entry.Key, "is_global"));
-        return config;
+        return config.Entries.Find(static entry => Same(entry.Key, "is_global")) is { Line: > 0 } global
+            ? throw new InvalidDataException($"{file.Path}:{global.Line}: Suppression ledger: this makes the file a global config, which the ledger does not read. Remove it.")
+            : config;
     }
 
     internal IEnumerable<Suppression> Suppressions() =>
         Entries.Where(static entry => Lowers(entry.Key, entry.Value)).Select(entry => new Suppression(
-            IsGlobal ? SuppressionChannels.GlobalConfig : SuppressionChannels.EditorConfig, File.Path, entry.Line, entry.Section, entry.Key, entry.Value));
+            SuppressionChannels.EditorConfig, File.Path, entry.Line, entry.Section, entry.Key, entry.Value));
 
     private static bool Lowers(string key, string value) =>
         key.EndsWith(".severity", StringComparison.OrdinalIgnoreCase)

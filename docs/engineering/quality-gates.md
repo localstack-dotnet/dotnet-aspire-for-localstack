@@ -483,11 +483,12 @@ organization secret; the owner maintains both.
 ## Watch for newer LocalStack releases
 
 The [weekly image drift workflow](../../.github/workflows/image-drift.yml) reads Docker
-Hub's public tag list and reports a warning if a newer date-based release exists.
+Hub's public tag list and fails when a newer date-based release exists. GitHub runs it from
+the default branch only.
 It requires HTTP 200 on every page and ignores aliases, prereleases and architecture
 suffixes. The workflow has read-only repository permissions and does not change the
 pin or qualify the new image.
-Run the same advisory check locally with:
+Run the same check locally with:
 
 ```sh
 dotnet tools/localstack-tool.cs -- check-image-drift

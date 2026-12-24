@@ -29,12 +29,6 @@ internal static partial class CatalogValidator
     private static readonly FrozenSet<string> AllowedLockFileKeys =
         FrozenSet.ToFrozenSet(["ledger.json"], StringComparer.Ordinal);
 
-    private static readonly FrozenSet<string> AllowedOverrideRootProperties =
-        FrozenSet.ToFrozenSet(["entries"], StringComparer.Ordinal);
-
-    private static readonly FrozenSet<string> AllowedOverrideEntryProperties =
-        FrozenSet.ToFrozenSet(["serviceId", "reason", "summary"], StringComparer.Ordinal);
-
     private static readonly FrozenSet<string> AllowedCurrentBindingProperties =
         FrozenSet.ToFrozenSet(
             ["imageRegistry", "imageName", "imageTag", "coverageRevision", "captureFile", "captureSha256", "capturedAt"],
@@ -58,8 +52,7 @@ internal static partial class CatalogValidator
         byte[] sourcesLockBytes,
         byte[] flociSnapshotBytes,
         byte[] currentBindingBytes,
-        byte[] currentCaptureBytes,
-        byte[]? overridesBytes)
+        byte[] currentCaptureBytes)
     {
         var catalogLock = ParseLock(lockBytes);
         var actualLedgerHash = ComputeSha256Hex(ledgerBytes);
@@ -100,11 +93,7 @@ internal static partial class CatalogValidator
         var currentBinding = ParseLocalStackCurrentBinding(currentBindingBytes);
         ValidateLocalStackCurrentBinding(currentBinding, currentCaptureBytes, ledger, sourcesLock);
 
-        var overrides = overridesBytes is null
-            ? new CatalogOverrides([])
-            : ParseAndValidateOverrides(overridesBytes, ledger);
-
-        return new VerifiedCatalogInputs(catalogLock, ledger, sourcesLock, flociSnapshot, currentBinding, overrides);
+        return new VerifiedCatalogInputs(catalogLock, ledger, sourcesLock, flociSnapshot, currentBinding);
     }
 
     internal static void ValidateIdentityContinuity(LedgerDocument previous, LedgerDocument candidate)
@@ -142,41 +131,11 @@ internal static partial class CatalogValidator
         }
     }
 
-    internal static void ValidateCheckedInEnumContinuity(string checkedInEnumSource, LedgerDocument ledger)
-    {
-        var ledgerByOrdinal = ledger.Services.ToDictionary(static s => s.Ordinal);
-        var ledgerByName = ledger.Services.ToDictionary(static s => s.EnumName, StringComparer.Ordinal);
-        foreach (var groups in EnumMemberRegex().Matches(checkedInEnumSource).Select(static match => match.Groups))
-        {
-            var name = groups["name"].Value;
-            var ordinal = int.Parse(groups["ordinal"].Value, CultureInfo.InvariantCulture);
-            if (!ledgerByOrdinal.TryGetValue(ordinal, out var byOrdinal))
-            {
-                throw new InvalidDataException(
-                    $"Catalog identity continuity violation: checked-in enum member '{name} = {ordinal}' is missing from ledger.json.");
-            }
-
-            if (!string.Equals(byOrdinal.EnumName, name, StringComparison.Ordinal))
-            {
-                throw new InvalidDataException(
-                    $"Catalog identity continuity violation: checked-in enum member '{name} = {ordinal}' was renamed to '{byOrdinal.EnumName}' in ledger.json.");
-            }
-
-            if (!ledgerByName.TryGetValue(name, out var byName) || byName.Ordinal != ordinal)
-            {
-                throw new InvalidDataException(
-                    $"Catalog identity continuity violation: checked-in enum member '{name}' changed ordinal from {ordinal} to {byName?.Ordinal}.");
-            }
-        }
-    }
-
     internal static bool IsStableReleaseTag(string tag) => ReleaseTagRegex().IsMatch(tag);
 
     internal static bool IsValidCommitSha(string sha) => CommitShaRegex().IsMatch(sha);
 
     internal static bool IsValidSha256(string hash) => Sha256Regex().IsMatch(hash);
-
-    internal static string DefaultEnumSummary(string serviceId) => $"AWS service '{serviceId}'.";
 
     internal static LedgerDocument ParseLedger(byte[] ledgerBytes)
     {
@@ -628,50 +587,6 @@ internal static partial class CatalogValidator
         }
     }
 
-    private static CatalogOverrides ParseAndValidateOverrides(byte[] overridesBytes, LedgerDocument ledger)
-    {
-        using var document = ParseJson(overridesBytes, "catalog/overrides.json");
-        var root = RequireObject(document.RootElement, "catalog/overrides.json");
-        RejectUnexpectedProperties(root, AllowedOverrideRootProperties, "catalog/overrides.json");
-
-        var entriesElement = RequireArrayProperty(root, "entries", "catalog/overrides.json");
-        var servicesById = ledger.Services.ToDictionary(static s => s.ServiceId, StringComparer.Ordinal);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var entries = ImmutableArray.CreateBuilder<CatalogOverrideEntry>();
-        var index = 0;
-        foreach (var entryElement in entriesElement.EnumerateArray())
-        {
-            var context = $"catalog/overrides.json.entries[{index}]";
-            var obj = RequireObject(entryElement, context);
-            RejectUnexpectedProperties(obj, AllowedOverrideEntryProperties, context);
-
-            var serviceId = RequireString(obj, "serviceId", context);
-            var reason = RequireString(obj, "reason", context);
-            var summary = TryGetOptionalString(obj, "summary", context);
-
-            if (!seen.Add(serviceId))
-            {
-                throw new InvalidDataException($"Duplicate override for serviceId '{serviceId}'.");
-            }
-
-            if (!servicesById.ContainsKey(serviceId))
-            {
-                throw new InvalidDataException($"Stale override: serviceId '{serviceId}' does not exist in ledger.json.");
-            }
-
-            if (string.IsNullOrWhiteSpace(summary) || string.Equals(summary, DefaultEnumSummary(serviceId), StringComparison.Ordinal))
-            {
-                throw new InvalidDataException(
-                    $"Stale override: entry for serviceId '{serviceId}' has no effective presentation change.");
-            }
-
-            entries.Add(new CatalogOverrideEntry(serviceId, reason, summary));
-            index++;
-        }
-
-        return new CatalogOverrides(entries.ToImmutable());
-    }
-
     private static JsonDocument ParseJson(byte[] bytes, string sourceName)
     {
         try
@@ -753,9 +668,6 @@ internal static partial class CatalogValidator
 
     [GeneratedRegex(@"\A[A-Z][A-Za-z0-9]*\z", RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex EnumIdentifierRegex();
-
-    [GeneratedRegex(@"^\s*(?<name>[A-Z][A-Za-z0-9]*)\s*=\s*(?<ordinal>[0-9]+)\s*,?\s*$", RegexOptions.Multiline | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
-    private static partial Regex EnumMemberRegex();
 
     [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z", RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex CaptureDateRegex();

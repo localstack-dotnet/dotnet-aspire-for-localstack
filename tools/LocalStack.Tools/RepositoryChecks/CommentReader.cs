@@ -20,7 +20,7 @@ namespace LocalStack.Tools.RepositoryChecks;
 internal static class CommentReader
 {
     private static readonly string[] XmlExtensions = [".csproj", ".props", ".targets", ".slnx", ".config", ".xml"];
-    private static readonly string[] AnalyzerConfigExtensions = [".editorconfig", ".globalconfig"];
+    private static readonly string[] AnalyzerConfigExtensions = [".editorconfig"];
     private static readonly string[] HashExtensions = [".yml", ".yaml", ".gitattributes", ".gitignore", ".ps1", ".sh", "BannedSymbols.txt"];
     private static readonly string[] ScriptExtensions = [".js", ".mjs", ".ts"];
 

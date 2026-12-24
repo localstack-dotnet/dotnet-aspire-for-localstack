@@ -49,13 +49,11 @@ internal static partial class DockerHubReleaseDrift
             ?? throw new InvalidDataException("Docker Hub returned no date-based LocalStack releases.");
         if (ParseRelease(latest) > pinned)
         {
-            await output.WriteLineAsync($"::warning::LocalStack {latest} is newer than the pinned release {current.Tag}.".AsMemory(), cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await output.WriteLineAsync($"Pinned LocalStack release {current.Tag}. Newest Docker Hub release: {latest}.".AsMemory(), cancellationToken).ConfigureAwait(false);
+            await output.WriteLineAsync($"::error::LocalStack {latest} is newer than the pinned release {current.Tag}.".AsMemory(), cancellationToken).ConfigureAwait(false);
+            return 1;
         }
 
+        await output.WriteLineAsync($"Pinned LocalStack release {current.Tag}. Newest Docker Hub release: {latest}.".AsMemory(), cancellationToken).ConfigureAwait(false);
         return 0;
     }
 

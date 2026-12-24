@@ -30,12 +30,12 @@ internal static class ConsumerVerification
             var feed = Path.Combine(scratch.FullName, "feed");
             Directory.CreateDirectory(feed);
             File.Copy(archive, Path.Combine(feed, Path.GetFileName(archive)));
-            var (candidate, language) = await BuildAsync(root, scratch.FullName, output, version, aspireVersion, sqsVersion, framework, feed, packageId, cancellationToken).ConfigureAwait(false);
+            var candidate = await BuildAsync(root, scratch.FullName, output, version, aspireVersion, sqsVersion, framework, feed, packageId, cancellationToken).ConfigureAwait(false);
             var candidateDirectory = Path.GetDirectoryName(candidate)!;
             var caller = Path.GetFileName(candidate);
             var cached = Path.Combine(scratch.FullName, "candidate-packages", packageId.ToLowerInvariant(), version.ToLowerInvariant());
             var checksum = Path.Combine(cached, $"{packageId.ToLowerInvariant()}.{version.ToLowerInvariant()}.nupkg.sha512");
-            var saved = await VerifyHashControlsAsync(archive, checksum, cancellationToken).ConfigureAwait(false);
+            await VerifyHashControlsAsync(archive, checksum, cancellationToken).ConfigureAwait(false);
             var bytes = await ReadEntryAsync(archive, $"lib/{framework}/{Library}", cancellationToken).ConfigureAwait(false);
             var expected = Convert.ToHexString(SHA256.HashData(bytes));
             var assetsPath = Path.Combine(scratch.FullName, "candidate", "obj", "project.assets.json");
@@ -64,25 +64,6 @@ internal static class ConsumerVerification
                     throw new InvalidDataException("The missing-candidate negative control unexpectedly passed.");
                 }
             }
-
-            var evidence = new JsonObject
-            {
-                ["candidate_package"] = version,
-                ["sdk_family"] = sdkFamily,
-                ["target_framework"] = framework,
-                ["language"] = "C#" + language,
-                ["package_sha512_verified"] = true,
-                ["archive_verified"] = true,
-                ["archive_frameworks"] = new JsonArray([.. targets.Select(target => JsonValue.Create(target))]),
-                ["resolved_assemblies_verified"] = true,
-                ["source_consumer"] = "passed",
-                ["sdk_roundtrip"] = "passed",
-                ["candidate_package_sha512"] = saved.Trim(),
-                ["loaded_library_sha256"] = expected,
-                ["package_hash_negative"] = true,
-                ["missing_candidate_negative"] = true,
-            };
-            await File.WriteAllTextAsync(Path.Combine(output, "result.json"), evidence.ToJsonString(), cancellationToken).ConfigureAwait(false);
             return 0;
         }
         finally
@@ -165,7 +146,7 @@ internal static class ConsumerVerification
         }
     }
 
-    private static async Task<string> VerifyHashControlsAsync(string archive, string checksum, CancellationToken cancellationToken)
+    private static async Task VerifyHashControlsAsync(string archive, string checksum, CancellationToken cancellationToken)
     {
         await VerifyPackageHashAsync(archive, checksum, cancellationToken).ConfigureAwait(false);
         var saved = await File.ReadAllTextAsync(checksum, cancellationToken).ConfigureAwait(false);
@@ -178,7 +159,7 @@ internal static class ConsumerVerification
             }
             catch (InvalidDataException)
             {
-                return saved;
+                return;
             }
 
             throw new InvalidDataException("The package-checksum negative control unexpectedly passed.");
@@ -252,7 +233,7 @@ internal static class ConsumerVerification
             ?? throw new InvalidDataException($"Package '{packageId}' has no version in '{packagesPropsPath}'.");
     }
 
-    private static async Task<(string TargetPath, string LanguageVersion)> BuildAsync(string root, string scratch, string output,
+    private static async Task<string> BuildAsync(string root, string scratch, string output,
         string version, string aspireVersion, string sqsVersion, string framework, string feed, string candidateId, CancellationToken cancellationToken)
     {
         const string name = "candidate";
@@ -274,17 +255,11 @@ internal static class ConsumerVerification
         var restore = await CreateCandidateRestoreAsync(directory, feed, packages, properties, cancellationToken).ConfigureAwait(false);
         await ExecuteAsync(restore, "restore").ConfigureAwait(false);
         await ExecuteAsync(CreateBuildProcess(["build", "--no-restore", .. properties]), "build").ConfigureAwait(false);
-        var evaluation = await ExecuteAsync(CreateBuildProcess(["msbuild", "-nologo", "-verbosity:quiet", "-getProperty:TargetPath,LangVersion", .. properties]),
-            "output-path").ConfigureAwait(false);
-        var evaluated = JsonNode.Parse(evaluation)?["Properties"];
-        var target = evaluated?["TargetPath"]?.GetValue<string>();
-        var language = evaluated?["LangVersion"]?.GetValue<string>();
-        if (target is null || !Path.IsPathFullyQualified(target) || !File.Exists(target) || string.IsNullOrWhiteSpace(language))
-        {
-            throw new InvalidDataException($"Consumer {name} did not produce its evaluated target assembly or language version.");
-        }
-
-        return (target, language);
+        var target = (await ExecuteAsync(CreateBuildProcess(["msbuild", "-nologo", "-verbosity:quiet", "-getProperty:TargetPath", .. properties]),
+            "output-path").ConfigureAwait(false)).Trim();
+        return Path.IsPathFullyQualified(target) && File.Exists(target)
+            ? target
+            : throw new InvalidDataException($"Consumer {name} did not produce its evaluated target assembly.");
 
         ProcessStartInfo CreateBuildProcess(IEnumerable<string> arguments)
         {

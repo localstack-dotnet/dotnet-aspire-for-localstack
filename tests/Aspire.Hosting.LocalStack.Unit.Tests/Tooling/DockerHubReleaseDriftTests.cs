@@ -22,13 +22,13 @@ public sealed class DockerHubReleaseDriftTests
     }
 
     [Test]
-    public async Task Includes_Releases_From_A_Successful_Second_Page()
+    public async Task A_Newer_Release_On_The_Second_Page_Fails_The_Check()
     {
         using var handler = new TagPageHandler([HttpStatusCode.OK, HttpStatusCode.OK]);
         using var client = new HttpClient(handler);
         using var output = new StringWriter();
 
-        await Assert.That(await DockerHubReleaseDrift.CheckAsync(client, output, CancellationToken.None)).IsEqualTo(0);
+        await Assert.That(await DockerHubReleaseDrift.CheckAsync(client, output, CancellationToken.None)).IsEqualTo(1);
         await Assert.That(handler.RequestedQueries).IsEquivalentTo(["?page_size=100&page=1", "?page_size=100&page=2"]);
         await Assert.That(output.ToString()).Contains($"LocalStack {TagPageHandler.NewerTag} is newer");
     }
