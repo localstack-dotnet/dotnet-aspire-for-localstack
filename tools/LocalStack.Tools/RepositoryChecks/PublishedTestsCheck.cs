@@ -145,12 +145,12 @@ internal static partial class PublishedTestsCheck
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', text))))[..8];
     }
 
-    [GeneratedRegex(@"\b[A-Za-z]\w*\.[A-Za-z]\w*", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"\b[A-Za-z]\w*\.[A-Za-z]\w*", RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex MethodName();
 
-    [GeneratedRegex(@"^# Tag: (?<tag>v?[0-9]+\.[0-9]+\.[0-9]+)$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^# Tag: (?<tag>v?[0-9]+\.[0-9]+\.[0-9]+)$", RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex TagLine();
 
-    [GeneratedRegex(@"^v?[0-9]+\.[0-9]+\.[0-9]+$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^v?[0-9]+\.[0-9]+\.[0-9]+$", RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex StableTag();
 }

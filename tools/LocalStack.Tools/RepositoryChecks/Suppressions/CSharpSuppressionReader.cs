@@ -115,9 +115,9 @@ internal static partial class CSharpSuppressionReader
             .SelectMany(directive => MSBuildSuppressionReader.Property(
                 file, directive.Line, directive.Match.Groups["name"].Value, directive.Match.Groups["value"].Value, string.Empty));
 
-    [GeneratedRegex(@"\bslopwatch-ignore(?:-start)?\s*:\s*(?<rule>SW[0-9]{3})\b", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"\bslopwatch-ignore(?:-start)?\s*:\s*(?<rule>SW[0-9]{3})\b", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex SlopwatchIgnore();
 
-    [GeneratedRegex(@"^#:property\s+(?<name>[A-Za-z]+)\s*=(?<value>.*)$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^#:property\s+(?<name>[A-Za-z]+)\s*=(?<value>.*)$", RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex PropertyDirective();
 }
