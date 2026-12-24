@@ -19,7 +19,7 @@ internal static class AzureInventory
     [
         new(new("blobs", "Blob Storage", "container", "Archive", IsRegional: false), "blob", "?comp=list", static answer => ReadXml(answer, "Container")),
         new(new("queues", "Queue Storage", "queue", "MailInbox", IsRegional: false), "queue", "?comp=list", static answer => ReadXml(answer, "Queue")),
-        new(new("tables", "Table Storage", "table", "Table", IsRegional: false), "table", "Tables", ReadTables),
+        new(new("tables", "Table Storage", "table", "Table", IsRegional: false), "table", "Tables", ReadTables, Accept: "application/json;odata=nometadata"),
     ];
 
     internal static ImmutableArray<EmulatorService> Services { get; } = [.. Listings.Select(static listing => listing.Service), Resources];
@@ -49,7 +49,7 @@ internal static class AzureInventory
                 {
                     var advertised = Text(await endpoints.ConfigureAwait(false), listing.Endpoint);
                     var address = emulator.TranslateAdvertisedStorageEndpoint(advertised, account).AbsoluteUri.TrimEnd('/');
-                    var answer = await GetAsync(client, new Uri($"{address}/{listing.Query}"), await storageToken!.ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+                    var answer = await GetAsync(client, new Uri($"{address}/{listing.Query}"), await storageToken!.ConfigureAwait(false), cancellationToken, listing.Accept).ConfigureAwait(false);
                     items.AddRange(listing.Read(answer).Select(name => new InventoryItem(listing.Service.Kind, $"{account}/{name}", $"{address}/{name}")));
                 }
                 catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
@@ -72,11 +72,15 @@ internal static class AzureInventory
         }
     }
 
-    private static async Task<string> GetAsync(HttpClient client, Uri address, string token, CancellationToken cancellationToken)
+    private static async Task<string> GetAsync(HttpClient client, Uri address, string token, CancellationToken cancellationToken, string? accept = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Headers.Accept.ParseAdd("application/json;odata=nometadata, application/xml");
+        if (accept is not null)
+        {
+            request.Headers.Accept.ParseAdd(accept);
+        }
+
         request.Headers.Add("x-ms-version", AdoptedStorageChildHealthCheck.StorageApiVersion);
         using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
@@ -93,5 +97,6 @@ internal static class AzureInventory
     /// <param name="Endpoint">The name of the service in the addresses of an account.</param>
     /// <param name="Query">Asks for the list, behind the address of the service.</param>
     /// <param name="Read">Reads the names.</param>
-    private sealed record Listing(EmulatorService Service, string Endpoint, string Query, Func<string, IEnumerable<string>> Read);
+    /// <param name="Accept">The form of the answer, where the service has more than one. LocalStack refuses a list of forms.</param>
+    private sealed record Listing(EmulatorService Service, string Endpoint, string Query, Func<string, IEnumerable<string>> Read, string? Accept = null);
 }
