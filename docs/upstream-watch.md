@@ -1,6 +1,6 @@
 # Upstream Watch
 
-Date: 2026-12-23
+Date: 2026-12-25
 
 What is broken in code that is not ours, what we do about it meanwhile, and how you find out that it is fixed. A workaround here is not a design: each one has a way out.
 
@@ -41,6 +41,7 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | LocalStack.Client | [Same values in both families](#live-localstackclient-identical-value-contract) | `ClientStyleStandardSettingsTests` (i) |
 | LocalStack image | [Lost S3 files](#live-localstack-does-not-return-s3-object-bytes-after-a-graceful-container-replacement) | none; try it as the entry says |
 | Floci AWS image | [One address](#live-floci-advertises-one-base-url) | `FlociEndpointContractTests` (i) |
+| Floci Azure image | [Key Vault does not work](#live-key-vault-does-not-work-on-floci-azure) | none; try it as the entry says |
 | Floci Azure image | [No revocation list](#live-floci-azure-per-run-certificates-publish-no-crl-or-ocsp-endpoints) | none; look at the certificate as the entry says |
 | The LocalStack Azure image or `Azure.Core` | [Sign-in needs a forwarder](#live-localstack-azure-gives-out-no-managed-identity-token-under-its-own-name) | `LocalStackAzureSignInTests` (i), `LocalStackAzureDiagnosticProbeTests` (i), by hand, needs a token |
 | Slopwatch | [Settings are ignored](#live-slopwatch-config-does-not-set-the-failure-threshold-or-scan-exclusions) | `check-source` |
@@ -221,6 +222,20 @@ name of the deployment.
 because it expects the 404 there. Then point the app at the emulator itself, delete that part of the script, and run `LocalStackAzureSignInTests`. The host entries can go when the image gives out a storage address that
 another container can use.
 
+## Live: Key Vault does not work on Floci Azure
+
+**What is broken.** `floci/floci-az:0.20.0` has two gaps. It cannot deploy a secret of a vault through ARM ([floci-az#1067](https://github.com/floci-io/floci-az/issues/1067)). And it always says that it is
+`vault.azure.net`, so the Key Vault client for .NET refuses every local address ([floci-az#1068](https://github.com/floci-io/floci-az/issues/1068)).
+
+**What a user sees.** The deployment of a vault stops with a message: Floci refuses the declared secret, and the package refuses the address of the vault. The [guide](CONFIGURATION.md#azure-emulators-preview) says that Key Vault
+does not work there.
+
+**What we do.** The package has no rule for the address of a vault on Floci, because the client would refuse it. Key Vault works on LocalStack Azure.
+
+**When it can go.** Both reports are closed with a release of Floci Azure. Then give the vault its line in
+[`AzureEndpointTranslator`](../src/Aspire.Hosting.LocalStack.Azure/Bridge/AzureEndpointTranslator.cs), run the app of
+[`LocalStackAzureSignInTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureSignInTests.cs), which reads a declared secret, on Floci, and change the guide.
+
 ## Live: Floci Azure per-run certificates publish no CRL or OCSP endpoints
 
 **What is broken.** The certificates of `floci/floci-az:0.20.0` do not say where to ask whether they were revoked. A .NET client that asks anyway gets `RevocationStatusUnknown` and refuses the connection.
@@ -367,7 +382,7 @@ SQS queue and a Step Functions state machine, and look at the dashboard: the thr
 **What we do.** [`AzurePortalLinks`](../src/Aspire.Hosting.LocalStack.Azure/Bridge/AzurePortalLinks.cs) takes the link off the row each time Aspire adds it. Aspire has no public way to change
 a line in a log, and we would have to copy its command to change the answer.
 
-**When it can go.** Aspire takes the address of the portal from a public setting, or leaves the links out when the deployment goes somewhere else. Use that, and delete `AzurePortalLinks` with
+**When it can go.** [microsoft/aspire#23584](https://github.com/microsoft/aspire/issues/23584) is closed with a release in which Aspire takes the address of the portal from a public setting, or leaves the links out when the deployment goes somewhere else. Use that, and delete `AzurePortalLinks` with
 its test.
 
 ## Live: stopping the AppHost does not cancel Aspire's in-flight Azure deployment

@@ -901,7 +901,7 @@ builder.AddProject<Projects.Api>("api").WithReference(blobs);
 | Key Vault | Works | Does not work with Floci 0.20.0 |
 | AI Search | LocalStack does not have it | Works. A full-text search needs the Docker socket, because Floci starts another container for it |
 
-- **Key Vault on Floci 0.20.0** has two gaps. A deployment fails as soon as the AppHost declares a secret with `AddSecret`. And the Key Vault client refuses Floci's address,
+- **Key Vault on Floci 0.20.0** has [two gaps](upstream-watch.md#live-key-vault-does-not-work-on-floci-azure). A deployment fails as soon as the AppHost declares a secret with `AddSecret`. And the Key Vault client refuses Floci's address,
   because Floci says that it is `vault.azure.net`.
 - **Floci and the Docker socket:** the package does not mount it. Add `.WithBindMount("/var/run/docker.sock", "/var/run/docker.sock")` to `AddFlociForAzure`. It gives the emulator full
   control over Docker on your machine.
