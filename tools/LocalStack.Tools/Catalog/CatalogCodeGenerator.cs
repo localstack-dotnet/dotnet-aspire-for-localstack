@@ -33,7 +33,7 @@ internal static class CatalogCodeGenerator
             sb.Append("    /// <summary>");
             sb.Append(EscapeXml($"AWS service '{service.ServiceId}'."));
             sb.Append("</summary>\n");
-            sb.Append(CultureInfo.InvariantCulture, $"    {service.EnumName} = {service.Ordinal},\n");
+            sb.Append(CultureInfo.InvariantCulture, $"    {service.Enum.Name} = {service.Enum.Ordinal},\n");
         }
 
         sb.Append("}\n");
@@ -42,8 +42,8 @@ internal static class CatalogCodeGenerator
 
     private static string GenerateLocalStackMap(VerifiedCatalogInputs inputs)
     {
-        var currentVendor = inputs.Ledger.Vendors[CatalogValidator.LocalStackCurrentVendorId];
-        var legacyVendor = inputs.Ledger.Vendors[CatalogValidator.LocalStackLegacyVendorId];
+        var currentVendor = inputs.Ledger.Vendors.LocalStackCurrent;
+        var legacyVendor = inputs.Ledger.Vendors.LocalStackLegacy;
 
         var sb = new StringBuilder(16_384);
         AppendHeader(sb, inputs.Lock);
@@ -84,7 +84,7 @@ internal static class CatalogCodeGenerator
 
             var keysLiteral = FormatImmutableArray(listing.Keys);
             sb.Append(CultureInfo.InvariantCulture,
-                $"            [AwsEmulatorService.{service.EnumName}] = new({keysLiteral}, {keysLiteral}),\n");
+                $"            [AwsEmulatorService.{service.Enum.Name}] = new({keysLiteral}, {keysLiteral}),\n");
         }
 
         sb.Append("        }.ToFrozenDictionary();\n");
@@ -92,7 +92,7 @@ internal static class CatalogCodeGenerator
 
     private static string GenerateFlociMap(VerifiedCatalogInputs inputs)
     {
-        var flociVendor = inputs.Ledger.Vendors[CatalogValidator.FlociVendorId];
+        var flociVendor = inputs.Ledger.Vendors.Floci;
         var hiddenKeys = inputs.FlociSnapshot.Entries
             .Where(static entry => !entry.IncludeInStatus)
             .Select(static entry => entry.Key)
@@ -120,7 +120,7 @@ internal static class CatalogCodeGenerator
             }
 
             sb.Append(CultureInfo.InvariantCulture,
-                $"            [AwsEmulatorService.{service.EnumName}] = {FormatImmutableArray(listing.Keys)},\n");
+                $"            [AwsEmulatorService.{service.Enum.Name}] = {FormatImmutableArray(listing.Keys)},\n");
         }
 
         sb.Append("        }.ToFrozenDictionary();\n\n");

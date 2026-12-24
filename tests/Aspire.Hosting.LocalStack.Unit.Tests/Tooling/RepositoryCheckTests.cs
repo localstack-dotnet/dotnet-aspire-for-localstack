@@ -63,7 +63,7 @@ public sealed class RepositoryCheckTests
     [Arguments("a.csproj", "<Project><ItemGroup><PackageReference Include=\"A\" NoWarn=\"NU1000\"/></ItemGroup></Project>")]
     [Arguments("a.csproj", "<Project><PropertyGroup><NoWarn>$(MyRules)</NoWarn></PropertyGroup></Project>")]
     [Arguments(".slopwatch/config.json", "{}")]
-    [Arguments("a.ruleset", "<RuleSet/>")]
+    [Arguments("Rules.RuleSet", "<RuleSet/>")]
     [Arguments("src/.globalconfig", "dotnet_diagnostic.CA1000.severity = none")]
     [Arguments(".editorconfig", "is_global = true")]
     public async Task A_Suppression_The_Ledger_Cannot_Read_Is_Refused(string path, string text)

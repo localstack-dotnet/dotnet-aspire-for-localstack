@@ -1,45 +1,35 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace LocalStack.Tools.Catalog;
 
-internal sealed record CatalogLock(
-    string Repository,
-    string Tag,
-    string Commit,
-    string SchemaVersion,
-    string LedgerSha256);
+internal sealed record CatalogLock(string Repository, string Tag, string Commit, string SchemaVersion, CatalogLockFiles Files);
 
-internal sealed record LedgerVendor(
-    string Id,
-    string Product,
-    string SourceKind,
-    string Version,
-    string? ImageReference);
-
-internal sealed record LedgerListing(
-    ImmutableArray<string> Keys,
-    string Via,
-    string? ConfigKey);
-
-internal sealed record LedgerService(
-    string ServiceId,
-    string EnumName,
-    int Ordinal,
-    string CliName,
-    string LifecycleState,
-    ImmutableDictionary<string, LedgerListing> Listings);
+internal sealed record CatalogLockFiles([property: JsonPropertyName("ledger.json")] string LedgerSha256);
 
 internal sealed record LedgerDocument(
     string SchemaVersion,
     string SourcesLockSha256,
-    ImmutableDictionary<string, LedgerVendor> Vendors,
+    PinnedVersions<LedgerVendor> Vendors,
     ImmutableArray<LedgerService> Services);
 
-internal sealed record SourcesLockDocument(
-    string LedgerRelease,
-    string LocalStackCurrentRef,
-    string FlociRef,
-    string FlociSnapshotSha256);
+/// <summary>The three vendor versions that we generate code for.</summary>
+internal sealed record PinnedVersions<T>(
+    T Floci,
+    [property: JsonPropertyName(CatalogValidator.LocalStackCurrentVendorId)] T LocalStackCurrent,
+    [property: JsonPropertyName(CatalogValidator.LocalStackLegacyVendorId)] T LocalStackLegacy);
+
+internal sealed record LedgerVendor(string Version, string? ImageReference = null);
+
+internal sealed record LedgerService(string ServiceId, LedgerMember Enum, ImmutableDictionary<string, LedgerListing> Listings);
+
+internal sealed record LedgerMember(string Name, int Ordinal);
+
+internal sealed record LedgerListing(ImmutableArray<string> Keys);
+
+internal sealed record SourcesLockDocument(string LedgerRelease, PinnedVersions<LedgerSource> Sources);
+
+internal sealed record LedgerSource(string Ref, string SnapshotSha256);
 
 internal sealed record LocalStackCurrentBinding(
     string ImageRegistry,
@@ -48,23 +38,17 @@ internal sealed record LocalStackCurrentBinding(
     string CoverageRevision,
     string CaptureFile,
     string CaptureSha256,
-    string CapturedAt);
+    DateOnly CapturedAt);
 
-internal sealed record FlociSnapshotEntry(
-    string Key,
-    string? ConfigKey,
-    bool IncludeInStatus);
+internal sealed record HealthCapture(ImmutableDictionary<string, string> Services, string Version);
 
-internal sealed record FlociSnapshotDocument(
-    string Source,
-    string Ref,
-    string VendorVersion,
-    ImmutableArray<FlociSnapshotEntry> Entries);
+internal sealed record FlociSnapshotDocument(string Ref, LedgerVendor Vendor, ImmutableArray<FlociSnapshotEntry> Entries);
+
+internal sealed record FlociSnapshotEntry(string Key, bool IncludeInStatus);
 
 internal sealed record VerifiedCatalogInputs(
     CatalogLock Lock,
     LedgerDocument Ledger,
-    SourcesLockDocument SourcesLock,
     FlociSnapshotDocument FlociSnapshot,
     LocalStackCurrentBinding LocalStackCurrentBinding);
 
