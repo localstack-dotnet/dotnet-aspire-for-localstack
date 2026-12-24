@@ -41,7 +41,7 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | LocalStack image | [Lost S3 files](#live-localstack-does-not-return-s3-object-bytes-after-a-graceful-container-replacement) | none; try it as the entry says |
 | Floci AWS image | [One address](#live-floci-advertises-one-base-url) | `FlociEndpointContractTests` (i) |
 | Floci Azure image | [No revocation list](#live-floci-azure-per-run-certificates-publish-no-crl-or-ocsp-endpoints) | none; look at the certificate as the entry says |
-| `Azure.Core` or the LocalStack Azure image | [Public address at sign-in](#live-azurecore-environmentcredential-performs-msal-instance-discovery-without-an-environment-opt-out) | `LocalStackAzureDiagnosticProbeTests` (i), by hand, needs a token |
+| The LocalStack Azure image or `Azure.Core` | [Sign-in needs a forwarder](#live-localstack-azure-gives-out-no-managed-identity-token-under-its-own-name) | `LocalStackAzureSignInTests` (i), `LocalStackAzureDiagnosticProbeTests` (i), by hand, needs a token |
 | Slopwatch | [Settings are ignored](#live-slopwatch-config-does-not-set-the-failure-threshold-or-scan-exclusions) | `check-source` |
 | The Windows image of our CI | [Frozen runner](#live-an-apphost-start-can-freeze-a-github-windows-runner) | none; the entry says how often to run |
 
@@ -205,19 +205,20 @@ one cloud would go to two places.
 **When it can go.** The toolkit's emulator works with our automatic settings. Replace both checks, and remove [`TypesKnownByNameTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/TypesKnownByNameTests.cs) and
 [`CommunityToolkitAzureTypesTests`](../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/CommunityToolkitAzureTypesTests.cs), which hold the names.
 
-## Live: Azure.Core EnvironmentCredential performs MSAL instance discovery without an environment opt-out
+## Live: LocalStack Azure gives out no managed identity token under its own name
 
-**What is broken.** Two things together. `EnvironmentCredential` in `Azure.Core` 1.63.0 asks `login.microsoftonline.com` for information about the cloud before it uses its values, also when another sign-in address is set, and no
-environment variable turns that off. And `localstack/localstack-azure:2026.12.0` and 2026.12.2 give out managed identity tokens
-only when the request is addressed to `169.254.169.254`. Under its own name the image answers 404.
+**What is broken.** `localstack/localstack-azure:2026.12.0` and 2026.12.2 give out managed identity tokens only when the request is addressed to `169.254.169.254`, which an app
+beside the emulator cannot reach. Under its own name the image answers 404. The storage names of the image also point to `127.0.0.1`, which is the wrong place in another container. Signing in with invented values is no way around that: `EnvironmentCredential` in `Azure.Core` 1.63.0 first asks
+`login.microsoftonline.com` for information about the cloud, also when another sign-in address is set, and no environment variable turns that off.
 
-**What a user sees.** On LocalStack Azure, [an app cannot sign in](CONFIGURATION.md#what-works-on-localstack-azure-today). Floci Azure is not affected, because it has a managed identity.
+**What a user sees.** Nothing, as long as [our part](CONFIGURATION.md#what-works-on-localstack-azure-today) works. Floci Azure is not affected.
 
-**What we do.** An app on LocalStack Azure gets `AZURE_TOKEN_CREDENTIALS=EnvironmentCredential` with empty values. It then fails before it builds a client. A trace of the system calls showed no network call and no developer
-tool. Without the setting, the same app called `169.254.169.254` and started `az`, `azd` and `pwsh`.
+**What we do.** `LocalStackAzureIdentityForwarder` adds a script to LocalStack's container that passes the request on with the right address. An app in a container also gets a host entry for each storage
+name of the deployment.
 
-**When it can go.** A new LocalStack Azure image gives out tokens under its own name; [`LocalStackAzureDiagnosticProbeTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureDiagnosticProbeTests.cs) fails when that happens at `/msi/token`, because it expects the 404 there. Or `Azure.Core` lets the environment turn the request off. In
-both cases, give the app the way to sign in that works, and check with an unchanged `AddAzureBlobServiceClient` that it asks no public address.
+**When it can go.** An image gives out a token under its own name. [`LocalStackAzureDiagnosticProbeTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureDiagnosticProbeTests.cs) fails when that happens at `/msi/token`,
+because it expects the 404 there. Then point the app at the emulator itself, delete that part of the script, and run `LocalStackAzureSignInTests`. The host entries can go when the image gives out a storage address that
+another container can use.
 
 ## Live: Floci Azure per-run certificates publish no CRL or OCSP endpoints
 

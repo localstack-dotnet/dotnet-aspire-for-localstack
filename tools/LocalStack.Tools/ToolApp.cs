@@ -23,11 +23,14 @@ public static class ToolApp
         new("tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests.csproj", "Unit tests - Azure", "testResults-azure", []),
     ];
 
+    private const string AzureIntegrationProject =
+        "tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests.csproj";
+
     private static readonly TestSuite[] AzureFlociSuites =
-    [
-        new("tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests.csproj",
-            "Floci Azure integration tests", "testResults-azure-floci", ["--treenode-filter", "/*/*/FlociAzure*/*"]),
-    ];
+        [new(AzureIntegrationProject, "Floci Azure integration tests", "testResults-azure-floci", ["--treenode-filter", "/*/*/FlociAzure*/*"])];
+
+    private static readonly TestSuite[] AzureLocalStackSuites =
+        [new(AzureIntegrationProject, "LocalStack Azure integration tests", "testResults-azure-localstack", ["--treenode-filter", "/*/*/LocalStackAzureSignInTests/*"])];
 
     /// <summary>
     /// Runs the selected repository check, preserving diagnostics and nonzero failures.
@@ -61,6 +64,7 @@ public static class ToolApp
                 ["validate-runtime", var current, var legacy, var framework] => await ValidatePairAsync(root, current, legacy, framework, cancellation.Token).ConfigureAwait(false),
                 ["run-unit", var output] => await RunTestsAsync(root, "unit", UnitSuites, output, cancellation.Token).ConfigureAwait(false),
                 ["run-azure-floci", var output] => await RunTestsAsync(root, "azure-floci", AzureFlociSuites, output, cancellation.Token).ConfigureAwait(false),
+                ["run-azure-localstack", var output] => await RunTestsAsync(root, "azure-localstack", AzureLocalStackSuites, output, cancellation.Token).ConfigureAwait(false),
                 ["verify-clones"] => await CloneGate.RunAsync(root, updateBaseline: false, null, cancellation.Token).ConfigureAwait(false),
                 ["verify-clones", "--update-baseline"] => await CloneGate.RunAsync(root, updateBaseline: true, null, cancellation.Token).ConfigureAwait(false),
                 ["verify-clones", var reports] => await CloneGate.RunAsync(root, updateBaseline: false, reports, cancellation.Token).ConfigureAwait(false),
@@ -81,6 +85,7 @@ public static class ToolApp
                       validate-runtime <current-dir> <legacy-dir> [<framework>]
                       run-unit <results-root>
                       run-azure-floci <results-root>
+                      run-azure-localstack <results-root>
                       verify-clones [--update-baseline | <report-dir>]
                       verify-consumer <package-dir> <output>
                       verify-test-roster <pass> <results-root>
@@ -293,6 +298,7 @@ public static class ToolApp
     {
         var results = Path.GetFullPath(output);
         Directory.CreateDirectory(results);
+        var secret = suites == AzureLocalStackSuites ? RuntimeRunner.GetActivationToken("current") : null;
         foreach (var suite in suites)
         {
             var frameworks = await ReadFrameworksAsync(Path.Combine(root, suite.Project), cancellationToken).ConfigureAwait(false);
@@ -305,7 +311,12 @@ public static class ToolApp
                     "--report-trx", "--report-trx-filename", $"{suite.ReportPrefix}-{framework}.trx", "--results-directory", results,
                     "--", .. suite.Filter, "--timeout", "10m", "--minimum-expected-tests", "1", .. HangArguments("3m"),
                 ]);
-                var result = await ProcessRunner.RunAsync(info, null, null, echo: true, cancellationToken).ConfigureAwait(false);
+                if (secret is not null)
+                {
+                    info.Environment["LOCALSTACK_AUTH_TOKEN"] = secret;
+                }
+
+                var result = await ProcessRunner.RunAsync(info, secret, null, echo: true, cancellationToken).ConfigureAwait(false);
                 if (result.ExitCode != 0)
                 {
                     return result.ExitCode;

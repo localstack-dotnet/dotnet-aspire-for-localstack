@@ -254,20 +254,22 @@ public class AzureWorkloadAutoWireTests
         await using var app = builder.Build();
         await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
 
-        var hostEnv = await EvaluateEnvironmentAsync(builder.ExecutionContext, hostWorker.Resource);
-        foreach (var key in WorkloadIdentity.AmbientAzureCredentialKeys)
+        // Without a selector, DefaultAzureCredential tries developer tools and the machine's managed identity.
+        foreach (var worker in new[] { hostWorker, blankSelectorWorker })
         {
-            await Assert.That(hostEnv[key]).IsEqualTo(string.Empty);
+            var hostEnv = await EvaluateEnvironmentAsync(builder.ExecutionContext, worker.Resource);
+            await Assert.That(hostEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
+            await Assert.That(((ReferenceExpression)hostEnv[WorkloadIdentity.IdentityEndpointKey]).ValueExpression).IsEqualTo("{ls-az.bindings.identity.url}/msi/token");
+            await Assert.That(hostEnv.ContainsKey(WorkloadIdentity.IdentityHeaderKey)).IsTrue();
+            await Assert.That(hostEnv.Keys.Intersect(WorkloadIdentity.AmbientAzureCredentialKeys, StringComparer.Ordinal))
+                .IsEquivalentTo(WorkloadIdentity.AmbientAzureCredentialKeys.Where(static key => Environment.GetEnvironmentVariable(key) is not null));
         }
 
-        // Without a selector, DefaultAzureCredential tries developer tools and the machine's managed identity.
-        await Assert.That(hostEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("EnvironmentCredential");
-        var blankSelectorEnv = await EvaluateEnvironmentAsync(builder.ExecutionContext, blankSelectorWorker.Resource);
-        await Assert.That(blankSelectorEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("EnvironmentCredential");
         var containerEnv = await EvaluateEnvironmentAsync(builder.ExecutionContext, containerWorker.Resource);
-        await Assert.That(containerEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("EnvironmentCredential");
-        // The selected credential would sign in with values from the container's image.
-        foreach (var key in WorkloadIdentity.AmbientAzureCredentialKeys)
+        await Assert.That(containerEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
+        // An image can carry an identity. LocalStack takes any client ID, and Go's client refuses an empty one.
+        await Assert.That(containerEnv.Keys).DoesNotContain("AZURE_CLIENT_ID");
+        foreach (var key in WorkloadIdentity.AmbientAzureCredentialKeys.Except(["AZURE_CLIENT_ID"], StringComparer.Ordinal))
         {
             await Assert.That(containerEnv[key]).IsEqualTo(string.Empty);
         }

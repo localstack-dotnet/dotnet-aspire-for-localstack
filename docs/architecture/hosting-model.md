@@ -567,14 +567,24 @@ It stops the app when it finds a public Azure address, an identity from the `AZU
 `AZURE_TOKEN_CREDENTIALS` in the shell of the AppHost. On Floci, only the address is left to find: the package has already replaced the identity and the choice by then, and
 does not refuse them. The sentinel never waits for a value; the guide lists [what it can read](../CONFIGURATION.md#what-the-azure-identity-sentinel-can-read).
 
-### LocalStack Azure deploys, but no app can sign in
+### LocalStack Azure: a forwarder for the sign-in
 
 The image answers a deployment only for the host and port that it advertises, so the package sets `LOCALSTACK_HOST` to the port on the machine. The requests of the
 provisioner go to `127.0.0.1` and keep the name `azure.localhost.localstack.cloud`, so that the usual check of the certificate works.
 
 The image gives out managed identity tokens at `/metadata/identity/oauth2/token`, but only when the request is addressed to `169.254.169.254`. Under the name and
-port that the machine can reach, it answers 404, so an app cannot use it, and we do not pretend that it can. `EnvironmentCredential` is no way out either: it
-[asks a public Microsoft address](../upstream-watch.md#live-azurecore-environmentcredential-performs-msal-instance-discovery-without-an-environment-opt-out) before it uses
-its values. So an app fails on its first request, and it fails locally. When it selects no credential itself, the package sets
-`AZURE_TOKEN_CREDENTIALS=EnvironmentCredential` and leaves this credential empty. It does that after the sentinel has run. The sentinel therefore still refuses the same
-value when the user sets it.
+port that the machine can reach, it answers 404. `LocalStackAzureIdentityForwarder` puts a script into the container that LocalStack runs while it starts. The script listens
+on a port of its own and passes a request on with the right address. It makes no token and checks nothing, so it is not an identity provider
+([ADR 0004](../adr/0004-adopt-azure-resources.md#authentication-and-authorization)). [Upstream Watch](../upstream-watch.md#live-localstack-azure-gives-out-no-managed-identity-token-under-its-own-name)
+says when it can go.
+
+An app that selects no credential itself gets `ManagedIdentityCredential` and the address of the forwarder, after the sentinel has run. The sentinel therefore still
+refuses `EnvironmentCredential` when the user selects it: it
+[asks a public Microsoft address](../upstream-watch.md#live-localstack-azure-gives-out-no-managed-identity-token-under-its-own-name) before it uses its values.
+
+The storage names of the image point to `127.0.0.1`, and in a container that is the container itself. A container of an app starts after the deployment, so the names are known by then: it gets
+one `--add-host` entry for each, with the address of LocalStack's container. The script gives out that address, so the package never asks the container runtime. It looks up
+the name that only Aspire's own network knows, because the container can be in several networks. The names answer only on the advertised port, so `GATEWAY_LISTEN` holds that port as well.
+
+The health check of a storage resource is the same class for both vendors. Each vendor only says how to ask for a token and how to connect. On LocalStack the check needs no forwarder, because
+its transport connects to the emulator whatever the address says.

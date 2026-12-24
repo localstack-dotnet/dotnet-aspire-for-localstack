@@ -57,10 +57,15 @@ public static class LocalStackAzureResourceBuilderExtensions
             .WithEnvironment(
                 LocalStackAzureConfigurationKeys.LocalStackHost,
                 ReferenceExpression.Create($"localhost.localstack.cloud:{hostEndpoint.Property(EndpointProperty.Port)}"))
+            // An app in a container uses the advertised port too. The first two are LocalStack's own default.
+            .WithEnvironment(
+                LocalStackAzureConfigurationKeys.GatewayListen,
+                ReferenceExpression.Create($"0.0.0.0:4566,0.0.0.0:443,0.0.0.0:{hostEndpoint.Property(EndpointProperty.Port)}"))
             .WithLifetime(ContainerLifetime.Session)
             .WithExternalHttpEndpoints()
             .ExcludeFromManifest();
 
+        LocalStackAzureIdentityForwarder.Add(resourceBuilder);
         ConfigureHealthCheck(resourceBuilder, builder);
         EmulatorDetails.Show(resourceBuilder, "LocalStack for Azure", resource.PrimaryEndpoint, LocalStackAzureConfigurationKeys.HealthClientName, "/_localstack/info");
         return resourceBuilder;

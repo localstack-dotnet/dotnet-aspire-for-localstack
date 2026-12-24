@@ -211,7 +211,7 @@ internal static class AzureDockerProcess
             return;
         }
 
-        _ = await RunAsync("docker", ["rm", "-f", containerId], timeout: TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        _ = await RunAsync("docker", ["rm", "-f", "-v", containerId], timeout: TimeSpan.FromSeconds(30)).ConfigureAwait(false);
     }
 
     internal static async Task RemoveNetworkQuietlyAsync(string? networkName)

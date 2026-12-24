@@ -87,9 +87,13 @@ and access to PyPI, the npm registry and the Go module proxy:
 
 ```sh
 dotnet tools/localstack-tool.cs -- run-azure-floci artifacts/gate/azure-floci
+dotnet tools/localstack-tool.cs -- run-azure-localstack artifacts/gate/azure-localstack
 dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/gate/legacy
 dotnet tools/localstack-tool.cs -- check-apphosts artifacts/gate/apphosts
 ```
+
+`run-azure-localstack` needs `LOCALSTACK_AUTH_TOKEN` in the environment, from a LocalStack license that includes the Azure emulator. The license behind the CI token does not
+include it, so CI does not run this suite. Run it by hand for a change to LocalStack Azure, and say so in the pull request.
 
 What the steps cover:
 
@@ -170,8 +174,8 @@ fixed by a compatibility contract, explain why it stays separate.
 
 [`tests/test-roster.json`](../../tests/test-roster.json) lists, for each test pass, every test
 project and target framework that must run. It is written by hand, because a list derived from the
-projects would shrink together with the coverage it guards. `run-unit` and `run-azure-floci` compare
-their reports with it, and `verify-test-roster <pass> <results-directory>` does so for reports that
+projects would shrink together with the coverage it guards. `run-unit`, `run-azure-floci` and `run-azure-localstack`
+compare their reports with it, and `verify-test-roster <pass> <results-directory>` does so for reports that
 separate jobs produced. The check fails on a missing, unexpected or duplicate module, on a module
 that executed no test, and on a `*.Tests` project that no pass lists. Update the list in the change
 that adds or removes a test project or a target framework.

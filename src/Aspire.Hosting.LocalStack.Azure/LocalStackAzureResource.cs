@@ -4,7 +4,6 @@ using System.Net.Sockets;
 using Aspire.Hosting.LocalStack.Azure;
 using Aspire.Hosting.LocalStack.Azure.Bridge;
 using Aspire.Hosting.LocalStack.Azure.LocalStack;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 #pragma warning disable IDE0130
 namespace Aspire.Hosting.ApplicationModel;
@@ -95,6 +94,9 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
         {
             // LocalArmDelegatingHandler checks each redirect. It would not see one that is followed here.
             AllowAutoRedirect = false,
+
+            // The address of the emulator is a name, so a company proxy takes the request unless the developer has excluded that name.
+            UseProxy = false,
             ConnectCallback = async (_, ct) =>
             {
                 var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
@@ -123,8 +125,16 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
         return AzureEndpointTranslator.TranslateForLocalStack(advertisedEndpoint, expectedAccountName, PrimaryEndpoint.Port);
     }
 
-    IHealthCheck IAzureEmulatorBackend.CreateAdoptedStorageChildHealthCheck(IResource childResource) =>
-        new LocalStackAzureUnsupportedHealthCheck(Name, childResource.Name);
+    /// <summary>The transport connects to the emulator whatever the address says, so this request needs no forwarder.</summary>
+    HttpRequestMessage IAzureEmulatorBackend.CreateTokenRequest(string audience) =>
+        new(HttpMethod.Get, new Uri($"http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource={Uri.EscapeDataString(audience)}"))
+        {
+            Headers = { { "Metadata", "true" } },
+        };
+
+    /// <summary>Where an app asks for a token, as the app sees it.</summary>
+    internal ReferenceExpression IdentityEndpoint =>
+        ReferenceExpression.Create($"{new EndpointReference(this, LocalStackAzureIdentityForwarder.EndpointName)}/msi/token");
 
     internal IResourceBuilder<ParameterResource>? ActivationParameter { get; set; }
 

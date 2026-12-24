@@ -1,5 +1,4 @@
 using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
-using Aspire.Hosting.Testing;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
@@ -17,8 +16,7 @@ public class FlociAzureLoginWithoutReferenceTests
         {
             var azWasStarted = Path.Combine(directory.FullName, "az-started");
             var path = await AzureDockerProcess.CreateDecoyAzCliDirectoryAsync(directory.FullName, azWasStarted, ct);
-            await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Azure_Integration_AppHost>(
-                new DistributedApplicationTestingBuilderOptions { EnableDashboard = false }, [], ct);
+            await using var builder = await FlociAzureGoAppTests.CreateAppHostAsync(ct);
             builder.AddFlociForAzure("floci-azure");
             var workload = Path.Combine(AzureDockerProcess.LocateWorkloadOutputDirectory(), "Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll");
             var program = builder.AddExecutable("program", "dotnet", directory.FullName, workload)

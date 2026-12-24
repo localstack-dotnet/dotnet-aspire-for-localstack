@@ -74,11 +74,14 @@ internal static partial class WorkloadIdentity
     /// Masks Azure identity variables from the host or a container image with empty strings without overwriting any explicit
     /// non-empty model value so the sentinel can still reject explicit model conflicts.
     /// </summary>
-    internal static void MaskInheritedAmbientAzureKeys(IDictionary<string, object> environmentVariables)
+    internal static void MaskInheritedAmbientAzureKeys(IDictionary<string, object> environmentVariables, bool isContainer)
     {
         ArgumentNullException.ThrowIfNull(environmentVariables);
 
-        foreach (var key in AmbientAzureCredentialKeys.Where(key => !environmentVariables.ContainsKey(key)))
+        // Nobody can see what an image carries. A program inherits only what is there, and any other name has to stay absent: an empty value
+        // would hide one from a .env file, and Go's azidentity refuses an empty AZURE_CLIENT_ID.
+        foreach (var key in AmbientAzureCredentialKeys.Where(key =>
+            !environmentVariables.ContainsKey(key) && (isContainer || Environment.GetEnvironmentVariable(key) is not null)))
         {
             environmentVariables[key] = string.Empty;
         }
@@ -90,7 +93,7 @@ internal static partial class WorkloadIdentity
     /// developer tool and does not ask the machine's managed identity endpoint for a token.
     /// </summary>
     /// <returns>Whether the workload had selected none.</returns>
-    internal static bool SelectUnconfiguredCredential(IDictionary<string, object> environmentVariables)
+    internal static bool SelectUnconfiguredCredential(IDictionary<string, object> environmentVariables, string credential = "EnvironmentCredential")
     {
         ArgumentNullException.ThrowIfNull(environmentVariables);
 
@@ -102,7 +105,7 @@ internal static partial class WorkloadIdentity
             || selected is null
             || (selected is string text && string.IsNullOrWhiteSpace(text)))
         {
-            environmentVariables[key] = "EnvironmentCredential";
+            environmentVariables[key] = credential;
             return true;
         }
 
@@ -110,18 +113,28 @@ internal static partial class WorkloadIdentity
     }
 
     /// <summary>
-    /// Hides the Azure identity that the program would inherit, and only that: an empty value would also hide one from a <c>.env</c> file.
-    /// What the AppHost sets on the program stays.
+    /// Lets an app sign in to LocalStack Azure, unless it selects a credential itself. The values follow Azure App Service: the client sends
+    /// the header, and the emulator does not check it.
     /// </summary>
+    internal static void SelectLocalStackManagedIdentity(IDictionary<string, object> environmentVariables, LocalStackAzureResource emulator, bool isContainer)
+    {
+        if (SelectUnconfiguredCredential(environmentVariables, "ManagedIdentityCredential"))
+        {
+            environmentVariables[IdentityEndpointKey] = emulator.IdentityEndpoint;
+            environmentVariables[IdentityHeaderKey] = "local";
+            if (isContainer)
+            {
+                // The empty value hides one from the image. LocalStack takes any ID, and Go's azidentity refuses an empty one.
+                environmentVariables.Remove("AZURE_CLIENT_ID");
+            }
+        }
+    }
+
+    /// <summary>Hides the Azure identity that the program would inherit. What the AppHost sets on the program stays.</summary>
     /// <returns>Whether the login is off. It is not when the AppHost selects a credential for the program.</returns>
     internal static bool TakeLogin(IDictionary<string, object> environmentVariables)
     {
-        foreach (var key in AmbientAzureCredentialKeys.Where(key =>
-            !environmentVariables.ContainsKey(key) && Environment.GetEnvironmentVariable(key) is not null))
-        {
-            environmentVariables[key] = string.Empty;
-        }
-
+        MaskInheritedAmbientAzureKeys(environmentVariables, isContainer: false);
         return SelectUnconfiguredCredential(environmentVariables);
     }
 
