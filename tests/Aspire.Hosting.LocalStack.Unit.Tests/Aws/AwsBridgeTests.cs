@@ -366,6 +366,9 @@ public class AwsBridgeTests
         public Task<ImmutableArray<ServiceInventory>> ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("A disabled backend is not asked.");
 
+        public ImmutableArray<QueueMessage> ReadMessages(string answer) =>
+            throw new InvalidOperationException("A disabled backend is not asked.");
+
         public string BackendDisplayName => "Alternate backend";
 
         public string EnabledConfigurationKey => enabledConfigurationKey;

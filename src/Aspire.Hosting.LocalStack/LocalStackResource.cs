@@ -63,6 +63,8 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
     Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
         LocalStackInventory.ReadAsync(client, Identity, cancellationToken);
 
+    ImmutableArray<QueueMessage> IAwsEmulatorBackend.ReadMessages(string answer) => LocalStackInventory.ReadMessages(answer);
+
     string IAwsEmulatorBackend.BackendDisplayName => "LocalStack";
 
     string IAwsEmulatorBackend.EnabledConfigurationKey => LocalStackConfigurationKeys.Enabled;

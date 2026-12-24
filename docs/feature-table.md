@@ -218,7 +218,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 - [76] The page is a container that the developer adds with a few lines from the guide. The package has no method for it, and the page does not show the Azure storage account of the AppHost.
 - [77] The developer adds the shell with one line from the guide. The named test uses Floci; the settings come from the same code on both.
 - [80] DynamoDB, Lambda, Parameter Store, S3, Secrets Manager, SNS and SQS. LocalStack has no list of everything, so other services do not show. A service that has not run since the emulator started does not show either, because a question would start it.
-- [81] Only the command that lists resources exists.
+- [81] The commands list resources, look at messages, send, upload and invoke. No test invokes a function in a container; tried by hand on 2026-12-24 with LocalStack 4.14.0 and 2026.11.1 and with Floci 2.5.0. Commands that delete do not exist yet.
 
 ## TypeScript and Go
 

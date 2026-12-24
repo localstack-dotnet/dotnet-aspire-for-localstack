@@ -55,9 +55,49 @@ public class EmulatorInventoryTests
         await Assert.That(listed).Contains("- **orders** `").And.Contains($"arn:aws:sns:{Region}:{Account}:{TopicName(100)}")
             .And.DoesNotContain("in-another").And.DoesNotContain(SecretValue);
 
+        await UseTheCommandsAsync(app, client, emulator.Identity, cancellationToken);
+
         await SendAsync(client, EmulatorRequest.Post(emulator.Identity, "secretsmanager", "/", """{"SecretId":"payment-api-key","ForceDeleteWithoutRecovery":true}""", "application/x-amz-json-1.1", "secretsmanager.DeleteSecret"), cancellationToken);
         await app.ResourceNotifications.WaitForResourceAsync("emulator-secretsmanager", static row => row.Snapshot.IsHidden, cancellationToken);
     }
+
+    private static async Task UseTheCommandsAsync(DistributedApplication app, HttpClient client, AwsEmulatorIdentity identity, CancellationToken cancellationToken)
+    {
+        await Assert.That((await RunAsync(app, "sqs", "send-message", cancellationToken, ("queue", "orders"), ("message", "<hello>"))).Success).IsTrue();
+        foreach (var _ in Enumerable.Range(0, 2))
+        {
+            var looked = await RunAsync(app, "sqs", "look-at-messages", cancellationToken, ("queue", "orders"));
+            await Assert.That(looked.Data?.Value).StartsWith("orders holds 1 message.").And.Contains("<hello>");
+        }
+
+        var queueUrl = JsonElement.Parse(await SendAsync(client, Sqs("GetQueueUrl", """{"QueueName":"orders"}"""), cancellationToken)).GetProperty("QueueUrl").GetString();
+        var received = await SendAsync(client, Sqs("ReceiveMessage", $$"""{"QueueUrl":"{{queueUrl}}","AttributeNames":["All"]}"""), cancellationToken);
+        await Assert.That(JsonElement.Parse(received).GetProperty("Messages")[0].GetProperty("Attributes").GetProperty("ApproximateReceiveCount").GetString()).IsEqualTo("1");
+
+        await SendAsync(client, Sqs("CreateQueue", """{"QueueName":"orders.fifo","Attributes":{"FifoQueue":"true"}}"""), cancellationToken);
+        await Assert.That((await RunAsync(app, "sqs", "send-message", cancellationToken, ("queue", "orders.fifo"), ("message", "hello"))).Success).IsTrue();
+        await AssertRefusedAsync("sqs", "send-message", ("queue", "ordres"), ("message", "hello"));
+
+        await Assert.That((await RunAsync(app, "s3", "upload", cancellationToken, ("bucket", "uploads"), ("text", "hello"), ("name", "notes/to do.txt"))).Success).IsTrue();
+        await Assert.That(await SendAsync(client, EmulatorRequest.Get(identity, "s3", "/uploads/notes/to%20do.txt"), cancellationToken)).IsEqualTo("hello");
+
+        await AssertRefusedAsync("s3", "upload", ("bucket", "uploads"), ("text", "hello"), ("name", "../elsewhere/file"));
+        await AssertRefusedAsync("s3", "upload", ("bucket", "uploads"), ("text", "hello"), ("name", "note"), ("file", "/etc/hostname"));
+
+        // Refused by the package. A refusal of the emulator has another message.
+        async Task AssertRefusedAsync(string service, string command, params (string Name, string Value)[] arguments)
+        {
+            var refused = await RunAsync(app, service, command, cancellationToken, arguments);
+            await Assert.That(refused.Success).IsFalse();
+            await Assert.That(refused.Message).DoesNotContain("The emulator");
+        }
+
+        HttpRequestMessage Sqs(string operation, string body) => EmulatorRequest.Post(identity, "sqs", "/", body, "application/x-amz-json-1.0", $"AmazonSQS.{operation}");
+    }
+
+    private static Task<ExecuteCommandResult> RunAsync(DistributedApplication app, string service, string command, CancellationToken cancellationToken, params (string Name, string Value)[] arguments) =>
+        app.Services.GetRequiredService<ResourceCommandService>().ExecuteCommandAsync($"emulator-{service}", command,
+            new InteractionInputCollection([.. arguments.Select(static argument => new InteractionInput { Name = argument.Name, InputType = InputType.Text, Value = argument.Value })]), cancellationToken);
 
     private static string TopicName(int number) => $"topic-{number:000}";
 

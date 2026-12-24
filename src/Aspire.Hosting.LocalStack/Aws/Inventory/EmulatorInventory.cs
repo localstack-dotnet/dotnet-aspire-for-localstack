@@ -42,8 +42,7 @@ internal static class EmulatorInventory
     /// <summary>Every service that holds something or could not be listed, by name.</summary>
     internal static async Task<ImmutableArray<ServiceInventory>> ReadAsync(IAwsEmulatorBackend emulator, IHttpClientFactory clients, CancellationToken cancellationToken)
     {
-        using var client = clients.CreateClient(AwsEmulatorHealthClient.ClientName);
-        client.BaseAddress = new Uri(new EndpointReference(emulator, emulator.Edge.EndpointAnnotation, KnownNetworkIdentifiers.LocalhostNetwork).Url);
+        using var client = Connect(emulator, clients);
         var inventory = await emulator.ReadInventoryAsync(client, cancellationToken).ConfigureAwait(false);
         return
         [
@@ -51,6 +50,13 @@ internal static class EmulatorInventory
                 .Select(static service => service with { Items = [.. service.Items.OrderBy(static item => item.Name, StringComparer.Ordinal)] })
                 .OrderBy(static service => service.Service.Key, StringComparer.Ordinal),
         ];
+    }
+
+    internal static HttpClient Connect(IAwsEmulatorBackend emulator, IHttpClientFactory clients)
+    {
+        var client = clients.CreateClient(AwsEmulatorHealthClient.ClientName);
+        client.BaseAddress = new Uri(new EndpointReference(emulator, emulator.Edge.EndpointAnnotation, KnownNetworkIdentifiers.LocalhostNetwork).Url);
+        return client;
     }
 
     private static string ToMarkdown(ImmutableArray<ServiceInventory> inventory, string region)
