@@ -41,10 +41,10 @@ public class AwsUpstreamTypesTests
         var matchingTypes = app.Services.GetServices<IHostedService>()
             .Select(service => service.GetType())
             .Where(type => type.Assembly == typeof(DistributedApplication).Assembly &&
-                type.FullName == AwsUpstreamTypes.AspireOrchestratorHostService);
+                type.FullName == PreOrchestratorHostedService.AspireOrchestratorHostService);
 
         await Assert.That(matchingTypes).HasSingleItem()
-            .Because($"Aspire run mode must register {AwsUpstreamTypes.AspireOrchestratorHostService}");
+            .Because($"Aspire run mode must register {PreOrchestratorHostedService.AspireOrchestratorHostService}");
     }
 
     [Test]

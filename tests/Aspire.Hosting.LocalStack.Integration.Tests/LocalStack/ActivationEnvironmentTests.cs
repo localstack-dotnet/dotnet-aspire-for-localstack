@@ -1,4 +1,5 @@
 using Aspire.Hosting.LocalStack.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
@@ -13,7 +14,7 @@ public class ActivationEnvironmentTests
         const string sentinel = "synthetic-setting";
         var runtime = RuntimeTestConfiguration.Read("legacy", LocalStackRuntimeCatalog.Production);
         await using var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
-        builder.Configuration[LocalStackConfigurationKeys.AuthToken] = "";
+        builder.Configuration[LocalStackActivation.AuthToken] = "";
         var localStack = builder.AddLocalStack("early-environment", options => options.WithEnabled(true))
             .WithLegacyRuntime().WithEnvironment(setting, sentinel);
         builder.Eventing.Subscribe<BeforeStartEvent>(async (_, ct) =>

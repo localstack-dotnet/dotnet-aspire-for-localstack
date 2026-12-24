@@ -17,7 +17,7 @@ namespace Aspire.Hosting.ApplicationModel;
 /// endpoints, not through a connection string.
 /// </summary>
 [AspireExport(ExposeProperties = true)]
-public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend, IResourceWithCustomWithReference<LocalStackResource>
+public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend, IActivatedLocalStack, IResourceWithCustomWithReference<LocalStackResource>
 {
     /// <summary>
     /// The well-known endpoint name for the LocalStack
@@ -42,6 +42,8 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
         _sessionToken = options.SessionToken;
         _connectionStyle = options.ConnectionStyle;
         _showResources = options.ShowResources;
+        Activation = new LocalStackActivation(this, "LocalStack", LocalStackRuntimeCatalog.Production.Current,
+            ", pass a secret parameter with WithAuthToken(...), call WithLegacyRuntime(), or switch to the token-free Floci backend with AddFlociForAws()");
     }
 
     /// <summary>Gets whether this resource is enabled and added to the application model.</summary>
@@ -70,22 +72,12 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
     void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
     {
         _ = ResolveRequiredServiceKeys();
-        LocalStackActivation.ValidateBeforeStart(this, builder, startEvent);
+        Activation.ValidateBeforeStart(builder, startEvent);
     }
 
-    internal IResourceBuilder<ParameterResource>? ActivationParameter { get; set; }
+    internal LocalStackActivation Activation { get; }
 
-    internal bool ActivationSelected { get; set; }
-
-    internal string? PreparedImageReference { get; set; }
-
-    internal bool ActivationCallbackAdded { get; set; }
-
-    private int _activationOverrideWarned;
-
-    internal bool TryClaimActivationOverrideWarning() => Interlocked.Exchange(ref _activationOverrideWarned, 1) == 0;
-
-    internal void ResetActivationOverrideWarning() => Volatile.Write(ref _activationOverrideWarned, 0);
+    LocalStackActivation IActivatedLocalStack.Activation => Activation;
 
     internal ImmutableArray<AwsEmulatorService> RequiredServices { get; private set; } = [];
 

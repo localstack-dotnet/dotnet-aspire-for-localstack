@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using Aspire.Hosting.LocalStack.Azure;
 using Aspire.Hosting.LocalStack.Azure.Bridge;
 using Aspire.Hosting.LocalStack.Azure.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 
 #pragma warning disable IDE0130
 namespace Aspire.Hosting.ApplicationModel;
@@ -14,18 +15,20 @@ namespace Aspire.Hosting.ApplicationModel;
 /// adopted Azure resources through their typed references rather than an emulator connection string.
 /// </summary>
 [AspireExport(ExposeProperties = true)]
-public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorBackend, IResourceWithCustomWithReference<LocalStackAzureResource>
+public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorBackend, IActivatedLocalStack, IResourceWithCustomWithReference<LocalStackAzureResource>
 {
     internal const string PrimaryEndpointName = "http";
 
     private readonly bool _showResources;
-    private int _activationOverrideWarned;
 
     internal LocalStackAzureResource(string name, LocalStackAzureHostingOptions options)
         : base(name)
     {
         IsEnabled = options.Enabled;
         _showResources = options.ShowResources;
+        Activation = new LocalStackActivation(this, "LocalStack Azure",
+            new LocalStackRuntimeImage(LocalStackAzureContainerImageTags.Registry, LocalStackAzureContainerImageTags.Image, LocalStackAzureContainerImageTags.Tag, Digest: null),
+            " or pass a secret parameter with WithAuthToken(...)");
     }
 
     /// <summary>
@@ -55,7 +58,7 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
     string IAzureEmulatorBackend.ArmAudience => "https://azure.localhost.localstack.cloud";
 
     void IAzureEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent) =>
-        LocalStackAzureActivation.ValidateBeforeStart(this, builder, startEvent);
+        Activation.ValidateBeforeStart(builder, startEvent);
 
     Uri IAzureEmulatorBackend.GetLocalArmEndpoint() =>
         new(string.Create(CultureInfo.InvariantCulture, $"https://azure.localhost.localstack.cloud:{PrimaryEndpoint.Port}"));
@@ -103,15 +106,7 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
     internal ReferenceExpression IdentityEndpoint =>
         ReferenceExpression.Create($"{new EndpointReference(this, LocalStackAzureIdentityForwarder.EndpointName)}/msi/token");
 
-    internal IResourceBuilder<ParameterResource>? ActivationParameter { get; set; }
+    internal LocalStackActivation Activation { get; }
 
-    internal bool ActivationSelected { get; set; }
-
-    internal string? PreparedImageReference { get; set; }
-
-    internal bool ActivationCallbackAdded { get; set; }
-
-    internal bool TryClaimActivationOverrideWarning() => Interlocked.Exchange(ref _activationOverrideWarned, 1) == 0;
-
-    internal void ResetActivationOverrideWarning() => Volatile.Write(ref _activationOverrideWarned, 0);
+    LocalStackActivation IActivatedLocalStack.Activation => Activation;
 }

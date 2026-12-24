@@ -1,4 +1,5 @@
 using Aspire.Hosting.LocalStack.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
@@ -209,7 +210,7 @@ public class RuntimeTestConfigurationTests
         {
             var configuration = RuntimeTestConfiguration.Read("legacy", LocalStackRuntimeCatalog.Production, directory.FullName);
             await using var builder = await configuration.CreateTestAppHostAsync(cancellationToken);
-            builder.Configuration[LocalStackConfigurationKeys.AuthToken] = "";
+            builder.Configuration[LocalStackActivation.AuthToken] = "";
             var localStack = configuration.ConfigureContainer(builder.AddLocalStack(configure: hosting => hosting.WithEnabled(true)));
             localStack.WithImageRegistry(null);
             builder.Eventing.Subscribe<ResourceEndpointsAllocatedEvent>(localStack.Resource, (_, _) =>

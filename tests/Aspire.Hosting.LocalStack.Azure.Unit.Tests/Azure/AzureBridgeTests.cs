@@ -1,4 +1,5 @@
 using Aspire.Hosting.LocalStack.Azure.Ats;
+using Aspire.Hosting.LocalStack.Shared;
 using Azure;
 using TUnit.Assertions.Enums;
 
@@ -309,7 +310,7 @@ public class AzureBridgeTests
 
         await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
 
-        var capture = app.Services.GetRequiredService<LocalStackAzureActivationImageCapture>();
+        var capture = app.Services.GetRequiredService<LocalStackActivationImageCapture>();
         await capture.StartAsync(CancellationToken.None);
 
         var eventing = app.Services.GetRequiredService<IDistributedApplicationEventing>();

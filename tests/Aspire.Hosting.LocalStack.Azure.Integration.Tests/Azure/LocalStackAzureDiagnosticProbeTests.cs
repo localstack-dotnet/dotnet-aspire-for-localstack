@@ -1,4 +1,5 @@
 using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
+using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
@@ -16,7 +17,7 @@ public class LocalStackAzureDiagnosticProbeTests
     [Test]
     public async Task DiagnosticProbe_LocalStack_Dynamic_Ports_And_Measured_Gaps()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(LocalStackAzureConfigurationKeys.AuthToken)))
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(LocalStackActivation.AuthToken)))
         {
             Assert.Fail("LOCALSTACK_AUTH_TOKEN is required to run the LocalStack Azure 2026.12.2 diagnostic probe.");
         }
@@ -182,7 +183,7 @@ public class LocalStackAzureDiagnosticProbeTests
                 "run", "-d",
                 "-p", $"127.0.0.1:{port}:{port}",
                 "-v", "/var/run/docker.sock:/var/run/docker.sock",
-                "-e", LocalStackAzureConfigurationKeys.AuthToken,
+                "-e", LocalStackActivation.AuthToken,
                 "-e", $"{LocalStackAzureConfigurationKeys.LocalStackHost}=localhost.localstack.cloud:{port}",
                 "-e", $"GATEWAY_LISTEN=0.0.0.0:4566,0.0.0.0:{port}",
                 image,

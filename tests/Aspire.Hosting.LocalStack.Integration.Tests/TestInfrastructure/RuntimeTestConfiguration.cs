@@ -1,4 +1,5 @@
 using Aspire.Hosting.LocalStack.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 

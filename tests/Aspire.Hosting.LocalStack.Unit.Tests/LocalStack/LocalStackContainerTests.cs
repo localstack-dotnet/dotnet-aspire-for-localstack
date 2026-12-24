@@ -329,7 +329,7 @@ public class LocalStackContainerTests
 
         foreach (var resource in new[] { registry, image, tag, pinned })
         {
-            await Assert.That(LocalStackActivation.RequiresActivationToken(resource.Resource.PreparedImageReference,
+            await Assert.That(LocalStackActivation.RequiresActivationToken(resource.Resource.Activation.PreparedImageReference,
                 LocalStackRuntimeCatalog.Production.Current)).IsFalse();
         }
     }

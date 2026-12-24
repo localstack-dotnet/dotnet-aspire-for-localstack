@@ -1,5 +1,4 @@
 using Aspire.Hosting.LocalStack.Aws.Inventory;
-using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Inventory;
 

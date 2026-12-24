@@ -39,7 +39,7 @@ public static partial class LocalStackResourceBuilderExtensions
 
             if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
             {
-                builder.Resource.ActivationParameter = authToken;
+                builder.Resource.Activation.Parameter = authToken;
             }
         }
 

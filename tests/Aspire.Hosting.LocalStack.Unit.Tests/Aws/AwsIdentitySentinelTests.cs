@@ -630,7 +630,7 @@ public class AwsIdentitySentinelTests
         await using var app = builder.Build();
         var hostedServices = app.Services.GetServices<IHostedService>().ToList();
         var sentinel = hostedServices.OfType<AwsIdentitySentinel>().Single();
-        var orchestrator = hostedServices.Single(service => service.GetType().FullName == AwsUpstreamTypes.AspireOrchestratorHostService);
+        var orchestrator = hostedServices.Single(service => service.GetType().FullName == PreOrchestratorHostedService.AspireOrchestratorHostService);
 
         await Assert.That(hostedServices.IndexOf(sentinel)).IsLessThan(hostedServices.IndexOf(orchestrator));
     }
@@ -991,7 +991,7 @@ public class AwsIdentitySentinelTests
     private static void BeforeOrchestratorStart(IDistributedApplicationBuilder builder, Func<IServiceProvider, Task> probe)
     {
         var orchestrator = builder.Services.Single(service => service.ServiceType == typeof(IHostedService) &&
-            service.ImplementationType?.FullName == AwsUpstreamTypes.AspireOrchestratorHostService);
+            service.ImplementationType?.FullName == PreOrchestratorHostedService.AspireOrchestratorHostService);
         builder.Services.Configure<HostOptions>(options => options.ServicesStartConcurrently = false);
         builder.Services.Insert(builder.Services.IndexOf(orchestrator),
             ServiceDescriptor.Singleton<IHostedService>(services => new PreOrchestratorProbe(() => probe(services))));

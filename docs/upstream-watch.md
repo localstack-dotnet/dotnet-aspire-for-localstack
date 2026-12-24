@@ -78,7 +78,7 @@ although our check has failed.
 when it does not find it. .NET starts hosted services in this order, after every `StartingAsync` is done.
 
 **When it can go.** Aspire offers a hook that runs after every `StartingAsync` and before DCP prepares resources. Move all four services there. `AwsIdentitySentinel` and `AzurePreOrchestratorGuard`
-stop what would reach a real cloud; `LocalStackActivationImageCapture` and `LocalStackAzureActivationImageCapture` read the image before the token is given out. Three tests hold the order today, on a real
+stop what would reach a real cloud; `LocalStackActivationImageCapture`, once in each package, reads the image before the token is given out. Three tests hold the order today, on a real
 host without DCP. Replace them with tests of the hook:
 
 - [`Sentinel_Starts_Before_The_Real_Aspire_Orchestrator`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsIdentitySentinelTests.cs)

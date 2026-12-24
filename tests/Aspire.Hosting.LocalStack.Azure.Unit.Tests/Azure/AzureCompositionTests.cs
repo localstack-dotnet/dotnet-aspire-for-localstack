@@ -1,3 +1,4 @@
+using Aspire.Hosting.LocalStack.Shared;
 using Azure.Core;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
@@ -147,7 +148,7 @@ public class AzureCompositionTests
         var services = app.Services.GetServices<IHostedService>().ToList();
         var guardIndex = services.FindIndex(static service => service is AzurePreOrchestratorGuard);
         var orchestratorIndex = services.FindIndex(static service =>
-            string.Equals(service.GetType().FullName, AzurePreOrchestratorHostedService.AspireOrchestratorHostService, StringComparison.Ordinal));
+            string.Equals(service.GetType().FullName, PreOrchestratorHostedService.AspireOrchestratorHostService, StringComparison.Ordinal));
 
         await Assert.That(guardIndex).IsGreaterThanOrEqualTo(0);
         await Assert.That(orchestratorIndex).IsGreaterThan(guardIndex);

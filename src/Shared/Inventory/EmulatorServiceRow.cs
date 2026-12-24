@@ -5,7 +5,8 @@ namespace Aspire.Hosting.LocalStack.Shared;
 /// <summary>The dashboard's row for one service inside the emulator. Hidden as long as the service holds nothing.</summary>
 internal sealed class EmulatorServiceRow(string name, EmulatorService service, IEmulatorWithInventory emulator) : Resource(name), IResourceWithParent<IEmulatorWithInventory>
 {
-    private const int MaxNameLength = 64;
+    /// <summary>The longest resource name Aspire accepts.</summary>
+    internal const int MaxNameLength = 64;
 
     internal EmulatorService Service { get; } = service;
 
