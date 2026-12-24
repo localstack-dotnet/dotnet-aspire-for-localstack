@@ -71,7 +71,7 @@ internal static class LocalStackAzureIdentityForwarder
     internal static async Task AddHostEntriesAsync(ContainerRuntimeArgsCallbackContext context, IResource app, LocalStackAzureResource emulator)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var deployed in AzureWorkloadAutoWire.FindReferencedDeployments(app, emulator))
+        foreach (var deployed in AzureWorkloadAutoWire.FindReferencedDeployments(app))
         {
             await deployed.ProvisioningTaskCompletionSource!.Task.WaitAsync(context.CancellationToken).ConfigureAwait(false);
             names.UnionWith(deployed.Outputs.Values

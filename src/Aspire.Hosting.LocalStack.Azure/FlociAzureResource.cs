@@ -29,7 +29,6 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     internal FlociAzureResource(string name, FlociAzureHostingOptions options)
         : base(name)
     {
-        ArgumentNullException.ThrowIfNull(options);
         IsEnabled = options.Enabled;
         _showResources = options.ShowResources;
         ManagedIdentityHeaderSecret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
@@ -88,8 +87,6 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         IResourceBuilder<TDestination> builder, IResourceBuilder<IResource> source, string? connectionName, bool optional, string? name) =>
         AzureCloudEmulatorReference.TryWithReference<FlociAzureResource, TDestination>(builder, source, connectionName, optional, name);
 
-    bool IAzureEmulatorBackend.IsEnabled => IsEnabled;
-
     bool IAzureEmulatorBackend.ShowResources => _showResources;
 
     string IAzureEmulatorBackend.BackendDisplayName => "Floci Azure";
@@ -100,8 +97,6 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     string IAzureEmulatorBackend.DefaultTenantId => "00000000-0000-0000-0000-000000000002";
 
-    string IAzureEmulatorBackend.DefaultLocation => "eastus";
-
     string IAzureEmulatorBackend.ArmAudience => "https://127.0.0.1";
 
     void IAzureEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
@@ -109,16 +104,8 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         // Floci Azure requires no vendor activation token.
     }
 
-    Uri IAzureEmulatorBackend.GetLocalArmEndpoint()
-    {
-        if (!PrimaryEndpoint.IsAllocated)
-        {
-            throw new DistributedApplicationException(
-                $"Floci Azure endpoint '{PrimaryEndpointName}' must be allocated before ARM provisioning begins.");
-        }
-
-        return new Uri(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"https://127.0.0.1:{PrimaryEndpoint.Port}"));
-    }
+    Uri IAzureEmulatorBackend.GetLocalArmEndpoint() =>
+        new(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"https://127.0.0.1:{PrimaryEndpoint.Port}"));
 
     async Task IAzureEmulatorBackend.EnsureArmReadyAsync(CancellationToken cancellationToken)
     {
@@ -135,16 +122,8 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         return FlociAzureCaTrust.CreateScopedTlsHandler(caPem);
     }
 
-    Uri IAzureEmulatorBackend.TranslateAdvertisedStorageEndpoint(string advertisedEndpoint, string expectedAccountName)
-    {
-        if (!PrimaryEndpoint.IsAllocated)
-        {
-            throw new DistributedApplicationException(
-                $"Floci Azure endpoint '{PrimaryEndpointName}' must be allocated before translating storage outputs.");
-        }
-
-        return AzureEndpointTranslator.TranslateForFloci(advertisedEndpoint, expectedAccountName, PrimaryEndpoint.Port);
-    }
+    Uri IAzureEmulatorBackend.TranslateAdvertisedStorageEndpoint(string advertisedEndpoint, string expectedAccountName) =>
+        AzureEndpointTranslator.TranslateForFloci(advertisedEndpoint, expectedAccountName, PrimaryEndpoint.Port);
 
     Uri? IAzureEmulatorBackend.TranslateServiceAddress(Uri advertised, string? resourceName) =>
         AzureEndpointTranslator.TranslateFlociService(advertised, resourceName, PrimaryEndpoint.Port);
@@ -158,12 +137,6 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     internal Task<string> EnsureCaBundleWrittenAsync(CancellationToken cancellationToken)
     {
-        if (!PrimaryEndpoint.IsAllocated)
-        {
-            throw new InvalidOperationException(
-                $"Floci Azure endpoint '{PrimaryEndpointName}' must be allocated before writing the scoped CA bundle.");
-        }
-
         Task<string> writeTask;
         lock (_caSync)
         {

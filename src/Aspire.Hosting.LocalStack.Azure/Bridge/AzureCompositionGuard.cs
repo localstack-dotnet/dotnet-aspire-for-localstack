@@ -1,5 +1,4 @@
 using Aspire.Hosting.ApplicationModel;
-using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
 using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -56,8 +55,7 @@ internal static class AzureCompositionGuard
     internal static void EnsureAllEligibleResourcesAdoptedOrThrow(DistributedApplicationModel model, IAzureEmulatorBackend emulator)
     {
         var unadopted = AzureModelClassifier.GetEligibleResources(model)
-            .Where(resource => !resource.Annotations.OfType<AzureAdoptedResourceAnnotation>()
-                .Any(annotation => ReferenceEquals(annotation.Emulator, emulator)))
+            .Where(static resource => !AzureModelClassifier.IsAdopted(resource))
             .ToArray();
 
         if (unadopted.Length == 0)

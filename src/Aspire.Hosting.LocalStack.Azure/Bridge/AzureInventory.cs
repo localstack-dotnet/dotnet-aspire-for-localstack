@@ -29,7 +29,7 @@ internal static class AzureInventory
     /// <param name="cancellationToken">Ends the listing.</param>
     internal static async Task<ImmutableArray<ServiceInventory>> ReadAsync(HttpClient client, IAzureEmulatorBackend emulator, CancellationToken cancellationToken)
     {
-        var credential = new AzureSyntheticCredentialProvider(() => emulator.ArmAudience);
+        var credential = new AzureSyntheticCredentialProvider(emulator.ArmAudience);
         var armToken = (await credential.GetTokenAsync(new TokenRequestContext([$"{emulator.ArmAudience}/.default"]), cancellationToken).ConfigureAwait(false)).Token;
         using var listed = JsonDocument.Parse(await GetAsync(client, Arm($"/subscriptions/{emulator.DefaultSubscriptionId}/resources?api-version=2021-04-01"), armToken, cancellationToken).ConfigureAwait(false));
         ImmutableArray<InventoryItem> resources = [.. listed.RootElement.GetProperty("value").EnumerateArray().Select(static resource => new InventoryItem(Text(resource, "type"), Text(resource, "name"), Text(resource, "id")))];

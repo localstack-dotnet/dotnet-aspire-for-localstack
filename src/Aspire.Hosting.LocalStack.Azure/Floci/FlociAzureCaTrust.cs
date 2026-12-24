@@ -18,11 +18,6 @@ internal static class FlociAzureCaTrust
 
     internal static async Task<string> FetchCaCertificatePemAsync(int allocatedHostPort, CancellationToken cancellationToken)
     {
-        if (allocatedHostPort is <= 0 or > 65535)
-        {
-            throw new ArgumentOutOfRangeException(nameof(allocatedHostPort), allocatedHostPort, "A valid local port is required.");
-        }
-
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
         var uri = new Uri($"http://127.0.0.1:{allocatedHostPort}{FlociAzureConfigurationKeys.TlsCertificatePath}");
@@ -46,7 +41,6 @@ internal static class FlociAzureCaTrust
     /// </summary>
     internal static HttpMessageHandler CreateScopedTlsHandler(string caCertificatePem)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(caCertificatePem);
         var customRoot = X509Certificate2.CreateFromPem(caCertificatePem);
         try
         {
@@ -68,9 +62,6 @@ internal static class FlociAzureCaTrust
         string caCertificatePem,
         CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(caCertificatePem);
-
         Directory.CreateDirectory(directoryPath);
         var stagedPath = Path.Combine(directoryPath, Path.GetRandomFileName());
 

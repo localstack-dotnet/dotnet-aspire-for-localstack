@@ -11,18 +11,15 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 internal sealed class AzureSyntheticCredentialProvider : TokenCredential, ITokenCredentialProvider
 {
     internal const string GraphPrincipalScope = "https://graph.windows.net/.default";
-    internal const string DefaultSyntheticPrincipalId = "22222222-2222-4222-8222-222222222222";
+    internal const string SyntheticPrincipalId = "22222222-2222-4222-8222-222222222222";
 
-    private readonly Func<string> _getAllowedArmScope;
+    private readonly string _allowedArmScope;
     private readonly string _jwt;
 
-    internal AzureSyntheticCredentialProvider(Func<string> getAllowedArmAudience, string principalId = DefaultSyntheticPrincipalId)
+    internal AzureSyntheticCredentialProvider(string armAudience)
     {
-        ArgumentNullException.ThrowIfNull(getAllowedArmAudience);
-        ArgumentException.ThrowIfNullOrWhiteSpace(principalId);
-
-        _getAllowedArmScope = () => $"{getAllowedArmAudience().TrimEnd('/')}/.default";
-        _jwt = $"{EncodeSegment(new { alg = "none", typ = "JWT" })}.{EncodeSegment(new { oid = principalId, idtyp = "app", app_displayname = "localstack-aspire-azure" })}.";
+        _allowedArmScope = $"{armAudience.TrimEnd('/')}/.default";
+        _jwt = $"{EncodeSegment(new { alg = "none", typ = "JWT" })}.{EncodeSegment(new { oid = SyntheticPrincipalId, idtyp = "app", app_displayname = "localstack-aspire-azure" })}.";
     }
 
     public TokenCredential TokenCredential => this;
@@ -37,14 +34,13 @@ internal sealed class AzureSyntheticCredentialProvider : TokenCredential, IToken
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var allowedArmScope = _getAllowedArmScope();
         if (requestContext.Scopes is not [var scope]
-            || (!string.Equals(scope, allowedArmScope, StringComparison.OrdinalIgnoreCase)
+            || (!string.Equals(scope, _allowedArmScope, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(scope, GraphPrincipalScope, StringComparison.OrdinalIgnoreCase)))
         {
             var requested = string.Join(", ", requestContext.Scopes);
             throw new InvalidOperationException(
-                $"Local Azure synthetic credential rejected unexpected token scope(s): '{requested}'. Allowed scopes: '{allowedArmScope}', '{GraphPrincipalScope}'.");
+                $"Local Azure synthetic credential rejected unexpected token scope(s): '{requested}'. Allowed scopes: '{_allowedArmScope}', '{GraphPrincipalScope}'.");
         }
 
         return new AccessToken(_jwt, DateTimeOffset.UtcNow.AddHours(1));

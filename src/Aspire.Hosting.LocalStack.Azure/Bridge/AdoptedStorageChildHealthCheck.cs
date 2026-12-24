@@ -15,12 +15,14 @@ internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emula
 
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        if (AzureWorkloadAutoWire.FindDeployment(childResource, emulator)?.ProvisioningTaskCompletionSource?.Task is not { IsCompletedSuccessfully: true })
+        if (AzureWorkloadAutoWire.FindDeployment(childResource)?.ProvisioningTaskCompletionSource?.Task is not { IsCompletedSuccessfully: true })
         {
             return HealthCheckResult.Unhealthy($"Adopted Azure resource for '{childResource.Name}' is not provisioned on '{emulator.Name}' yet.");
         }
 
-        var connectionString = await ResolveConnectionStringAsync(childResource, cancellationToken).ConfigureAwait(false);
+        var connectionString = childResource is IResourceWithConnectionString child
+            ? await child.ConnectionStringExpression.GetValueAsync(cancellationToken).ConfigureAwait(false)
+            : null;
         var local = emulator.GetLocalArmEndpoint();
         if (!TryExtractServiceUri(connectionString, out var serviceUri)
             || serviceUri.Port != local.Port
@@ -58,21 +60,6 @@ internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emula
         return doc.RootElement.GetProperty("access_token").GetString() is { Length: > 0 } token
             ? token
             : throw new InvalidOperationException("The emulator returned an empty access token.");
-    }
-
-    private static async Task<string?> ResolveConnectionStringAsync(IResource resource, CancellationToken cancellationToken)
-    {
-        if (resource is IResourceWithConnectionString withConnectionString)
-        {
-            return await withConnectionString.ConnectionStringExpression.GetValueAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        if (resource is IResourceWithParent { Parent: IResourceWithConnectionString parentWithConnectionString })
-        {
-            return await parentWithConnectionString.ConnectionStringExpression.GetValueAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        return null;
     }
 
     internal static bool TryExtractServiceUri(string? connectionString, out Uri serviceUri)

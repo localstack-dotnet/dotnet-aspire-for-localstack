@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
-using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
 using Azure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -16,51 +15,38 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 /// </summary>
 internal sealed partial class AzureProvisioningObserver : IDisposable
 {
-    private readonly Func<IAzureEmulatorBackend?> _resolveEnabledEmulator;
+    private readonly IAzureEmulatorBackend _emulator;
     private readonly AzureBicepCompilerPreflight _compilerPreflight;
     private readonly ConcurrentDictionary<Task, byte> _watchedTasks = new();
-    private readonly SemaphoreSlim _armTargetLock = new(1, 1);
+    private readonly Lock _armTargetSync = new();
     private Uri? _configuredArmEndpoint;
     private HttpClient? _armHttpClient;
 
-    internal AzureProvisioningObserver(
-        Func<IAzureEmulatorBackend?> resolveEnabledEmulator,
-        AzureBicepCompilerPreflight? compilerPreflight = null)
+    internal AzureProvisioningObserver(IAzureEmulatorBackend emulator, AzureBicepCompilerPreflight? compilerPreflight = null)
     {
-        ArgumentNullException.ThrowIfNull(resolveEnabledEmulator);
-        _resolveEnabledEmulator = resolveEnabledEmulator;
+        _emulator = emulator;
         _compilerPreflight = compilerPreflight ?? new AzureBicepCompilerPreflight();
     }
 
-    public void Dispose()
-    {
-        _armHttpClient?.Dispose();
-        _armHttpClient = null;
-        _armTargetLock.Dispose();
-    }
+    public void Dispose() => _armHttpClient?.Dispose();
 
     internal async Task OnBeforeResourceStartedAsync(BeforeResourceStartedEvent startedEvent, CancellationToken cancellationToken)
     {
-        var emulator = _resolveEnabledEmulator();
-        if (emulator is null)
-        {
-            return;
-        }
-
-        if (ReferenceEquals(startedEvent.Resource, emulator))
+        if (ReferenceEquals(startedEvent.Resource, _emulator))
         {
             // A restarted emulator keeps its address but can present a new CA, so the next deployment needs a new transport.
-            await _armTargetLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-            _configuredArmEndpoint = null;
-            _armTargetLock.Release();
+            lock (_armTargetSync)
+            {
+                _configuredArmEndpoint = null;
+            }
+
             return;
         }
 
         var azureResource = ResolveAzureResource(startedEvent.Resource);
         if (azureResource is not AzureBicepResource bicepResource
             || bicepResource.IsContainer()
-            || bicepResource.IsEmulator()
-            || !IsAdoptedOrChildOfAdopted(startedEvent.Resource, bicepResource, emulator))
+            || bicepResource.IsEmulator())
         {
             return;
         }
@@ -71,38 +57,31 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
         if (azureResource.ProvisioningTaskCompletionSource?.Task is { } provisioningTask
             && _watchedTasks.TryAdd(provisioningTask, 0))
         {
-            _ = ObserveProvisioningTaskAsync(provisioningTask, azureResource.Name, emulator.BackendDisplayName, lifetime, logger);
+            _ = ObserveProvisioningTaskAsync(provisioningTask, azureResource.Name, _emulator.BackendDisplayName, lifetime, logger);
         }
 
         // Verify the compiler prerequisite only for adopted Bicep resources, before any ARM request.
-        await _compilerPreflight.EnsureCompilerAvailableAsync(azureResource.Name, emulator.BackendDisplayName, cancellationToken)
+        await _compilerPreflight.EnsureCompilerAvailableAsync(azureResource.Name, _emulator.BackendDisplayName, cancellationToken)
             .ConfigureAwait(false);
 
         var notifications = startedEvent.Services.GetRequiredService<ResourceNotificationService>();
         await notifications.WaitForResourceHealthyAsync(
-            emulator.Name,
+            _emulator.Name,
             WaitBehavior.StopOnResourceUnavailable,
             cancellationToken).ConfigureAwait(false);
 
-        await emulator.EnsureArmReadyAsync(cancellationToken).ConfigureAwait(false);
-        await EnsureArmTargetConfiguredAsync(startedEvent.Services, emulator, cancellationToken).ConfigureAwait(false);
+        await _emulator.EnsureArmReadyAsync(cancellationToken).ConfigureAwait(false);
+        EnsureArmTargetConfigured(startedEvent.Services);
     }
 
     internal static string FormatSanitizedCause(Exception failure)
     {
-        ArgumentNullException.ThrowIfNull(failure);
-
         for (var current = failure; current is not null; current = current.InnerException)
         {
             switch (current)
             {
-                case AzureBicepCompilerUnavailableException compilerUnavailable:
-                    return compilerUnavailable.SanitizedReason;
-                case AzureOutputValidationException outputValidation:
-                    return outputValidation.SanitizedReason;
-                case DistributedApplicationException guardFailure
-                    when ArmTargetGuard.GetSanitizedReason(guardFailure) is { } reason:
-                    return reason;
+                case AzureDeploymentRejectedException rejected:
+                    return rejected.Message;
                 // The field accessor reports a renamed or retyped field as MissingFieldException and an unresolvable
                 // provider type as TypeLoadException; native-load failures derive from TypeLoadException but are not seam drift.
                 case MissingFieldException:
@@ -122,67 +101,28 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
                 case InvalidOperationException invalidOp
                     when invalidOp.Message.StartsWith("Failed to compile bicep file:", StringComparison.Ordinal):
                     return "Bicep template compilation failed";
-                default:
-                    if (string.Equals(current.GetType().Name, "AzureCliNotOnPathException", StringComparison.Ordinal))
-                    {
-                        return "Bicep compiler prerequisite is missing or unavailable";
-                    }
-
-                    break;
             }
         }
 
         return failure.GetType().Name;
     }
 
-    private async Task EnsureArmTargetConfiguredAsync(
-        IServiceProvider services,
-        IAzureEmulatorBackend emulator,
-        CancellationToken cancellationToken)
+    private void EnsureArmTargetConfigured(IServiceProvider services)
     {
-        var expectedEndpoint = emulator.GetLocalArmEndpoint();
-        if (_configuredArmEndpoint is not null && Equals(_configuredArmEndpoint, expectedEndpoint))
+        var expectedEndpoint = _emulator.GetLocalArmEndpoint();
+        lock (_armTargetSync)
         {
-            var currentOptions = ArmTargetGuard.ResolveArmClientOptionsOrThrow(services);
-            ArmTargetGuard.VerifyTargetMatchesSelectedEmulatorOrThrow(currentOptions, expectedEndpoint, emulator.BackendDisplayName);
-            return;
-        }
-
-        await _armTargetLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (_configuredArmEndpoint is not null && Equals(_configuredArmEndpoint, expectedEndpoint))
+            if (Equals(_configuredArmEndpoint, expectedEndpoint))
             {
-                var currentOptions = ArmTargetGuard.ResolveArmClientOptionsOrThrow(services);
-                ArmTargetGuard.VerifyTargetMatchesSelectedEmulatorOrThrow(currentOptions, expectedEndpoint, emulator.BackendDisplayName);
+                ArmTargetGuard.VerifyTargetMatchesSelectedEmulatorOrThrow(
+                    ArmTargetGuard.ResolveArmClientOptionsOrThrow(services), expectedEndpoint, _emulator.BackendDisplayName);
                 return;
             }
 
-            HttpClient? armHttpClient = null;
-            try
-            {
-                armHttpClient = CreateLocalArmHttpClient(expectedEndpoint, emulator);
-                ArmTargetGuard.ConfigureAndVerifyLocalTarget(
-                    services,
-                    expectedEndpoint,
-                    emulator.ArmAudience,
-                    armHttpClient,
-                    emulator.BackendDisplayName);
-
-                var previousClient = _armHttpClient;
-                _armHttpClient = armHttpClient;
-                armHttpClient = null;
-                _configuredArmEndpoint = expectedEndpoint;
-                previousClient?.Dispose();
-            }
-            finally
-            {
-                armHttpClient?.Dispose();
-            }
-        }
-        finally
-        {
-            _armTargetLock.Release();
+            _armHttpClient?.Dispose();
+            _armHttpClient = CreateLocalArmHttpClient(expectedEndpoint, _emulator);
+            ArmTargetGuard.ConfigureAndVerifyLocalTarget(services, expectedEndpoint, _emulator.ArmAudience, _armHttpClient, _emulator.BackendDisplayName);
+            _configuredArmEndpoint = expectedEndpoint;
         }
     }
 
@@ -263,32 +203,6 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
     private static IAzureResource? ResolveAzureResource(IResource resource) =>
         resource as IAzureResource
         ?? resource.Annotations.OfType<AzureBicepResourceAnnotation>().SingleOrDefault()?.Resource;
-
-    private static bool IsAdoptedOrChildOfAdopted(IResource resource, AzureBicepResource bicepResource, IAzureEmulatorBackend emulator)
-    {
-        if (HasAdoptedAnnotation(resource, emulator) || HasAdoptedAnnotation(bicepResource, emulator))
-        {
-            return true;
-        }
-
-        var visited = new HashSet<IResource>(ReferenceEqualityComparer.Instance);
-        var current = resource is IResourceWithParent withParent ? withParent.Parent : null;
-        while (current is not null && visited.Add(current))
-        {
-            if (HasAdoptedAnnotation(current, emulator))
-            {
-                return true;
-            }
-
-            current = current is IResourceWithParent parent ? parent.Parent : null;
-        }
-
-        return false;
-    }
-
-    private static bool HasAdoptedAnnotation(IResource resource, IAzureEmulatorBackend emulator) =>
-        resource.Annotations.OfType<AzureAdoptedResourceAnnotation>()
-            .Any(annotation => ReferenceEquals(annotation.Emulator, emulator));
 
     [LoggerMessage(Level = LogLevel.Error,
         Message = "Local Azure deployment rejected for '{ResourceName}' on {BackendName}: {SanitizedCause}.")]

@@ -11,9 +11,6 @@ internal static class AzureHealthClientRegistration
 {
     internal static void EnsureRegistered(IServiceCollection services, string clientName)
     {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentException.ThrowIfNullOrWhiteSpace(clientName);
-
         var marker = services.SingleOrDefault(static descriptor => descriptor.ServiceType == typeof(RegisteredHealthClients));
         if (marker?.ImplementationInstance is not RegisteredHealthClients registered)
         {

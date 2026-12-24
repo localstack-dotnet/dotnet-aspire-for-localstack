@@ -8,20 +8,20 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 /// </summary>
 internal static class AzureEndpointTranslator
 {
-    private static readonly (string Suffix, string ServiceKind)[] FlociStorageSuffixes =
+    private static readonly (string Suffix, string Path)[] FlociStorage =
     [
-        (".blob.core.windows.net", "blob"),
-        (".queue.core.windows.net", "queue"),
-        (".table.core.windows.net", "table"),
-        (".dfs.core.windows.net", "dfs"),
+        (".blob.core.windows.net", string.Empty),
+        (".queue.core.windows.net", "-queue"),
+        (".table.core.windows.net", "-table"),
+        (".dfs.core.windows.net", string.Empty),
     ];
 
-    private static readonly (string Suffix, string ServiceKind)[] LocalStackStorageSuffixes =
+    private static readonly string[] LocalStackStorageSuffixes =
     [
-        (".blob.core.azure.localhost.localstack.cloud", "blob"),
-        (".queue.core.azure.localhost.localstack.cloud", "queue"),
-        (".table.core.azure.localhost.localstack.cloud", "table"),
-        (".dfs.core.azure.localhost.localstack.cloud", "dfs"),
+        ".blob.core.azure.localhost.localstack.cloud",
+        ".queue.core.azure.localhost.localstack.cloud",
+        ".table.core.azure.localhost.localstack.cloud",
+        ".dfs.core.azure.localhost.localstack.cloud",
     ];
 
     /// <summary>Floci gives out the public names of Azure and serves them under a path. A service gets its line here together with a container test that uses it.</summary>
@@ -29,48 +29,29 @@ internal static class AzureEndpointTranslator
 
     internal static Uri TranslateForFloci(string advertisedEndpoint, string expectedAccountName, int allocatedHostPort)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(advertisedEndpoint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(expectedAccountName);
-
         var uri = ParseAndValidateBaseUri(advertisedEndpoint, "Floci Azure");
-        var (account, serviceKind) = ParseStorageAuthority(uri.Host, FlociStorageSuffixes, expectedAccountName, "Floci Azure");
+        var (account, suffix) = ParseStorageAuthority(uri.Host, FlociStorage.Select(static service => service.Suffix), expectedAccountName, "Floci Azure");
         ValidateEmptyOrRootPath(uri, "Floci Azure");
 
-        if (allocatedHostPort is <= 0 or > 65535)
-        {
-            throw new DistributedApplicationException(
-                $"Floci Azure endpoint translation requires a valid allocated port for '{expectedAccountName}', got {allocatedHostPort}.");
-        }
-
-        var pathSegment = serviceKind switch
-        {
-            "blob" or "dfs" => account,
-            "queue" => $"{account}-queue",
-            "table" => $"{account}-table",
-            _ => throw new DistributedApplicationException($"Unsupported Azure Storage service kind '{serviceKind}'."),
-        };
-
-        return new Uri(string.Create(CultureInfo.InvariantCulture, $"https://127.0.0.1:{allocatedHostPort}/{pathSegment}"));
+        var path = Array.Find(FlociStorage, service => service.Suffix == suffix).Path;
+        return new Uri(string.Create(CultureInfo.InvariantCulture, $"https://127.0.0.1:{allocatedHostPort}/{account}{path}"));
     }
 
     internal static Uri TranslateForLocalStack(string advertisedEndpoint, string expectedAccountName, int expectedPort)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(advertisedEndpoint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(expectedAccountName);
-
         var uri = ParseAndValidateBaseUri(advertisedEndpoint, "LocalStack Azure");
         if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
-            throw new DistributedApplicationException(
+            throw new AzureDeploymentRejectedException(
                 $"LocalStack Azure rejected non-HTTPS endpoint '{advertisedEndpoint}' for storage account '{expectedAccountName}'.");
         }
 
         ParseStorageAuthority(uri.Host, LocalStackStorageSuffixes, expectedAccountName, "LocalStack Azure");
         ValidateEmptyOrRootPath(uri, "LocalStack Azure");
 
-        if (expectedPort is <= 0 or > 65535 || uri.Port != expectedPort)
+        if (uri.Port != expectedPort)
         {
-            throw new DistributedApplicationException(
+            throw new AzureDeploymentRejectedException(
                 $"LocalStack Azure advertised port {uri.Port} for '{expectedAccountName}', which does not match expected local port {expectedPort}.");
         }
 
@@ -87,26 +68,23 @@ internal static class AzureEndpointTranslator
 
     internal static void ValidateRedirectTarget(Uri currentUri, Uri redirectLocation, string backendName)
     {
-        ArgumentNullException.ThrowIfNull(currentUri);
-        ArgumentNullException.ThrowIfNull(redirectLocation);
-
         var resolved = redirectLocation.IsAbsoluteUri ? redirectLocation : new Uri(currentUri, redirectLocation);
         if (!string.IsNullOrEmpty(resolved.UserInfo) || !string.IsNullOrEmpty(resolved.Query) || !string.IsNullOrEmpty(resolved.Fragment))
         {
-            throw new DistributedApplicationException(
+            throw new AzureDeploymentRejectedException(
                 $"{backendName} rejected unsafe redirect containing userinfo, query, or fragment on '{resolved.GetLeftPart(UriPartial.Path)}'.");
         }
 
         if (string.Equals(currentUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(resolved.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
-            throw new DistributedApplicationException(
+            throw new AzureDeploymentRejectedException(
                 $"{backendName} rejected unsafe redirect scheme downgrade from '{currentUri.Scheme}' to '{resolved.Scheme}'.");
         }
 
         if (!string.Equals(currentUri.Host, resolved.Host, StringComparison.OrdinalIgnoreCase) || currentUri.Port != resolved.Port)
         {
-            throw new DistributedApplicationException(
+            throw new AzureDeploymentRejectedException(
                 $"{backendName} rejected redirect to different authority '{resolved.Host}:{resolved.Port}' (expected '{currentUri.Host}:{currentUri.Port}').");
         }
     }
@@ -127,57 +105,52 @@ internal static class AzureEndpointTranslator
             || (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new DistributedApplicationException($"{backendName} rejected invalid Azure service URI '{value}'.");
+            throw new AzureDeploymentRejectedException($"{backendName} rejected invalid Azure service URI '{value}'.");
         }
 
         if (!string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
         {
-            throw new DistributedApplicationException(
+            throw new AzureDeploymentRejectedException(
                 $"{backendName} rejected Azure service URI '{uri.GetLeftPart(UriPartial.Path)}' containing userinfo, query, or fragment.");
         }
 
         return uri;
     }
 
-    private static (string Account, string ServiceKind) ParseStorageAuthority(
+    private static (string Account, string Suffix) ParseStorageAuthority(
         string host,
-        (string Suffix, string ServiceKind)[] suffixes,
+        IEnumerable<string> suffixes,
         string expectedAccountName,
         string backendName)
     {
-        foreach (var (suffix, serviceKind) in suffixes)
+        if (suffixes.FirstOrDefault(suffix => host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) is not { } matched)
         {
-            if (!host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var account = host[..^suffix.Length];
-            // Reject lookalike or nested subdomains: account must be a single valid storage label.
-            if (!IsValidStorageAccountName(account))
-            {
-                throw new DistributedApplicationException(
-                    $"{backendName} rejected lookalike or invalid storage authority host '{host}'.");
-            }
-
-            if (!string.Equals(account, expectedAccountName, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new DistributedApplicationException(
-                    $"{backendName} rejected storage authority '{host}' because it targets account '{account}' instead of expected '{expectedAccountName}'.");
-            }
-
-            return (account.ToLowerInvariant(), serviceKind);
+            throw new AzureDeploymentRejectedException(
+                $"{backendName} rejected unrecognized or public Azure host '{host}' for account '{expectedAccountName}'.");
         }
 
-        throw new DistributedApplicationException(
-            $"{backendName} rejected unrecognized or public Azure host '{host}' for account '{expectedAccountName}'.");
+        var account = host[..^matched.Length];
+        // Reject lookalike or nested subdomains: account must be a single valid storage label.
+        if (!IsValidStorageAccountName(account))
+        {
+            throw new AzureDeploymentRejectedException(
+                $"{backendName} rejected lookalike or invalid storage authority host '{host}'.");
+        }
+
+        if (!string.Equals(account, expectedAccountName, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new AzureDeploymentRejectedException(
+                $"{backendName} rejected storage authority '{host}' because it targets account '{account}' instead of expected '{expectedAccountName}'.");
+        }
+
+        return (account.ToLowerInvariant(), matched);
     }
 
     private static void ValidateEmptyOrRootPath(Uri uri, string backendName)
     {
         if (uri.AbsolutePath is not ("/" or ""))
         {
-            throw new DistributedApplicationException(
+            throw new AzureDeploymentRejectedException(
                 $"{backendName} rejected unexpected path '{uri.AbsolutePath}' on advertised storage endpoint '{uri.Host}'.");
         }
     }

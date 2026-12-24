@@ -38,14 +38,6 @@ internal static partial class WorkloadIdentity
         bool isContainer,
         ILogger? logger = null)
     {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(emulator);
-
-        if (context.ExecutionContext.IsPublishMode)
-        {
-            return;
-        }
-
         ClearOrMaskAmbientAzureKeys(context.EnvironmentVariables, isContainer);
 
         var endpointExpression = isContainer
@@ -76,8 +68,6 @@ internal static partial class WorkloadIdentity
     /// </summary>
     internal static void MaskInheritedAmbientAzureKeys(IDictionary<string, object> environmentVariables, bool isContainer)
     {
-        ArgumentNullException.ThrowIfNull(environmentVariables);
-
         // Nobody can see what an image carries. A program inherits only what is there, and any other name has to stay absent: an empty value
         // would hide one from a .env file, and Go's azidentity refuses an empty AZURE_CLIENT_ID.
         foreach (var key in AmbientAzureCredentialKeys.Where(key =>
@@ -95,8 +85,6 @@ internal static partial class WorkloadIdentity
     /// <returns>Whether the workload had selected none.</returns>
     internal static bool SelectUnconfiguredCredential(IDictionary<string, object> environmentVariables, string credential = "EnvironmentCredential")
     {
-        ArgumentNullException.ThrowIfNull(environmentVariables);
-
         var key = environmentVariables.Keys.FirstOrDefault(static candidate =>
             string.Equals(candidate, TokenCredentialsKey, EnvironmentKeyComparison)) ?? TokenCredentialsKey;
 

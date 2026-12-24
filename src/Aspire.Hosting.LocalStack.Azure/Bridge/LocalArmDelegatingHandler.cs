@@ -48,14 +48,9 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
         Func<Uri, string?, Uri?> translateServiceAddress)
         : base(innerHandler)
     {
-        ArgumentNullException.ThrowIfNull(expectedArmEndpoint);
-        ArgumentException.ThrowIfNullOrWhiteSpace(backendDisplayName);
-        ArgumentNullException.ThrowIfNull(translateStorageEndpoint);
-        ArgumentNullException.ThrowIfNull(translateServiceAddress);
-
         if (!ArmTargetGuard.IsAllowedLocalArmUri(expectedArmEndpoint))
         {
-            throw new AzureOutputValidationException(
+            throw new AzureDeploymentRejectedException(
                 $"{backendDisplayName} refused non-local ARM endpoint '{expectedArmEndpoint.GetLeftPart(UriPartial.Authority)}'.");
         }
 
@@ -67,8 +62,6 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         ValidateOutboundRequestUri(request.RequestUri);
 
         var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -86,14 +79,14 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
     {
         if (requestUri is null || !ArmTargetGuard.IsAllowedLocalArmRequestUri(requestUri))
         {
-            throw new AzureOutputValidationException(
+            throw new AzureDeploymentRejectedException(
                 $"{_backendDisplayName} blocked outbound ARM request to non-local destination.");
         }
 
         if (!string.Equals(requestUri.Host, _expectedArmEndpoint.Host, StringComparison.OrdinalIgnoreCase)
             || requestUri.Port != _expectedArmEndpoint.Port)
         {
-            throw new AzureOutputValidationException(
+            throw new AzureDeploymentRejectedException(
                 $"{_backendDisplayName} blocked outbound ARM request to unexpected authority '{requestUri.Host}:{requestUri.Port}' (expected '{_expectedArmEndpoint.Host}:{_expectedArmEndpoint.Port}').");
         }
     }
@@ -110,17 +103,10 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
         }
 
         var location = response.Headers.Location
-            ?? throw new AzureOutputValidationException(
+            ?? throw new AzureDeploymentRejectedException(
                 $"{_backendDisplayName} rejected ARM redirect response {(int)response.StatusCode} without a Location header.");
 
-        try
-        {
-            AzureEndpointTranslator.ValidateRedirectTarget(currentUri, location, _backendDisplayName);
-        }
-        catch (DistributedApplicationException ex)
-        {
-            throw new AzureOutputValidationException(ex.Message, ex);
-        }
+        AzureEndpointTranslator.ValidateRedirectTarget(currentUri, location, _backendDisplayName);
     }
 
     private static bool IsDeploymentResourceRequest(HttpMethod method, Uri requestUri)
@@ -169,7 +155,7 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
             return;
         }
 
-        var expectedAccountName = ExtractStringOutputValue(outputs, "name");
+        var expectedAccountName = outputs["name"] is JsonObject name && name["value"] is JsonValue account && account.TryGetValue<string>(out var text) ? text : null;
         var replacements = new List<(JsonValue Node, string Value)>();
 
         foreach (var entry in outputs)
@@ -254,38 +240,31 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
             || (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new AzureOutputValidationException(
+            throw new AzureDeploymentRejectedException(
                 $"{_backendDisplayName} rejected invalid ARM output URI for '{outputKey}'.");
         }
 
         if (!string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
         {
-            throw new AzureOutputValidationException(
+            throw new AzureDeploymentRejectedException(
                 $"{_backendDisplayName} rejected ARM output URI for '{outputKey}' containing userinfo, query, or fragment.");
         }
 
         // In a list such as "https://a/,https://b/", everything after the first address reads as its path.
         if (IsEndpointOrUriOutput(outputKey: string.Empty, uri.AbsolutePath))
         {
-            throw new AzureOutputValidationException($"{_backendDisplayName} rejected ARM output '{outputKey}' because another address follows the first one.");
+            throw new AzureDeploymentRejectedException($"{_backendDisplayName} rejected ARM output '{outputKey}' because another address follows the first one.");
         }
 
         if (IsStorageEndpointOutput(outputKey, uri.Host))
         {
             if (string.IsNullOrWhiteSpace(expectedAccountName) || !AzureEndpointTranslator.IsValidStorageAccountName(expectedAccountName))
             {
-                throw new AzureOutputValidationException(
+                throw new AzureDeploymentRejectedException(
                     $"{_backendDisplayName} rejected storage output '{outputKey}' because the deployment did not provide a valid storage account name.");
             }
 
-            try
-            {
-                return _translateStorageEndpoint(rawValue, expectedAccountName).AbsoluteUri;
-            }
-            catch (DistributedApplicationException ex)
-            {
-                throw new AzureOutputValidationException(ex.Message, ex);
-            }
+            return _translateStorageEndpoint(rawValue, expectedAccountName).AbsoluteUri;
         }
 
         // The address of the emulator itself, or a name under it, such as a vault of LocalStack, on the port of this emulator.
@@ -297,7 +276,7 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
         }
 
         return _translateServiceAddress(uri, expectedAccountName)?.AbsoluteUri
-            ?? throw new AzureOutputValidationException(
+            ?? throw new AzureDeploymentRejectedException(
                 $"{_backendDisplayName} rejected unrecognized public or non-local host '{uri.Host}' on ARM output '{outputKey}'.");
     }
 
@@ -327,19 +306,5 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
             || host.Contains(".queue.", StringComparison.OrdinalIgnoreCase)
             || host.Contains(".table.", StringComparison.OrdinalIgnoreCase)
             || host.Contains(".dfs.", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string? ExtractStringOutputValue(JsonObject outputs, string key)
-    {
-        if (!outputs.TryGetPropertyValue(key, out var node)
-            || node is not JsonObject obj
-            || !obj.TryGetPropertyValue("value", out var valueNode)
-            || valueNode is not JsonValue jsonValue
-            || !jsonValue.TryGetValue<string>(out var text))
-        {
-            return null;
-        }
-
-        return text;
     }
 }

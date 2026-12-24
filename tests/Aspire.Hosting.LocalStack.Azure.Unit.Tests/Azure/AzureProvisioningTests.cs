@@ -186,11 +186,7 @@ public class AzureProvisioningTests
             File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.GroupExecute);
             var searchPath = $"{tempDir.FullName}{Path.PathSeparator}{executableDir.FullName}";
 
-            var choice = await CreatePreflightWithSearchPath(searchPath)
-                .EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None);
-
-            await Assert.That(choice.Kind).IsEqualTo(AzureBicepCompilerKind.StandaloneBicep);
-            await Assert.That(choice.ExecutablePath).IsEqualTo(executable);
+            await Assert.That(AzureBicepCompilerPreflight.FindExecutableInSearchPath("bicep", searchPath, isWindows: false)).IsEqualTo(executable);
         }
         finally
         {
@@ -227,11 +223,10 @@ public class AzureProvisioningTests
                 """);
             File.SetUnixFileMode(az, UnixFileMode.UserRead | UnixFileMode.UserExecute);
 
-            var choice = await RunWithProbeProxyAsync(callerProxy, callerNoProxy, () =>
+            await RunWithProbeProxyAsync(callerProxy, callerNoProxy, () =>
                 CreatePreflightWithSearchPath(tempDir.FullName)
                     .EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None));
 
-            await Assert.That(choice.ExecutablePath).IsEqualTo(az);
             await Assert.That((await File.ReadAllTextAsync(marker)).Trim()).IsEqualTo("preserved");
         }
         finally
@@ -289,45 +284,21 @@ public class AzureProvisioningTests
     }
 
     [Test]
-    public async Task CompilerPreflight_Standalone_Only_Selects_Bicep_Without_Calling_Az()
+    [Arguments(null)]
+    [Arguments("/usr/bin/az")]
+    public async Task CompilerPreflight_Takes_Standalone_Bicep_Without_Calling_Az(string? az)
     {
         var azProbes = 0;
         var preflight = new AzureBicepCompilerPreflight(
-            cmd => string.Equals(cmd, "bicep", StringComparison.Ordinal) ? "/usr/local/bin/bicep" : null,
+            command => command is "bicep" ? "/opt/bicep/bicep" : az,
             (_, _) =>
             {
                 Interlocked.Increment(ref azProbes);
                 return Task.FromResult(true);
             });
 
-        var choice = await preflight.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None);
+        await preflight.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None);
 
-        await Assert.That(choice.Kind).IsEqualTo(AzureBicepCompilerKind.StandaloneBicep);
-        await Assert.That(choice.ExecutablePath).IsEqualTo("/usr/local/bin/bicep");
-        await Assert.That(azProbes).IsEqualTo(0);
-    }
-
-    [Test]
-    public async Task CompilerPreflight_Both_Tools_Present_Prefers_Standalone_Bicep_Without_Calling_Az()
-    {
-        var azProbes = 0;
-        var preflight = new AzureBicepCompilerPreflight(
-            cmd => cmd switch
-            {
-                "bicep" => "/opt/bicep/bicep",
-                "az" => "/usr/bin/az",
-                _ => null,
-            },
-            (_, _) =>
-            {
-                Interlocked.Increment(ref azProbes);
-                return Task.FromResult(true);
-            });
-
-        var choice = await preflight.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None);
-
-        await Assert.That(choice.Kind).IsEqualTo(AzureBicepCompilerKind.StandaloneBicep);
-        await Assert.That(choice.ExecutablePath).IsEqualTo("/opt/bicep/bicep");
         await Assert.That(azProbes).IsEqualTo(0);
     }
 
@@ -344,13 +315,12 @@ public class AzureProvisioningTests
                 var usablePreflight = new AzureBicepCompilerPreflight(
                     cmd => string.Equals(cmd, "az", StringComparison.Ordinal) ? @"C:\tools\az.cmd" : null,
                     (_, _) => Task.FromResult(true));
-                var choice = await usablePreflight.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None);
-                await Assert.That(choice.Kind).IsEqualTo(AzureBicepCompilerKind.AzureCliBicep);
+                await usablePreflight.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None);
 
                 var unusablePreflight = new AzureBicepCompilerPreflight(
                     cmd => string.Equals(cmd, "az", StringComparison.Ordinal) ? @"C:\tools\az.cmd" : null,
                     (_, _) => Task.FromResult(false));
-                await Assert.ThrowsAsync<AzureBicepCompilerUnavailableException>(() =>
+                await Assert.ThrowsAsync<AzureDeploymentRejectedException>(() =>
                     unusablePreflight.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None));
                 return;
             }
@@ -369,10 +339,8 @@ public class AzureProvisioningTests
             File.SetUnixFileMode(usableAzBin, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
             var preflightWithUsableAz = CreatePreflightWithSearchPath(usableBinDir);
-            var usableChoice = await RunWithProbeProxyAsync(discardProxy, string.Empty, () =>
+            await RunWithProbeProxyAsync(discardProxy, string.Empty, () =>
                 preflightWithUsableAz.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None));
-            await Assert.That(usableChoice.Kind).IsEqualTo(AzureBicepCompilerKind.AzureCliBicep);
-            await Assert.That(usableChoice.ExecutablePath).IsEqualTo(usableAzBin);
 
             // Reject an installation attempt even when the CLI would otherwise report success.
             var unusableBinDir = Path.Combine(tempDir.FullName, "unusable-bin");
@@ -384,8 +352,9 @@ public class AzureProvisioningTests
             File.SetUnixFileMode(unusableAzBin, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
             var preflightWithUnusableAz = CreatePreflightWithSearchPath(unusableBinDir);
-            var err = await RunWithProbeProxyAsync(discardProxy, string.Empty, async () =>
-                await Assert.ThrowsAsync<AzureBicepCompilerUnavailableException>(() =>
+            AzureDeploymentRejectedException? err = null;
+            await RunWithProbeProxyAsync(discardProxy, string.Empty, async () =>
+                err = await Assert.ThrowsAsync<AzureDeploymentRejectedException>(() =>
                     preflightWithUnusableAz.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None)));
             await Assert.That(err!.Message).Contains("storage").And.Contains("Floci Azure").And.Contains("silent installation is disabled");
             await Assert.That(await File.ReadAllTextAsync(invoked)).IsEqualTo("version\n");
@@ -401,7 +370,7 @@ public class AzureProvisioningTests
     {
         var preflight = new AzureBicepCompilerPreflight(_ => null, (_, _) => Task.FromResult(false));
 
-        var ex = await Assert.ThrowsAsync<AzureBicepCompilerUnavailableException>(() =>
+        var ex = await Assert.ThrowsAsync<AzureDeploymentRejectedException>(() =>
             preflight.EnsureCompilerAvailableAsync("storage", "Floci Azure", CancellationToken.None));
 
         await Assert.That(ex!.Message)
@@ -475,7 +444,7 @@ public class AzureProvisioningTests
     }
 
     [Test]
-    public async Task CompilerPreflight_Disabled_And_NonBicep_Paths_Never_Invoke_Compiler()
+    public async Task CompilerPreflight_Is_Not_Asked_For_A_Resource_Without_Bicep()
     {
         var preflightCalls = 0;
         var preflight = new AzureBicepCompilerPreflight(
@@ -490,28 +459,15 @@ public class AzureProvisioningTests
                 return Task.FromResult(false);
             });
 
-        // Case 1: disabled emulator -> observer resolves null enabled backend and skips preflight.
-        var disabledBuilder = AzureTestApplicationBuilder.CreateRunBuilder();
-        var disabledStorage = disabledBuilder.AddAzureStorage("storage");
-        disabledBuilder.AddFlociForAzure("floci-disabled", options => options.WithEnabled(false));
-        await using var disabledApp = disabledBuilder.Build();
-        await AzureTestApplicationBuilder.PublishBeforeStartAsync(disabledApp);
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var floci = builder.AddFlociForAzure("floci-az");
+        var container = builder.AddContainer("redis", "redis:7");
+        await using var app = builder.Build();
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
 
-        using var disabledObserver = new AzureProvisioningObserver(() => null, preflight);
-        await disabledObserver.OnBeforeResourceStartedAsync(
-            new BeforeResourceStartedEvent(disabledStorage.Resource, disabledApp.Services),
-            CancellationToken.None);
-
-        // Case 2: enabled emulator + non-Bicep container resource -> observer skips preflight.
-        var enabledBuilder = AzureTestApplicationBuilder.CreateRunBuilder();
-        var floci = enabledBuilder.AddFlociForAzure("floci-az");
-        var container = enabledBuilder.AddContainer("redis", "redis:7");
-        await using var enabledApp = enabledBuilder.Build();
-        await AzureTestApplicationBuilder.PublishBeforeStartAsync(enabledApp);
-
-        using var enabledObserver = new AzureProvisioningObserver(() => floci.Resource, preflight);
-        await enabledObserver.OnBeforeResourceStartedAsync(
-            new BeforeResourceStartedEvent(container.Resource, enabledApp.Services),
+        using var observer = new AzureProvisioningObserver(floci.Resource, preflight);
+        await observer.OnBeforeResourceStartedAsync(
+            new BeforeResourceStartedEvent(container.Resource, app.Services),
             CancellationToken.None);
 
         await Assert.That(preflightCalls).IsEqualTo(0);
@@ -585,9 +541,9 @@ public class AzureProvisioningTests
             storage2.Resource.ProvisioningTaskCompletionSource = tcs2;
 
             var preflight = new AzureBicepCompilerPreflight(_ => null, (_, _) => Task.FromResult(false));
-            using var observer = new AzureProvisioningObserver(() => floci.Resource, preflight);
+            using var observer = new AzureProvisioningObserver(floci.Resource, preflight);
 
-            await Assert.ThrowsAsync<AzureBicepCompilerUnavailableException>(() =>
+            await Assert.ThrowsAsync<AzureDeploymentRejectedException>(() =>
                 observer.OnBeforeResourceStartedAsync(
                     new BeforeResourceStartedEvent(storage2.Resource, app.Services),
                     CancellationToken.None));
@@ -622,11 +578,11 @@ public class AzureProvisioningTests
     [Test]
     public async Task FormatSanitizedCause_Covers_All_Rejection_Categories_And_Cancellation_Does_Not_Reject()
     {
-        var missingCompiler = new AzureBicepCompilerUnavailableException("storage", "Floci Azure", "neither standalone 'bicep' nor 'az' was found");
+        var missingCompiler = new AzureDeploymentRejectedException("neither standalone 'bicep' nor 'az' was found");
         await Assert.That(AzureProvisioningObserver.FormatSanitizedCause(missingCompiler))
             .Contains("neither standalone 'bicep' nor 'az'");
 
-        var badOutput = new AzureOutputValidationException("Floci Azure rejected unrecognized public host 'evil.example.com'");
+        var badOutput = new AzureDeploymentRejectedException("Floci Azure rejected unrecognized public host 'evil.example.com'");
         await Assert.That(AzureProvisioningObserver.FormatSanitizedCause(badOutput))
             .Contains("evil.example.com");
 
@@ -660,8 +616,8 @@ public class AzureProvisioningTests
         storage.Resource.ProvisioningTaskCompletionSource = tcs;
 
         var preflight = new AzureBicepCompilerPreflight(_ => null, (_, _) => Task.FromResult(false));
-        using var observer = new AzureProvisioningObserver(() => floci.Resource, preflight);
-        await Assert.ThrowsAsync<AzureBicepCompilerUnavailableException>(() =>
+        using var observer = new AzureProvisioningObserver(floci.Resource, preflight);
+        await Assert.ThrowsAsync<AzureDeploymentRejectedException>(() =>
             observer.OnBeforeResourceStartedAsync(
                 new BeforeResourceStartedEvent(storage.Resource, app.Services),
                 CancellationToken.None));
@@ -747,7 +703,7 @@ public class AzureProvisioningTests
     public async Task PreOrchestrator_Adopts_Generated_RoleAssignment_Child_While_Still_Rejecting_Standalone_Unadopted_Bicep()
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
-        var floci = builder.AddFlociForAzure("floci-az");
+        builder.AddFlociForAzure("floci-az");
         var storage = builder.AddAzureStorage("storage");
         await using var app = builder.Build();
         await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
@@ -764,8 +720,7 @@ public class AzureProvisioningTests
         var guard = app.Services.GetRequiredService<AzurePreOrchestratorGuard>();
         await guard.StartAsync(CancellationToken.None);
 
-        await Assert.That(generatedRoles.Annotations.OfType<AzureAdoptedResourceAnnotation>()
-            .Any(annotation => ReferenceEquals(annotation.Emulator, floci.Resource))).IsTrue();
+        await Assert.That(generatedRoles.HasAnnotationOfType<AzureAdoptedResourceAnnotation>()).IsTrue();
 
         // Adding a standalone unadopted Bicep resource afterwards must still be rejected.
         model.Resources.Add(new AzureBicepResource("rogue-bicep", templateString: "param location string"));
@@ -782,7 +737,7 @@ public class AzureProvisioningTests
             (azPath, ct) => (Task<bool>)probeMethod.Invoke(null, [azPath, ct])!);
     }
 
-    private static async Task<T> RunWithProbeProxyAsync<T>(string proxy, string noProxy, Func<Task<T>> probe)
+    private static async Task RunWithProbeProxyAsync(string proxy, string noProxy, Func<Task> probe)
     {
         (string Name, string Value)[] settings =
         [
@@ -797,7 +752,7 @@ public class AzureProvisioningTests
                 Environment.SetEnvironmentVariable(name, value);
             }
 
-            return await probe();
+            await probe();
         }
         finally
         {
