@@ -854,7 +854,8 @@ AWS package. So far, **we have deployed only Azure Storage**. Other resources ar
 
 - `AddFlociForAzure` is the one to start with: it needs no token and starts faster.
 - `AddLocalStackForAzure` [needs the Docker socket for Storage](#what-works-on-localstack-azure-today) and an activation token, in one of the
-  [same places](#where-to-put-the-activation-token) as LocalStack for AWS.
+  [same places](#where-to-put-the-activation-token) as LocalStack for AWS. The LocalStack license behind the token has to include the Azure emulator. Without that, the emulator
+  starts, but the first deployment fails with `The Azure emulator is not part of your LocalStack license.` in the log of the Azure resource, and the AppHost stops.
 
 ```csharp
 var floci = builder.AddFlociForAzure();
