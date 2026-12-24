@@ -57,6 +57,10 @@ public class FlociAzureFunctionsTests
         await WaitForRowAsync(app, floci, "blobs", " container", ["/qr-codes"], ct);
         await WaitForRowAsync(app, floci, "resources", " resource", ["(Microsoft.Storage/storageAccounts)"], ct);
 
+        // Aspire links each deployment to the real Azure portal.
+        await Assert.That(app.ResourceNotifications.TryGetCurrentState("storage", out var storage)).IsTrue();
+        await Assert.That(storage!.Snapshot.Urls).IsEmpty();
+
         using var image = await shortener.GetAsync(new Uri($"/{slug}/qr", UriKind.Relative), ct);
         await Assert.That(image.Content.Headers.ContentType?.MediaType).IsEqualTo("image/png");
         await Assert.That((await image.Content.ReadAsByteArrayAsync(ct)).AsSpan(1, 3).SequenceEqual("PNG"u8)).IsTrue();

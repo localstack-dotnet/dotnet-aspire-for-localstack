@@ -346,6 +346,34 @@ public class AzureBridgeTests
     }
 
     [Test]
+    public async Task Only_A_Resource_Inside_The_Emulator_Loses_The_Link_To_The_Real_Portal(CancellationToken cancellationToken)
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        builder.AddFlociForAzure("azure");
+        IResource inside = builder.AddAzureStorage("storage").Resource;
+        IResource real = builder.AddParameter("app-registration", "any").Resource;
+        await using var app = builder.Build();
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
+        using var links = app.Services.GetServices<IHostedService>().OfType<AzurePortalLinks>().Single();
+        await links.StartAsync(cancellationToken);
+
+        foreach (var resource in new[] { real, inside })
+        {
+            await app.ResourceNotifications.PublishUpdateAsync(resource, static snapshot => snapshot with
+            {
+                State = KnownResourceStates.Running,
+                Urls = [new UrlSnapshot("deployment", "https://portal.azure.com/#view/any", IsInternal: false), new UrlSnapshot("own", "https://127.0.0.1/", IsInternal: false)],
+            });
+        }
+
+        // The rows are read in the order of their changes, so the other one was seen before this one.
+        var cleaned = await app.ResourceNotifications.WaitForResourceAsync("storage", static row => row.Snapshot.Urls is [{ Name: "own" }], cancellationToken);
+        await Assert.That(cleaned.Snapshot.State?.Text).IsEqualTo(KnownResourceStates.Running);
+        await Assert.That(app.ResourceNotifications.TryGetCurrentState("app-registration", out var kept)).IsTrue();
+        await Assert.That(kept!.Snapshot.Urls).Count().IsEqualTo(2);
+    }
+
+    [Test]
     public async Task LocalStack_Azure_Advertises_Its_Host_Port()
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();

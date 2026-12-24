@@ -222,7 +222,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 - [81] The commands list resources, look at messages, send, upload and invoke. No test invokes a function in a container; tried by hand on 2026-12-24 with LocalStack 4.14.0 and 2026.11.1 and with Floci 2.5.0.
 - [83] One command deletes: it empties a queue. No other command deletes anything.
 - [85] Tried by hand on 2026-12-24 with LocalStack Azure 2026.12.0: containers, queues, tables and a key vault. CI cannot hold it, because [the LocalStack license there has no Azure](#rules). The code is the same as for Floci Azure. The limit of note 86 holds here too.
-- [86] The containers, queues and tables of a storage account. Every other Azure resource shows with its name and its type, and nothing of what is inside it.
+- [86] The containers, queues and tables of a storage account. Every other Azure resource shows with its name and its type, and nothing of what is inside it. Aspire writes the address of the real Azure portal beside its own rows. The package takes the link away; the address stays [in the log and in the answer of one command](upstream-watch.md#live-aspire-links-a-deployment-on-an-emulator-to-the-real-azure-portal).
 
 ## TypeScript and Go
 

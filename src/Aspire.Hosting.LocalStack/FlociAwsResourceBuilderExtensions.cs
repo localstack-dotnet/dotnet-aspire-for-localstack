@@ -152,7 +152,7 @@ public static partial class FlociAwsResourceBuilderExtensions
         AwsEmulatorHealthClient.EnsureRegistered(builder.Services);
 
         var resource = resourceBuilder.Resource;
-        var endpoint = resource.PrimaryEndpoint;
+        var endpoint = resourceBuilder.GetEndpoint(FlociAwsResource.PrimaryEndpointName); // Not the public object: it keeps the first answer of IsAllocated, also a "no".
         var registration = new HealthCheckRegistration(
             healthCheckName,
             sp =>

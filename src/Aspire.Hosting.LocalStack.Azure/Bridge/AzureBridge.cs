@@ -136,6 +136,8 @@ internal static partial class AzureBridge
             builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, EmulatorInventoryRows>());
         }
 
+        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, AzurePortalLinks>());
+
         // Aspire's Storage child health checks would sign in with DefaultAzureCredential, a real login; replace them for adopted resources only.
         builder.Services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IPostConfigureOptions<HealthCheckServiceOptions>, AzureAdoptedHealthCheckPostConfigure>());
