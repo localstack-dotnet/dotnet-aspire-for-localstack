@@ -38,17 +38,20 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
     private readonly Uri _expectedArmEndpoint;
     private readonly string _backendDisplayName;
     private readonly Func<string, string, Uri> _translateStorageEndpoint;
+    private readonly Func<Uri, string?, Uri?> _translateServiceAddress;
 
     internal LocalArmDelegatingHandler(
         HttpMessageHandler innerHandler,
         Uri expectedArmEndpoint,
         string backendDisplayName,
-        Func<string, string, Uri> translateStorageEndpoint)
+        Func<string, string, Uri> translateStorageEndpoint,
+        Func<Uri, string?, Uri?> translateServiceAddress)
         : base(innerHandler)
     {
         ArgumentNullException.ThrowIfNull(expectedArmEndpoint);
         ArgumentException.ThrowIfNullOrWhiteSpace(backendDisplayName);
         ArgumentNullException.ThrowIfNull(translateStorageEndpoint);
+        ArgumentNullException.ThrowIfNull(translateServiceAddress);
 
         if (!ArmTargetGuard.IsAllowedLocalArmUri(expectedArmEndpoint))
         {
@@ -59,6 +62,7 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
         _expectedArmEndpoint = expectedArmEndpoint;
         _backendDisplayName = backendDisplayName;
         _translateStorageEndpoint = translateStorageEndpoint;
+        _translateServiceAddress = translateServiceAddress;
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -216,7 +220,7 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
 
                 break;
             case JsonValue value when value.TryGetValue<string>(out var text) && IsEndpointOrUriOutput(key, text):
-                var translated = ValidateAndTranslateUriOutput(key, text, account);
+                var translated = ValidateAndTranslateOutput(key, text, account);
                 if (!string.Equals(text, translated, StringComparison.Ordinal))
                 {
                     replacements.Add((value, translated));
@@ -224,6 +228,23 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
 
                 break;
         }
+    }
+
+    /// <summary>The output is an address or a connection string, such as <c>Endpoint=https://…;Key=…</c>. Each address in it has to pass.</summary>
+    private string ValidateAndTranslateOutput(string outputKey, string rawValue, string? expectedAccountName)
+    {
+        if (!IsEndpointOrUriOutput(outputKey: string.Empty, rawValue))
+        {
+            return ValidateAndTranslateUriOutput(outputKey, rawValue, expectedAccountName);
+        }
+
+        return string.Join(';', rawValue.Split(';').Select(part =>
+        {
+            var start = part.AsSpan(0, Math.Max(part.IndexOf("://", StringComparison.Ordinal), 0)).LastIndexOf('=') + 1;
+            return IsEndpointOrUriOutput(outputKey: string.Empty, part)
+                ? part[..start] + ValidateAndTranslateUriOutput(outputKey, part[start..], expectedAccountName)
+                : part;
+        }));
     }
 
     private string ValidateAndTranslateUriOutput(string outputKey, string rawValue, string? expectedAccountName)
@@ -261,16 +282,17 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
             }
         }
 
-        // Non-storage URI outputs must already be locally confined to the selected local emulator authority.
-        if (!ArmTargetGuard.IsAllowedLocalArmUri(uri)
-            || !string.Equals(uri.Host, _expectedArmEndpoint.Host, StringComparison.OrdinalIgnoreCase)
-            || uri.Port != _expectedArmEndpoint.Port)
+        // The address of the emulator itself, or a name under it, such as a vault of LocalStack, on the port of this emulator.
+        if (ArmTargetGuard.IsAllowedLocalArmUri(uri)
+            && $".{uri.Host}".EndsWith($".{_expectedArmEndpoint.Host}", StringComparison.OrdinalIgnoreCase)
+            && uri.Port == _expectedArmEndpoint.Port)
         {
-            throw new AzureOutputValidationException(
-                $"{_backendDisplayName} rejected unrecognized public or non-local host '{uri.Host}' on ARM output '{outputKey}'.");
+            return uri.AbsoluteUri;
         }
 
-        return uri.AbsoluteUri;
+        return _translateServiceAddress(uri, expectedAccountName)?.AbsoluteUri
+            ?? throw new AzureOutputValidationException(
+                $"{_backendDisplayName} rejected unrecognized public or non-local host '{uri.Host}' on ARM output '{outputKey}'.");
     }
 
     private static bool IsEndpointOrUriOutput(string outputKey, string value)

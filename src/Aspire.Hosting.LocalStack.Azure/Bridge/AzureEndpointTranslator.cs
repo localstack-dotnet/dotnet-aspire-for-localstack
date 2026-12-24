@@ -24,6 +24,9 @@ internal static class AzureEndpointTranslator
         (".dfs.core.azure.localhost.localstack.cloud", "dfs"),
     ];
 
+    /// <summary>Floci gives out the public names of Azure and serves them under a path. A service gets its line here together with a container test that uses it.</summary>
+    private static readonly (string Suffix, string Path)[] FlociServices = [(".search.windows.net", "-search")];
+
     internal static Uri TranslateForFloci(string advertisedEndpoint, string expectedAccountName, int allocatedHostPort)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(advertisedEndpoint);
@@ -72,6 +75,14 @@ internal static class AzureEndpointTranslator
         }
 
         return uri;
+    }
+
+    internal static Uri? TranslateFlociService(Uri advertised, string? resourceName, int allocatedHostPort)
+    {
+        var service = Array.Find(FlociServices, service => string.Equals(advertised.AbsoluteUri, $"https://{resourceName}{service.Suffix}/", StringComparison.OrdinalIgnoreCase));
+        return service.Path is null
+            ? null
+            : new Uri(string.Create(CultureInfo.InvariantCulture, $"https://127.0.0.1:{allocatedHostPort}/{resourceName}{service.Path}"));
     }
 
     internal static void ValidateRedirectTarget(Uri currentUri, Uri redirectLocation, string backendName)

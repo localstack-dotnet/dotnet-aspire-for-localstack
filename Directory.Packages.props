@@ -18,7 +18,11 @@
     <PackageVersion Include="Aspire.Hosting.Azure" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.Azure.AppContainers" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.Azure.Functions" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Hosting.Azure.KeyVault" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Hosting.Azure.Search" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Hosting.Azure.Storage" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Azure.Search.Documents" Version="$(AspireVersion)"/>
+    <PackageVersion Include="Aspire.Azure.Security.KeyVault" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Azure.Storage.Blobs" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Azure.Storage.Queues" Version="$(AspireVersion)"/>
     <PackageVersion Include="Aspire.Azure.Data.Tables" Version="$(AspireVersion)"/>

@@ -32,6 +32,9 @@ internal interface IAzureEmulatorBackend : IResource
     /// <summary>Gives the address of the emulator for the storage address that ARM advertised, as the host sees it.</summary>
     public Uri TranslateAdvertisedStorageEndpoint(string advertisedEndpoint, string expectedAccountName);
 
+    /// <summary>Gives the emulator's address for a public name of a service other than Storage, or null when the emulator does not serve that name.</summary>
+    public Uri? TranslateServiceAddress(Uri advertised, string? resourceName) => null;
+
     /// <summary>Asks the emulator for a token of its managed identity, over the transport of <see cref="CreateLocalArmTransportHandler"/>.</summary>
     public HttpRequestMessage CreateTokenRequest(string audience);
 }

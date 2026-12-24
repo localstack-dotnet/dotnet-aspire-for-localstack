@@ -42,7 +42,7 @@ public class AzureOutputMappingTests
             """;
 
         using var stub = new StubHttpHandler(_ => Json(armResponseJson));
-        using var handler = new LocalArmDelegatingHandler(stub, armEndpoint, "Floci Azure", (address, name) => AzureEndpointTranslator.TranslateForFloci(address, name, hostPort));
+        using var handler = new LocalArmDelegatingHandler(stub, armEndpoint, "Floci Azure", (address, name) => AzureEndpointTranslator.TranslateForFloci(address, name, hostPort), NoOtherService);
         using var client = new HttpClient(handler);
 
         using var response = await client.GetAsync(new Uri(armEndpoint, DeploymentPath));
@@ -90,7 +90,7 @@ public class AzureOutputMappingTests
 
         // Matching port succeeds and preserves logical authority.
         using (var validStub = new StubHttpHandler(_ => Json(BuildDeploymentJson(expectedPort))))
-        using (var validHandler = new LocalArmDelegatingHandler(validStub, armEndpoint, "LocalStack Azure", (address, name) => AzureEndpointTranslator.TranslateForLocalStack(address, name, expectedPort)))
+        using (var validHandler = new LocalArmDelegatingHandler(validStub, armEndpoint, "LocalStack Azure", (address, name) => AzureEndpointTranslator.TranslateForLocalStack(address, name, expectedPort), NoOtherService))
         using (var client = new HttpClient(validHandler))
         {
             using var response = await client.GetAsync(new Uri(armEndpoint, DeploymentPath));
@@ -102,7 +102,7 @@ public class AzureOutputMappingTests
 
         // Mismatched port (e.g. hardcoded :4566 when allocated port is 44888) is rejected.
         using var wrongPortStub = new StubHttpHandler(_ => Json(BuildDeploymentJson(4566)));
-        using var wrongPortHandler = new LocalArmDelegatingHandler(wrongPortStub, armEndpoint, "LocalStack Azure", (address, name) => AzureEndpointTranslator.TranslateForLocalStack(address, name, expectedPort));
+        using var wrongPortHandler = new LocalArmDelegatingHandler(wrongPortStub, armEndpoint, "LocalStack Azure", (address, name) => AzureEndpointTranslator.TranslateForLocalStack(address, name, expectedPort), NoOtherService);
         using var wrongPortClient = new HttpClient(wrongPortHandler);
 
         var ex = await Assert.ThrowsAsync<AzureOutputValidationException>(() =>
@@ -136,7 +136,7 @@ public class AzureOutputMappingTests
             """;
 
         using var stub = new StubHttpHandler(_ => Json(json));
-        using var handler = new LocalArmDelegatingHandler(stub, armEndpoint, "Floci Azure", (address, name) => AzureEndpointTranslator.TranslateForFloci(address, name, hostPort));
+        using var handler = new LocalArmDelegatingHandler(stub, armEndpoint, "Floci Azure", (address, name) => AzureEndpointTranslator.TranslateForFloci(address, name, hostPort), NoOtherService);
         using var client = new HttpClient(handler);
 
         var ex = await Assert.ThrowsAsync<AzureOutputValidationException>(() =>
@@ -163,7 +163,7 @@ public class AzureOutputMappingTests
             """;
         using var stub = new StubHttpHandler(_ => Json(json));
         using var handler = new LocalArmDelegatingHandler(
-            stub, armEndpoint, "Floci Azure", (_, _) => throw new InvalidOperationException("Not a Storage endpoint"));
+            stub, armEndpoint, "Floci Azure", (_, _) => throw new InvalidOperationException("Not a Storage endpoint"), NoOtherService);
         using var client = new HttpClient(handler);
 
         var failure = await Assert.ThrowsAsync<AzureOutputValidationException>(async () =>
@@ -172,6 +172,32 @@ public class AzureOutputMappingTests
         });
 
         await Assert.That(failure!.SanitizedReason).IsEqualTo($"Floci Azure rejected {expectedReason}.");
+    }
+
+    [Test]
+    [Arguments("https://azure.localhost.localstack.cloud:41555", "https://kv-1.vault.azure.localhost.localstack.cloud:41555/", "https://kv-1.vault.azure.localhost.localstack.cloud:41555/")]
+    [Arguments("https://127.0.0.1:41555", "https://res-1.search.windows.net", "https://127.0.0.1:41555/res-1-search")]
+    [Arguments("https://127.0.0.1:41555", "Endpoint=https://res-1.search.windows.net;Key=a=b", "Endpoint=https://127.0.0.1:41555/res-1-search;Key=a=b")]
+    public async Task An_Address_Of_Another_Service_Passes_When_It_Ends_At_The_Emulator(string emulator, string advertised, string expected)
+    {
+        await Assert.That(await DeployAsync(emulator, advertised)).IsEqualTo(expected);
+    }
+
+    [Test]
+    [Arguments("https://azure.localhost.localstack.cloud:41555", "https://kv-1.vault.azure.localhost.localstack.cloud:4510/", "kv-1.vault.azure.localhost.localstack.cloud")]
+    [Arguments("https://azure.localhost.localstack.cloud:41555", "http://kv-1.vault.azure.localhost.localstack.cloud:41555/", "kv-1.vault.azure.localhost.localstack.cloud")]
+    [Arguments("https://azure.localhost.localstack.cloud:41555", "https://kv-1.vault.azure.localhost.localstack.cloud.example.com:41555/", "kv-1.vault.azure.localhost.localstack.cloud.example.com")]
+    [Arguments("https://azure.localhost.localstack.cloud:41555", "https://notazure.localhost.localstack.cloud:41555/", "notazure.localhost.localstack.cloud")]
+    [Arguments("https://azure.localhost.localstack.cloud:41555", "https://res-1.search.windows.net/", "res-1.search.windows.net")]
+    [Arguments("https://127.0.0.1:41555", "https://somebody-else.search.windows.net", "somebody-else.search.windows.net")]
+    [Arguments("https://127.0.0.1:41555", "https://res-1.vault.azure.net/", "res-1.vault.azure.net")]
+    [Arguments("https://127.0.0.1:41555", "Endpoint=https://res-1.search.windows.net;Other=https://public.invalid/", "public.invalid")]
+    [Arguments("https://azure.localhost.localstack.cloud:41555", "https://kv-1.vault.azure.localhost.localstack.cloud:41555/;Other=https://public.invalid/", "public.invalid")]
+    public async Task An_Address_That_Can_End_Elsewhere_Stops_The_Deployment(string emulator, string advertised, string refusedHost)
+    {
+        var failure = await Assert.ThrowsAsync<AzureOutputValidationException>(() => DeployAsync(emulator, advertised));
+
+        await Assert.That(failure!.SanitizedReason).IsEqualTo($"Emulator rejected unrecognized public or non-local host '{refusedHost}' on ARM output 'address'.");
     }
 
     [Test]
@@ -193,7 +219,7 @@ public class AzureOutputMappingTests
             response.Headers.Location = new Uri(redirectLocation);
             return response;
         });
-        using var handler = new LocalArmDelegatingHandler(stub, armEndpoint, "Floci Azure", (address, name) => AzureEndpointTranslator.TranslateForFloci(address, name, hostPort));
+        using var handler = new LocalArmDelegatingHandler(stub, armEndpoint, "Floci Azure", (address, name) => AzureEndpointTranslator.TranslateForFloci(address, name, hostPort), NoOtherService);
         using var client = new HttpClient(handler);
 
         // Unsafe redirect from ARM fails immediately.
@@ -251,6 +277,22 @@ public class AzureOutputMappingTests
         {
             floci.Resource.CleanupScopedCaBundleDirectory();
         }
+    }
+
+    private static Uri? NoOtherService(Uri advertised, string? name) => null;
+
+    /// <summary>Gives the output <c>address</c> of a deployed resource named <c>res-1</c> as Aspire gets it.</summary>
+    private static async Task<string?> DeployAsync(string emulator, string advertised)
+    {
+        var endpoint = new Uri(emulator);
+        using var stub = new StubHttpHandler(_ => Json(
+            $$"""{ "properties": { "provisioningState": "Succeeded", "outputs": { "name": { "value": "res-1" }, "address": { "value": "{{advertised}}" } } } }"""));
+        using var handler = new LocalArmDelegatingHandler(stub, endpoint, "Emulator", (_, _) => throw new InvalidOperationException("Not a Storage endpoint"),
+            endpoint.Host is "127.0.0.1" ? (address, name) => AzureEndpointTranslator.TranslateFlociService(address, name, endpoint.Port) : NoOtherService);
+        using var client = new HttpClient(handler);
+        using var response = await client.GetAsync(new Uri(endpoint, DeploymentPath));
+        using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return answer.RootElement.GetProperty("properties").GetProperty("outputs").GetProperty("address").GetProperty("value").GetString();
     }
 
     private static HttpResponseMessage Json(string content) =>

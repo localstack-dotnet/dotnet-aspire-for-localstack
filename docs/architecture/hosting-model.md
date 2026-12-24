@@ -472,8 +472,10 @@ because its base class is shared with the toolkit's AWS and GCP emulators, which
 3. **Every request.** `LocalArmDelegatingHandler` sits in the transport. It lets a request pass only to the host and port of the emulator, and no redirect to anywhere else.
    **What must stay true:** the transport below it does not follow redirects itself (`AllowAutoRedirect = false`). Otherwise the handler sees only the last answer.
 4. **The results.** The outputs of a deployment become the connection strings of your apps. The same handler reads them before Aspire publishes them, also inside objects
-   and lists. It turns the public Storage addresses that Floci returns into the address of the emulator. Every other address that it checks has to be the
-   emulator, or the deployment fails.
+   and lists, and every address inside a connection string. **An address passes only when we can say why it ends at the emulator.** LocalStack gives out names under its own one, and the port
+   has to be the one of this emulator. No service is named there, so a service on another port is refused. Floci gives out the public names of Azure. `AzureEndpointTranslator` turns those
+   of Storage and of each service in its table into Floci's address, and the name has to be the one of the deployed resource. A service gets into the table together with a container test
+   that uses it. Every other address ends the deployment.
 
 **It does not check every output.** It checks one when the name ends in `Endpoint`, `Uri` or `Url`, or when the text contains `://` or one of the four parts of Azure host
 names in `LocalArmDelegatingHandler`. That includes bare host names under `windows.net`, such as the address of a SQL server. A bare host name of another Azure service passes, for example `myregistry.azurecr.io` or
@@ -490,7 +492,7 @@ else still go to Aspire's store.
 
 Aspire starts the deployment after `StartAsync` has returned, so nobody can catch the failure. The observer watches the task of each deployment. When one fails, it logs the
 resource and the cause, sets the exit code to 1 if it was 0, and stops the host. For a refused request, the
-cause has only the status code, because the answer can hold a secret. For a refused address, it names the output or the redirect, with host, port and path. Aspire's own log of the
+cause has only the status code or a sentence of our own, because the answer can hold a secret. For a refused address, it names the output or the redirect, with host, port and path. Aspire's own log of the
 resource can hold more.
 When a deployment fails only because another one did, only the first is reported. Outputs that were published before stay published.
 
