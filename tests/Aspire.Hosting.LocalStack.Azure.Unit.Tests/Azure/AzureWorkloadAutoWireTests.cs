@@ -69,14 +69,7 @@ public class AzureWorkloadAutoWireTests
         var projectWorker = builder.AddResource(new ProjectResource("project-app")).WithReference(adoptedBlobs);
         var customHost = builder.AddResource(new CustomEnvironmentHostResource("custom-host")).WithReference(adoptedBlobs);
 
-        var model = new DistributedApplicationModel(builder.Resources);
-        AzureBridge.AdoptEligibleResources(model, floci.Resource);
-        AzureWorkloadAutoWire.WireAndInspectModel(
-            builder,
-            model,
-            floci.Resource,
-            isWindows: static () => false,
-            isMacOs: static () => false);
+        WireModel(builder, floci.Resource);
 
         var projectCa = projectWorker.Resource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().LastOrDefault();
         await Assert.That(projectCa).IsNotNull();
@@ -373,13 +366,9 @@ public class AzureWorkloadAutoWireTests
             workerResource = executable.Resource;
         }
 
-        var model = new DistributedApplicationModel(builder.Resources);
-        AzureBridge.AdoptEligibleResources(model, floci.Resource);
-        AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, () => simulateWindows, () => simulateMacOs, static () => false);
+        WireModel(builder, floci.Resource, simulateWindows, simulateMacOs);
         // Repeat call must not emit a duplicate warning.
-        AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, () => simulateWindows, () => simulateMacOs, static () => false);
+        WireModel(builder, floci.Resource, simulateWindows, simulateMacOs);
 
         var warnings = await ReadStartLogAsync(builder, workerResource);
         await Assert.That(warnings).HasSingleItem();
@@ -405,11 +394,7 @@ public class AzureWorkloadAutoWireTests
         var floci = builder.AddFlociForAzure("floci-az");
         var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
         var app = builder.AddExecutable("host-app", "dotnet", ".").WithReference(blobs);
-        var model = new DistributedApplicationModel(builder.Resources);
-        AzureBridge.AdoptEligibleResources(model, floci.Resource);
-
-        AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, () => simulateWindows, () => simulateMacOs, static () => true);
+        WireModel(builder, floci.Resource, simulateWindows, simulateMacOs, systemTrustsFloci: true);
 
         await Assert.That(await ReadStartLogAsync(builder, app.Resource)).IsEmpty();
     }
@@ -430,10 +415,7 @@ public class AzureWorkloadAutoWireTests
             .WithCertificateTrustScope(CertificateTrustScope.System)
             .WithReference(blobs);
 
-        var model = new DistributedApplicationModel(builder.Resources);
-        AzureBridge.AdoptEligibleResources(model, floci.Resource);
-        AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, isWindows: static () => false, isMacOs: static () => false);
+        WireModel(builder, floci.Resource);
 
         var appendCa = defaultAppend.Resource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().Last();
         await Assert.That(appendCa.Scope).IsNull();
@@ -568,6 +550,14 @@ public class AzureWorkloadAutoWireTests
         await Assert.That(containerEnv["AWS_REGION"]).IsEqualTo("eu-central-1");
     }
 
+    private static void WireModel(
+        IDistributedApplicationBuilder builder, FlociAzureResource floci, bool isWindows = false, bool isMacOs = false, bool systemTrustsFloci = false)
+    {
+        var model = new DistributedApplicationModel(builder.Resources);
+        AzureBridge.AdoptEligibleResources(model, floci);
+        AzureWorkloadAutoWire.WireAndInspectModel(builder, model, floci, () => isWindows, () => isMacOs, () => systemTrustsFloci);
+    }
+
     /// <summary>Starts the program as far as the wait for the emulator, and reads what stands in its own log then.</summary>
     private static async Task<List<string>> ReadStartLogAsync(IDistributedApplicationBuilder builder, IResource program)
     {
@@ -576,6 +566,7 @@ public class AzureWorkloadAutoWireTests
             .PublishAsync(new BeforeResourceStartedEvent(program, app.Services), new CancellationToken(canceled: true)));
 
         var logs = app.Services.GetRequiredService<ResourceLoggerService>();
+        _ = logs.GetLogger(program); // Complete does nothing for a log that nobody has opened.
         logs.Complete(program);
         List<string> lines = [];
         await foreach (var batch in logs.WatchAsync(program).WithCancellation(CancellationToken.None))
