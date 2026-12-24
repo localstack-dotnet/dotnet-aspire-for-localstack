@@ -92,6 +92,9 @@ dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/gate/legacy
 dotnet tools/localstack-tool.cs -- check-apphosts artifacts/gate/apphosts
 ```
 
+`run-azure-localstack` needs `LOCALSTACK_AUTH_TOKEN` in the environment, from a LocalStack license that includes the Azure emulator. The license behind the CI token does not
+include it, so CI does not run this suite. Run it by hand for a change to LocalStack Azure, and say so in the pull request.
+
 What the steps cover:
 
 - **Source:** [Slopwatch and the service catalog](#run-slopwatch-for-code-changes).
@@ -444,7 +447,7 @@ run without the LocalStack CI token. The trusted pair runs in the
 reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-current`
 GitHub environment. The calling workflows pass the organization's `LOCALSTACK_AUTH_TOKEN`
 secret, a LocalStack CI token, to the reusable workflow as `LOCALSTACK_CI_AUTH_TOKEN`;
-the jobs that run the profiles expose it to the current profile and to `run-azure-localstack` as `LOCALSTACK_AUTH_TOKEN`. It never uses a
+the jobs that run the profiles expose it to the current profile as `LOCALSTACK_AUTH_TOKEN`. It never uses a
 developer's personal token or a fork PR checkout. It runs on canonical pushes to `master` or a `release/**` branch,
 and on a manual run of the CI workflow or of `publish-nuget.yml` in the canonical
 repository whose `trusted_revision` input equals the selected ref's SHA. A SHA

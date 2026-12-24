@@ -51,18 +51,6 @@ jobs:
           MSBUILDDISABLENODEREUSE: '1'
           UseSharedCompilation: 'false'
         run: dotnet tools/localstack-tool.cs -- run-runtime current "$RUNTIME_RESULTS_DIR/current/${{ matrix.framework }}" "${{ matrix.framework }}"
-      # The suite runs every framework itself, so one job of the matrix is enough. The build gets no token, because it needs none.
-      - name: "Build the Azure integration tests"
-        if: (success() || failure()) && strategy.job-index == 0
-        run: dotnet build tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests --configuration Release
-      # The reports stay on the runner, and the test host gets no summary file, because nothing here removes the token from them.
-      - name: "Run LocalStack Azure integration suite"
-        if: (success() || failure()) && strategy.job-index == 0
-        env:
-          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_CI_AUTH_TOKEN }}
-        run: |
-          unset GITHUB_STEP_SUMMARY
-          dotnet tools/localstack-tool.cs -- run-azure-localstack "$RUNNER_TEMP/azure-localstack"
       - name: "Upload runtime reports and evidence"
         if: always()
         uses: actions/upload-artifact@v7
