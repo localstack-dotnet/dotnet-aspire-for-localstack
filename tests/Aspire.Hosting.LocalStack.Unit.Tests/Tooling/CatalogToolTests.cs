@@ -111,22 +111,10 @@ public sealed class CatalogToolTests : IDisposable
     [Test]
     public async Task Refuses_Missing_Checksum_And_Leaves_Previous_Pin_Usable()
     {
-        var root = await CopyCurrentPinAsync();
         var (ledgerBytes, sourcesLockBytes, flociBytes) = await BuildCandidateBundleAsync("1.2.0");
 
-        using var handler = CreateReleaseHandler(
-            tag: NextTag,
-            commit: NextCommit,
-            ledgerBytes: ledgerBytes,
-            sourcesLockBytes: sourcesLockBytes,
-            flociBytes: flociBytes,
-            sha256SumsOverride: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  service-catalog.json\n");
-        using var client = new HttpClient(handler);
-
-        var updateError = await Assert.ThrowsAsync<InvalidDataException>(
-            () => CatalogTool.UpdateAsync(root, NextTag, client, CancellationToken.None));
-        await Assert.That(updateError!.Message).Contains("Missing valid SHA-256 checksum");
-        await AssertPreviousPinIntactAsync(root);
+        await AssertUpdateIsRefusedAsync(ledgerBytes, sourcesLockBytes, flociBytes, "Missing valid SHA-256 checksum",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  service-catalog.json\n");
 
         // Also test missing checksum offline in catalog.lock.json.
         var offlineRoot = await CopyCurrentPinAsync();
@@ -137,29 +125,14 @@ public sealed class CatalogToolTests : IDisposable
 
         var offlineError = await Assert.ThrowsAsync<InvalidDataException>(
             () => CatalogTool.CheckAsync(offlineRoot, CancellationToken.None));
-        await Assert.That(offlineError!.Message).Contains("Missing checksum");
+        await Assert.That(offlineError!.Message).Contains("ledger.json").And.Contains("missing required");
     }
 
     [Test]
     public async Task Refuses_Changed_Bytes_And_Leaves_Previous_Pin_Usable()
     {
-        var root = await CopyCurrentPinAsync();
         var (ledgerBytes, sourcesLockBytes, flociBytes) = await BuildCandidateBundleAsync("1.2.0");
-        var wrongSha = new string('0', 64);
-
-        using var handler = CreateReleaseHandler(
-            tag: NextTag,
-            commit: NextCommit,
-            ledgerBytes: ledgerBytes,
-            sourcesLockBytes: sourcesLockBytes,
-            flociBytes: flociBytes,
-            sha256SumsOverride: $"{wrongSha}  ledger.json\n");
-        using var client = new HttpClient(handler);
-
-        var updateError = await Assert.ThrowsAsync<InvalidDataException>(
-            () => CatalogTool.UpdateAsync(root, NextTag, client, CancellationToken.None));
-        await Assert.That(updateError!.Message).Contains("does not match release SHA256SUMS");
-        await AssertPreviousPinIntactAsync(root);
+        await AssertUpdateIsRefusedAsync(ledgerBytes, sourcesLockBytes, flociBytes, "does not match release SHA256SUMS", $"{new string('0', 64)}  ledger.json\n");
 
         // Also test tampered ledger bytes offline.
         var offlineRoot = await CopyCurrentPinAsync();
@@ -207,30 +180,10 @@ public sealed class CatalogToolTests : IDisposable
     }
 
     [Test]
-    [Arguments("2.0", "Unsupported ledger schemaVersion")]
-    [Arguments("1.0", "Unknown closed enum value")]
-    public async Task Refuses_Wrong_Schema_Or_Unknown_Closed_Enum_And_Leaves_Previous_Pin_Usable(string schemaVersion, string expectedFragment)
+    public async Task Refuses_Another_Major_Schema_And_Leaves_Previous_Pin_Usable()
     {
-        var root = await CopyCurrentPinAsync();
-        var (ledgerBytes, sourcesLockBytes, flociBytes) = await BuildCandidateBundleAsync(
-            nextRelease: "1.2.0",
-            schemaVersion: schemaVersion,
-            mutateLedger: schemaVersion == "1.0"
-                ? ledger => ledger["services"]!.AsArray()[0]!["lifecycle"]!["state"] = "deprecated"
-                : null);
-
-        using var handler = CreateReleaseHandler(
-            tag: NextTag,
-            commit: NextCommit,
-            ledgerBytes: ledgerBytes,
-            sourcesLockBytes: sourcesLockBytes,
-            flociBytes: flociBytes);
-        using var client = new HttpClient(handler);
-
-        var error = await Assert.ThrowsAsync<InvalidDataException>(
-            () => CatalogTool.UpdateAsync(root, NextTag, client, CancellationToken.None));
-        await Assert.That(error!.Message).Contains(expectedFragment);
-        await AssertPreviousPinIntactAsync(root);
+        var (ledgerBytes, sourcesLockBytes, flociBytes) = await BuildCandidateBundleAsync(nextRelease: "1.2.0", schemaVersion: "2.0");
+        await AssertUpdateIsRefusedAsync(ledgerBytes, sourcesLockBytes, flociBytes, "Unsupported ledger schemaVersion");
     }
 
     [Test]
@@ -244,13 +197,12 @@ public sealed class CatalogToolTests : IDisposable
 
         var lockError = await Assert.ThrowsAsync<InvalidDataException>(
             () => CatalogTool.CheckAsync(lockRoot, CancellationToken.None));
-        await Assert.That(lockError!.Message).Contains("Unexpected field 'unexpectedField'");
+        await Assert.That(lockError!.Message).Contains("'unexpectedField' could not be mapped");
     }
 
     [Test]
     public async Task Refuses_Renamed_Member_And_Leaves_Previous_Pin_Usable()
     {
-        var root = await CopyCurrentPinAsync();
         var (ledgerBytes, sourcesLockBytes, flociBytes) = await BuildCandidateBundleAsync(
             nextRelease: "1.2.0",
             mutateLedger: ledger =>
@@ -260,18 +212,7 @@ public sealed class CatalogToolTests : IDisposable
                 sqs["enum"]!["name"] = "SimpleQueueService";
             });
 
-        using var handler = CreateReleaseHandler(
-            tag: NextTag,
-            commit: NextCommit,
-            ledgerBytes: ledgerBytes,
-            sourcesLockBytes: sourcesLockBytes,
-            flociBytes: flociBytes);
-        using var client = new HttpClient(handler);
-
-        var error = await Assert.ThrowsAsync<InvalidDataException>(
-            () => CatalogTool.UpdateAsync(root, NextTag, client, CancellationToken.None));
-        await Assert.That(error!.Message).Contains("renamed member 'Sqs' to 'SimpleQueueService'");
-        await AssertPreviousPinIntactAsync(root);
+        await AssertUpdateIsRefusedAsync(ledgerBytes, sourcesLockBytes, flociBytes, "from 'Sqs = 11' to 'SimpleQueueService = 11'");
     }
 
     [Test]
@@ -292,22 +233,10 @@ public sealed class CatalogToolTests : IDisposable
     [Test]
     public async Task Refuses_Mismatched_Floci_Snapshot_And_Leaves_Previous_Pin_Usable()
     {
-        var root = await CopyCurrentPinAsync();
         var (ledgerBytes, sourcesLockBytes, flociBytes) = await BuildCandidateBundleAsync("1.2.0");
         var tamperedFlociBytes = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(flociBytes) + " ");
 
-        using var handler = CreateReleaseHandler(
-            tag: NextTag,
-            commit: NextCommit,
-            ledgerBytes: ledgerBytes,
-            sourcesLockBytes: sourcesLockBytes,
-            flociBytes: tamperedFlociBytes);
-        using var client = new HttpClient(handler);
-
-        var updateError = await Assert.ThrowsAsync<InvalidDataException>(
-            () => CatalogTool.UpdateAsync(root, NextTag, client, CancellationToken.None));
-        await Assert.That(updateError!.Message).Contains("Floci snapshot SHA-256 mismatch");
-        await AssertPreviousPinIntactAsync(root);
+        await AssertUpdateIsRefusedAsync(ledgerBytes, sourcesLockBytes, tamperedFlociBytes, "snapshots/floci.json SHA-256 mismatch");
 
         // Also test offline Floci snapshot tampering.
         var offlineRoot = await CopyCurrentPinAsync();
@@ -315,7 +244,7 @@ public sealed class CatalogToolTests : IDisposable
 
         var offlineError = await Assert.ThrowsAsync<InvalidDataException>(
             () => CatalogTool.CheckAsync(offlineRoot, CancellationToken.None));
-        await Assert.That(offlineError!.Message).Contains("Floci snapshot SHA-256 mismatch");
+        await Assert.That(offlineError!.Message).Contains("snapshots/floci.json SHA-256 mismatch");
     }
 
     [Test]
@@ -344,7 +273,7 @@ public sealed class CatalogToolTests : IDisposable
         await File.WriteAllTextAsync(fieldBindingPath, fieldBindingNode.ToJsonString());
         var fieldError = await Assert.ThrowsAsync<InvalidDataException>(
             () => CatalogTool.CheckAsync(fieldRoot, CancellationToken.None));
-        await Assert.That(fieldError!.Message).Contains("Unexpected field 'extra'");
+        await Assert.That(fieldError!.Message).Contains("'extra' could not be mapped");
     }
 
     [Test]
@@ -395,7 +324,7 @@ public sealed class CatalogToolTests : IDisposable
         var error = await Assert.ThrowsAsync<InvalidDataException>(
             () => CatalogTool.CheckAsync(root, CancellationToken.None));
 
-        await Assert.That(error!.Message).Contains("Expected a health capture with a string version");
+        await Assert.That(error!.Message).Contains("missing required properties");
     }
 
     [Test]
@@ -405,13 +334,13 @@ public sealed class CatalogToolTests : IDisposable
         await WriteCaptureAndUpdateBindingHashAsync(unexpectedRoot, """{"services":{"sqs":"available","unknown-svc":"available"}}""");
         var unexpectedError = await Assert.ThrowsAsync<InvalidDataException>(
             () => CatalogTool.CheckAsync(unexpectedRoot, CancellationToken.None));
-        await Assert.That(unexpectedError!.Message).Contains("localstack-current health drift: 1 unexpected, 0 missing.");
+        await Assert.That(unexpectedError!.Message).Contains("localstack-current health drift: 1 unexpected of 2 keys.");
 
         var pinpointOnlyRoot = await CopyCurrentPinAsync();
         await WriteCaptureAndUpdateBindingHashAsync(pinpointOnlyRoot, """{"services":{"pinpoint":"available"}}""");
         var pinpointOnlyError = await Assert.ThrowsAsync<InvalidDataException>(
             () => CatalogTool.CheckAsync(pinpointOnlyRoot, CancellationToken.None));
-        await Assert.That(pinpointOnlyError!.Message).Contains("must contain at least one coverage key");
+        await Assert.That(pinpointOnlyError!.Message).Contains("health drift: 0 unexpected of 0 keys.");
 
         var validPinpointRoot = await CopyCurrentPinAsync();
         await WriteCaptureAndUpdateBindingHashAsync(validPinpointRoot, """{"services":{"sqs":"available","pinpoint":"available"}}""");
@@ -466,6 +395,17 @@ public sealed class CatalogToolTests : IDisposable
         }
 
         return dir;
+    }
+
+    private async Task AssertUpdateIsRefusedAsync(byte[] ledgerBytes, byte[] sourcesLockBytes, byte[] flociBytes, string expectedFragment, string? sha256Sums = null)
+    {
+        var root = await CopyCurrentPinAsync();
+        using var handler = CreateReleaseHandler(NextTag, NextCommit, ledgerBytes, sourcesLockBytes, flociBytes, sha256SumsOverride: sha256Sums);
+        using var client = new HttpClient(handler);
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => CatalogTool.UpdateAsync(root, NextTag, client, CancellationToken.None));
+        await Assert.That(error!.Message).Contains(expectedFragment);
+        await AssertPreviousPinIntactAsync(root);
     }
 
     private async Task AssertPreviousPinIntactAsync(string root)

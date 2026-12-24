@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -94,9 +93,8 @@ internal static class CatalogTool
         }
 
         var candidateLedger = CatalogValidator.ParseLedger(ledgerBytes);
-        var lockJson = SerializeLock(new CatalogLock(
-            CatalogValidator.ExpectedRepository, tag, commit, candidateLedger.SchemaVersion, expectedLedgerSha));
-        var lockBytes = Utf8NoBom.GetBytes(lockJson);
+        var lockBytes = CatalogValidator.WriteLock(new CatalogLock(
+            CatalogValidator.ExpectedRepository, tag, commit, candidateLedger.SchemaVersion, new CatalogLockFiles(expectedLedgerSha)));
         var verified = await VerifyAsync(root, lockBytes, ledgerBytes, sourcesLockBytes, flociSnapshotBytes, cancellationToken).ConfigureAwait(false);
         await ValidateContinuityAgainstExistingPinAsync(root, verified.Ledger, cancellationToken).ConfigureAwait(false);
 
@@ -302,21 +300,6 @@ internal static class CatalogTool
     private static bool IsTrustedUri(Uri uri) =>
         string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
         && TrustedDownloadHosts.Contains(uri.Host);
-
-    private static string SerializeLock(CatalogLock catalogLock)
-    {
-        var sb = new StringBuilder();
-        sb.Append("{\n");
-        sb.Append(CultureInfo.InvariantCulture, $"  \"repository\": \"{catalogLock.Repository}\",\n");
-        sb.Append(CultureInfo.InvariantCulture, $"  \"tag\": \"{catalogLock.Tag}\",\n");
-        sb.Append(CultureInfo.InvariantCulture, $"  \"commit\": \"{catalogLock.Commit}\",\n");
-        sb.Append(CultureInfo.InvariantCulture, $"  \"schemaVersion\": \"{catalogLock.SchemaVersion}\",\n");
-        sb.Append("  \"files\": {\n");
-        sb.Append(CultureInfo.InvariantCulture, $"    \"ledger.json\": \"{catalogLock.LedgerSha256}\"\n");
-        sb.Append("  }\n");
-        sb.Append("}\n");
-        return sb.ToString();
-    }
 
     private static async Task<byte[]> ReadRequiredBytesAsync(string root, string relativePath, CancellationToken cancellationToken)
     {
