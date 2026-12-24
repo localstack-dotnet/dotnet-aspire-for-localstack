@@ -179,6 +179,8 @@ fails changes neither the start of an app nor the health of the emulator. It end
 - **The requests are plain HTTP.** AWS clients for seven services would be seven more packages for every user. The emulators read the region and the account from the `Authorization` header and
   do not check the signature, so the header has none.
 - **Only list operations are called.** They return names, never the value of a secret or a parameter.
+- **Azure needs one way for both emulators.** ARM lists the resources, but on Floci not the queues and tables of a storage account. So `AzureInventory` asks each account itself, with a token
+  of the emulator's managed identity and over the transport that reaches only the emulator.
 - **The seven services are resources in the model.** The command line and agents see only those. Rows for other Floci services exist only in the dashboard, because Aspire takes no new
   resource into the model after the start.
 

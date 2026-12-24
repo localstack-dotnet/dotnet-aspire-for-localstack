@@ -1,9 +1,11 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -129,6 +131,11 @@ internal static partial class AzureBridge
             builder.Configuration["Azure:Location"] = backend.DefaultLocation;
         }
 
+        if (backend.ShowResources)
+        {
+            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, EmulatorInventoryRows>());
+        }
+
         // Aspire's Storage child health checks would sign in with DefaultAzureCredential, a real login; replace them for adopted resources only.
         builder.Services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IPostConfigureOptions<HealthCheckServiceOptions>, AzureAdoptedHealthCheckPostConfigure>());
@@ -174,6 +181,11 @@ internal static partial class AzureBridge
 
         AzureCompositionGuard.RequireSequentialHostedStartup(startEvent.Services, emulator);
         emulator.ValidateBeforeStart(builder, startEvent);
+        if (emulator.ShowResources)
+        {
+            EmulatorInventoryRows.AddTo(builder, startEvent.Model, emulator);
+        }
+
         AdoptEligibleResources(startEvent.Model, emulator);
         AzureCompositionGuard.EnsureAllEligibleResourcesAdoptedOrThrow(startEvent.Model, emulator);
         var logger = startEvent.Services.GetRequiredService<ILogger<DistributedApplication>>();

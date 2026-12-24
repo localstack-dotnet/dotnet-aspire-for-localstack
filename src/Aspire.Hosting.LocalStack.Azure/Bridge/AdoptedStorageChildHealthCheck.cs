@@ -11,7 +11,7 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 /// </summary>
 internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emulator, IResource childResource) : IHealthCheck
 {
-    private const string StorageApiVersion = "2023-11-03";
+    internal const string StorageApiVersion = "2023-11-03";
 
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
@@ -34,7 +34,7 @@ internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emula
             await emulator.EnsureArmReadyAsync(cancellationToken).ConfigureAwait(false);
             using var client = new HttpClient(emulator.CreateLocalArmTransportHandler()) { Timeout = TimeSpan.FromSeconds(5) };
             using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{serviceUri.AbsoluteUri.TrimEnd('/')}?comp=list&maxresults=1"));
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await AcquireTokenAsync(client, cancellationToken).ConfigureAwait(false));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await AcquireTokenAsync(emulator, client, cancellationToken).ConfigureAwait(false));
             request.Headers.Add("x-ms-version", StorageApiVersion);
 
             using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -48,7 +48,7 @@ internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emula
         }
     }
 
-    private async Task<string> AcquireTokenAsync(HttpClient client, CancellationToken cancellationToken)
+    internal static async Task<string> AcquireTokenAsync(IAzureEmulatorBackend emulator, HttpClient client, CancellationToken cancellationToken)
     {
         using var request = emulator.CreateTokenRequest("https://storage.azure.com/");
         using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);

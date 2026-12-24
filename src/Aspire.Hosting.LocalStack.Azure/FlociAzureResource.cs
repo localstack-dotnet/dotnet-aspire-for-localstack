@@ -20,7 +20,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     internal const string ContainerScopedCaBundlePath = ContainerScopedCaMountPath + "/floci-azure-ca-bundle.pem";
 
     private readonly Lock _caSync = new();
-    private EndpointReference? _primaryEndpoint;
+    private readonly bool _showResources;
     private string? _scopedCaBundleDirectory;
     private string? _cachedCaCertificatePem;
     private int _caGeneration;
@@ -31,6 +31,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     {
         ArgumentNullException.ThrowIfNull(options);
         IsEnabled = options.Enabled;
+        _showResources = options.ShowResources;
         ManagedIdentityHeaderSecret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         CertificateAuthorityCollection = new CertificateAuthorityCollection($"{name}-ca");
     }
@@ -43,7 +44,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     /// <summary>
     /// Gets the primary endpoint for the Floci Azure gateway port.
     /// </summary>
-    public EndpointReference PrimaryEndpoint => _primaryEndpoint ??= new EndpointReference(this, PrimaryEndpointName);
+    public EndpointReference PrimaryEndpoint => new(this, PrimaryEndpointName); // Aspire keeps the first answer of IsAllocated in the object, also a "no".
 
     /// <summary>
     /// Gets the per-run, per-resource random Managed Identity header secret. This package never logs it;
@@ -88,6 +89,8 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         AzureCloudEmulatorReference.TryWithReference<FlociAzureResource, TDestination>(builder, source, connectionName, optional, name);
 
     bool IAzureEmulatorBackend.IsEnabled => IsEnabled;
+
+    bool IAzureEmulatorBackend.ShowResources => _showResources;
 
     string IAzureEmulatorBackend.BackendDisplayName => "Floci Azure";
 

@@ -51,10 +51,21 @@ public class FlociAzureFunctionsTests
         await Assert.That(snapshot.Links[0]).IsEqualTo(new Link(slug, Target, "Ready", 1));
         await Assert.That(snapshot.AnalyticsEvents).IsEquivalentTo([new AnalyticsEvent("url_created", slug, Target), new AnalyticsEvent("url_accessed", slug, Target)]);
 
+        // The app creates the tables. Aspire has no method that declares one, so nothing else shows them.
+        await WaitForRowAsync(app, floci, "tables", "2 tables: ", ["/UrlAnalytics", "/Urls"], ct);
+        await WaitForRowAsync(app, floci, "queues", " queues: ", ["/qr-jobs", "/url-analytics-events"], ct);
+        await WaitForRowAsync(app, floci, "blobs", " container", ["/qr-codes"], ct);
+        await WaitForRowAsync(app, floci, "resources", " resource", ["(Microsoft.Storage/storageAccounts)"], ct);
+
         using var image = await shortener.GetAsync(new Uri($"/{slug}/qr", UriKind.Relative), ct);
         await Assert.That(image.Content.Headers.ContentType?.MediaType).IsEqualTo("image/png");
         await Assert.That((await image.Content.ReadAsByteArrayAsync(ct)).AsSpan(1, 3).SequenceEqual("PNG"u8)).IsTrue();
     }
+
+    private static Task<ResourceEvent> WaitForRowAsync(DistributedApplication app, FlociAzureResource floci, string service, string count, string[] names, CancellationToken ct) =>
+        app.ResourceNotifications.WaitForResourceAsync($"{floci.Name}-{service}", row => !row.Snapshot.IsHidden
+            && row.Snapshot.Properties.FirstOrDefault(static property => property.Name == CustomResourceKnownProperties.Source)?.Value is string shown
+            && names.Prepend(count).All(expected => shown.Contains(expected, StringComparison.Ordinal)), ct);
 
     private static async Task<Snapshot> WaitForSnapshotAsync(HttpClient page, Func<Snapshot, bool> isExpected, string description, CancellationToken ct)
     {

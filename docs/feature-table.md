@@ -207,7 +207,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 
 | # | Capability | LocalStack AWS | Floci AWS | LocalStack Azure | Floci Azure | Proof |
 | --- | --- | --- | --- | --- | --- | --- |
-| 73 | The dashboard shows what exists inside the emulator, by service, also when an app created it later | Partly [80] | Proven | Planned | Planned | LocalStack AWS, Floci AWS: `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator` |
+| 73 | The dashboard shows what exists inside the emulator, by service, also when an app created it later | Partly [80] | Proven | Partly [85] | Partly [86] | LocalStack AWS, Floci AWS: `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator`; Floci Azure: `FlociAzureFunctionsTests.Link_Gets_Its_Qr_Image_And_Its_Analytics_Through_Queues_And_Tables` |
 | 74 | The dashboard shows the vendor, version, activation, addresses and required services of the emulator | Proven | Proven | Partly [75] | Proven | LocalStack AWS: `EmulatorDetailsTests.A_Ready_Emulator_Shows_What_It_Is_Even_When_It_Does_Not_Describe_Itself`, `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container`; Floci AWS, Floci Azure: `FlociAzureWithAwsTests.Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container` |
 | 75 | Commands list resources, look at messages without taking them, and send, upload or invoke | Partly [81] | Partly [81] | Planned | Planned | LocalStack AWS, Floci AWS: `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator` |
 | 76 | Commands that delete data exist only in the dashboard and ask for a confirmation | Partly [83] | Partly [83] | Planned | Planned | LocalStack AWS, Floci AWS: `EmulatorCommandsTests.A_Queue_Is_Emptied_Only_After_A_Person_Has_Said_Yes`, `EmulatorInventoryTests.The_Dashboard_Shows_What_An_App_Created_In_The_Region_And_Account_Of_The_Emulator` |
@@ -221,6 +221,8 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 - [80] DynamoDB, Lambda, Parameter Store, S3, Secrets Manager, SNS and SQS. LocalStack has no list of everything, so other services do not show. A service that has not run since the emulator started does not show either, because a question would start it.
 - [81] The commands list resources, look at messages, send, upload and invoke. No test invokes a function in a container; tried by hand on 2026-12-24 with LocalStack 4.14.0 and 2026.11.1 and with Floci 2.5.0.
 - [83] One command deletes: it empties a queue. No other command deletes anything.
+- [85] Tried by hand on 2026-12-24 with LocalStack Azure 2026.12.0: containers, queues, tables and a key vault. CI cannot hold it, because [the LocalStack license there has no Azure](#rules). The code is the same as for Floci Azure. The limit of note 86 holds here too.
+- [86] The containers, queues and tables of a storage account. Every other Azure resource shows with its name and its type, and nothing of what is inside it.
 
 ## TypeScript and Go
 

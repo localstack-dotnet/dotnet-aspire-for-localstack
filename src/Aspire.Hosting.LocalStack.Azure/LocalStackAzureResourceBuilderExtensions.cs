@@ -68,6 +68,7 @@ public static class LocalStackAzureResourceBuilderExtensions
         LocalStackAzureIdentityForwarder.Add(resourceBuilder);
         ConfigureHealthCheck(resourceBuilder, builder);
         EmulatorDetails.Show(resourceBuilder, "LocalStack for Azure", resource.PrimaryEndpoint, LocalStackAzureConfigurationKeys.HealthClientName, "/_localstack/info");
+        EmulatorInventory.AddCommand(resourceBuilder, "Shows the Azure resources inside the emulator, by service.");
         return resourceBuilder;
     }
 
@@ -79,7 +80,11 @@ public static class LocalStackAzureResourceBuilderExtensions
     [AspireExport("addLocalStackForAzure")]
     internal static IResourceBuilder<LocalStackAzureResource> AddLocalStackForAzureForPolyglot(
         this IDistributedApplicationBuilder builder, [ResourceName] string name, AzureEmulatorOptions? options = null) =>
-        builder.AddLocalStackForAzure(name, bound => bound.Enabled = options?.Enabled ?? bound.Enabled);
+        builder.AddLocalStackForAzure(name, bound =>
+        {
+            bound.Enabled = options?.Enabled ?? bound.Enabled;
+            bound.ShowResources = options?.ShowResources ?? bound.ShowResources;
+        });
 
     /// <summary>
     /// Makes a workload wait for the LocalStack Azure emulator and records the dashboard relationship once.
