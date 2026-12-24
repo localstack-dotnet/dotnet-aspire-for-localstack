@@ -5,6 +5,7 @@ using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Aspire.Hosting.LocalStack.Aws.Cdk;
 using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.Hosting;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
