@@ -12,8 +12,6 @@ internal static class AwsEmulatorIdentityBinding
         string? sessionToken,
         ResourceAnnotationCollection annotations)
     {
-        ArgumentNullException.ThrowIfNull(annotations);
-
         return new AwsEmulatorIdentity(
             configuredRegion
                 ?? annotations.OfType<AwsSdkConfigReferenceAnnotation>().LastOrDefault()?.Config.Region?.SystemName

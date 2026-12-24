@@ -2,6 +2,7 @@
 
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack;
+using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.LocalStack;
 using Microsoft.Extensions.Logging;
 
@@ -56,24 +57,11 @@ public static partial class LocalStackResourceBuilderExtensions
     public static IResourceBuilder<LocalStackResource> WithLegacyRuntime(this IResourceBuilder<LocalStackResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        if (builder.Resource.IsEnabled && builder.Resource.TryGetLastAnnotation<ContainerImageAnnotation>(out var annotation))
+        // Aspire's own methods can set the image before or after this call, and win.
+        if (builder.Resource.IsEnabled && builder.Resource.TryGetLastAnnotation<ContainerImageAnnotation>(out var image)
+            && image.SHA256 is null && string.Equals(image.Tag, LocalStackContainerImageTags.Tag, StringComparison.Ordinal))
         {
-            var catalog = LocalStackRuntimeCatalog.Production;
-            var image = LocalStackRuntimeResolver.FromAnnotation(annotation);
-            var current = catalog.Current;
-            var legacy = catalog.Legacy;
-            if (image == current)
-            {
-                return builder.ConfigureRuntimeImage(legacy);
-            }
-
-            // Native Aspire methods can override fields before or after selecting the preset.
-            if (string.Equals(image.Tag, current.Tag, StringComparison.Ordinal) &&
-                string.Equals(image.Digest, current.Digest, StringComparison.Ordinal) &&
-                legacy.Tag is { } legacyTag)
-            {
-                builder.WithImageTag(legacyTag);
-            }
+            builder.WithImageTag(LocalStackContainerImageTags.LegacyTag);
         }
 
         return builder;
@@ -103,7 +91,7 @@ public static partial class LocalStackResourceBuilderExtensions
             return builder;
         }
 
-        LocalStackServiceRequirements.ValidateArguments(services);
+        AwsServiceRequirements.ValidateArguments(services);
 
         if (services.Length > 0)
         {

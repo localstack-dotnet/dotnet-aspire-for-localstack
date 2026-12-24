@@ -152,16 +152,11 @@ public static partial class FlociAwsResourceBuilderExtensions
         AwsEmulatorHealthClient.EnsureRegistered(builder.Services);
 
         var resource = resourceBuilder.Resource;
-        var endpoint = resourceBuilder.GetEndpoint(FlociAwsResource.PrimaryEndpointName); // Not the public object: it keeps the first answer of IsAllocated, also a "no".
+        var endpoint = resource.PrimaryEndpoint;
         var registration = new HealthCheckRegistration(
             healthCheckName,
             sp =>
             {
-                if (!endpoint.IsAllocated)
-                {
-                    throw new InvalidOperationException($"Floci endpoint '{FlociAwsResource.PrimaryEndpointName}' not yet allocated.");
-                }
-
                 var httpClientFactory = sp.GetRequiredService<IHttpClientFactory>();
                 var baseUrl = endpoint.Url.TrimEnd('/');
                 var healthCheckUrl = new Uri($"{baseUrl}/_floci/init");

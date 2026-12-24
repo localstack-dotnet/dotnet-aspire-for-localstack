@@ -15,8 +15,6 @@ internal static class CdkCredentialsOverride
 {
     internal static void Apply(AwsEmulatorIdentity state)
     {
-        ArgumentNullException.ThrowIfNull(state);
-
         AWSConfigs.AWSCredentialsGenerators =
         [
             state.CreateCredentials,

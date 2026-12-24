@@ -19,7 +19,6 @@ internal sealed class CdkAssetUploadRedirect(Uri emulatorUrl) : IRuntimePipeline
     /// </summary>
     internal static void Register(Uri emulatorUrl)
     {
-        ArgumentNullException.ThrowIfNull(emulatorUrl);
         RuntimePipelineCustomizerRegistry.Instance.Deregister(UniqueNameValue);
         RuntimePipelineCustomizerRegistry.Instance.Register(new CdkAssetUploadRedirect(emulatorUrl));
     }
@@ -43,9 +42,6 @@ internal sealed class CdkAssetUploadRedirect(Uri emulatorUrl) : IRuntimePipeline
 
     public void Customize(Type type, RuntimePipeline pipeline)
     {
-        ArgumentNullException.ThrowIfNull(type);
-        ArgumentNullException.ThrowIfNull(pipeline);
-
         // The insertion points intentionally depend on the S3/STS endpoint resolver handler types and ordering.
         // If the AWS SDK renames or reorders them, AddHandlerBefore/AddHandlerAfter fails during client
         // construction; the focused unit tests pin the resulting positions and fail first.
@@ -92,8 +88,6 @@ internal sealed class CdkAssetUploadForcePathStyleHandler : PipelineHandler
 
     private static void EnableForcePathStyle(IExecutionContext executionContext)
     {
-        ArgumentNullException.ThrowIfNull(executionContext);
-
         if (executionContext.RequestContext.ClientConfig is AmazonS3Config config && !CdkAssetUploadRedirect.HasAssignedServiceUrl(config))
         {
             config.ForcePathStyle = true;
@@ -124,8 +118,6 @@ internal sealed class CdkAssetUploadEndpointRedirectHandler(Uri emulatorUrl) : P
 
     private void RedirectEndpoint(IExecutionContext executionContext)
     {
-        ArgumentNullException.ThrowIfNull(executionContext);
-
         var requestContext = executionContext.RequestContext;
         if (CdkAssetUploadRedirect.HasAssignedServiceUrl(requestContext.ClientConfig))
         {

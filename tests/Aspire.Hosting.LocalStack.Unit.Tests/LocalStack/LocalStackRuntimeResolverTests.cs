@@ -43,7 +43,7 @@ public class LocalStackRuntimeResolverTests
             SHA256 = new string('b', 64),
         };
 
-        var image = LocalStackRuntimeResolver.FromAnnotation(annotation);
+        var image = ReadImage(annotation);
 
         await Assert.That(image.Registry).IsEqualTo("docker.io");
         await Assert.That(image.Image).IsEqualTo("localstack/localstack");
@@ -206,7 +206,7 @@ public class LocalStackRuntimeResolverTests
             Tag = "test-current",
         };
 
-        var image = LocalStackRuntimeResolver.FromAnnotation(annotation);
+        var image = ReadImage(annotation);
 
         await Assert.That(image.Registry).IsEqualTo(expectedRegistry);
         var reference = await CaptureImageReference(annotation);
@@ -221,7 +221,10 @@ public class LocalStackRuntimeResolverTests
     }
 
     private static LocalStackRuntimeImage ReadEffectiveImage(IResourceBuilder<LocalStackResource> builder) =>
-        LocalStackRuntimeResolver.FromAnnotation(builder.Resource.Annotations.OfType<ContainerImageAnnotation>().Single());
+        ReadImage(builder.Resource.Annotations.OfType<ContainerImageAnnotation>().Single());
+
+    private static LocalStackRuntimeImage ReadImage(ContainerImageAnnotation image) =>
+        new(image.Registry ?? LocalStackContainerImageTags.Registry, image.Image, image.Tag, image.SHA256);
 
     private static Task<string?> CaptureImageReference(ContainerImageAnnotation annotation)
     {

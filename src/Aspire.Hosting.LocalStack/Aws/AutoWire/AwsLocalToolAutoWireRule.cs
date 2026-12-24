@@ -11,7 +11,7 @@ internal sealed class AwsLocalToolAutoWireRule : IAwsAutoWireRule
 {
     internal const string Reason = "AWS local tool";
 
-    public bool Applies(IResource resource) => resource is LambdaEmulatorResource or APIGatewayEmulatorResource;
+    public bool Applies(IResource resource, IReadOnlyCollection<IResource> modelResources) => resource is LambdaEmulatorResource or APIGatewayEmulatorResource;
 
     public void AutoWire(IResource resource, AwsAutoWireContext context) => AwsWorkloadAutoWire.LocalTool(resource, context, Reason);
 }

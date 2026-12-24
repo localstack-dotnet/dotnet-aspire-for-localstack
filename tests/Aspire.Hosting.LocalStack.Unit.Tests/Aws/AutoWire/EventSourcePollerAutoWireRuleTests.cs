@@ -295,7 +295,7 @@ public class EventSourcePollerAutoWireRuleTests
         var variables = await StartAndEvaluateAsync(builder, localStack, worker.Resource);
 
         // The executable is auto-wired as a host process, never with the poller's settings.
-        await Assert.That(new EventSourcePollerAutoWireRule(LambdaTestToolWarning.Default).Applies(worker.Resource)).IsFalse();
+        await Assert.That(new EventSourcePollerAutoWireRule(LambdaTestToolWarning.Default).Applies(worker.Resource, [])).IsFalse();
         await Assert.That(variables).DoesNotContainKey("AWS_ENDPOINT_URL_DYNAMODB");
         await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("False");
         await Assert.That(worker.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();

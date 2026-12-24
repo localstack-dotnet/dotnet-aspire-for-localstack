@@ -8,7 +8,7 @@ namespace Aspire.Hosting.LocalStack.Aws.AutoWire;
 /// </summary>
 internal sealed class EventSourcePollerAutoWireRule(LambdaTestToolWarning toolWarning) : IAwsAutoWireRule
 {
-    public bool Applies(IResource resource) => resource is ExecutableResource
+    public bool Applies(IResource resource, IReadOnlyCollection<IResource> modelResources) => resource is ExecutableResource
         && (AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.SqsEventSourceResource)
             || AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource));
 

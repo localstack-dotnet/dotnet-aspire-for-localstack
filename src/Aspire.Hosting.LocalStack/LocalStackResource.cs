@@ -35,7 +35,6 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
     internal LocalStackResource(string name, LocalStackHostingOptions options)
         : base(name)
     {
-        ArgumentNullException.ThrowIfNull(options);
         IsEnabled = options.Enabled;
         _configuredRegion = options.Region;
         _accessKeyId = options.AccessKeyId;
@@ -50,8 +49,6 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
 
     internal AwsEmulatorIdentity Identity => AwsEmulatorIdentityBinding.Resolve(
         _configuredRegion, _accessKeyId, _secretAccessKey, _sessionToken, Annotations);
-
-    bool IAwsEmulatorBackend.IsEnabled => IsEnabled;
 
     EndpointReference IAwsEmulatorBackend.Edge => PrimaryEndpoint;
 
@@ -72,7 +69,7 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
 
     void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
     {
-        LocalStackServiceRequirements.ValidateBeforeStart(this);
+        _ = ResolveRequiredServiceKeys();
         LocalStackActivation.ValidateBeforeStart(this, builder, startEvent);
     }
 

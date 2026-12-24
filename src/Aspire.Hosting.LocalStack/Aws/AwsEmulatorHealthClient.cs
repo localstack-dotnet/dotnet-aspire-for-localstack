@@ -10,8 +10,6 @@ internal static class AwsEmulatorHealthClient
 
     internal static void EnsureRegistered(IServiceCollection services)
     {
-        ArgumentNullException.ThrowIfNull(services);
-
         // Each emulator has its own health check; the named client and its log filters are shared.
         if (services.Any(static descriptor => descriptor.ServiceType == typeof(RegistrationMarker)))
         {

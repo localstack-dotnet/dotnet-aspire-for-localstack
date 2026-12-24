@@ -35,7 +35,7 @@ public class AwsAutoWireSweepTests
     {
         internal List<IResource> AutoWired { get; } = [];
 
-        public bool Applies(IResource resource) => resource is ExecutableResource;
+        public bool Applies(IResource resource, IReadOnlyCollection<IResource> modelResources) => resource is ExecutableResource;
 
         public void AutoWire(IResource resource, AwsAutoWireContext context) => AutoWired.Add(resource);
     }

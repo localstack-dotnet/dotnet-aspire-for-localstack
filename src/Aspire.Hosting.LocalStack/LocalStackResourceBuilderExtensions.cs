@@ -82,7 +82,7 @@ public static partial class LocalStackResourceBuilderExtensions
         }
 
         var resourceBuilder = builder.AddResource(resource)
-            .ConfigureRuntimeImage(LocalStackRuntimeCatalog.Production.Current)
+            .WithImage(LocalStackContainerImageTags.Image, LocalStackContainerImageTags.Tag).WithImageRegistry(LocalStackContainerImageTags.Registry)
             .WithHttpEndpoint(targetPort: Constants.DefaultContainerPort, name: LocalStackResource.PrimaryEndpointName)
             .WithLifetime(ContainerLifetime.Session)
             .WithLogLevel(LogLevel.Error)
@@ -107,51 +107,17 @@ public static partial class LocalStackResourceBuilderExtensions
     internal static IResourceBuilder<LocalStackResource> AddLocalStackForPolyglot(
         this IDistributedApplicationBuilder builder,
         [ResourceName] string name,
-        LocalStackOptions? options = null)
-    {
-        ArgumentNullException.ThrowIfNull(builder);
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-
-        return builder.AddLocalStack(name, options is null ? null : hostingOptions => ApplyPolyglotOptions(hostingOptions, options));
-    }
-
-    private static void ApplyPolyglotOptions(LocalStackHostingOptions target, LocalStackOptions source)
-    {
-        if (source.Enabled is { } enabled)
+        LocalStackOptions? options = null) =>
+        builder.AddLocalStack(name, options is null ? null : boundOptions =>
         {
-            target.Enabled = enabled;
-        }
-
-        if (source.Region is not null)
-        {
-            target.Region = source.Region;
-        }
-
-        if (source.AccessKeyId is not null)
-        {
-            target.AccessKeyId = source.AccessKeyId;
-        }
-
-        if (source.SecretAccessKey is not null)
-        {
-            target.SecretAccessKey = source.SecretAccessKey;
-        }
-
-        if (source.SessionToken is not null)
-        {
-            target.SessionToken = source.SessionToken;
-        }
-
-        if (source.ConnectionStyle is { } connectionStyle)
-        {
-            target.ConnectionStyle = connectionStyle;
-        }
-
-        if (source.ShowResources is { } showResources)
-        {
-            target.ShowResources = showResources;
-        }
-    }
+            boundOptions.Enabled = options.Enabled ?? boundOptions.Enabled;
+            boundOptions.Region = options.Region ?? boundOptions.Region;
+            boundOptions.AccessKeyId = options.AccessKeyId ?? boundOptions.AccessKeyId;
+            boundOptions.SecretAccessKey = options.SecretAccessKey ?? boundOptions.SecretAccessKey;
+            boundOptions.SessionToken = options.SessionToken ?? boundOptions.SessionToken;
+            boundOptions.ConnectionStyle = options.ConnectionStyle ?? boundOptions.ConnectionStyle;
+            boundOptions.ShowResources = options.ShowResources ?? boundOptions.ShowResources;
+        });
 
     /// <summary>Makes a workload wait for the LocalStack emulator and draws the dashboard relationship to it.</summary>
     /// <typeparam name="TDestination">The workload resource type.</typeparam>
@@ -195,19 +161,6 @@ public static partial class LocalStackResourceBuilderExtensions
             : builder;
     }
 
-    private static IResourceBuilder<LocalStackResource> ConfigureRuntimeImage(
-        this IResourceBuilder<LocalStackResource> builder,
-        LocalStackRuntimeImage image)
-    {
-        builder.WithImage(image.Image).WithImageRegistry(image.Registry);
-        if (image.Digest is { } digest)
-        {
-            return builder.WithImageSHA256(digest);
-        }
-
-        return image.Tag is { } tag ? builder.WithImageTag(tag) : builder;
-    }
-
     private static void ConfigureHealthCheck(
         this IResourceBuilder<LocalStackResource> resourceBuilder,
         IDistributedApplicationBuilder builder)
@@ -216,16 +169,11 @@ public static partial class LocalStackResourceBuilderExtensions
         AwsEmulatorHealthClient.EnsureRegistered(builder.Services);
 
         var resource = resourceBuilder.Resource;
-        var endpoint = resourceBuilder.GetEndpoint(LocalStackResource.PrimaryEndpointName); // Not the public object: it keeps the first answer of IsAllocated, also a "no".
+        var endpoint = resource.PrimaryEndpoint;
         var registration = new HealthCheckRegistration(
             healthCheckName,
             sp =>
             {
-                if (!endpoint.IsAllocated)
-                {
-                    throw new InvalidOperationException($"LocalStack endpoint '{LocalStackResource.PrimaryEndpointName}' not yet allocated.");
-                }
-
                 var httpClientFactory = sp.GetRequiredService<IHttpClientFactory>();
                 var baseUrl = endpoint.Url.TrimEnd('/');
                 var healthCheckUrl = new Uri($"{baseUrl}{Constants.LocalStackHealthPath}");

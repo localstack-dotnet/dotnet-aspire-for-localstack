@@ -10,7 +10,7 @@ namespace Aspire.Hosting.LocalStack.Aws.AutoWire;
 /// <summary>Auto-wires CloudFormation templates, imported CloudFormation stacks and CDK stacks.</summary>
 internal sealed class CloudFormationAutoWireRule : IAwsAutoWireRule
 {
-    public bool Applies(IResource resource) => resource is ICloudFormationResource;
+    public bool Applies(IResource resource, IReadOnlyCollection<IResource> modelResources) => resource is ICloudFormationResource;
 
     public void AutoWire(IResource resource, AwsAutoWireContext context)
     {
@@ -27,9 +27,11 @@ internal sealed class CloudFormationAutoWireRule : IAwsAutoWireRule
             cloudFormation.CloudFormationClient = AwsCloudFormationClientFactory.Create(hostUrl, identity);
             if (cloudFormation is IStackResource stack)
             {
-                // The CDK asset uploader builds its own STS and S3 clients from this region and the process hooks.
-                stack.AWSSDKConfig = new AwsEmulatorSdkConfig(
-                    RegionEndpoint.GetBySystemName(identity.Region), stack.AWSSDKConfig?.SDKValidationEnabled ?? false);
+                // The CDK asset uploader builds its own STS and S3 clients from this region and the process hooks. It has no profile on
+                // purpose: the credentials come from those hooks.
+                stack.AWSSDKConfig = builder.AddAWSSDKConfig()
+                    .WithRegion(RegionEndpoint.GetBySystemName(identity.Region))
+                    .WithSdkValidation(stack.AWSSDKConfig?.SDKValidationEnabled ?? false);
                 CdkCredentialsOverride.Apply(identity);
                 CdkAssetUploadRedirect.Register(hostUrl);
             }
