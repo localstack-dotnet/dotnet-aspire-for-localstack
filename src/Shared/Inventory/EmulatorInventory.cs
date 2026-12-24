@@ -15,6 +15,12 @@ internal static class EmulatorInventory
     internal static void AddCommand<T>(IResourceBuilder<T> builder, string description) where T : ContainerResource, IEmulatorWithInventory =>
         builder.WithCommand(CommandName, "List resources", async context =>
         {
+            // The dashboard disables the command until then. The command line and agents can call it all the same.
+            if (!context.Services.GetRequiredService<ResourceNotificationService>().TryGetCurrentState(builder.Resource.Name, out var current) || current.Snapshot.HealthStatus is not HealthStatus.Healthy)
+            {
+                return CommandResults.Failure($"'{builder.Resource.Name}' is not ready.");
+            }
+
             try
             {
                 var inventory = await ReadAsync(builder.Resource, context.Services.GetRequiredService<IHttpClientFactory>(), context.CancellationToken).ConfigureAwait(false);

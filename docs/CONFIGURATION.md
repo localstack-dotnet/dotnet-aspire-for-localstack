@@ -977,7 +977,7 @@ row that would be empty is not there. **List resources** on the emulator shows t
 aspire resource floci-azure list-resources
 ```
 
-- **Every other Azure resource shows with its name and its type only,** for example a key vault. What is inside it does not show.
+- **Of every other Azure resource you see only its name and its type,** for example of a key vault or a search service. What is inside it does not show.
 - **The name of the storage account stands before each name,** as in `storage1a2b3c/orders`. Aspire makes a new account name at each start.
 - **When one account does not answer,** the others still show, and the row says what is missing.
 

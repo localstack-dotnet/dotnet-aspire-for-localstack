@@ -21,7 +21,6 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     private readonly Lock _caSync = new();
     private readonly bool _showResources;
-    private EndpointReference? _primaryEndpoint;
     private string? _scopedCaBundleDirectory;
     private string? _cachedCaCertificatePem;
     private int _caGeneration;
@@ -45,7 +44,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     /// <summary>
     /// Gets the primary endpoint for the Floci Azure gateway port.
     /// </summary>
-    public EndpointReference PrimaryEndpoint => _primaryEndpoint ??= new EndpointReference(this, PrimaryEndpointName);
+    public EndpointReference PrimaryEndpoint => new(this, PrimaryEndpointName); // Aspire keeps the first answer of IsAllocated in the object, also a "no".
 
     /// <summary>
     /// Gets the per-run, per-resource random Managed Identity header secret. This package never logs it;

@@ -19,7 +19,6 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
     internal const string PrimaryEndpointName = "http";
 
     private readonly bool _showResources;
-    private EndpointReference? _primaryEndpoint;
     private int _activationOverrideWarned;
 
     internal LocalStackAzureResource(string name, LocalStackAzureHostingOptions options)
@@ -38,7 +37,7 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
     /// <summary>
     /// Gets the primary endpoint for the LocalStack Azure gateway port.
     /// </summary>
-    public EndpointReference PrimaryEndpoint => _primaryEndpoint ??= new EndpointReference(this, PrimaryEndpointName);
+    public EndpointReference PrimaryEndpoint => new(this, PrimaryEndpointName); // Aspire keeps the first answer of IsAllocated in the object, also a "no".
 
     static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<LocalStackAzureResource>.TryWithReference<TDestination>(
         IResourceBuilder<TDestination> builder, IResourceBuilder<IResource> source, string? connectionName, bool optional, string? name) =>

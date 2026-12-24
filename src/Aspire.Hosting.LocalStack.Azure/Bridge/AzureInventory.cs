@@ -9,7 +9,7 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
 /// <summary>
 /// Asks ARM for the resources of the subscription, and each storage account for its containers, queues and tables. ARM alone is
-/// not enough: Floci lists no queues and tables there. Each list has one page, with room for 5,000 names.
+/// not enough: Floci lists no queues and tables there. Each list asks for one page: Floci answers with everything, LocalStack with up to 5,000 names.
 /// </summary>
 internal static class AzureInventory
 {
@@ -33,6 +33,7 @@ internal static class AzureInventory
         var armToken = (await credential.GetTokenAsync(new TokenRequestContext([$"{emulator.ArmAudience}/.default"]), cancellationToken).ConfigureAwait(false)).Token;
         using var listed = JsonDocument.Parse(await GetAsync(client, Arm($"/subscriptions/{emulator.DefaultSubscriptionId}/resources?api-version=2021-04-01"), armToken, cancellationToken).ConfigureAwait(false));
         ImmutableArray<InventoryItem> resources = [.. listed.RootElement.GetProperty("value").EnumerateArray().Select(static resource => new InventoryItem(Text(resource, "type"), Text(resource, "name"), Text(resource, "id")))];
+        // Both are awaited in the loop below, so that a failure stands in each row that needs them.
         var accounts = resources.Where(static resource => string.Equals(resource.Kind, "Microsoft.Storage/storageAccounts", StringComparison.OrdinalIgnoreCase))
             .Select(account => (account.Name, Endpoints: ReadEndpointsAsync(account))).ToArray();
         var storageToken = accounts.Length == 0 ? null : AdoptedStorageChildHealthCheck.AcquireTokenAsync(emulator, client, cancellationToken);
