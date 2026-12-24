@@ -8,7 +8,6 @@ using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
 #pragma warning disable IDE0130
@@ -64,8 +63,8 @@ public static class FlociAzureResourceBuilderExtensions
             .ExcludeFromManifest();
 
         FlociAzureDeveloperCertificate.Configure(resourceBuilder);
-        ConfigureHealthCheck(resourceBuilder, builder);
-        EmulatorDetails.Show(resourceBuilder, "Floci for Azure", resource.PrimaryEndpoint, FlociAzureConfigurationKeys.HealthClientName, "/_floci/info");
+        resourceBuilder.WithHttpHealthCheck("/_floci/health", endpointName: FlociAzureResource.PrimaryEndpointName);
+        EmulatorDetails.Show(resourceBuilder, "Floci for Azure", resource.PrimaryEndpoint, AzureBridge.HttpClientName, "/_floci/info");
         EmulatorInventory.AddCommand(resourceBuilder, "Shows the Azure resources inside the emulator, by service.");
         return resourceBuilder;
     }
@@ -103,37 +102,5 @@ public static class FlociAzureResourceBuilderExtensions
 
         EmulatorReference.Add(builder, emulator.Resource);
         return builder;
-    }
-
-    internal static string GetHealthCheckName(string resourceName) =>
-        FlociAzureConfigurationKeys.HealthCheckNamePrefix + "_" + resourceName;
-
-    private static void ConfigureHealthCheck(
-        IResourceBuilder<FlociAzureResource> resourceBuilder,
-        IDistributedApplicationBuilder builder)
-    {
-        var healthCheckName = GetHealthCheckName(resourceBuilder.Resource.Name);
-        AzureHealthClientRegistration.EnsureRegistered(builder.Services, FlociAzureConfigurationKeys.HealthClientName);
-
-        var endpoint = resourceBuilder.Resource.PrimaryEndpoint;
-        var registration = new HealthCheckRegistration(
-            healthCheckName,
-            sp =>
-            {
-                if (!endpoint.IsAllocated)
-                {
-                    throw new InvalidOperationException(
-                        $"Floci Azure endpoint '{FlociAzureResource.PrimaryEndpointName}' is not yet allocated.");
-                }
-
-                var httpClientFactory = sp.GetRequiredService<IHttpClientFactory>();
-                var baseUrl = endpoint.Url.TrimEnd('/');
-                return new FlociAzureHealthCheck(httpClientFactory, new Uri($"{baseUrl}/_floci/health"));
-            },
-            failureStatus: null,
-            tags: ["floci-azure"]);
-
-        builder.Services.AddHealthChecks().Add(registration);
-        resourceBuilder.WithHealthCheck(healthCheckName);
     }
 }

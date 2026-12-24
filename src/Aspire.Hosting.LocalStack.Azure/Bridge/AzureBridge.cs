@@ -12,6 +12,8 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
 internal static class AzureBridge
 {
+    internal const string HttpClientName = "AzureEmulatorClient";
+
     internal static void EnsureRegistered(IDistributedApplicationBuilder builder, IAzureEmulatorBackend backend)
     {
         var registration = CloudEmulators.Register(builder, backend, (startEvent, registered) => BeforeStart(builder, startEvent, registered));
@@ -49,6 +51,8 @@ internal static class AzureBridge
     {
         builder.Services.TryAddSingleton(provider => new AzurePreOrchestratorGuard(builder, provider.GetRequiredService<DistributedApplicationModel>()));
         PreOrchestratorHostedService.Add<AzurePreOrchestratorGuard>(builder.Services);
+
+        EmulatorHttpClient.Add(builder.Services, HttpClientName);
 
         // An emulator run neither reads nor changes the developer's saved Azure deployments, so that state stays in memory; parameters keep their store.
         LocalDeploymentState.Register(builder.Services);

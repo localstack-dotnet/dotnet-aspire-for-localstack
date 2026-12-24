@@ -12,6 +12,4 @@ internal static class FlociAzureConfigurationKeys
     internal const string ManagedIdentityHeaderSecret = "FLOCI_AZ_SERVICES_MANAGED_IDENTITY_APP_SERVICE_HEADER_SECRET";
     internal const string ManagedIdentityTokenPath = "/msi/token";
     internal const string TlsCertificatePath = "/_floci/tls-cert";
-    internal const string HealthCheckNamePrefix = "floci_azure_health";
-    internal const string HealthClientName = "FlociAzureHealthClient";
 }

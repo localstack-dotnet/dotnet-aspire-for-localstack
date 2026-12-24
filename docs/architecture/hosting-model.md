@@ -237,7 +237,7 @@ provisioner's DI-registered `BeforeStartEvent` handler. The order of ordinary
 resource declarations does not affect the composition check. The guard
 recognizes the resources that implement the bridge's internal backend contract
 (`LocalStackResource` and `FlociAwsResource`). Neither backend folder references
-the other; shared health-client registration (`AwsEmulatorHealthClient`) and
+the other; shared health-client registration (`AwsEmulatorHealth`) and
 identity binding/validation (`AwsEmulatorIdentityBinding`) live in `Aws/`. The
 bridge does nothing in publish mode.
 

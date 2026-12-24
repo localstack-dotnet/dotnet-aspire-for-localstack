@@ -6,7 +6,6 @@ using Aspire.Hosting.LocalStack.Azure.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 #pragma warning disable IDE0130
 namespace Aspire.Hosting;
@@ -66,8 +65,8 @@ public static class LocalStackAzureResourceBuilderExtensions
             .ExcludeFromManifest();
 
         LocalStackAzureIdentityForwarder.Add(resourceBuilder);
-        ConfigureHealthCheck(resourceBuilder, builder);
-        EmulatorDetails.Show(resourceBuilder, "LocalStack for Azure", resource.PrimaryEndpoint, LocalStackAzureConfigurationKeys.HealthClientName, "/_localstack/info");
+        resourceBuilder.WithHttpHealthCheck("/_localstack/health", endpointName: LocalStackAzureResource.PrimaryEndpointName);
+        EmulatorDetails.Show(resourceBuilder, "LocalStack for Azure", resource.PrimaryEndpoint, AzureBridge.HttpClientName, "/_localstack/info");
         EmulatorInventory.AddCommand(resourceBuilder, "Shows the Azure resources inside the emulator, by service.");
         return resourceBuilder;
     }
@@ -135,37 +134,5 @@ public static class LocalStackAzureResourceBuilderExtensions
 
         builder.Resource.Activation.Parameter = authToken;
         return builder;
-    }
-
-    internal static string GetHealthCheckName(string resourceName) =>
-        LocalStackAzureConfigurationKeys.HealthCheckNamePrefix + "_" + resourceName;
-
-    private static void ConfigureHealthCheck(
-        IResourceBuilder<LocalStackAzureResource> resourceBuilder,
-        IDistributedApplicationBuilder builder)
-    {
-        var healthCheckName = GetHealthCheckName(resourceBuilder.Resource.Name);
-        AzureHealthClientRegistration.EnsureRegistered(builder.Services, LocalStackAzureConfigurationKeys.HealthClientName);
-
-        var endpoint = resourceBuilder.Resource.PrimaryEndpoint;
-        var registration = new HealthCheckRegistration(
-            healthCheckName,
-            sp =>
-            {
-                if (!endpoint.IsAllocated)
-                {
-                    throw new InvalidOperationException(
-                        $"LocalStack Azure endpoint '{LocalStackAzureResource.PrimaryEndpointName}' is not yet allocated.");
-                }
-
-                var httpClientFactory = sp.GetRequiredService<IHttpClientFactory>();
-                var baseUrl = endpoint.Url.TrimEnd('/');
-                return new LocalStackAzureHealthCheck(httpClientFactory, new Uri($"{baseUrl}/_localstack/health"));
-            },
-            failureStatus: null,
-            tags: ["localstack-azure"]);
-
-        builder.Services.AddHealthChecks().Add(registration);
-        resourceBuilder.WithHealthCheck(healthCheckName);
     }
 }

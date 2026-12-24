@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.LocalStack.Internal;
 
 namespace Aspire.Hosting.LocalStack.Aws.Inventory;
 
@@ -11,7 +12,7 @@ internal static class EmulatorRequest
 {
     internal static HttpClient Connect(IAwsEmulatorBackend emulator, IHttpClientFactory clients)
     {
-        var client = clients.CreateClient(AwsEmulatorHealthClient.ClientName);
+        var client = clients.CreateClient(Constants.LocalStackHealthClientName);
         client.BaseAddress = new Uri(new EndpointReference(emulator, emulator.Edge.EndpointAnnotation, KnownNetworkIdentifiers.LocalhostNetwork).Url);
         return client;
     }

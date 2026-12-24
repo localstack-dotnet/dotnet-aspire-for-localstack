@@ -146,7 +146,7 @@ public class EmulatorInventoryRowsTests
         }
 
         builder.AddLocalStack().WithLegacyRuntime();
-        builder.Services.AddHttpClient(AwsEmulatorHealthClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => new AnswerHandler(answer));
+        builder.Services.AddHttpClient(Constants.LocalStackHealthClientName).ConfigurePrimaryHttpMessageHandler(() => new AnswerHandler(answer));
         var app = builder.Build();
         await AwsBridgeTests.PublishBeforeStartAsync(app);
         await AutoWireTestHost.AllocateEndpointsAsync(app, Emulator(app));

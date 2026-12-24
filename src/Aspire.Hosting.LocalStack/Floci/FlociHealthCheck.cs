@@ -4,7 +4,7 @@ using System.Net.Http.Json;
 #endif
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aspire.Hosting.LocalStack.Aws;
+using Aspire.Hosting.LocalStack.Internal;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting.LocalStack.Floci;
@@ -25,7 +25,7 @@ internal sealed class FlociHealthCheck(
     {
         try
         {
-            var httpClient = httpClientFactory.CreateClient(AwsEmulatorHealthClient.ClientName);
+            var httpClient = httpClientFactory.CreateClient(Constants.LocalStackHealthClientName);
             if (await CheckInitAsync(httpClient, cancellationToken).ConfigureAwait(false) is { } initFailure)
             {
                 return initFailure;

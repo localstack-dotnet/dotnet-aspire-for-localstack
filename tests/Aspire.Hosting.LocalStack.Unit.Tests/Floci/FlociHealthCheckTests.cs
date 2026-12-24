@@ -148,7 +148,7 @@ public class FlociHealthCheckTests
     private static FlociHealthCheck CreateCheck(HttpClient client, ImmutableArray<string> requiredServices = default)
     {
         var factory = Substitute.For<IHttpClientFactory>();
-        factory.CreateClient(AwsEmulatorHealthClient.ClientName).Returns(client);
+        factory.CreateClient(Constants.LocalStackHealthClientName).Returns(client);
         return new FlociHealthCheck(factory, InitUri, requiredServices);
     }
 
