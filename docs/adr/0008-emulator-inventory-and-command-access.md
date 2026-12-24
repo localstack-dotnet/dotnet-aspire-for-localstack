@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0; the rows, the list, peek, send, upload and invoke on AWS are implemented, the rest is pending)
+status: accepted (17.0; the rows, the list, peek, send, upload, invoke, create and purge on AWS are implemented, the rest is pending)
 ---
 
 # Group emulator resources by service and delete only from the dashboard
@@ -14,11 +14,12 @@ Use Aspire commands and its existing agent integration. Offer only operations ve
 | --- | --- | --- |
 | Health, inventory, describe, bounded reads and peek | Yes | Yes |
 | Send, publish, invoke and upload | Yes | Yes |
+| Create a queue or a bucket | Yes | Yes |
 | Purge, clear and reset | Confirmation required | No |
 | Sensitive diagnostic bundle | Yes | No |
 
 Aspire cannot tell the command line from an agent, so both get the same commands. Neither needs a setting that allows writing first.
 
-Verify access at invocation as well as discovery. A confirmed reset must name the affected instance. Keep implementation helpers out of agent discovery. Do not build a separate MCP server.
+Verify access at invocation as well as discovery. In Aspire 17.0.0, a command that is visible only in the dashboard is hidden from the command line and from agents, but runs for everyone who knows its name, and without its confirmation. So a command that deletes asks the question itself, and refuses when nobody can answer. A confirmed reset must name the affected instance. Keep implementation helpers out of agent discovery. Do not build a separate MCP server.
 
 Offer a vendor management link only when it opens the intended emulator instance. Explain any login or license requirement. Never link an emulated resource to a real cloud console. An optional local shell requires verified isolation from real cloud profiles and endpoints; use existing terminal and CLI tools.

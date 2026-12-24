@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using System.Text;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting.LocalStack.Aws.Inventory;
 
@@ -11,8 +10,8 @@ internal static class EmulatorInventory
 {
     internal const string CommandName = "list-resources";
 
-    /// <summary>Adds the command. The command line and AI agents can use it too.</summary>
-    internal static void AddCommand<T>(IResourceBuilder<T> builder) where T : ContainerResource, IAwsEmulatorBackend
+    /// <summary>Adds the commands on the row of the emulator. The command line and AI agents can use them too.</summary>
+    internal static void AddCommands<T>(IResourceBuilder<T> builder) where T : ContainerResource, IAwsEmulatorBackend
     {
         if (!builder.ApplicationBuilder.ExecutionContext.IsRunMode)
         {
@@ -35,8 +34,9 @@ internal static class EmulatorInventory
             Description = "Shows the AWS resources inside the emulator, by service.",
             IconName = "TextBulletListSquareSearch",
             IsHighlighted = true,
-            UpdateState = static context => context.ResourceSnapshot.HealthStatus is HealthStatus.Healthy ? ResourceCommandState.Enabled : ResourceCommandState.Disabled,
+            UpdateState = EmulatorCommands.OnlyWhenHealthy,
         });
+        EmulatorCommands.AddTo(builder);
     }
 
     /// <summary>Every service that holds something or could not be listed, by name.</summary>

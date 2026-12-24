@@ -54,6 +54,36 @@ public class EmulatorCommandsTests
         await Assert.That(result.Data!.Value).IsEqualTo($"{new string('x', 10_000)}\n(cut here: 10000 of 10001 characters)");
     }
 
+    [Test]
+    [Timeout(60_000)]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task A_Queue_Is_Emptied_Only_After_A_Person_Has_Said_Yes(bool yes, CancellationToken cancellationToken)
+    {
+        var emptied = 0;
+        string? question = null;
+        var person = Substitute.For<IInteractionService>();
+        person.IsAvailable.Returns(true);
+        person.PromptConfirmationAsync(default!, default!, default, cancellationToken).ReturnsForAnyArgs(call =>
+        {
+            question = call.ArgAt<string>(1);
+            return InteractionResult.Ok(yes);
+        });
+        await using var app = await EmulatorInventoryRowsTests.StartAsync((path, body, _) =>
+        {
+            emptied += body.StartsWith("{\"QueueUrl\"", StringComparison.Ordinal) ? 1 : 0;
+            return EmulatorInventoryRowsTests.Answer(path is "/_localstack/health"
+                ? """{"services":{"sqs":"running"}}"""
+                : """{"QueueUrls":["http://localhost/000000000000/orders"],"QueueUrl":"http://localhost/000000000000/orders"}""");
+        }, cancellationToken, person);
+
+        var result = await RunAsync(app, "sqs", "empty-queue", cancellationToken, ("queue", "orders"));
+
+        await Assert.That(question).Contains("'orders' in 'localstack'");
+        await Assert.That(result.Success).IsEqualTo(yes);
+        await Assert.That(emptied).IsEqualTo(yes ? 1 : 0);
+    }
+
     private static EmulatorServiceRow Row(DistributedApplication app, string service) =>
         app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<EmulatorServiceRow>().Single(row => row.Service.Key == service);
 
