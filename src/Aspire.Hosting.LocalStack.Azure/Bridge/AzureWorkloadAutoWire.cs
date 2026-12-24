@@ -22,7 +22,6 @@ internal static partial class AzureWorkloadAutoWire
         IDistributedApplicationBuilder builder,
         DistributedApplicationModel model,
         IAzureEmulatorBackend emulator,
-        ILogger? startupLogger = null,
         Func<bool>? isWindows = null,
         Func<bool>? isMacOs = null,
         Func<bool>? systemTrustsFloci = null)
@@ -57,7 +56,7 @@ internal static partial class AzureWorkloadAutoWire
                 continue;
             }
 
-            WireSingleWorkload(builder, resource, emulator, startupLogger, checkWindows(), checkMacOs(), checkSystemTrust);
+            WireSingleWorkload(builder, resource, emulator, checkWindows(), checkMacOs(), checkSystemTrust);
         }
     }
 
@@ -109,7 +108,6 @@ internal static partial class AzureWorkloadAutoWire
         IDistributedApplicationBuilder builder,
         IResource resource,
         IAzureEmulatorBackend emulator,
-        ILogger? startupLogger,
         bool isWindows,
         bool isMacOs,
         Func<bool>? systemTrustsFloci)
@@ -118,7 +116,7 @@ internal static partial class AzureWorkloadAutoWire
         var inheritsAppHostEnvironment = InheritsAppHostEnvironment(resource);
         if (emulator is FlociAzureResource flociEmulator)
         {
-            WireFlociWorkload(builder, resource, flociEmulator, isContainer, startupLogger, isWindows, isMacOs, systemTrustsFloci!);
+            WireFlociWorkload(builder, resource, flociEmulator, isContainer, isWindows, isMacOs, systemTrustsFloci!);
         }
         else if (inheritsAppHostEnvironment || isContainer)
         {
@@ -221,7 +219,6 @@ internal static partial class AzureWorkloadAutoWire
         IResource workload,
         FlociAzureResource floci,
         bool isContainer,
-        ILogger? startupLogger,
         bool isWindows,
         bool isMacOs,
         Func<bool> systemTrustsFloci)
@@ -232,6 +229,7 @@ internal static partial class AzureWorkloadAutoWire
             workload.Annotations.Add(new WaitAnnotation(floci, WaitType.WaitUntilHealthy));
         }
 
+        string? wayOut = null;
         if (isContainer)
         {
             if (!workload.Annotations.OfType<ContainerMountAnnotation>()
@@ -247,26 +245,30 @@ internal static partial class AzureWorkloadAutoWire
         else if ((isWindows || isMacOs) && IsDotnetHostResource(workload))
         {
             // .NET asks only the system here.
-            if (!systemTrustsFloci())
-            {
-                LogHostTrustWarning(startupLogger, workload.Name, floci.Name,
-                    "On Windows and macOS, .NET trusts only what the system trusts. Run 'aspire certs trust' and restart the AppHost, so that Floci serves a certificate that the system trusts");
-            }
+            wayOut = systemTrustsFloci()
+                ? null
+                : "On Windows and macOS, .NET trusts only what the system trusts. Run 'aspire certs trust' and restart the AppHost. Floci then serves that certificate, unless the AppHost or a setting of Aspire turns this off";
         }
         else if (workload.TryGetLastAnnotation<CertificateAuthorityCollectionAnnotation>(out var trust) && trust.Scope == CertificateTrustScope.None)
         {
-            LogHostTrustWarning(startupLogger, workload.Name, floci.Name,
-                "The AppHost sets CertificateTrustScope.None on it. Remove that setting, or let the program trust the certificate itself");
+            wayOut = "The AppHost sets CertificateTrustScope.None on it. Remove that setting, or let the program trust the certificate itself";
         }
         else if (!TryAttachCertificateAuthorityCollection(builder, workload, floci.CertificateAuthorityCollection))
         {
-            LogHostTrustWarning(startupLogger, workload.Name, floci.Name, $"Aspire cannot give a certificate to a resource of the type '{workload.GetType().Name}'");
+            wayOut = $"Aspire cannot give a certificate to a resource of the type '{workload.GetType().Name}'";
         }
 
         // BeforeStart subscriptions run before ApplicationOrchestrator subscribes WaitFor, so this handler
         // explicitly waits for Floci to become healthy with StopOnResourceUnavailable before fetching the CA.
         builder.Eventing.Subscribe<BeforeResourceStartedEvent>(workload, async (started, ct) =>
         {
+            if (wayOut is not null)
+            {
+                // `aspire run` does not show the log of the AppHost, and the program fails with an error about its login.
+                LogUntrustedCertificate(started.Services.GetRequiredService<ResourceLoggerService>().GetLogger(workload), workload.Name, floci.Name, wayOut);
+                LogUntrustedCertificate(started.Services.GetRequiredService<ILogger<DistributedApplication>>(), workload.Name, floci.Name, wayOut);
+            }
+
             var notifications = started.Services.GetRequiredService<ResourceNotificationService>();
             await notifications.WaitForResourceHealthyAsync(
                 floci.Name,
@@ -373,14 +375,6 @@ internal static partial class AzureWorkloadAutoWire
         builder.CreateResourceBuilder(workload).WithCertificateAuthorityCollection(collectionBuilder);
     }
 
-    private static void LogHostTrustWarning(ILogger? startupLogger, string resourceName, string emulatorName, string reason)
-    {
-        if (startupLogger is not null && startupLogger.IsEnabled(LogLevel.Warning))
-        {
-            LogHostCertificateTrustUnsupported(startupLogger, resourceName, emulatorName, reason);
-        }
-    }
-
     private static bool ShouldSkipResource(IResource resource, IAzureEmulatorBackend emulator) =>
         ReferenceEquals(resource, emulator)
         || resource is IAzureEmulatorBackend
@@ -392,7 +386,7 @@ internal static partial class AzureWorkloadAutoWire
         Message = "'{ResourceName}' has no reference to an Azure resource, so its real Azure login is off while the emulator '{EmulatorName}' is on. If it needs real Azure, set AZURE_TOKEN_CREDENTIALS on it in the AppHost, for example to AzureCliCredential.")]
     private static partial void LogLoginTaken(ILogger logger, string resourceName, string emulatorName);
 
-    [LoggerMessage(Level = LogLevel.Warning, SkipEnabledCheck = true,
-        Message = "'{ResourceName}' does not trust the certificate of '{EmulatorName}', so its requests to it fail. {Reason}.")]
-    private static partial void LogHostCertificateTrustUnsupported(ILogger logger, string resourceName, string emulatorName, string reason);
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "'{ResourceName}' does not trust the certificate of '{EmulatorName}', so its requests to the emulator fail. {WayOut}.")]
+    private static partial void LogUntrustedCertificate(ILogger logger, string resourceName, string emulatorName, string wayOut);
 }

@@ -175,6 +175,9 @@ public class AddLocalStackTests
         await Assert.That(warnings[0]).Contains("Aspire:Hosting:LocalStack:Enabled");
         await Assert.That(warnings[0]).Contains("UPGRADING.md");
         await Assert.That(warnings[0]).DoesNotContain("sa-east-1");
+
+        await eventing.PublishAsync(new BeforeResourceStartedEvent(localStack.Resource, app.Services));
+        await Assert.That(string.Join('\n', await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource))).Contains("'LocalStack' AppHost configuration section is ignored");
     }
 
     [Test]

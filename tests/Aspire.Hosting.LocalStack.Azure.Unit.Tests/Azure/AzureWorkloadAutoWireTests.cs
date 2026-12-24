@@ -67,16 +67,14 @@ public class AzureWorkloadAutoWireTests
         var adoptedBlobs = builder.AddAzureStorage("adopted-storage").AddBlobs("adopted-blobs");
 
         var projectWorker = builder.AddResource(new ProjectResource("project-app")).WithReference(adoptedBlobs);
-        _ = builder.AddResource(new CustomEnvironmentHostResource("custom-host")).WithReference(adoptedBlobs);
+        var customHost = builder.AddResource(new CustomEnvironmentHostResource("custom-host")).WithReference(adoptedBlobs);
 
-        var logger = CreateWarningLogger();
         var model = new DistributedApplicationModel(builder.Resources);
         AzureBridge.AdoptEligibleResources(model, floci.Resource);
         AzureWorkloadAutoWire.WireAndInspectModel(
             builder,
             model,
             floci.Resource,
-            logger,
             isWindows: static () => false,
             isMacOs: static () => false);
 
@@ -85,7 +83,7 @@ public class AzureWorkloadAutoWireTests
         await Assert.That(projectCa!.CertificateAuthorityCollections).Contains(floci.Resource.CertificateAuthorityCollection);
         await Assert.That(projectCa.Scope).IsNull();
 
-        var warnings = GetWarningMessages(logger);
+        var warnings = await ReadStartLogAsync(builder, customHost.Resource);
         await Assert.That(warnings).HasSingleItem();
         await Assert.That(warnings[0]).Contains("custom-host").And.Contains(nameof(CustomEnvironmentHostResource));
     }
@@ -375,16 +373,15 @@ public class AzureWorkloadAutoWireTests
             workerResource = executable.Resource;
         }
 
-        var logger = CreateWarningLogger();
         var model = new DistributedApplicationModel(builder.Resources);
         AzureBridge.AdoptEligibleResources(model, floci.Resource);
         AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, logger, () => simulateWindows, () => simulateMacOs, static () => false);
+            builder, model, floci.Resource, () => simulateWindows, () => simulateMacOs, static () => false);
         // Repeat call must not emit a duplicate warning.
         AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, logger, () => simulateWindows, () => simulateMacOs, static () => false);
+            builder, model, floci.Resource, () => simulateWindows, () => simulateMacOs, static () => false);
 
-        var warnings = GetWarningMessages(logger);
+        var warnings = await ReadStartLogAsync(builder, workerResource);
         await Assert.That(warnings).HasSingleItem();
         await Assert.That(warnings[0]).Contains("host-app").And.Contains("floci-az").And.Contains(expectedWayOut);
 
@@ -407,15 +404,14 @@ public class AzureWorkloadAutoWireTests
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
         var floci = builder.AddFlociForAzure("floci-az");
         var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
-        builder.AddExecutable("host-app", "dotnet", ".").WithReference(blobs);
-        var logger = CreateWarningLogger();
+        var app = builder.AddExecutable("host-app", "dotnet", ".").WithReference(blobs);
         var model = new DistributedApplicationModel(builder.Resources);
         AzureBridge.AdoptEligibleResources(model, floci.Resource);
 
         AzureWorkloadAutoWire.WireAndInspectModel(
-            builder, model, floci.Resource, logger, () => simulateWindows, () => simulateMacOs, static () => true);
+            builder, model, floci.Resource, () => simulateWindows, () => simulateMacOs, static () => true);
 
-        await Assert.That(GetWarningMessages(logger)).IsEmpty();
+        await Assert.That(await ReadStartLogAsync(builder, app.Resource)).IsEmpty();
     }
 
     [Test]
@@ -570,6 +566,24 @@ public class AzureWorkloadAutoWireTests
         }
 
         await Assert.That(containerEnv["AWS_REGION"]).IsEqualTo("eu-central-1");
+    }
+
+    /// <summary>Starts the program as far as the wait for the emulator, and reads what stands in its own log then.</summary>
+    private static async Task<List<string>> ReadStartLogAsync(IDistributedApplicationBuilder builder, IResource program)
+    {
+        await using var app = builder.Build();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => app.Services.GetRequiredService<IDistributedApplicationEventing>()
+            .PublishAsync(new BeforeResourceStartedEvent(program, app.Services), new CancellationToken(canceled: true)));
+
+        var logs = app.Services.GetRequiredService<ResourceLoggerService>();
+        logs.Complete(program);
+        List<string> lines = [];
+        await foreach (var batch in logs.WatchAsync(program).WithCancellation(CancellationToken.None))
+        {
+            lines.AddRange(batch.Select(static line => line.Content));
+        }
+
+        return lines;
     }
 
     private static ILogger CreateWarningLogger()
