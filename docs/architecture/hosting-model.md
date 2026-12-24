@@ -187,8 +187,7 @@ fails changes neither the start of an app nor the health of the emulator. It end
 ## A warning stands in the log of a resource
 
 `aspire run` does not show the log of the AppHost: it goes into a file under `~/.aspire/logs`. With the CLI installed, `dotnet run` on an AppHost does the same. So a warning for the
-developer goes into the log of the resource that it is about, when that resource starts, and also into the log of the AppHost for everybody who starts without the CLI. Before
-the start, a resource has not yet the name under which the dashboard reads its log.
+developer goes into the log of the resource that it is about, and also into the log of the AppHost for everybody who starts without the CLI.
 
 ## Advertised addresses follow the caller
 
