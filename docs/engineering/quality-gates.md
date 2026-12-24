@@ -432,6 +432,7 @@ dotnet tools/localstack-tool.cs -- validate-runtime artifacts/runtime/current ar
 - Use new or empty output directories. To look at one framework only, pass it as the last argument to `run-runtime` and `validate-runtime`. Publication always
   uses the full set.
 - `current` needs `LOCALSTACK_AUTH_TOKEN` in the environment of the process, never in an argument.
+- Before the tests, the tool pulls the LocalStack image of the profile and the Floci image when they are missing. When the registry refuses one, no test runs.
 - Each run writes `profile-run.json` with the revision, whether the source was clean, and the hashes of its results. `validate-runtime` accepts a pair only when
   both runs passed completely, on the same clean revision and configuration, with the same tests, and with files that match the hashes. The hashes prove that one
   folder is consistent. They do not prove who wrote it.
