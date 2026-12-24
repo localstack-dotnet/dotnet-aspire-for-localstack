@@ -12,16 +12,19 @@ internal static class ExportContractVerification
     internal static async Task<int> RunAsync(string root, string outputPath, CancellationToken cancellationToken)
     {
         var output = ToolApp.NewOutput(outputPath);
-        var aws = await VerifyPackageAsync(root, ToolApp.HostingProject, PackageVerification.Aws, Path.Combine(output, "aws"), cancellationToken).ConfigureAwait(false);
-        var azure = await VerifyPackageAsync(root, ToolApp.AzureHostingProject, PackageVerification.Azure, Path.Combine(output, "azure"), cancellationToken)
-            .ConfigureAwait(false);
-        return aws && azure ? 0 : 1;
+        var approved = true;
+        foreach (var package in PackageVerification.All)
+        {
+            approved &= await VerifyPackageAsync(root, package, Path.Combine(output, package.Name), cancellationToken).ConfigureAwait(false);
+        }
+
+        return approved ? 0 : 1;
     }
 
-    private static async Task<bool> VerifyPackageAsync(string root, string projectPath, PackageContract contract, string output, CancellationToken cancellationToken)
+    private static async Task<bool> VerifyPackageAsync(string root, PackageContract contract, string output, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(output);
-        var project = Path.Combine(root, projectPath);
+        var project = Path.Combine(root, contract.Project);
         var properties = await PackageVerification.ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
         var frameworks = properties.TargetFrameworks;
         var candidateVersion = $"{properties.VersionPrefix}-export.0";

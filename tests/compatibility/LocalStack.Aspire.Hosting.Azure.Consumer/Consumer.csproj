@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <!-- The verification tool supplies the candidate package id, its exact version and the version of Aspire. -->
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="[$(AspireAppHostVersion)]"/>
+    <PackageReference Include="Aspire.Hosting.Azure.Storage" Version="[$(AspireAppHostVersion)]"/>
+    <PackageReference Include="$(ConsumerPackageId)" Version="[$(ConsumerPackageVersion)]"/>
+  </ItemGroup>
+</Project>
