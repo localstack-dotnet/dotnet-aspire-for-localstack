@@ -75,10 +75,18 @@ internal static class ExportContractVerification
         }
     }
 
-    /// <summary>One line for each type, function and member, as Aspire declares it in that language, in Aspire's order. The approved files end their lines with a line feed on every system.</summary>
-    private static string Describe(string exportJson, string packageId) =>
-        string.Concat(JsonNode.Parse(exportJson)!["modules"]!.AsArray().Single(module => (string?)module!["name"] == packageId)!["items"]!.AsArray()
-            .SelectMany(static item => (item!["members"]?.AsArray() ?? []).Select(static member => $"  {member!["declaration"]}\n").Prepend($"{item["declaration"]}\n")));
+    /// <summary>
+    /// One line for each type, function and member, as Aspire declares it in that language. Aspire's order follows the order of our source files,
+    /// which is not the same on every system, so types and members are sorted. The lines end with a line feed, as the approved files do everywhere.
+    /// </summary>
+    private static string Describe(string exportJson, string packageId)
+    {
+        var module = JsonNode.Parse(exportJson)!["modules"]!.AsArray().Single(module => (string?)module!["name"] == packageId)!;
+        return string.Concat(module["items"]!.AsArray().Select(static item => $"{item!["declaration"]}\n" + Members(item)).Order(StringComparer.Ordinal));
+
+        static string Members(JsonNode type) =>
+            string.Concat((type["members"]?.AsArray() ?? []).Select(static member => $"  {member!["declaration"]}\n").Order(StringComparer.Ordinal));
+    }
 
     private static async Task RestoreStageAsync(
         string stage,
