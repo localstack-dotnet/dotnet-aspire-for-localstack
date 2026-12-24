@@ -401,13 +401,10 @@ Run it on one locally packed archive with
 
 Run `dotnet tools/localstack-tool.cs -- check-export <new-output-directory>` to verify
 the packed archives of both packages and their TypeScript and Go API exports.
-The check compares the public C# graph with each language's projected API,
-including foreign enum declarations and the options on each entry point. It
-also compares the exact set of capability IDs and each generic extension's exported
-targets with the approved snapshots for [AWS](../../tools/LocalStack.Tools/ExportContractTargets.json) and
-[Azure](../../tools/LocalStack.Tools/ExportContractTargets.Azure.json).
-When an Aspire upgrade or an export change alters the snapshot, review the
-actual export and list the snapshot changes in the pull request.
+It compares every type, function and member that Aspire writes for each language with an
+[approved text for each package and language](../../tools/LocalStack.Tools/ApprovedExports) and prints the
+difference. For an intended change, or after an Aspire upgrade, copy the file that the failure names over the
+approved one and review the difference.
 
 Run `dotnet tools/localstack-tool.cs -- check-apphosts <new-output-directory>` to start the
 [TypeScript and the Go AppHost](../../tests/compatibility/AppHosts/) with the packed candidate and the Aspire command
