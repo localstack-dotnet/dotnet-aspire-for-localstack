@@ -287,7 +287,8 @@ dotnet tools/localstack-tool.cs -- check-catalog
 vendored Floci visibility chain (`catalog/sources/sources.lock.json` and `catalog/snapshots/floci.json`),
 verifies that `catalog/localstack-current.binding.json` matches the default image's registry, name,
 and tag, that its hashed health capture reports that same tag as its `version`, and that the capture matches the Ledger's `localstack-current` coverage
-revision using the Ledger's rule (at least one coverage key, no unexpected keys other than `pinpoint`),
+revision using the Ledger's rule (at least one coverage key, no unexpected keys other than `pinpoint`; the names of
+other clouds and of app emulators, which the image reports too, do not count),
 checks schema compatibility, and confirms that the generated files
 (`AwsEmulatorService.g.cs`, `LocalStackServiceCatalog.g.cs`, and `FlociServiceCatalog.g.cs`) match fresh
 offline generation byte-for-byte. Maintainers refresh the pinned ledger tag over the network with
@@ -314,7 +315,8 @@ change without regeneration.
    `sources/sources.lock.json`), `captureFile`, `captureSha256`, and `capturedAt` (`YYYY-MM-DD`).
    Run `update-catalog` with the Ledger release tag for that revision (reuse the pinned Ledger tag
    if only the image changed). This regenerates `LocalStackServiceCatalog.g.cs`, including
-   `CurrentImageTag`. Run `check-catalog` and the unit test suite.
+   `CurrentImageTag`. One test name in `.github/scripts/common_runtime_tests.json` contains the tag; change it there
+   too. Run `check-catalog`, the unit test suite and `run-runtime current`.
 
 The capture qualifies the mapping against the exact image using the license available for that
 run. It can omit coverage keys. A reported key, including one listed as Ultimate-only in the

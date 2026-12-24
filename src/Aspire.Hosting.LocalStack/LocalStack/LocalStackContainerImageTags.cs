@@ -18,7 +18,7 @@ internal static class LocalStackContainerImageTags
     /// <summary>
     /// The default LocalStack container image tag.
     /// </summary>
-    internal const string Tag = "2026.11.1";
+    internal const string Tag = "2026.12.2";
 
     /// <summary>
     /// The explicitly selected, token-free compatibility image tag.

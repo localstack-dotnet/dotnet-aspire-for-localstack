@@ -327,7 +327,7 @@ public class AzureBridgeTests
         await Assert.That(error!.Message)
             .Contains("ls-az")
             .And.Contains("LOCALSTACK_AUTH_TOKEN")
-            .And.Contains("localstack/localstack-azure:2026.12.0");
+            .And.Contains("localstack/localstack-azure:2026.12.2");
     }
 
     [Test]

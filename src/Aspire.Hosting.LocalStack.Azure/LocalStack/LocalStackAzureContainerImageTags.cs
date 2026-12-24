@@ -9,7 +9,7 @@ internal static class LocalStackAzureContainerImageTags
 
     internal const string Image = "localstack/localstack-azure";
 
-    internal const string Tag = "2026.12.0";
+    internal const string Tag = "2026.12.2";
 
     internal const int DefaultContainerPort = 4566;
 }

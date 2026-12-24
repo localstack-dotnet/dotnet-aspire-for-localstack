@@ -14,7 +14,7 @@ internal readonly record struct LocalStackServiceMapping(
 internal static class LocalStackServiceCatalog
 {
     internal const string CurrentVersion = "b80c165f1e991aed008b06b59ab83eb409f46f9f";
-    internal const string CurrentImageTag = "2026.11.1";
+    internal const string CurrentImageTag = "2026.12.2";
     internal const string LegacyVersion = "4.14.0";
 
     internal static FrozenDictionary<AwsEmulatorService, LocalStackServiceMapping> Current { get; } =

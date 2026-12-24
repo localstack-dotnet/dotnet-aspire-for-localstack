@@ -443,7 +443,7 @@ store has a lock of its own.
 
 ## Live: LocalStack does not return S3 object bytes after a graceful container replacement
 
-**What is broken.** With `PERSISTENCE=1` and a volume at `/var/lib/localstack`, LocalStack loses the content of S3 files when the container is replaced. We measured it on `localstack/localstack:2026.11.1` and `localstack/localstack-pro:2026.11.1`. The
+**What is broken.** With `PERSISTENCE=1` and a volume at `/var/lib/localstack`, LocalStack loses the content of S3 files when the container is replaced. We measured it on `localstack/localstack:2026.11.1` and `localstack/localstack-pro:2026.11.1`, and again with the default settings on `localstack/localstack:2026.12.2`. The
 container had ended cleanly, and its log said that it saved and loaded.
 
 **What a user sees.** A download answers with status 200 and the right size, and the content ends early. The [guide](CONFIGURATION.md#the-container-is-replaced) warns about it.
