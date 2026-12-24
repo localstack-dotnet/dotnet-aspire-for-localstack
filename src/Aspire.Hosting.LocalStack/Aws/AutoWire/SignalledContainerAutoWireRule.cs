@@ -1,5 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
+using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Aws.AutoWire;
 

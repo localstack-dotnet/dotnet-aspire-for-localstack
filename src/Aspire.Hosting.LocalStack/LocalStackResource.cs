@@ -58,18 +58,18 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
 
     AwsConnectionStyle? IAwsEmulatorBackend.ConnectionStyle => _connectionStyle;
 
-    bool IAwsEmulatorBackend.ShowResources => _showResources;
+    bool ICloudEmulator.ShowResources => _showResources;
 
     Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
         LocalStackInventory.ReadAsync(client, Identity, cancellationToken);
 
     ImmutableArray<QueueMessage> IAwsEmulatorBackend.ReadMessages(string answer) => LocalStackInventory.ReadMessages(answer);
 
-    string IAwsEmulatorBackend.BackendDisplayName => "LocalStack";
+    string ICloudEmulator.BackendDisplayName => "LocalStack";
 
-    string IAwsEmulatorBackend.EnabledConfigurationKey => LocalStackConfigurationKeys.Enabled;
+    string ICloudEmulator.EnabledConfigurationKey => LocalStackConfigurationKeys.Enabled;
 
-    void IAwsEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
+    void ICloudEmulator.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
     {
         _ = ResolveRequiredServiceKeys();
         Activation.ValidateBeforeStart(builder, startEvent);
@@ -110,5 +110,5 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
         string? connectionName,
         bool optional,
         string? name) =>
-        CloudEmulatorReference.TryWithReference<LocalStackResource, TDestination>(builder, source, connectionName, optional, name);
+        EmulatorReference.TryWithReference<LocalStackResource, TDestination>(builder, source, connectionName, optional, name);
 }

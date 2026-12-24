@@ -43,13 +43,13 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
 
     static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<LocalStackAzureResource>.TryWithReference<TDestination>(
         IResourceBuilder<TDestination> builder, IResourceBuilder<IResource> source, string? connectionName, bool optional, string? name) =>
-        AzureCloudEmulatorReference.TryWithReference<LocalStackAzureResource, TDestination>(builder, source, connectionName, optional, name);
+        EmulatorReference.TryWithReference<LocalStackAzureResource, TDestination>(builder, source, connectionName, optional, name);
 
-    bool IAzureEmulatorBackend.ShowResources => _showResources;
+    bool ICloudEmulator.ShowResources => _showResources;
 
-    string IAzureEmulatorBackend.BackendDisplayName => "LocalStack Azure";
+    string ICloudEmulator.BackendDisplayName => "LocalStack Azure";
 
-    string IAzureEmulatorBackend.EnabledConfigurationKey => LocalStackAzureConfigurationKeys.Enabled;
+    string ICloudEmulator.EnabledConfigurationKey => LocalStackAzureConfigurationKeys.Enabled;
 
     string IAzureEmulatorBackend.DefaultSubscriptionId => "00000000-0000-0000-0000-000000000000";
 
@@ -57,7 +57,7 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
 
     string IAzureEmulatorBackend.ArmAudience => "https://azure.localhost.localstack.cloud";
 
-    void IAzureEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent) =>
+    void ICloudEmulator.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent) =>
         Activation.ValidateBeforeStart(builder, startEvent);
 
     Uri IAzureEmulatorBackend.GetLocalArmEndpoint() =>

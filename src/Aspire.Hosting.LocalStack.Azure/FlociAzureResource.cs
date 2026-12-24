@@ -3,6 +3,7 @@ using System.Security.Cryptography.X509Certificates;
 using Aspire.Hosting.LocalStack.Azure;
 using Aspire.Hosting.LocalStack.Azure.Bridge;
 using Aspire.Hosting.LocalStack.Azure.Floci;
+using Aspire.Hosting.LocalStack.Shared;
 
 #pragma warning disable IDE0130
 namespace Aspire.Hosting.ApplicationModel;
@@ -85,13 +86,13 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<FlociAzureResource>.TryWithReference<TDestination>(
         IResourceBuilder<TDestination> builder, IResourceBuilder<IResource> source, string? connectionName, bool optional, string? name) =>
-        AzureCloudEmulatorReference.TryWithReference<FlociAzureResource, TDestination>(builder, source, connectionName, optional, name);
+        EmulatorReference.TryWithReference<FlociAzureResource, TDestination>(builder, source, connectionName, optional, name);
 
-    bool IAzureEmulatorBackend.ShowResources => _showResources;
+    bool ICloudEmulator.ShowResources => _showResources;
 
-    string IAzureEmulatorBackend.BackendDisplayName => "Floci Azure";
+    string ICloudEmulator.BackendDisplayName => "Floci Azure";
 
-    string IAzureEmulatorBackend.EnabledConfigurationKey => FlociAzureConfigurationKeys.Enabled;
+    string ICloudEmulator.EnabledConfigurationKey => FlociAzureConfigurationKeys.Enabled;
 
     string IAzureEmulatorBackend.DefaultSubscriptionId => "00000000-0000-0000-0000-000000000001";
 
@@ -99,7 +100,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     string IAzureEmulatorBackend.ArmAudience => "https://127.0.0.1";
 
-    void IAzureEmulatorBackend.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
+    void ICloudEmulator.ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
     {
         // Floci Azure requires no vendor activation token.
     }

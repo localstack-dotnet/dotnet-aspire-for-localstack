@@ -157,14 +157,12 @@ internal sealed partial class LocalStackActivation(ContainerResource resource, s
 
     private static string ParameterName(string resourceName)
     {
-        // Aspire rejects consecutive hyphens, so a truncated prefix that ends in one drops it before the suffix.
         const string suffix = "-auth-token";
-        var prefix = resourceName[..Math.Min(resourceName.Length, EmulatorServiceRow.MaxNameLength - suffix.Length)].TrimEnd('-');
-        var name = prefix + suffix;
+        var name = ResourceNames.WithSuffix(resourceName, suffix);
 
         // Aspire compares resource names ignoring case. A name that already ends in the suffix would map to itself,
         // so the prefix gives up one more character.
-        return string.Equals(name, resourceName, StringComparison.OrdinalIgnoreCase) ? prefix[..^1].TrimEnd('-') + suffix : name;
+        return string.Equals(name, resourceName, StringComparison.OrdinalIgnoreCase) ? ResourceNames.WithSuffix(resourceName[..^(suffix.Length + 1)], suffix) : name;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Emulator} resource '{ResourceName}' replaces the {Variable} value set with WithEnvironment by the activation token from WithAuthToken or AppHost configuration. Remove the WithEnvironment call.")]

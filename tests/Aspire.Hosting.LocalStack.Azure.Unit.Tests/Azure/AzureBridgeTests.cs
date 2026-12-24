@@ -266,12 +266,12 @@ public class AzureBridgeTests
 
         if (backendKind == "localstack")
         {
-            AzureCloudEmulatorReference.TryWithReference<LocalStackAzureResource, ContainerResource>(
+            EmulatorReference.TryWithReference<LocalStackAzureResource, ContainerResource>(
                 worker, builder.AddLocalStackForAzureForPolyglot("emulator", options), connectionName: null, optional: false, name: null);
         }
         else
         {
-            AzureCloudEmulatorReference.TryWithReference<FlociAzureResource, ContainerResource>(
+            EmulatorReference.TryWithReference<FlociAzureResource, ContainerResource>(
                 worker, builder.AddFlociForAzureForPolyglot("emulator", options), connectionName: null, optional: false, name: null);
         }
 

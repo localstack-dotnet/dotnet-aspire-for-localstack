@@ -8,37 +8,21 @@ using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.LocalStack.Aws;
 
-internal static partial class AwsBridge
+internal static class AwsBridge
 {
     internal static void EnsureRegistered(IDistributedApplicationBuilder builder, IAwsEmulatorBackend backend)
     {
-        var marker = builder.Services.SingleOrDefault(service => service.ServiceType == typeof(AwsBridgeRegistration));
-        if (marker?.ImplementationInstance is not AwsBridgeRegistration registration)
-        {
-            registration = new AwsBridgeRegistration();
-            builder.Services.TryAddSingleton(registration);
-            builder.Services.TryAddSingleton(AwsProfileEnvironment.Process);
-            if (builder.ExecutionContext.IsRunMode)
-            {
-                builder.Eventing.Subscribe<BeforeStartEvent>((startEvent, _) =>
-                {
-                    BeforeStart(builder, startEvent, registration);
-                    return Task.CompletedTask;
-                });
-            }
-        }
-
-        registration.Backends.Add(backend);
-        if (builder.ExecutionContext.IsRunMode && backend.IsEnabled && !registration.WorkloadServicesRegistered)
+        var registration = CloudEmulators.Register(builder, backend, (startEvent, registered) => BeforeStart(builder, startEvent, registered));
+        builder.Services.TryAddSingleton(AwsProfileEnvironment.Process);
+        if (builder.ExecutionContext.IsRunMode && backend.IsEnabled && !registration.ServicesRegistered)
         {
             AddWorkloadSubscriber(builder.Services);
             builder.Services.TryAddSingleton<AwsIdentitySentinel>();
             PreOrchestratorHostedService.Add<AwsIdentitySentinel>(builder.Services);
-            registration.WorkloadServicesRegistered = true;
+            registration.ServicesRegistered = true;
         }
 
         if (builder.ExecutionContext.IsRunMode && backend is { IsEnabled: true, ShowResources: true })
@@ -58,18 +42,16 @@ internal static partial class AwsBridge
             ServiceDescriptor.Singleton<IDistributedApplicationEventingSubscriber, AwsWorkloadAutoWireSubscriber>());
     }
 
-    private static void BeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent, AwsBridgeRegistration registration)
+    private static void BeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent, CloudEmulatorRegistration<IAwsEmulatorBackend> registration)
     {
         var emulator = AwsCompositionGuard.SingleEnabledEmulatorOrThrow(startEvent.Model);
-        var droppedWaits = DropDisabledWaits(startEvent.Model);
-
-        ReportDisabledBackends(startEvent, registration, emulator, droppedWaits);
+        CloudEmulators.SwitchOffDisabled(startEvent, registration, emulator, "AWS");
         if (emulator is null)
         {
             return;
         }
 
-        AwsCompositionGuard.RequireSequentialHostedStartup(startEvent.Services, emulator);
+        CloudEmulators.RequireSequentialHostedStartup(startEvent.Services, emulator, "AWS");
         emulator.ValidateBeforeStart(builder, startEvent);
         CdkBootstrapTemplate.AddIfNeeded(builder, startEvent);
         if (emulator.ShowResources)
@@ -82,56 +64,5 @@ internal static partial class AwsBridge
             startEvent.Services.GetRequiredService<ResourceLoggerService>());
         AwsAutoWireSweep.RunProvisioning(autoWireContext, startEvent.Model);
         startEvent.Services.GetRequiredService<AwsIdentitySentinel>().WireAndInspectModel(startEvent.Model, autoWireContext);
-    }
-
-    private static void ReportDisabledBackends(BeforeStartEvent startEvent, AwsBridgeRegistration registration,
-        IAwsEmulatorBackend? enabled, List<string> droppedWaits)
-    {
-        var disabled = registration.Backends.Where(backend => !backend.IsEnabled).ToArray();
-        if (disabled.Length == 0)
-        {
-            return;
-        }
-
-        var logger = startEvent.Services.GetRequiredService<ILogger<DistributedApplication>>();
-        if (!logger.IsEnabled(LogLevel.Information))
-        {
-            return;
-        }
-
-        var status = string.Join("; ", disabled.Select(backend =>
-            $"AWS cloud emulator '{backend.Name}' is disabled ({backend.EnabledConfigurationKey}=false)"));
-        var outcome = enabled is null
-            ? "AWS resources use the configured AWS account"
-            : $"AWS cloud emulator '{enabled.Name}' remains enabled";
-        LogDisabledEmulators(logger, status, outcome, droppedWaits.Count == 0 ? "none" : string.Join(", ", droppedWaits));
-    }
-
-    private static List<string> DropDisabledWaits(DistributedApplicationModel model)
-    {
-        List<string> droppedWaits = [];
-        foreach (var resource in model.Resources)
-        {
-            var annotations = resource.Annotations;
-            var waits = annotations.OfType<WaitAnnotation>().Where(wait => wait.Resource is IAwsEmulatorBackend { IsEnabled: false }).ToArray();
-            foreach (var wait in waits)
-            {
-                // Aspire gates startup on this annotation, not on its separate display relationship.
-                annotations.Remove(wait);
-                droppedWaits.Add($"{resource.Name} -> {wait.Resource.Name}");
-            }
-        }
-
-        return droppedWaits;
-    }
-
-    [LoggerMessage(Level = LogLevel.Information, SkipEnabledCheck = true,
-        Message = "{EmulatorStatus}; {Outcome}. Dropped waits: {DroppedWaits}.")]
-    private static partial void LogDisabledEmulators(ILogger logger, string emulatorStatus, string outcome, string droppedWaits);
-
-    private sealed class AwsBridgeRegistration
-    {
-        internal List<IAwsEmulatorBackend> Backends { get; } = [];
-        internal bool WorkloadServicesRegistered { get; set; }
     }
 }

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
@@ -7,24 +6,13 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 /// <summary>
 /// Internal contract implemented by each Azure cloud emulator backend.
 /// </summary>
-internal interface IAzureEmulatorBackend : IEmulatorWithInventory
+internal interface IAzureEmulatorBackend : ICloudEmulator
 {
-    public bool IsEnabled { get; }
-
-    /// <summary>Gets whether the dashboard has rows for what is inside the emulator.</summary>
-    public bool ShowResources { get; }
-
-    public string BackendDisplayName { get; }
-
-    public string EnabledConfigurationKey { get; }
-
     public string DefaultSubscriptionId { get; }
 
     public string DefaultTenantId { get; }
 
     public string ArmAudience { get; }
-
-    public void ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent);
 
     public Uri GetLocalArmEndpoint();
 

@@ -1,5 +1,4 @@
 using Aspire.Hosting.Dotnet;
-using Aspire.Hosting.LocalStack.Aws.Annotations;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
