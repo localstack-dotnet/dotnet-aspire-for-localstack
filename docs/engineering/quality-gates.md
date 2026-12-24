@@ -288,12 +288,12 @@ vendored Floci visibility chain (`catalog/sources/sources.lock.json` and `catalo
 verifies that `catalog/localstack-current.binding.json` matches the default image's registry, name,
 and tag, that its hashed health capture reports that same tag as its `version`, and that the capture matches the Ledger's `localstack-current` coverage
 revision using the Ledger's rule (at least one coverage key, no unexpected keys other than `pinpoint`),
-checks schema compatibility, overrides, and enum identity continuity, and confirms that the generated files
+checks schema compatibility, and confirms that the generated files
 (`AwsEmulatorService.g.cs`, `LocalStackServiceCatalog.g.cs`, and `FlociServiceCatalog.g.cs`) match fresh
 offline generation byte-for-byte. Maintainers refresh the pinned ledger tag over the network with
 `dotnet tools/localstack-tool.cs -- update-catalog <tag> [<expected-commit>]`, which peels annotated
-tags, verifies `SHA256SUMS` against the commit-addressed blob, stages and validates offline before
-replacing the previous pin.
+tags, verifies `SHA256SUMS` against the commit-addressed blob, validates everything and compares the enum with the
+previous pin, and only then writes the first file.
 
 ### Re-binding the current LocalStack image
 
