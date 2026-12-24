@@ -5,9 +5,9 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace Aspire.Hosting.LocalStack.Aws.Inventory;
+namespace Aspire.Hosting.LocalStack.Shared;
 
-/// <summary>Keeps one row for each AWS service up to date while the emulator is healthy.</summary>
+/// <summary>Keeps one row for each service up to date while the emulator is healthy.</summary>
 internal sealed partial class EmulatorInventoryRows(
     DistributedApplicationModel model, ResourceNotificationService notifications, IHttpClientFactory clients, ResourceLoggerService loggers) : BackgroundService
 {
@@ -23,17 +23,18 @@ internal sealed partial class EmulatorInventoryRows(
     private string? _reported;
 
     /// <summary>Rows in the model follow the state of the emulator, and the command line and agents see them.</summary>
-    internal static void AddTo(IDistributedApplicationBuilder builder, DistributedApplicationModel model, IAwsEmulatorBackend emulator)
+    internal static void AddTo(IDistributedApplicationBuilder builder, DistributedApplicationModel model, IEmulatorWithInventory emulator,
+        Action<IResourceBuilder<EmulatorServiceRow>>? configure = null)
     {
         if (model.Resources.OfType<EmulatorServiceRow>().Any())
         {
             return;
         }
 
-        foreach (var service in AwsService.Known)
+        foreach (var service in emulator.KnownServices)
         {
             var row = EmulatorServiceRow.Create(service, emulator, model.Resources);
-            EmulatorCommands.AddTo(builder.CreateResourceBuilder(row));
+            configure?.Invoke(builder.CreateResourceBuilder(row));
             model.Resources.Add(row);
         }
     }
@@ -52,7 +53,7 @@ internal sealed partial class EmulatorInventoryRows(
         }
     }
 
-    internal async Task RefreshAsync(IAwsEmulatorBackend emulator, CancellationToken cancellationToken)
+    internal async Task RefreshAsync(IEmulatorWithInventory emulator, CancellationToken cancellationToken)
     {
         if (!notifications.TryGetCurrentState(emulator.Name, out var current))
         {
@@ -90,7 +91,7 @@ internal sealed partial class EmulatorInventoryRows(
 
         foreach (var (index, service) in inventory.Index())
         {
-            await ShowAsync(Row(service.Service, emulator), service, -index, emulator.Identity.Region, current).ConfigureAwait(false);
+            await ShowAsync(Row(service.Service, emulator), service, -index, emulator.Region, current).ConfigureAwait(false);
         }
 
         foreach (var row in _rows.Where(row => !inventory.Any(service => service.Service.Key == row.Service.Key)))
@@ -100,7 +101,7 @@ internal sealed partial class EmulatorInventoryRows(
     }
 
     /// <summary>Floci lists services that have no row in the model. Their rows live only in the dashboard.</summary>
-    private EmulatorServiceRow Row(AwsService service, IAwsEmulatorBackend emulator)
+    private EmulatorServiceRow Row(EmulatorService service, IEmulatorWithInventory emulator)
     {
         if (_rows.Find(row => row.Service.Key == service.Key) is { } existing)
         {

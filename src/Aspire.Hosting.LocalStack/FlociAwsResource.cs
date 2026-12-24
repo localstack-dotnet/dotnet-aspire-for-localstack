@@ -5,6 +5,7 @@ using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.Floci;
+using Aspire.Hosting.LocalStack.Shared;
 
 #pragma warning disable IDE0130
 namespace Aspire.Hosting.ApplicationModel;
@@ -54,7 +55,7 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
 
     AwsConnectionStyle? IAwsEmulatorBackend.ConnectionStyle => _connectionStyle;
 
-    bool IAwsEmulatorBackend.ShowResources => _showResources;
+    bool IEmulatorWithInventory.ShowResources => _showResources;
 
     Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
         FlociInventory.ReadAsync(client, Identity, cancellationToken);

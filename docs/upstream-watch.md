@@ -337,7 +337,7 @@ the model before the start.
 **What a user sees.** Nothing today. When Aspire renames them, [the rows of the AWS services](CONFIGURATION.md#what-is-inside-the-emulator) stand beside the emulator in place of below it, or change
 their order from start to start.
 
-**What we do.** [`EmulatorInventoryRows`](../src/Aspire.Hosting.LocalStack/Aws/Inventory/EmulatorInventoryRows.cs) writes both properties by their text.
+**What we do.** [`EmulatorInventoryRows`](../src/Shared/Inventory/EmulatorInventoryRows.cs) writes both properties by their text.
 
 **When it can go.** Aspire makes the names public, or offers a method that places a resource which appears after the start. To check an update, start an AppHost with Floci, create an SNS topic, an
 SQS queue and a Step Functions state machine, and look at the dashboard: the three rows have to be below the emulator, sorted by name.

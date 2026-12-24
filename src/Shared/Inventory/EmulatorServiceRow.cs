@@ -1,18 +1,18 @@
 using Aspire.Hosting.ApplicationModel;
 
-namespace Aspire.Hosting.LocalStack.Aws.Inventory;
+namespace Aspire.Hosting.LocalStack.Shared;
 
-/// <summary>The dashboard's row for one AWS service inside the emulator. Hidden as long as the service holds nothing.</summary>
-internal sealed class EmulatorServiceRow(string name, AwsService service, IAwsEmulatorBackend emulator) : Resource(name), IResourceWithParent<IAwsEmulatorBackend>
+/// <summary>The dashboard's row for one service inside the emulator. Hidden as long as the service holds nothing.</summary>
+internal sealed class EmulatorServiceRow(string name, EmulatorService service, IEmulatorWithInventory emulator) : Resource(name), IResourceWithParent<IEmulatorWithInventory>
 {
     private const int MaxNameLength = 64;
 
-    internal AwsService Service { get; } = service;
+    internal EmulatorService Service { get; } = service;
 
-    public IAwsEmulatorBackend Parent { get; } = emulator;
+    public IEmulatorWithInventory Parent { get; } = emulator;
 
     /// <summary>Aspire limits the length of a name, and the name must not be the one of a resource of the AppHost.</summary>
-    internal static EmulatorServiceRow Create(AwsService service, IAwsEmulatorBackend emulator, IEnumerable<IResource> others)
+    internal static EmulatorServiceRow Create(EmulatorService service, IEmulatorWithInventory emulator, IEnumerable<IResource> others)
     {
         var suffix = $"-{service.Key}";
         if (others.Any(other => string.Equals(other.Name, emulator.Name + suffix, StringComparison.OrdinalIgnoreCase)))

@@ -1,12 +1,12 @@
 using System.Collections.Immutable;
 
-namespace Aspire.Hosting.LocalStack.Aws.Inventory;
+namespace Aspire.Hosting.LocalStack.Shared;
 
 /// <summary>One resource inside the emulator. The address is its ARN or its URL.</summary>
 internal sealed record InventoryItem(string Kind, string Name, string Address);
 
 /// <summary>What one service holds, or why it could not be listed.</summary>
-internal sealed record ServiceInventory(AwsService Service, ImmutableArray<InventoryItem> Items, string? Failure = null)
+internal sealed record ServiceInventory(EmulatorService Service, ImmutableArray<InventoryItem> Items, string? Failure = null)
 {
     /// <summary>For example "2 queues in eu-central-1", or the reason why the service could not be listed.</summary>
     internal string Count(string region)

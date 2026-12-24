@@ -5,6 +5,7 @@ using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 #pragma warning disable IDE0130
@@ -58,7 +59,7 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
 
     AwsConnectionStyle? IAwsEmulatorBackend.ConnectionStyle => _connectionStyle;
 
-    bool IAwsEmulatorBackend.ShowResources => _showResources;
+    bool IEmulatorWithInventory.ShowResources => _showResources;
 
     Task<ImmutableArray<ServiceInventory>> IAwsEmulatorBackend.ReadInventoryAsync(HttpClient client, CancellationToken cancellationToken) =>
         LocalStackInventory.ReadAsync(client, Identity, cancellationToken);
