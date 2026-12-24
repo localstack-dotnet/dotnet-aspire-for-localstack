@@ -3,7 +3,6 @@ using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Aspire.Hosting.LocalStack.Aws.Inventory;
-using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;

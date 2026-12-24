@@ -103,7 +103,7 @@ public class SequentialHostedStartupTests
     private static OrchestratorRecorder ReplaceOrchestrator(IDistributedApplicationBuilder builder)
     {
         var descriptor = builder.Services.Single(service => service.ServiceType == typeof(IHostedService) &&
-            service.ImplementationType?.FullName == AwsUpstreamTypes.AspireOrchestratorHostService);
+            service.ImplementationType?.FullName == PreOrchestratorHostedService.AspireOrchestratorHostService);
         var recorder = new OrchestratorRecorder();
         builder.Services[builder.Services.IndexOf(descriptor)] = ServiceDescriptor.Singleton<IHostedService>(recorder);
         return recorder;

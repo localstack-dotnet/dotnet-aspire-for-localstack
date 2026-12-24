@@ -1,5 +1,3 @@
-// Global using statements for unit tests
-
 global using System.Collections.Immutable;
 global using System.Net;
 global using System.Reflection;
@@ -15,6 +13,7 @@ global using Aspire.Hosting.LocalStack.Aws;
 global using Aspire.Hosting.LocalStack.Aws.Cdk;
 global using Aspire.Hosting.LocalStack.Internal;
 global using Aspire.Hosting.LocalStack.LocalStack;
+global using Aspire.Hosting.LocalStack.Shared;
 global using Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
 global using LocalStack.Client.Contracts;
 global using Microsoft.Extensions.DependencyInjection;

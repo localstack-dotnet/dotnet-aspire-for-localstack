@@ -45,7 +45,7 @@ public static class LocalStackAzureResourceBuilderExtensions
             return builder.CreateResourceBuilder(resource);
         }
 
-        LocalStackAzureActivationImageCapture.Register(builder.Services);
+        LocalStackActivationImageCapture.Register(builder.Services);
 
         // The emulator answers ARM requests, and builds the addresses it returns, only for the host and port it advertises.
         var hostEndpoint = new EndpointReference(resource, LocalStackAzureResource.PrimaryEndpointName, KnownNetworkIdentifiers.LocalhostNetwork);
@@ -118,6 +118,7 @@ public static class LocalStackAzureResourceBuilderExtensions
     /// <param name="builder">The LocalStack Azure resource builder.</param>
     /// <param name="authToken">A secret parameter resource supplying the LocalStack activation token.</param>
     /// <returns>The LocalStack Azure resource builder.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="authToken"/> is not secret.</exception>
     [AspireExport]
     public static IResourceBuilder<LocalStackAzureResource> WithAuthToken(
         this IResourceBuilder<LocalStackAzureResource> builder,
@@ -136,7 +137,7 @@ public static class LocalStackAzureResourceBuilderExtensions
             throw new ArgumentException("The LocalStack activation parameter must be secret.", nameof(authToken));
         }
 
-        builder.Resource.ActivationParameter = authToken;
+        builder.Resource.Activation.Parameter = authToken;
         return builder;
     }
 

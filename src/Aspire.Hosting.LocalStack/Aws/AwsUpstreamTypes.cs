@@ -16,7 +16,6 @@ internal static class AwsUpstreamTypes
     internal const string SqsEventSourceConfig = "SQS_EVENTSOURCE_CONFIG";
     internal const string DynamoDbStreamsEventSourceConfig = "DYNAMODB_STREAMS_EVENTSOURCE_CONFIG";
     internal const string AspireDashboardName = "aspire-dashboard";
-    internal const string AspireOrchestratorHostService = "Aspire.Hosting.Orchestrator.OrchestratorHostService";
 
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_TargetResource")]
     private static extern string GetCloudFormationTargetResource(

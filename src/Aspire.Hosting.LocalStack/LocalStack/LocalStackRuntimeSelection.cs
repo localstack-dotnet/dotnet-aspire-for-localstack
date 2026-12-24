@@ -1,6 +1,6 @@
-namespace Aspire.Hosting.LocalStack.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 
-internal sealed record LocalStackRuntimeImage(string Registry, string Image, string? Tag, string? Digest);
+namespace Aspire.Hosting.LocalStack.LocalStack;
 
 internal sealed record LocalStackRuntimeCatalog(LocalStackRuntimeImage Current, LocalStackRuntimeImage Legacy)
 {

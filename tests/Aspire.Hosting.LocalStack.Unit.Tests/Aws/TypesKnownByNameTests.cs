@@ -1,5 +1,3 @@
-using Aspire.Hosting.LocalStack.Shared;
-
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 /// <summary>Pins the CommunityToolkit Floci type that the composition guard recognizes by name.</summary>

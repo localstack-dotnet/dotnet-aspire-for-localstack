@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Aspire.Hosting.LocalStack.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 
 namespace LocalStack.Tools.Catalog;
 

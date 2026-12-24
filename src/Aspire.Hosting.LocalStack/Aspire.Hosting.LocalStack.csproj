@@ -31,10 +31,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\Shared\EmulatorDetails.cs" Link="Hosting\EmulatorDetails.cs"/>
-    <Compile Include="..\Shared\EmulatorReference.cs" Link="Hosting\EmulatorReference.cs"/>
-    <Compile Include="..\Shared\TypeNames.cs" Link="Hosting\TypeNames.cs"/>
-    <Compile Include="..\Shared\Inventory\*.cs" LinkBase="Hosting\Inventory"/>
+    <Compile Include="..\Shared\**\*.cs" LinkBase="Hosting"/>
   </ItemGroup>
 
 </Project>

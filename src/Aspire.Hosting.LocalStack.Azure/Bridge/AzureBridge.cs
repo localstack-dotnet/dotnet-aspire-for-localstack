@@ -64,7 +64,7 @@ internal static partial class AzureBridge
     private static void RegisterEnabledRunModeServices(IDistributedApplicationBuilder builder, IAzureEmulatorBackend backend)
     {
         builder.Services.TryAddSingleton(provider => new AzurePreOrchestratorGuard(builder, provider.GetRequiredService<DistributedApplicationModel>()));
-        AzurePreOrchestratorHostedService.Add<AzurePreOrchestratorGuard>(builder.Services);
+        PreOrchestratorHostedService.Add<AzurePreOrchestratorGuard>(builder.Services);
 
         // An emulator run neither reads nor changes the developer's saved Azure deployments, so that state stays in memory; parameters keep their store.
         LocalDeploymentState.Register(builder.Services);

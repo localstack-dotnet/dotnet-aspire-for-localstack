@@ -237,6 +237,6 @@ public class LocalStackRuntimeResolverTests
     {
         var capture = new LocalStackActivationImageCapture(new DistributedApplicationModel([resource]));
         await capture.StartAsync(CancellationToken.None);
-        return resource.PreparedImageReference;
+        return resource.Activation.PreparedImageReference;
     }
 }

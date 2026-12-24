@@ -3,6 +3,7 @@ using Amazon.CloudFormation;
 using Amazon.CloudFormation.Model;
 using Amazon.Runtime;
 using Aspire.Hosting.LocalStack.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 using Aspire.Hosting.Pipelines;
 using Constructs;
 using Microsoft.Extensions.Hosting;
@@ -20,7 +21,7 @@ public class PersistentLifetimeTests
     {
         var runtime = RuntimeTestConfiguration.Read("legacy", LocalStackRuntimeCatalog.Production);
         await using var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
-        builder.Configuration[LocalStackConfigurationKeys.AuthToken] = "";
+        builder.Configuration[LocalStackActivation.AuthToken] = "";
         var localStack = builder.AddLocalStack("late-legacy", options => options.WithEnabled(true));
         var selector = Substitute.For<IHostedLifecycleService>();
         selector.StartingAsync(Arg.Any<CancellationToken>()).Returns(async _ =>
@@ -47,7 +48,7 @@ public class PersistentLifetimeTests
     {
         var runtime = RuntimeTestConfiguration.Read("legacy", LocalStackRuntimeCatalog.Production);
         await using var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
-        builder.Configuration[LocalStackConfigurationKeys.AuthToken] = "";
+        builder.Configuration[LocalStackActivation.AuthToken] = "";
         var localStack = builder.AddLocalStack("allocation-edit", options => options.WithEnabled(true));
         builder.Pipeline.WithFinalAction(WellKnownPipelineSteps.BeforeStart, _ =>
         {
@@ -94,7 +95,7 @@ public class PersistentLifetimeTests
         {
             var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
             await using var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
-            builder.Configuration[LocalStackConfigurationKeys.AuthToken] = "";
+            builder.Configuration[LocalStackActivation.AuthToken] = "";
             var localStack = builder.AddLocalStack(name, options => options.WithEnabled(true))
                 .WithContainerName(name).WithLifetime(ContainerLifetime.Persistent).WithExplicitStart();
             builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>

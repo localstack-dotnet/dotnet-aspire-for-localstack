@@ -1,5 +1,3 @@
-using Aspire.Hosting.LocalStack.Shared;
-
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Inventory;
 
 public class EmulatorCommandsTests

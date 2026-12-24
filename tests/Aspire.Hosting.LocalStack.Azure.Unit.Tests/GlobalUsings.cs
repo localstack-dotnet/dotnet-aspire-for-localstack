@@ -3,7 +3,6 @@ global using Aspire.Hosting.Azure;
 global using Aspire.Hosting.Eventing;
 global using Aspire.Hosting.LocalStack.Azure.Bridge;
 global using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
-global using Aspire.Hosting.LocalStack.Azure.LocalStack;
 global using Aspire.Hosting.LocalStack.Azure.Unit.Tests.TestUtilities;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.Diagnostics.HealthChecks;
