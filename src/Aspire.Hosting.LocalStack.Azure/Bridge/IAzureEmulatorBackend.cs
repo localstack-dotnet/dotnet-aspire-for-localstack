@@ -1,13 +1,18 @@
+using System.Collections.Immutable;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
 /// <summary>
 /// Internal contract implemented by each Azure cloud emulator backend.
 /// </summary>
-internal interface IAzureEmulatorBackend : IResource
+internal interface IAzureEmulatorBackend : IEmulatorWithInventory
 {
     public bool IsEnabled { get; }
+
+    /// <summary>Gets whether the dashboard has rows for what is inside the emulator.</summary>
+    public bool ShowResources { get; }
 
     public string BackendDisplayName { get; }
 
@@ -37,4 +42,16 @@ internal interface IAzureEmulatorBackend : IResource
 
     /// <summary>Asks the emulator for a token of its managed identity, over the transport of <see cref="CreateLocalArmTransportHandler"/>.</summary>
     public HttpRequestMessage CreateTokenRequest(string audience);
+
+    ImmutableArray<EmulatorService> IEmulatorWithInventory.KnownServices => AzureInventory.Services;
+
+    /// <summary>An Azure resource has a region of its own, and a list returns all of them.</summary>
+    string? IEmulatorWithInventory.Region => null;
+
+    async Task<ImmutableArray<ServiceInventory>> IEmulatorWithInventory.ReadInventoryAsync(IHttpClientFactory clients, CancellationToken cancellationToken)
+    {
+        await EnsureArmReadyAsync(cancellationToken).ConfigureAwait(false);
+        using var client = new HttpClient(CreateLocalArmTransportHandler()) { Timeout = TimeSpan.FromSeconds(5) };
+        return await AzureInventory.ReadAsync(client, this, cancellationToken).ConfigureAwait(false);
+    }
 }

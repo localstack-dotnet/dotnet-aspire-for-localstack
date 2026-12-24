@@ -6,4 +6,7 @@ internal sealed class AzureEmulatorOptions
 {
     /// <summary>Gets whether the emulator is enabled.</summary>
     public bool? Enabled { get; init; }
+
+    /// <summary>Gets whether the dashboard shows rows for what is inside the emulator.</summary>
+    public bool? ShowResources { get; init; }
 }

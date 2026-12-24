@@ -20,6 +20,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     internal const string ContainerScopedCaBundlePath = ContainerScopedCaMountPath + "/floci-azure-ca-bundle.pem";
 
     private readonly Lock _caSync = new();
+    private readonly bool _showResources;
     private EndpointReference? _primaryEndpoint;
     private string? _scopedCaBundleDirectory;
     private string? _cachedCaCertificatePem;
@@ -31,6 +32,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     {
         ArgumentNullException.ThrowIfNull(options);
         IsEnabled = options.Enabled;
+        _showResources = options.ShowResources;
         ManagedIdentityHeaderSecret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
         CertificateAuthorityCollection = new CertificateAuthorityCollection($"{name}-ca");
     }
@@ -88,6 +90,8 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         AzureCloudEmulatorReference.TryWithReference<FlociAzureResource, TDestination>(builder, source, connectionName, optional, name);
 
     bool IAzureEmulatorBackend.IsEnabled => IsEnabled;
+
+    bool IAzureEmulatorBackend.ShowResources => _showResources;
 
     string IAzureEmulatorBackend.BackendDisplayName => "Floci Azure";
 

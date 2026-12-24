@@ -18,6 +18,7 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
 {
     internal const string PrimaryEndpointName = "http";
 
+    private readonly bool _showResources;
     private EndpointReference? _primaryEndpoint;
     private int _activationOverrideWarned;
 
@@ -26,6 +27,7 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
     {
         ArgumentNullException.ThrowIfNull(options);
         IsEnabled = options.Enabled;
+        _showResources = options.ShowResources;
     }
 
     /// <summary>
@@ -43,6 +45,8 @@ public sealed class LocalStackAzureResource : ContainerResource, IAzureEmulatorB
         AzureCloudEmulatorReference.TryWithReference<LocalStackAzureResource, TDestination>(builder, source, connectionName, optional, name);
 
     bool IAzureEmulatorBackend.IsEnabled => IsEnabled;
+
+    bool IAzureEmulatorBackend.ShowResources => _showResources;
 
     string IAzureEmulatorBackend.BackendDisplayName => "LocalStack Azure";
 

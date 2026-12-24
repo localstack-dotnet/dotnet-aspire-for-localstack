@@ -114,7 +114,7 @@ internal sealed partial class EmulatorInventoryRows(
     }
 
     /// <summary>Aspire tells the dashboard only when something changed.</summary>
-    private Task ShowAsync(EmulatorServiceRow row, ServiceInventory service, int order, string region, ResourceEvent emulator) =>
+    private Task ShowAsync(EmulatorServiceRow row, ServiceInventory service, int order, string? region, ResourceEvent emulator) =>
         notifications.PublishUpdateAsync(row, snapshot => snapshot with
         {
             IsHidden = false,

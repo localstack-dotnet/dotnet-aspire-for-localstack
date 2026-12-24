@@ -66,6 +66,7 @@ public static class FlociAzureResourceBuilderExtensions
         FlociAzureDeveloperCertificate.Configure(resourceBuilder);
         ConfigureHealthCheck(resourceBuilder, builder);
         EmulatorDetails.Show(resourceBuilder, "Floci for Azure", resource.PrimaryEndpoint, FlociAzureConfigurationKeys.HealthClientName, "/_floci/info");
+        EmulatorInventory.AddCommand(resourceBuilder, "Shows the Azure resources inside the emulator, by service.");
         return resourceBuilder;
     }
 
@@ -77,7 +78,11 @@ public static class FlociAzureResourceBuilderExtensions
     [AspireExport("addFlociForAzure")]
     internal static IResourceBuilder<FlociAzureResource> AddFlociForAzureForPolyglot(
         this IDistributedApplicationBuilder builder, [ResourceName] string name, AzureEmulatorOptions? options = null) =>
-        builder.AddFlociForAzure(name, bound => bound.Enabled = options?.Enabled ?? bound.Enabled);
+        builder.AddFlociForAzure(name, bound =>
+        {
+            bound.Enabled = options?.Enabled ?? bound.Enabled;
+            bound.ShowResources = options?.ShowResources ?? bound.ShowResources;
+        });
 
     /// <summary>
     /// Makes a workload wait for the Floci Azure emulator and records the dashboard relationship once.

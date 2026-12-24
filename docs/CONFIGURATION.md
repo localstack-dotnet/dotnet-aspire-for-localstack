@@ -968,6 +968,22 @@ Aspire deploys your Azure resources to the emulator, with its own provisioning. 
   the address of some Azure services. A bare host name in another output can pass, for example `myregistry.azurecr.io` or `myhub.service.signalr.net`, and your app would call it.
 - The health checks of `AddBlobs` and `AddQueues` ask the emulator, not Azure.
 
+### What is inside the Azure emulator
+
+Below the emulator, the dashboard has rows for the blob containers, the queues and the tables of your storage accounts, also when an app created them, and one row for all Azure resources. A
+row that would be empty is not there. **List resources** on the emulator shows the same as text, also on the command line and for AI agents:
+
+```sh
+aspire resource floci-azure list-resources
+```
+
+- **Every other Azure resource shows with its name and its type only,** for example a key vault. What is inside it does not show.
+- **The name of the storage account stands before each name,** as in `storage1a2b3c/orders`. Aspire makes a new account name at each start.
+- **When one account does not answer,** the others still show, and the row says what is missing.
+
+The package only reads. To have no rows, and no question to the emulator every five seconds, set `ShowResources` to `false` as [on AWS](#what-is-inside-the-emulator); the configuration
+is `Aspire:Hosting:Floci:Azure:ShowResources` or `Aspire:Hosting:LocalStack:Azure:ShowResources`. **List resources** stays.
+
 ### Certificates on Floci Azure
 
 An app has to trust Floci's certificate, or its requests fail. There are two:
