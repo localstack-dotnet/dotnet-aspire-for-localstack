@@ -1,10 +1,11 @@
 using System.Collections.Immutable;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Aws.Inventory;
+using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Aws;
 
-internal interface IAwsEmulatorBackend : IResourceWithEndpoints, IResourceWithWaitSupport
+internal interface IAwsEmulatorBackend : IResourceWithEndpoints, IResourceWithWaitSupport, IEmulatorWithInventory
 {
     public bool IsEnabled { get; }
 
@@ -30,4 +31,14 @@ internal interface IAwsEmulatorBackend : IResourceWithEndpoints, IResourceWithWa
     public ImmutableArray<QueueMessage> ReadMessages(string answer);
 
     public void ValidateBeforeStart(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent);
+
+    ImmutableArray<EmulatorService> IEmulatorWithInventory.KnownServices => AwsServices.Known;
+
+    string IEmulatorWithInventory.Region => Identity.Region;
+
+    async Task<ImmutableArray<ServiceInventory>> IEmulatorWithInventory.ReadInventoryAsync(IHttpClientFactory clients, CancellationToken cancellationToken)
+    {
+        using var client = EmulatorRequest.Connect(this, clients);
+        return await ReadInventoryAsync(client, cancellationToken).ConfigureAwait(false);
+    }
 }

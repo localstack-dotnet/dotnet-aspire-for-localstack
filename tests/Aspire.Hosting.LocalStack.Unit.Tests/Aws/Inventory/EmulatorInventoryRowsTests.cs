@@ -1,4 +1,5 @@
 using Aspire.Hosting.LocalStack.Aws.Inventory;
+using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Inventory;
 
@@ -131,7 +132,7 @@ public class EmulatorInventoryRowsTests
 
         var rows = app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<EmulatorServiceRow>().ToArray();
         await Assert.That(rows.Max(static row => row.Name.Length)).IsEqualTo(64);
-        await Assert.That(EmulatorServiceRow.Create(AwsService.Find("sqs"), new LocalStackResource("localstack", new LocalStackHostingOptions()), builder.Resources).Name).IsEqualTo("localstack-sqs-resources");
+        await Assert.That(EmulatorServiceRow.Create(AwsServices.Find("sqs"), new LocalStackResource("localstack", new LocalStackHostingOptions()), builder.Resources).Name).IsEqualTo("localstack-sqs-resources");
     }
 
     internal static Task<HttpResponseMessage> Answer(string text) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text) });

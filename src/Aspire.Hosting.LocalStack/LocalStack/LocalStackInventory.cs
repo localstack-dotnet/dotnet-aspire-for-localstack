@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.Internal;
+using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.LocalStack;
 
@@ -38,7 +39,7 @@ internal static class LocalStackInventory
         List<ServiceInventory> inventory = [];
         foreach (var listing in Listings.Where(listing => states.TryGetProperty(listing.Key, out var state) && state.ValueEquals("running")))
         {
-            var service = AwsService.Find(listing.Key);
+            var service = AwsServices.Find(listing.Key);
             try
             {
                 var items = await ReadAllPagesAsync(client, identity, listing, cancellationToken).ConfigureAwait(false);

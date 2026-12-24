@@ -5,6 +5,7 @@ using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.LocalStack;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 #pragma warning disable IDE0130

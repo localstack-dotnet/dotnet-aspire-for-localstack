@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.Json;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting.LocalStack.Aws.Inventory;
 
@@ -42,6 +42,12 @@ internal static class EmulatorCommands
     /// <summary>These are on the row of the emulator, because a service that holds nothing has no row.</summary>
     internal static void AddTo<T>(IResourceBuilder<T> emulator) where T : ContainerResource, IAwsEmulatorBackend
     {
+        if (!emulator.ApplicationBuilder.ExecutionContext.IsRunMode)
+        {
+            return;
+        }
+
+        EmulatorInventory.AddCommand(emulator, "Shows the AWS resources inside the emulator, by service.");
         AddCreate(emulator, "create-queue", "Create a queue", "Creates an SQS queue. A name that ends in .fifo makes a FIFO queue.", "MailInboxAdd", CreateQueueAsync);
         AddCreate(emulator, "create-bucket", "Create a bucket", "Creates an S3 bucket.", "FolderAdd", CreateBucketAsync);
     }
@@ -53,7 +59,7 @@ internal static class EmulatorCommands
             Description = description,
             IconName = icon,
             Arguments = [Text("name", "Name", required: true, maxLength: 80)], // The longest name of a queue. A bucket has at most 63.
-            UpdateState = OnlyWhenHealthy,
+            UpdateState = EmulatorInventory.OnlyWhenHealthy,
         });
 
     private static InteractionInput Text(string name, string label, bool required = false, string? placeholder = null, int maxLength = MaxInputLength) =>
@@ -63,7 +69,7 @@ internal static class EmulatorCommands
     private static void Add(IResourceBuilder<EmulatorServiceRow> row, string name, string displayName, string description, string icon, InteractionInput[] inputs, Func<Call, Task<ExecuteCommandResult>> run,
         Action<InputsDialogValidationContext>? validate = null, ResourceCommandVisibility visibility = ResourceCommandVisibility.UI | ResourceCommandVisibility.Api)
     {
-        var (service, emulator) = (row.Resource.Service, row.Resource.Parent);
+        var (service, emulator) = (row.Resource.Service, (IAwsEmulatorBackend)row.Resource.Parent);
         row.WithCommand(name, displayName, context => RunAsync(emulator, context, service.Kind, run), new CommandOptions
         {
             Visibility = visibility,
@@ -95,12 +101,9 @@ internal static class EmulatorCommands
                 validate?.Invoke(context);
                 return Task.CompletedTask;
             },
-            UpdateState = OnlyWhenHealthy,
+            UpdateState = EmulatorInventory.OnlyWhenHealthy,
         });
     }
-
-    internal static ResourceCommandState OnlyWhenHealthy(UpdateCommandStateContext context) =>
-        context.ResourceSnapshot.HealthStatus is HealthStatus.Healthy ? ResourceCommandState.Enabled : ResourceCommandState.Disabled;
 
     /// <param name="emulator">The emulator that gets the requests.</param>
     /// <param name="context">What Aspire gives to the command.</param>
@@ -110,7 +113,7 @@ internal static class EmulatorCommands
     {
         try
         {
-            using var client = EmulatorInventory.Connect(emulator, context.Services.GetRequiredService<IHttpClientFactory>());
+            using var client = EmulatorRequest.Connect(emulator, context.Services.GetRequiredService<IHttpClientFactory>());
             client.Timeout = Timeout.InfiniteTimeSpan; // A function can run for minutes. The user can cancel.
             return await run(new Call(client, emulator, context.Arguments.GetString(input)!, context)).ConfigureAwait(false);
         }
@@ -121,7 +124,7 @@ internal static class EmulatorCommands
         }
     }
 
-    private static async Task LoadNamesAsync(AwsService service, IAwsEmulatorBackend emulator, LoadInputContext context)
+    private static async Task LoadNamesAsync(EmulatorService service, IAwsEmulatorBackend emulator, LoadInputContext context)
     {
         var inventory = await EmulatorInventory.ReadAsync(emulator, context.Services.GetRequiredService<IHttpClientFactory>(), context.CancellationToken).ConfigureAwait(false);
         var found = inventory.FirstOrDefault(entry => entry.Service.Key == service.Key);

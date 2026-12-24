@@ -1,16 +1,12 @@
 using System.Collections.Immutable;
+using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Aws.Inventory;
 
-/// <summary>An AWS service in the words of the dashboard.</summary>
-/// <param name="Key">The name of the service on LocalStack's health page and in an ARN.</param>
-/// <param name="Title">The name that a person knows.</param>
-/// <param name="Kind">What the service holds, in the singular.</param>
-/// <param name="Icon">The FluentUI icon of the row.</param>
-/// <param name="IsRegional">False when a listing returns the resources of every region.</param>
-internal sealed record AwsService(string Key, string Title, string Kind, string Icon, bool IsRegional = true)
+/// <summary>The AWS services that the dashboard knows by name. The key is the name on LocalStack's health page and in an ARN.</summary>
+internal static class AwsServices
 {
-    internal static readonly ImmutableArray<AwsService> Known =
+    internal static readonly ImmutableArray<EmulatorService> Known =
     [
         new("dynamodb", "DynamoDB", "table", "Table"),
         new("lambda", "Lambda", "function", "Flash"),
@@ -22,6 +18,6 @@ internal sealed record AwsService(string Key, string Title, string Kind, string 
     ];
 
     /// <summary>A service without words of ours keeps the name that the emulator gives it.</summary>
-    internal static AwsService Find(string key, bool isRegional = true) =>
+    internal static EmulatorService Find(string key, bool isRegional = true) =>
         Known.FirstOrDefault(service => string.Equals(service.Key, key, StringComparison.Ordinal)) ?? new(key, key, "resource", "Cube", isRegional);
 }

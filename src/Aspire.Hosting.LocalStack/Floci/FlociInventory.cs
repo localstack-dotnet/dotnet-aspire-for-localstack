@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Text.Json;
 using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Aws.Inventory;
+using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Floci;
 
@@ -10,7 +11,7 @@ internal static class FlociInventory
 {
     internal static async Task<ImmutableArray<ServiceInventory>> ReadAsync(HttpClient client, AwsEmulatorIdentity identity, CancellationToken cancellationToken)
     {
-        List<(AwsService Service, InventoryItem Item)> found = [];
+        List<(EmulatorService Service, InventoryItem Item)> found = [];
         string? next = null;
         do
         {
@@ -20,7 +21,7 @@ internal static class FlociInventory
             found.AddRange(page.RootElement.GetProperty("Resources").EnumerateArray()
                 .Select(static resource => (Arn: Arn.Parse(resource.GetProperty("Arn").GetString()), Type: resource.GetProperty("ResourceType").GetString()!))
                 .Where(resource => resource.Arn.Region.Length == 0 || string.Equals(resource.Arn.Region, identity.Region, StringComparison.Ordinal))
-                .Select(static resource => (AwsService.Find(resource.Arn.Service, resource.Arn.Region.Length > 0),
+                .Select(static resource => (AwsServices.Find(resource.Arn.Service, resource.Arn.Region.Length > 0),
                     new InventoryItem(resource.Type[(resource.Type.IndexOf(':', StringComparison.Ordinal) + 1)..], resource.Arn.Name, resource.Arn.Value)))
                 .Where(resource => !IsMadeByFloci(resource.Item2, identity.Region)));
             next = page.RootElement.TryGetProperty("NextToken", out var token) ? token.GetString() : null;

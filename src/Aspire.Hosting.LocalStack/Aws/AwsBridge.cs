@@ -5,6 +5,7 @@ using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Aspire.Hosting.LocalStack.Aws.Cdk;
 using Aspire.Hosting.LocalStack.Aws.Inventory;
 using Aspire.Hosting.LocalStack.Hosting;
+using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -78,7 +79,7 @@ internal static partial class AwsBridge
         CdkBootstrapTemplate.AddIfNeeded(builder, startEvent);
         if (emulator.ShowResources)
         {
-            EmulatorInventoryRows.AddTo(builder, startEvent.Model, emulator);
+            EmulatorInventoryRows.AddTo(builder, startEvent.Model, emulator, EmulatorCommands.AddTo);
         }
 
         var autoWireContext = new AwsAutoWireContext(builder, emulator,
