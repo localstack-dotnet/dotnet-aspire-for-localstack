@@ -17,15 +17,12 @@ namespace Aspire.Hosting.ApplicationModel;
 public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBackend, IResourceWithCustomWithReference<FlociAzureResource>
 {
     internal const string PrimaryEndpointName = "http";
-    internal const string ContainerScopedCaMountPath = "/run/aspire-localstack-azure/certs";
-    internal const string ContainerScopedCaBundlePath = ContainerScopedCaMountPath + "/floci-azure-ca-bundle.pem";
 
     private readonly Lock _caSync = new();
     private readonly bool _showResources;
-    private string? _scopedCaBundleDirectory;
     private string? _cachedCaCertificatePem;
     private int _caGeneration;
-    private Task<string>? _caWrite;
+    private Task? _caFetch;
 
     internal FlociAzureResource(string name, FlociAzureHostingOptions options)
         : base(name)
@@ -59,19 +56,6 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     internal string ContainerHostName => $"{Name}.dev.internal";
 
     internal bool CaReadySubscribed { get; set; }
-
-    internal string ScopedCaBundleDirectory
-    {
-        get
-        {
-            lock (_caSync)
-            {
-                return _scopedCaBundleDirectory ??= CreateScopedCaBundleDirectory(Name);
-            }
-        }
-    }
-
-    internal string HostScopedCaBundlePath => Path.Combine(ScopedCaBundleDirectory, "floci-azure-ca-bundle.pem");
 
     internal string? CachedCaCertificatePem
     {
@@ -110,7 +94,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     async Task IAzureEmulatorBackend.EnsureArmReadyAsync(CancellationToken cancellationToken)
     {
-        await EnsureCaBundleWrittenAsync(cancellationToken).ConfigureAwait(false);
+        await EnsureCaCertificateAsync(cancellationToken).ConfigureAwait(false);
         var caPem = CachedCaCertificatePem
             ?? throw new DistributedApplicationException($"Floci Azure '{Name}' CA certificate was not loaded.");
         await WaitForHttpsReadyAsync(PrimaryEndpoint.Port, caPem, cancellationToken).ConfigureAwait(false);
@@ -136,79 +120,54 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         Headers = { { "X-IDENTITY-HEADER", ManagedIdentityHeaderSecret } },
     };
 
-    internal Task<string> EnsureCaBundleWrittenAsync(CancellationToken cancellationToken)
+    internal Task EnsureCaCertificateAsync(CancellationToken cancellationToken)
     {
-        Task<string> writeTask;
+        Task fetch;
         lock (_caSync)
         {
-            // A failed or timed-out write is retried by the next caller.
-            if (_caWrite is null
-                || (_caWrite.IsCompleted && !(_caWrite.IsCompletedSuccessfully && File.Exists(HostScopedCaBundlePath))))
+            // A failed or timed-out fetch is retried by the next caller.
+            if (_caFetch is null or { IsCompleted: true, IsCompletedSuccessfully: false })
             {
-                _caWrite = WriteCaBundleAsync(HostScopedCaBundlePath, PrimaryEndpoint.Port, _caGeneration);
+                _caFetch = FetchCaCertificateAsync(PrimaryEndpoint.Port, _caGeneration);
             }
 
-            writeTask = _caWrite;
+            fetch = _caFetch;
         }
 
-        return writeTask.WaitAsync(cancellationToken);
+        return fetch.WaitAsync(cancellationToken);
     }
 
     /// <summary>
-    /// Makes the next caller fetch the CA again. A write that is still running for the previous container is discarded.
+    /// Makes the next caller fetch the CA again. A fetch that is still running for the previous container is discarded.
     /// </summary>
-    internal void ForgetCaBundle()
+    internal void ForgetCaCertificate()
     {
         lock (_caSync)
         {
             _caGeneration++;
-            _caWrite = null;
+            _caFetch = null;
             _cachedCaCertificatePem = null;
         }
     }
 
-    internal void CleanupScopedCaBundleDirectory()
-    {
-        string? directory;
-        lock (_caSync)
-        {
-            ForgetCaBundle();
-            directory = _scopedCaBundleDirectory;
-            _scopedCaBundleDirectory = null;
-        }
-
-        if (directory is not null && Directory.Exists(directory))
-        {
-            Directory.Delete(directory, recursive: true);
-        }
-    }
-
     /// <summary>
-    /// Takes no caller's token, because every workload that starts now waits for this one write. The fetch has a timeout.
+    /// Takes no caller's token, because every workload that starts now waits for this one fetch. It has a timeout.
     /// </summary>
-    private async Task<string> WriteCaBundleAsync(string bundlePath, int port, int generation)
+    private async Task FetchCaCertificateAsync(int port, int generation)
     {
         var pem = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port, CancellationToken.None).ConfigureAwait(false);
-        var stagedPath = await FlociAzureCaTrust.StageScopedCaBundleAsync(
-            Path.GetDirectoryName(bundlePath)!, pem, CancellationToken.None).ConfigureAwait(false);
-
         lock (_caSync)
         {
             if (generation != _caGeneration)
             {
-                File.Delete(stagedPath);
-                throw new InvalidOperationException($"Floci Azure '{Name}' stopped or restarted while its CA certificate was being written.");
+                throw new InvalidOperationException($"Floci Azure '{Name}' stopped or restarted while its CA certificate was being fetched.");
             }
-
-            File.Move(stagedPath, bundlePath, overwrite: true);
 
             // The replaced certificates are not disposed: Aspire may still be reading them for a workload that is starting.
             CertificateAuthorityCollection.Certificates.Clear();
             CertificateAuthorityCollection.Certificates.Add(X509Certificate2.CreateFromPem(pem));
             _cachedCaCertificatePem = pem;
         }
-
-        return bundlePath;
     }
 
     private static async Task WaitForHttpsReadyAsync(int allocatedHostPort, string caPem, CancellationToken cancellationToken)
@@ -246,22 +205,5 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         throw lastFailure is not null
             ? new DistributedApplicationException(timeoutMessage, lastFailure)
             : new DistributedApplicationException(timeoutMessage);
-    }
-
-    private static string CreateScopedCaBundleDirectory(string resourceName)
-    {
-        var safePrefix = string.Concat(resourceName.Where(char.IsAsciiLetterOrDigit));
-        var directory = Directory.CreateTempSubdirectory($"floci-az-ca-{safePrefix}-").FullName;
-        if (!OperatingSystem.IsWindows())
-        {
-            // Mode 0755 so non-root workload containers can traverse the read-only bind mount to read the public CA PEM.
-            File.SetUnixFileMode(
-                directory,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-                | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
-                | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-        }
-
-        return directory;
     }
 }

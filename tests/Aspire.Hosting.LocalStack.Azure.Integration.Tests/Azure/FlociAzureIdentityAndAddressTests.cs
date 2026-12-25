@@ -31,45 +31,37 @@ public class FlociAzureIdentityAndAddressTests
 
             const string emulatorName = "floci-azure";
             var wired = await WireWorkloadsThroughAppHostAsync(emulatorName, ct);
-            try
-            {
-                firstContainerId = await StartFlociContainerAsync(networkName, emulatorName, wired.FlociResource.ManagedIdentityHeaderSecret, ct);
-                var port1 = await AzureDockerProcess.GetMappedHostPortAsync(firstContainerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
-                await Assert.That(port1).IsNotEqualTo(4577).And.IsNotEqualTo(4566);
+            firstContainerId = await StartFlociContainerAsync(networkName, emulatorName, wired.FlociResource.ManagedIdentityHeaderSecret, ct);
+            var port1 = await AzureDockerProcess.GetMappedHostPortAsync(firstContainerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
+            await Assert.That(port1).IsNotEqualTo(4577).And.IsNotEqualTo(4566);
 
-                await WaitForFlociHealthAsync(port1, ct);
-                var caPem = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port1, ct);
-                await WaitForFlociHttpsReadyAsync(port1, caPem, ct);
-                await VerifyWrongCaRejectedAsync(port1, ct);
+            await WaitForFlociHealthAsync(port1, ct);
+            var caPem = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port1, ct);
+            await WaitForFlociHttpsReadyAsync(port1, caPem, ct);
+            await VerifyWrongCaRejectedAsync(port1, ct);
+            var caPath = await WriteCaAsync(azMarker, caPem, ct);
 
-                var accountName = $"flociaz1{Guid.NewGuid():N}"[..16];
-                var advertisedBlob = await ProvisionStorageAccountAsync(port1, caPem, accountName, ct);
+            var accountName = $"flociaz1{Guid.NewGuid():N}"[..16];
+            var advertisedBlob = await ProvisionStorageAccountAsync(port1, caPem, accountName, ct);
 
-                using var hostObserver = new WireTlsObserver("127.0.0.1", port1);
-                var resolved = await ResolveWiredEnvironmentsAsync(wired, hostObserver.ListenPort, advertisedBlob, accountName, ct);
-                await Assert.That(resolved.HostEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
-                await Assert.That(resolved.ContainerEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
-                await Assert.That(resolved.ContainerCaMountSource).IsNotNull();
+            using var hostObserver = new WireTlsObserver("127.0.0.1", port1);
+            var resolved = await ResolveWiredEnvironmentsAsync(wired, hostObserver.ListenPort, advertisedBlob, accountName, ct);
+            await Assert.That(resolved.HostEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
+            await Assert.That(resolved.ContainerEnv[WorkloadIdentity.TokenCredentialsKey]).IsEqualTo("ManagedIdentityCredential");
 
-                var hostHash = await RunHostWorkloadAndAssertAsync(
-                    workloadDll, resolved.HostEnv, wired.FlociResource.HostScopedCaBundlePath, accountName, "shared-box", "from-host.bin", "host-seed-p1", decoyBin, azMarker, ct);
+            var hostHash = await RunHostWorkloadAndAssertAsync(
+                workloadDll, resolved.HostEnv, caPath, accountName, "shared-box", "from-host.bin", "host-seed-p1", decoyBin, azMarker, ct);
 
-                await Assert.That(hostObserver.Connections).IsNotEmpty();
-                await Assert.That(hostObserver.Connections.Select(static c => c.TargetPeer).Distinct(StringComparer.Ordinal).ToArray())
-                    .IsEquivalentTo([$"127.0.0.1:{port1}"]);
-                await Assert.That(hostObserver.Connections.Select(static c => c.TlsServerName).Distinct(StringComparer.Ordinal).ToArray())
-                    .IsEquivalentTo([(string?)null]);
+            await Assert.That(hostObserver.Connections).IsNotEmpty();
+            await Assert.That(hostObserver.Connections.Select(static c => c.TargetPeer).Distinct(StringComparer.Ordinal).ToArray())
+                .IsEquivalentTo([$"127.0.0.1:{port1}"]);
+            await Assert.That(hostObserver.Connections.Select(static c => c.TlsServerName).Distinct(StringComparer.Ordinal).ToArray())
+                .IsEquivalentTo([(string?)null]);
 
-                // Non-root UID 65532:65532 proves 0755/0644 permissions on the caller-scoped CA mount.
-                await RunNonRootContainerWorkloadAndAssertCrossReadAsync(
-                    networkName, workloadDir, resolved.ContainerCaMountSource!, resolved.ContainerEnv, hostHash, ct);
+            await RunNonRootContainerWorkloadAndAssertCrossReadAsync(
+                networkName, workloadDir, caPath, resolved.ContainerEnv, hostHash, ct);
 
-                await VerifyParsedFlociAccessLogsAsync(firstContainerId, wired.FlociResource.ContainerHostName, hostObserver.ListenPort, accountName, ct);
-            }
-            finally
-            {
-                wired.FlociResource.CleanupScopedCaBundleDirectory();
-            }
+            await VerifyParsedFlociAccessLogsAsync(firstContainerId, wired.FlociResource.ContainerHostName, hostObserver.ListenPort, accountName, ct);
 
             secondContainerId = await VerifySecondDynamicPortInstanceAsync(networkName, firstContainerId, workloadDll, decoyBin, azMarker, ct);
         }
@@ -137,7 +129,6 @@ public class FlociAzureIdentityAndAddressTests
             await listenerCts.CancelAsync();
             dataListener.Stop();
             await acceptTask;
-            wired?.FlociResource.CleanupScopedCaBundleDirectory();
             tempDir.Delete(recursive: true);
         }
     }
@@ -213,42 +204,35 @@ public class FlociAzureIdentityAndAddressTests
         const string secondName = "floci-azure-two";
         var wired2 = await WireWorkloadsThroughAppHostAsync(secondName, ct);
         string? containerId = null;
-        try
-        {
-            containerId = await StartFlociContainerAsync(networkName, secondName, wired2.FlociResource.ManagedIdentityHeaderSecret, ct);
-            var port2 = await AzureDockerProcess.GetMappedHostPortAsync(containerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
-            await Assert.That(port2).IsNotEqualTo(firstPort).And.IsNotEqualTo(4577).And.IsNotEqualTo(4566);
+        containerId = await StartFlociContainerAsync(networkName, secondName, wired2.FlociResource.ManagedIdentityHeaderSecret, ct);
+        var port2 = await AzureDockerProcess.GetMappedHostPortAsync(containerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
+        await Assert.That(port2).IsNotEqualTo(firstPort).And.IsNotEqualTo(4577).And.IsNotEqualTo(4566);
 
-            await WaitForFlociHealthAsync(port2, ct);
-            var caPem2 = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port2, ct);
-            await WaitForFlociHttpsReadyAsync(port2, caPem2, ct);
-            var accountName2 = $"flociaz2{Guid.NewGuid():N}"[..16];
-            var advertisedBlob2 = await ProvisionStorageAccountAsync(port2, caPem2, accountName2, ct);
-            var resolved2 = await ResolveWiredEnvironmentsAsync(wired2, port2, advertisedBlob2, accountName2, ct);
-            await RunHostWorkloadAndAssertAsync(
-                workloadDll, resolved2.HostEnv, wired2.FlociResource.HostScopedCaBundlePath, accountName2, "box-p2", "from-host-p2.bin", "host-seed-p2", decoyBin, azMarker, ct);
+        await WaitForFlociHealthAsync(port2, ct);
+        var caPem2 = await FlociAzureCaTrust.FetchCaCertificatePemAsync(port2, ct);
+        await WaitForFlociHttpsReadyAsync(port2, caPem2, ct);
+        var accountName2 = $"flociaz2{Guid.NewGuid():N}"[..16];
+        var advertisedBlob2 = await ProvisionStorageAccountAsync(port2, caPem2, accountName2, ct);
+        var resolved2 = await ResolveWiredEnvironmentsAsync(wired2, port2, advertisedBlob2, accountName2, ct);
+        await RunHostWorkloadAndAssertAsync(
+            workloadDll, resolved2.HostEnv, await WriteCaAsync(azMarker, caPem2, ct), accountName2, "box-p2", "from-host-p2.bin", "host-seed-p2", decoyBin, azMarker, ct);
 
-            var logs2 = await AzureDockerProcess.DockerAsync(["logs", containerId], cancellationToken: ct);
-            var authority2 = $"127.0.0.1:{port2}";
-            var workloadEntries2 = ParseAccessLogs(logs2)
-                .Where(e => string.Equals(e.Host, authority2, StringComparison.Ordinal)
-                            && !e.Uri.StartsWith("/_floci/", StringComparison.Ordinal)
-                            && !e.Uri.StartsWith("/subscriptions/", StringComparison.Ordinal))
-                .ToArray();
-            AccessLogEntry[] expected2 =
-            [
-                new(authority2, "GET", "/msi/token?api-version=2019-08-01&resource=https://storage.azure.com", 200),
-                new(authority2, "PUT", $"/{accountName2}/box-p2?restype=container", 201),
-                new(authority2, "PUT", $"/{accountName2}/box-p2/from-host-p2.bin", 201),
-                new(authority2, "GET", $"/{accountName2}/box-p2/from-host-p2.bin", 200),
-            ];
-            await Assert.That(workloadEntries2).IsEquivalentTo(expected2, CollectionOrdering.Matching);
-            return containerId;
-        }
-        finally
-        {
-            wired2.FlociResource.CleanupScopedCaBundleDirectory();
-        }
+        var logs2 = await AzureDockerProcess.DockerAsync(["logs", containerId], cancellationToken: ct);
+        var authority2 = $"127.0.0.1:{port2}";
+        var workloadEntries2 = ParseAccessLogs(logs2)
+            .Where(e => string.Equals(e.Host, authority2, StringComparison.Ordinal)
+                        && !e.Uri.StartsWith("/_floci/", StringComparison.Ordinal)
+                        && !e.Uri.StartsWith("/subscriptions/", StringComparison.Ordinal))
+            .ToArray();
+        AccessLogEntry[] expected2 =
+        [
+            new(authority2, "GET", "/msi/token?api-version=2019-08-01&resource=https://storage.azure.com", 200),
+            new(authority2, "PUT", $"/{accountName2}/box-p2?restype=container", 201),
+            new(authority2, "PUT", $"/{accountName2}/box-p2/from-host-p2.bin", 201),
+            new(authority2, "GET", $"/{accountName2}/box-p2/from-host-p2.bin", 200),
+        ];
+        await Assert.That(workloadEntries2).IsEquivalentTo(expected2, CollectionOrdering.Matching);
+        return containerId;
     }
 
     private static async Task<AppHostModelFixture> WireWorkloadsThroughAppHostAsync(string emulatorName, CancellationToken ct)
@@ -287,14 +271,20 @@ public class FlociAzureIdentityAndAddressTests
         AllocateEndpoint(fixture.FlociResource, allocatedHostPort);
         fixture.Storage.Outputs["blobEndpoint"] =
             AzureEndpointTranslator.TranslateForFloci(advertisedBlob, accountName, allocatedHostPort).ToString();
-        await fixture.FlociResource.EnsureCaBundleWrittenAsync(ct);
+        await fixture.FlociResource.EnsureCaCertificateAsync(ct);
 
         var hostEnv = await EvaluateResolvedEnvironmentAsync(fixture.ExecutionContext, fixture.HostWorker, ct);
         var containerEnv = await EvaluateResolvedEnvironmentAsync(fixture.ExecutionContext, fixture.ContainerWorker, ct);
-        var caMount = fixture.ContainerWorker.Annotations.OfType<ContainerMountAnnotation>()
-            .SingleOrDefault(static m => string.Equals(m.Target, FlociAzureResource.ContainerScopedCaMountPath, StringComparison.Ordinal));
+        return new AppHostWiredWorkloads(hostEnv, containerEnv);
+    }
 
-        return new AppHostWiredWorkloads(hostEnv, containerEnv, caMount?.Source);
+    /// <summary>Aspire gives the certificate to what it starts. These programs are started by the test.</summary>
+    private static async Task<string> WriteCaAsync(string besideFile, string caPem, CancellationToken ct)
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(besideFile)!, $"ca-{Guid.NewGuid():N}"));
+        var path = Path.Combine(directory.FullName, "floci.pem");
+        await File.WriteAllTextAsync(path, caPem, ct);
+        return path;
     }
 
     private static void AllocateEndpoint(FlociAzureResource floci, int port)
@@ -338,7 +328,7 @@ public class FlociAzureIdentityAndAddressTests
     private static async Task<string> RunHostWorkloadAndAssertAsync(
         string workloadDll,
         IReadOnlyDictionary<string, string?> wiredHostEnv,
-        string scopedCaBundlePath,
+        string caPath,
         string expectedAccountName,
         string containerName,
         string writeBlob,
@@ -349,7 +339,7 @@ public class FlociAzureIdentityAndAddressTests
     {
         var procEnv = new Dictionary<string, string?>(wiredHostEnv, StringComparer.Ordinal)
         {
-            [WorkloadIdentity.SslCertFileKey] = scopedCaBundlePath,
+            ["SSL_CERT_FILE"] = caPath,
             ["PATH"] = $"{decoyBin}:{Environment.GetEnvironmentVariable("PATH")}",
         };
 
@@ -372,19 +362,19 @@ public class FlociAzureIdentityAndAddressTests
     private static async Task RunNonRootContainerWorkloadAndAssertCrossReadAsync(
         string networkName,
         string workloadDir,
-        string certsDir,
+        string caPath,
         IReadOnlyDictionary<string, string?> wiredContainerEnv,
         string expectedHostHash,
         CancellationToken ct)
     {
-        // Run as non-root UID/GID 65532:65532 to verify 0755 directory / 0644 file permissions on the CA bind mount.
         List<string> dockerRunArgs =
         [
             "run", "--rm",
             "--user", "65532:65532",
             "--network", networkName,
             "-v", $"{workloadDir}:/workload:ro",
-            "-v", $"{certsDir}:{FlociAzureResource.ContainerScopedCaMountPath}:ro",
+            "-v", $"{Path.GetDirectoryName(caPath)}:/floci-ca:ro",
+            "-e", "SSL_CERT_FILE=/floci-ca/floci.pem",
         ];
         foreach (var (k, v) in wiredContainerEnv)
         {
@@ -577,6 +567,5 @@ public class FlociAzureIdentityAndAddressTests
 
     private sealed record AppHostWiredWorkloads(
         Dictionary<string, string?> HostEnv,
-        Dictionary<string, string?> ContainerEnv,
-        string? ContainerCaMountSource);
+        Dictionary<string, string?> ContainerEnv);
 }

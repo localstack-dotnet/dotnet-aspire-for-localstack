@@ -3,12 +3,11 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using Aspire.Hosting.LocalStack.Azure.Floci;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
-/// <summary>When Floci's per-run CA is fetched, shared, renewed, and written for workloads.</summary>
-public class FlociAzureCaBundleTests
+/// <summary>When Floci's per-run CA is fetched, shared and renewed for workloads.</summary>
+public class FlociAzureCaCertificateTests
 {
     [Test]
     public async Task Floci_BeforeResourceStarted_Stops_Waiting_Before_Ca_Fetch_When_Floci_Fails_To_Start()
@@ -39,10 +38,10 @@ public class FlociAzureCaBundleTests
     }
 
     [Test]
-    public async Task Floci_BeforeResourceStarted_Completes_And_Writes_Ca_Bundle_Once_Floci_Becomes_Healthy()
+    public async Task Floci_BeforeResourceStarted_Completes_With_The_Ca_Once_Floci_Becomes_Healthy()
     {
-        // Positive-path verification that the BeforeResourceStarted handler completes and writes
-        // the scoped CA bundle once Floci transitions from Running/Unhealthy to Healthy.
+        // Positive-path verification that the BeforeResourceStarted handler completes with
+        // the CA once Floci transitions from Running/Unhealthy to Healthy.
         // Floci_BeforeResourceStarted_Stops_Waiting_Before_Ca_Fetch_When_Floci_Fails_To_Start is the wait-before-fetch oracle.
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var ct = cts.Token;
@@ -83,7 +82,6 @@ public class FlociAzureCaBundleTests
 
             await Assert.That(server.CaFetchCount).IsGreaterThanOrEqualTo(1);
             await Assert.That(floci.Resource.CertificateAuthorityCollection.Certificates.Count).IsEqualTo(1);
-            await Assert.That(File.Exists(floci.Resource.HostScopedCaBundlePath)).IsTrue();
         }
         finally
         {
@@ -91,12 +89,11 @@ public class FlociAzureCaBundleTests
             await serverCts.CancelAsync();
             server.Stop();
             await serverTask;
-            floci.Resource.CleanupScopedCaBundleDirectory();
         }
     }
 
     [Test]
-    public async Task Floci_Ca_Write_Is_Shared_Survives_A_Cancelled_First_Caller_And_Is_Renewed_When_Floci_Starts_Again()
+    public async Task Floci_Ca_Fetch_Is_Shared_Survives_A_Cancelled_First_Caller_And_Is_Renewed_When_Floci_Starts_Again()
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var ct = cts.Token;
@@ -114,37 +111,36 @@ public class FlociAzureCaBundleTests
         endpointAnnotation.AllocatedEndpoint = new AllocatedEndpoint(endpointAnnotation, "127.0.0.1", server.Port);
 
         // The server does not answer until RunAsync. This fetch is still running when Floci starts again.
-        var overtaken = floci.Resource.EnsureCaBundleWrittenAsync(ct);
+        var overtaken = floci.Resource.EnsureCaCertificateAsync(ct);
         await app.Services.GetRequiredService<IDistributedApplicationEventing>()
             .PublishAsync(new BeforeResourceStartedEvent(floci.Resource, app.Services), ct);
 
         // Both callers wait for one new fetch.
         using var firstCaller = new CancellationTokenSource();
-        var first = floci.Resource.EnsureCaBundleWrittenAsync(firstCaller.Token);
-        var second = floci.Resource.EnsureCaBundleWrittenAsync(ct);
+        var first = floci.Resource.EnsureCaCertificateAsync(firstCaller.Token);
+        var second = floci.Resource.EnsureCaCertificateAsync(ct);
         await firstCaller.CancelAsync();
-        await ((Task)first).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await first.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         await Assert.That(first.IsCanceled).IsTrue();
 
         var serverTask = server.RunAsync(serverCts.Token);
         try
         {
-            await ((Task)overtaken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await overtaken.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             await Assert.That(overtaken.Exception?.InnerException).IsTypeOf<InvalidOperationException>();
-            var bundlePath = await second;
+            await second;
             await Assert.That(server.CaFetchCount).IsEqualTo(2);
-            await Assert.That(await File.ReadAllTextAsync(bundlePath, ct)).Contains(firstPem);
             var firstCertificate = floci.Resource.CertificateAuthorityCollection.Certificates.Single();
+            await Assert.That(firstCertificate.ExportCertificatePem()).IsEqualTo(firstPem);
 
             // A restart keeps the host port but creates a new CA.
             var secondPem = CreateSelfSignedPem();
             server.CaPem = secondPem;
             await app.Services.GetRequiredService<IDistributedApplicationEventing>()
                 .PublishAsync(new BeforeResourceStartedEvent(floci.Resource, app.Services), ct);
-            bundlePath = await floci.Resource.EnsureCaBundleWrittenAsync(ct);
+            await floci.Resource.EnsureCaCertificateAsync(ct);
 
             await Assert.That(server.CaFetchCount).IsEqualTo(3);
-            await Assert.That(await File.ReadAllTextAsync(bundlePath, ct)).Contains(secondPem).And.DoesNotContain(firstPem);
             await Assert.That(floci.Resource.CertificateAuthorityCollection.Certificates.Single().ExportCertificatePem()).IsEqualTo(secondPem);
             // Aspire can still hold the replaced certificate for a workload that is starting.
             await Assert.That(firstCertificate.ExportCertificatePem()).IsEqualTo(firstPem);
@@ -154,40 +150,6 @@ public class FlociAzureCaBundleTests
             await serverCts.CancelAsync();
             server.Stop();
             await serverTask;
-            floci.Resource.CleanupScopedCaBundleDirectory();
-        }
-    }
-
-    [Test]
-    public async Task Floci_Bundle_Directory_And_File_Use_0755_And_0644_Permissions_On_Unix()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            Skip.Test("Windows has no Unix file modes.");
-            return;
-        }
-
-        var floci = new FlociAzureResource("perm-test", new FlociAzureHostingOptions());
-        try
-        {
-            var dir = floci.ScopedCaBundleDirectory;
-            var dirMode = File.GetUnixFileMode(dir);
-            const UnixFileMode expectedDirMode =
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-                | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
-                | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
-            await Assert.That(dirMode).IsEqualTo(expectedDirMode);
-
-            var samplePem = CreateSelfSignedPem();
-            var bundlePath = await FlociAzureCaTrust.StageScopedCaBundleAsync(dir, samplePem, CancellationToken.None);
-            var fileMode = File.GetUnixFileMode(bundlePath);
-            const UnixFileMode expectedFileMode =
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
-            await Assert.That(fileMode).IsEqualTo(expectedFileMode);
-        }
-        finally
-        {
-            floci.CleanupScopedCaBundleDirectory();
         }
     }
 

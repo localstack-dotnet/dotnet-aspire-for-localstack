@@ -83,14 +83,14 @@ internal static partial class AzureWorkloadAutoWire
         builder.Eventing.Subscribe<BeforeResourceStartedEvent>(floci, (_, _) =>
         {
             // Floci creates a new CA each time its container starts.
-            floci.ForgetCaBundle();
+            floci.ForgetCaCertificate();
             return Task.CompletedTask;
         });
         builder.Eventing.Subscribe<ResourceReadyEvent>(floci, async (_, ct) =>
         {
             if (floci.PrimaryEndpoint.IsAllocated)
             {
-                await floci.EnsureCaBundleWrittenAsync(ct).ConfigureAwait(false);
+                await floci.EnsureCaCertificateAsync(ct).ConfigureAwait(false);
             }
         });
     }
@@ -199,19 +199,7 @@ internal static partial class AzureWorkloadAutoWire
         }
 
         string? wayOut = null;
-        if (isContainer)
-        {
-            if (!workload.Annotations.OfType<ContainerMountAnnotation>()
-                .Any(static mount => string.Equals(mount.Target, FlociAzureResource.ContainerScopedCaMountPath, StringComparison.Ordinal)))
-            {
-                workload.Annotations.Add(new ContainerMountAnnotation(
-                    floci.ScopedCaBundleDirectory,
-                    FlociAzureResource.ContainerScopedCaMountPath,
-                    ContainerMountType.BindMount,
-                    isReadOnly: true));
-            }
-        }
-        else if ((isWindows || isMacOs) && IsDotnetHostResource(workload))
+        if ((isWindows || isMacOs) && IsDotnetHostResource(workload))
         {
             // .NET asks only the system here.
             wayOut = systemTrustsFloci()
@@ -243,7 +231,7 @@ internal static partial class AzureWorkloadAutoWire
                 floci.Name,
                 WaitBehavior.StopOnResourceUnavailable,
                 ct).ConfigureAwait(false);
-            await floci.EnsureCaBundleWrittenAsync(ct).ConfigureAwait(false);
+            await floci.EnsureCaCertificateAsync(ct).ConfigureAwait(false);
         });
 
         workload.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
@@ -253,7 +241,7 @@ internal static partial class AzureWorkloadAutoWire
                 WrapContainerAzureEndpointsForFloci(context.EnvironmentVariables, floci);
             }
 
-            WorkloadIdentity.ApplyFlociManagedIdentity(context, floci, isContainer, context.Logger);
+            WorkloadIdentity.ApplyFlociManagedIdentity(context, floci, isContainer);
             return Task.CompletedTask;
         }));
     }
@@ -323,6 +311,9 @@ internal static partial class AzureWorkloadAutoWire
         {
             case ProjectResource project:
                 AttachCertificateAuthorityCollection(builder, project, collection);
+                return true;
+            case ContainerResource container:
+                AttachCertificateAuthorityCollection(builder, container, collection);
                 return true;
             case ExecutableResource executable:
                 AttachCertificateAuthorityCollection(builder, executable, collection);

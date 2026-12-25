@@ -1028,10 +1028,27 @@ Aspire's `WithoutHttpsCertificate()` on Floci. Aspire marks that method as exper
 | Where the app runs | Does it trust Floci? |
 | --- | --- |
 | A .NET app on Linux | Yes, with both certificates. |
-| A .NET app in a container | Yes, with both. The package mounts the certificate and sets `SSL_CERT_FILE`. If you had set it, a warning says that it was replaced. |
+| A .NET app in a container | Yes, with both, also when the image does not run as root. |
 | A .NET app on Windows or macOS | With the developer certificate. Without it, no, and a warning in the log of the app says what to do. |
 | A Go app on Linux | Yes, with both. |
-| An app in another language | Not tried. It gets the certificate through `SSL_CERT_FILE` or `SSL_CERT_DIR`. Node and Java do not read these two. On your machine, Aspire's own methods, such as `AddNodeApp`, set what those need. In a container, the package sets only `SSL_CERT_FILE`, so a Node or Java container does not trust Floci. |
+| A Go app in a container | Yes. Tried with a certificate that Floci made. |
+| An app in another language | In a container, `curl` and Python's own `ssl` do. Python's `requests`, which the Azure SDK for Python uses, and Node need one more setting, shown below the table. Java was not tried. On your machine, Aspire's own methods, such as `AddNodeApp`, set what those need. |
+
+**Node and Python's `requests` in a container** have a variable of their own for certificates. Set it with Aspire's `WithCertificateTrustConfiguration`:
+
+```csharp
+var uploads = builder.AddAzureStorage("storage").AddBlobs("uploads");
+
+builder.AddContainer("node-app", "my-node-image")
+    .WithReference(uploads)
+    .WithCertificateTrustConfiguration(trust =>
+    {
+        trust.EnvironmentVariables["NODE_EXTRA_CA_CERTS"] = trust.CertificateBundlePath;
+        return Task.CompletedTask;
+    });
+```
+
+For `requests` the name is `REQUESTS_CA_BUNDLE`. It replaces the public certificates, so the app can then call Floci and no public HTTPS address.
 
 **The address in a container is `https://<name>.dev.internal:10000`,** where `<name>` is the name of the Floci resource. The package gives it to your apps. If you
 write an address yourself, use this one with HTTPS: no certificate contains the short name. HTTP also works with the short name.
@@ -1042,7 +1059,10 @@ that the app does not use your login, and Go's Azure library refuses an empty on
 **After a restart of Floci,** its resources are gone, and a certificate of its own is new. Run the **Reprovision** command on the Azure resources in the dashboard, then
 restart the apps.
 
-**If your app on Linux has certificates of its own,** add them with Aspire's `WithCertificateAuthorityCollection` or `WithCertificateTrustConfiguration`.
+**Start a container twice when it is persistent and has `WithExplicitStart()`.** Aspire creates such a container when the AppHost starts, before Floci has made its certificate, and gives it the
+certificate only from the second start on. This does not happen with the developer certificate.
+
+**If your app on Linux or in a container has certificates of its own,** add them with Aspire's `WithCertificateAuthorityCollection` or `WithCertificateTrustConfiguration`.
 Aspire replaces a value that you set directly in `SSL_CERT_DIR`. Aspire's `CertificateTrustScope` decides what happens to the rest:
 
 - `Append`, the default, keeps your `SSL_CERT_FILE` and adds Floci to the folders of the system.

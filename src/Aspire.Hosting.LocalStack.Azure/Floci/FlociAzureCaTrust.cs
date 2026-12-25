@@ -9,13 +9,6 @@ namespace Aspire.Hosting.LocalStack.Azure.Floci;
 /// </summary>
 internal static class FlociAzureCaTrust
 {
-    private static readonly string[] LinuxSystemCaBundleCandidates =
-    [
-        "/etc/ssl/certs/ca-certificates.crt",
-        "/etc/pki/tls/certs/ca-bundle.crt",
-        "/etc/ssl/ca-bundle.pem",
-    ];
-
     internal static async Task<string> FetchCaCertificatePemAsync(int allocatedHostPort, CancellationToken cancellationToken)
     {
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
@@ -51,39 +44,6 @@ internal static class FlociAzureCaTrust
             customRoot.Dispose();
             throw;
         }
-    }
-
-    /// <summary>
-    /// Writes the system CA bundle (when available) plus Floci Azure's per-run CA certificate to a new file next to
-    /// the final bundle. The caller renames it, so a workload never reads a partly written bundle.
-    /// </summary>
-    internal static async Task<string> StageScopedCaBundleAsync(
-        string directoryPath,
-        string caCertificatePem,
-        CancellationToken cancellationToken)
-    {
-        Directory.CreateDirectory(directoryPath);
-        var stagedPath = Path.Combine(directoryPath, Path.GetRandomFileName());
-
-        var systemBundle = LinuxSystemCaBundleCandidates.FirstOrDefault(File.Exists);
-        var existingContent = systemBundle is not null
-            ? await File.ReadAllTextAsync(systemBundle, cancellationToken).ConfigureAwait(false)
-            : string.Empty;
-
-        var combined = string.IsNullOrEmpty(existingContent)
-            ? caCertificatePem
-            : $"{existingContent.TrimEnd()}{Environment.NewLine}{caCertificatePem.TrimStart()}";
-
-        await File.WriteAllTextAsync(stagedPath, combined, cancellationToken).ConfigureAwait(false);
-        if (!OperatingSystem.IsWindows())
-        {
-            // Mode 0644 so non-root workload containers can read the public CA bundle.
-            File.SetUnixFileMode(
-                stagedPath,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
-        }
-
-        return stagedPath;
     }
 
     private sealed class ScopedTlsHandler : DelegatingHandler

@@ -27,6 +27,7 @@ public class AzureWorkloadAutoWireTests
         var containerWorker = builder.AddContainer("container-worker", "mcr.microsoft.com/dotnet/aspnet:10.0")
             .WithEnvironment("AZURE_CLIENT_ID", "competing-container-client")
             .WithEnvironment("AWS_REGION", "eu-central-1")
+            .WithEnvironment("SSL_CERT_FILE", "/custom/container-ca.pem")
             .WithReference(adoptedBlobs);
         var azuriteOnlyWorker = builder.AddContainer("azurite-worker", "mcr.microsoft.com/dotnet/aspnet:10.0")
             .WithReference(azuriteBlobs);
@@ -55,7 +56,6 @@ public class AzureWorkloadAutoWireTests
         finally
         {
             Environment.SetEnvironmentVariable(InheritedKey, previous);
-            floci.Resource.CleanupScopedCaBundleDirectory();
         }
     }
 
@@ -431,37 +431,6 @@ public class AzureWorkloadAutoWireTests
     }
 
     [Test]
-    public async Task Floci_Container_Logs_Warning_When_Replacing_User_SslCertFile()
-    {
-        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
-        var floci = builder.AddFlociForAzure("floci-az");
-        var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
-        var container = builder.AddContainer("worker-container", "mcr.microsoft.com/dotnet/aspnet:10.0")
-            .WithEnvironment("SSL_CERT_FILE", "/user/custom/ca.pem")
-            .WithReference(blobs);
-
-        await using var app = builder.Build();
-        await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
-
-        try
-        {
-            var logger = CreateWarningLogger();
-            var env = await EvaluateEnvironmentAsync(builder.ExecutionContext, container.Resource, logger);
-
-            await Assert.That(env[WorkloadIdentity.SslCertFileKey])
-                .IsEqualTo(FlociAzureResource.ContainerScopedCaBundlePath);
-            var warnings = GetWarningMessages(logger);
-            await Assert.That(warnings).HasSingleItem();
-            await Assert.That(warnings[0]).Contains("worker-container").And.Contains("SSL_CERT_FILE");
-            await Assert.That(warnings[0]).DoesNotContain("/user/custom/ca.pem");
-        }
-        finally
-        {
-            floci.Resource.CleanupScopedCaBundleDirectory();
-        }
-    }
-
-    [Test]
     public async Task Floci_Msi_Header_Secret_Is_Random_Per_Run_And_Omitted_From_Package_Logs()
     {
         // The secret is random per run and per resource and is never logged by this package.
@@ -510,7 +479,7 @@ public class AzureWorkloadAutoWireTests
         var hostEnv = await EvaluateEnvironmentAsync(executionContext, hostWorker);
         await Assert.That(hostEnv.GetValueOrDefault(WorkloadIdentity.TokenCredentialsKey)).IsEqualTo("ManagedIdentityCredential");
         await Assert.That(hostEnv[WorkloadIdentity.IdentityHeaderKey]).IsEqualTo(floci.ManagedIdentityHeaderSecret);
-        await Assert.That(hostEnv[WorkloadIdentity.SslCertFileKey]).IsEqualTo("/custom/user-ca.pem");
+        await Assert.That(hostEnv["SSL_CERT_FILE"]).IsEqualTo("/custom/user-ca.pem");
         var hostExpr = (ReferenceExpression)hostEnv[WorkloadIdentity.IdentityEndpointKey];
         await Assert.That(hostExpr.Format).IsEqualTo("https://127.0.0.1:{0}/msi/token");
         // An absent key lets the process inherit the AppHost's own value. Go refuses a key that is present and empty.
@@ -529,17 +498,12 @@ public class AzureWorkloadAutoWireTests
     {
         await Assert.That(containerWorker.Annotations.OfType<WaitAnnotation>().Select(static w => w.Resource.Name))
             .Contains("floci-az");
-        var caMounts = containerWorker.Annotations.OfType<ContainerMountAnnotation>()
-            .Where(static mount => string.Equals(mount.Target, FlociAzureResource.ContainerScopedCaMountPath, StringComparison.Ordinal))
-            .ToArray();
-        await Assert.That(caMounts).HasSingleItem();
-        await Assert.That(caMounts[0].IsReadOnly).IsTrue();
-        await Assert.That(caMounts[0].Source).IsEqualTo(floci.ScopedCaBundleDirectory);
+        await Assert.That(containerWorker.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().Last().CertificateAuthorityCollections)
+            .Contains(floci.CertificateAuthorityCollection);
 
         var containerEnv = await EvaluateEnvironmentAsync(executionContext, containerWorker);
         await Assert.That(containerEnv.GetValueOrDefault(WorkloadIdentity.TokenCredentialsKey)).IsEqualTo("ManagedIdentityCredential");
         await Assert.That(containerEnv[WorkloadIdentity.IdentityHeaderKey]).IsEqualTo(floci.ManagedIdentityHeaderSecret);
-        await Assert.That(containerEnv[WorkloadIdentity.SslCertFileKey]).IsEqualTo(FlociAzureResource.ContainerScopedCaBundlePath);
         var containerExpr = (ReferenceExpression)containerEnv[WorkloadIdentity.IdentityEndpointKey];
         await Assert.That(containerExpr.Format).IsEqualTo("https://floci-az.dev.internal:{0}/msi/token");
         foreach (var key in WorkloadIdentity.AmbientAzureCredentialKeys)
@@ -548,6 +512,7 @@ public class AzureWorkloadAutoWireTests
         }
 
         await Assert.That(containerEnv["AWS_REGION"]).IsEqualTo("eu-central-1");
+        await Assert.That(containerEnv["SSL_CERT_FILE"]).IsEqualTo("/custom/container-ca.pem");
     }
 
     private static void WireModel(
@@ -577,30 +542,11 @@ public class AzureWorkloadAutoWireTests
         return lines;
     }
 
-    private static ILogger CreateWarningLogger()
-    {
-        var logger = Substitute.For<ILogger>();
-        logger.IsEnabled(LogLevel.Warning).Returns(true);
-        return logger;
-    }
-
-    private static string[] GetWarningMessages(ILogger logger) =>
-        [
-            .. logger.ReceivedCalls()
-                .Where(static call => call.GetMethodInfo().Name == nameof(ILogger.Log) && call.GetArguments()[0] is LogLevel.Warning)
-                .Select(static call => call.GetArguments()[2]?.ToString())
-                .OfType<string>(),
-        ];
-
     private static async Task<Dictionary<string, object>> EvaluateEnvironmentAsync(
         DistributedApplicationExecutionContext executionContext,
-        IResource resource,
-        ILogger? logger = null)
+        IResource resource)
     {
-        var context = new EnvironmentCallbackContext(executionContext, resource)
-        {
-            Logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
-        };
+        var context = new EnvironmentCallbackContext(executionContext, resource);
         foreach (var callback in resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
         {
             await callback.Callback(context);
