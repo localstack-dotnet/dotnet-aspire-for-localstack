@@ -44,9 +44,9 @@ Record the impact, evidence, disposition, and what would close the finding. Use 
 PR for a decision about that diff; put ongoing package work in the roadmap or its
 tracked issue. Put upstream defects and their closing triggers in
 [Upstream Watch](../upstream-watch.md), and durable process evidence with its
-[documentation owner](documentation.md). Record a declined finding with its reason;
-a chat message or scratch file is not the durable record. Follow root approval for
-outward-facing actions.
+[documentation owner](documentation.md). When you decline a finding that a later reader
+would raise again, give the reason in one line of the pull request. Any other declined
+finding needs no record. Follow root approval for outward-facing actions.
 
 ## Refresh dependencies deliberately
 
