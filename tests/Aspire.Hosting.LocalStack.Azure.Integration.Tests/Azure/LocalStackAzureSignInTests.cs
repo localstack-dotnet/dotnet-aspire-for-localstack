@@ -32,6 +32,23 @@ public class LocalStackAzureSignInTests
         }
     }
 
+    [Test]
+    public async Task The_Commands_Work_With_What_Is_Inside()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        await using var builder = await FlociAzureGoAppTests.CreateAppHostAsync(timeout.Token);
+        var emulator = builder.AddLocalStackForAzure("azure").WithBindMount("/var/run/docker.sock", "/var/run/docker.sock");
+        var storage = builder.AddAzureStorage("storage").Resource;
+        try
+        {
+            await FlociAzureCommandsTests.UseTheCommandsAsync(builder, emulator.Resource, storage, takesAnyName: false, timeout.Token);
+        }
+        finally
+        {
+            await RemoveStorageContainersAsync(storage);
+        }
+    }
+
     /// <summary>Runs the sample in <c>playground/sqs-to-blob</c> beside each AWS emulator. Its page lists the blobs of the app on the machine and of the one in the container.</summary>
     [Test]
     [Arguments("localstack")]

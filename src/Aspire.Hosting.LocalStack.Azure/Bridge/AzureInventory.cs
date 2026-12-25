@@ -13,7 +13,9 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 /// </summary>
 internal static class AzureInventory
 {
-    private static readonly EmulatorService Resources = new("resources", "Azure resources", "resource", "Cube", IsRegional: false);
+    internal const string StorageAccount = "Microsoft.Storage/storageAccounts";
+
+    internal static readonly EmulatorService Resources = new("resources", "Azure resources", "resource", "Cube", IsRegional: false);
 
     private static readonly ImmutableArray<Listing> Listings =
     [
@@ -29,13 +31,10 @@ internal static class AzureInventory
     /// <param name="cancellationToken">Ends the listing.</param>
     internal static async Task<ImmutableArray<ServiceInventory>> ReadAsync(HttpClient client, IAzureEmulatorBackend emulator, CancellationToken cancellationToken)
     {
-        var credential = new AzureSyntheticCredentialProvider(emulator.ArmAudience);
-        var armToken = (await credential.GetTokenAsync(new TokenRequestContext([$"{emulator.ArmAudience}/.default"]), cancellationToken).ConfigureAwait(false)).Token;
-        using var listed = JsonDocument.Parse(await GetAsync(client, Arm($"/subscriptions/{emulator.DefaultSubscriptionId}/resources?api-version=2021-04-01"), armToken, cancellationToken).ConfigureAwait(false));
-        ImmutableArray<InventoryItem> resources = [.. listed.RootElement.GetProperty("value").EnumerateArray().Select(static resource => new InventoryItem(Text(resource, "type"), Text(resource, "name"), Text(resource, "id")))];
+        var resources = await ReadResourcesAsync(client, emulator, cancellationToken).ConfigureAwait(false);
         // Both are awaited in the loop below, so that a failure stands in each row that needs them.
-        var accounts = resources.Where(static resource => string.Equals(resource.Kind, "Microsoft.Storage/storageAccounts", StringComparison.OrdinalIgnoreCase))
-            .Select(account => (account.Name, Endpoints: ReadEndpointsAsync(account))).ToArray();
+        var accounts = resources.Where(static resource => string.Equals(resource.Kind, StorageAccount, StringComparison.OrdinalIgnoreCase))
+            .Select(account => (account.Name, Endpoints: ReadEndpointsAsync(client, emulator, account, cancellationToken))).ToArray();
         var storageToken = accounts.Length == 0 ? null : AdoptedStorageChildHealthCheck.AcquireTokenAsync(emulator, client, cancellationToken);
 
         List<ServiceInventory> inventory = [new(Resources, resources)];
@@ -47,8 +46,7 @@ internal static class AzureInventory
             {
                 try
                 {
-                    var advertised = Text(await endpoints.ConfigureAwait(false), listing.Endpoint);
-                    var address = emulator.TranslateAdvertisedStorageEndpoint(advertised, account).AbsoluteUri.TrimEnd('/');
+                    var address = Address(emulator, await endpoints.ConfigureAwait(false), listing.Endpoint, account);
                     var answer = await GetAsync(client, new Uri($"{address}/{listing.Query}"), await storageToken!.ConfigureAwait(false), cancellationToken, listing.Accept).ConfigureAwait(false);
                     items.AddRange(listing.Read(answer).Select(name => new InventoryItem(listing.Service.Kind, $"{account}/{name}", $"{address}/{name}")));
                 }
@@ -62,14 +60,37 @@ internal static class AzureInventory
         }
 
         return [.. inventory];
+    }
 
-        Uri Arm(string path) => new(emulator.GetLocalArmEndpoint(), path);
+    /// <summary>Gives the address of a service of a storage account, without a slash at its end, and a token for it.</summary>
+    internal static async Task<(string Address, string Token)> FindServiceAsync(HttpClient client, IAzureEmulatorBackend emulator, string account, string service, CancellationToken cancellationToken)
+    {
+        var resources = await ReadResourcesAsync(client, emulator, cancellationToken).ConfigureAwait(false);
+        var found = resources.Single(resource => resource.Name == account && string.Equals(resource.Kind, StorageAccount, StringComparison.OrdinalIgnoreCase));
+        var endpoints = await ReadEndpointsAsync(client, emulator, found, cancellationToken).ConfigureAwait(false);
+        return (Address(emulator, endpoints, service, account), await AdoptedStorageChildHealthCheck.AcquireTokenAsync(emulator, client, cancellationToken).ConfigureAwait(false));
+    }
 
-        async Task<JsonElement> ReadEndpointsAsync(InventoryItem account)
-        {
-            var answer = await GetAsync(client, Arm($"{account.Address}?api-version=2023-05-01"), armToken, cancellationToken).ConfigureAwait(false);
-            return JsonElement.Parse(answer).GetProperty("properties").GetProperty("primaryEndpoints");
-        }
+    private static async Task<ImmutableArray<InventoryItem>> ReadResourcesAsync(HttpClient client, IAzureEmulatorBackend emulator, CancellationToken cancellationToken)
+    {
+        var answer = await AskArmAsync(client, emulator, $"/subscriptions/{emulator.DefaultSubscriptionId}/resources?api-version=2021-04-01", cancellationToken).ConfigureAwait(false);
+        return [.. answer.GetProperty("value").EnumerateArray().Select(static resource => new InventoryItem(Text(resource, "type"), Text(resource, "name"), Text(resource, "id")))];
+    }
+
+    private static async Task<JsonElement> ReadEndpointsAsync(HttpClient client, IAzureEmulatorBackend emulator, InventoryItem account, CancellationToken cancellationToken)
+    {
+        var answer = await AskArmAsync(client, emulator, $"{account.Address}?api-version=2023-05-01", cancellationToken).ConfigureAwait(false);
+        return answer.GetProperty("properties").GetProperty("primaryEndpoints");
+    }
+
+    private static string Address(IAzureEmulatorBackend emulator, JsonElement endpoints, string service, string account) =>
+        emulator.TranslateAdvertisedStorageEndpoint(Text(endpoints, service), account).AbsoluteUri.TrimEnd('/');
+
+    private static async Task<JsonElement> AskArmAsync(HttpClient client, IAzureEmulatorBackend emulator, string path, CancellationToken cancellationToken)
+    {
+        var credential = new AzureSyntheticCredentialProvider(emulator.ArmAudience);
+        var token = await credential.GetTokenAsync(new TokenRequestContext([$"{emulator.ArmAudience}/.default"]), cancellationToken).ConfigureAwait(false);
+        return JsonElement.Parse(await GetAsync(client, new Uri(emulator.GetLocalArmEndpoint(), path), token.Token, cancellationToken).ConfigureAwait(false));
     }
 
     private static async Task<string> GetAsync(HttpClient client, Uri address, string token, CancellationToken cancellationToken, string? accept = null)

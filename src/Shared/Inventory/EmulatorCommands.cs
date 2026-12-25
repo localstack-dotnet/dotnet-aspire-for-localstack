@@ -11,7 +11,7 @@ namespace Aspire.Hosting.LocalStack.Shared;
 /// </summary>
 internal static class EmulatorCommands
 {
-    private const int MaxMessages = 20;
+    internal const int MaxMessages = 20;
     private const int MaxShownMessageLength = 2_000;
     private const int MaxShownResultLength = 10_000;
 
@@ -19,10 +19,10 @@ internal static class EmulatorCommands
     private const int MaxInputLength = 1_048_576;
 
     internal static void AddQueueCommands(IResourceBuilder<EmulatorServiceRow> row, Func<EmulatorCall, Task<ExecuteCommandResult>> look,
-        Func<EmulatorCall, Task<ExecuteCommandResult>> send, Func<EmulatorCall, Task<ExecuteCommandResult>> empty)
+        Func<EmulatorCall, Task<ExecuteCommandResult>> send, Func<EmulatorCall, Task<ExecuteCommandResult>> empty, params InteractionInput[] sendInputs)
     {
         Add(row, "look-at-messages", "Look at messages", $"Shows up to {MaxMessages} messages of a queue. Looking does not take them.", "MailRead", [], look);
-        Add(row, "send-message", "Send a message", "Sends a text to a queue.", "MailAdd", [Text("message", "Message", required: true)], send);
+        Add(row, "send-message", "Send a message", "Sends a text to a queue.", "MailAdd", [Text("message", "Message", required: true), .. sendInputs], send);
         Add(row, "empty-queue", "Empty a queue", "Deletes all messages of a queue, after a question.", "Delete", [], call => EmptyQueueAsync(call, empty), visibility: ResourceCommandVisibility.UI);
     }
 
@@ -36,13 +36,14 @@ internal static class EmulatorCommands
             call => UploadAsync(call, upload), ValidateUpload);
 
     /// <summary>A command on the row of the emulator, because a service that holds nothing has no row.</summary>
-    internal static void AddCreate<T>(IResourceBuilder<T> emulator, string name, string displayName, string description, string icon, int maxLength, Func<EmulatorCall, Task<ExecuteCommandResult>> run)
+    internal static void AddCreate<T>(IResourceBuilder<T> emulator, string name, string displayName, string description, string icon, int maxLength, Func<EmulatorCall, Task<ExecuteCommandResult>> run, params InteractionInput[] inputs)
         where T : ContainerResource, ICloudEmulator =>
         emulator.WithCommand(name, displayName, context => RunAsync(emulator.Resource, context, "name", run), new CommandOptions
         {
             Description = description,
             IconName = icon,
-            Arguments = [Text("name", "Name", required: true, maxLength: maxLength)],
+            Arguments = [.. inputs, Text("name", "Name", required: true, maxLength: maxLength)],
+            ValidateArguments = CheckChoicesAsync,
             UpdateState = EmulatorInventory.OnlyWhenHealthy,
         });
 
@@ -62,31 +63,48 @@ internal static class EmulatorCommands
             IsHighlighted = true,
             Arguments =
             [
-                // Aspire's own check of a choice does not say which values there are.
-                new InteractionInput
-                {
-                    Name = service.Kind, Label = $"{char.ToUpperInvariant(service.Kind[0])}{service.Kind[1..]}", InputType = InputType.Choice, Required = true, AllowCustomChoice = true,
-                    DynamicLoading = new InputLoadOptions { LoadCallback = context => LoadNamesAsync(service, emulator, context) },
-                },
+                Choice(emulator, service.Kind, service.Key, service.Kind),
                 .. inputs,
             ],
             ValidateArguments = context =>
             {
-                var input = context.Inputs[service.Kind];
-                if (input.Options is not { } options)
-                {
-                    context.AddValidationError(input, "The names could not be loaded. Close the dialog and try again.");
-                }
-                else if (!options.Any(option => option.Key == input.Value))
-                {
-                    context.AddValidationError(input, $"There is no {service.Kind} '{input.Value}'. There are: {Cut(string.Join(", ", options.Select(static option => option.Key)))}");
-                }
-
                 validate?.Invoke(context);
-                return Task.CompletedTask;
+                return CheckChoicesAsync(context);
             },
             UpdateState = EmulatorInventory.OnlyWhenHealthy,
         });
+    }
+
+    /// <param name="emulator">The emulator that holds the choices.</param>
+    /// <param name="name">The name of the input.</param>
+    /// <param name="service">The key of the service that holds the choices.</param>
+    /// <param name="kind">The kind of the choices.</param>
+    internal static InteractionInput Choice(ICloudEmulator emulator, string name, string service, string kind) => new()
+    {
+        // Aspire's own check of a choice does not say which values there are.
+        AllowCustomChoice = true,
+        Name = name,
+        Label = $"{char.ToUpperInvariant(name[0])}{name[1..]}",
+        InputType = InputType.Choice,
+        Required = true,
+        DynamicLoading = new InputLoadOptions { LoadCallback = context => LoadNamesAsync(emulator, service, kind, context) },
+    };
+
+    private static Task CheckChoicesAsync(InputsDialogValidationContext context)
+    {
+        foreach (var input in context.Inputs.Where(static input => input.InputType is InputType.Choice))
+        {
+            if (input.Options is not { } options)
+            {
+                context.AddValidationError(input, "The names could not be loaded. Close the dialog and try again.");
+            }
+            else if (!options.Any(option => option.Key == input.Value))
+            {
+                context.AddValidationError(input, $"There is no {input.Name} '{input.Value}'. There are: {Cut(string.Join(", ", options.Select(static option => option.Key)))}");
+            }
+        }
+
+        return Task.CompletedTask;
     }
 
     /// <param name="emulator">The emulator that gets the requests.</param>
@@ -108,23 +126,28 @@ internal static class EmulatorCommands
         }
     }
 
-    private static async Task LoadNamesAsync(EmulatorService service, ICloudEmulator emulator, LoadInputContext context)
+    private static async Task LoadNamesAsync(ICloudEmulator emulator, string service, string kind, LoadInputContext context)
     {
         var inventory = await EmulatorInventory.ReadAsync(emulator, context.Services.GetRequiredService<IHttpClientFactory>(), context.CancellationToken).ConfigureAwait(false);
-        var found = inventory.FirstOrDefault(entry => entry.Service.Key == service.Key);
+        var found = inventory.FirstOrDefault(entry => entry.Service.Key == service);
         if (found?.Failure is { } failure)
         {
-            throw new InvalidOperationException($"{service.Title} could not be listed: {failure}");
+            throw new InvalidOperationException($"{found.Service.Title} could not be listed: {failure}");
         }
 
-        context.Input.Options = [.. (found?.Items ?? []).Where(item => item.Kind == service.Kind).Select(static item => KeyValuePair.Create(item.Name, item.Name))];
+        context.Input.Options = [.. (found?.Items ?? []).Where(item => string.Equals(item.Kind, kind, StringComparison.OrdinalIgnoreCase)).Select(static item => KeyValuePair.Create(item.Name, item.Name))];
     }
 
-    internal static ExecuteCommandResult ShowMessages(string queue, ImmutableArray<QueueMessage> messages)
+    internal static ExecuteCommandResult ShowMessages(string queue, int count, ImmutableArray<QueueMessage> messages)
     {
-        var text = new StringBuilder().Append(queue).Append(" holds ").Append(messages.Length).Append(messages.Length == 1 ? " message." : " messages.")
-            .AppendLine(messages.Length > MaxMessages ? $" These are the first {MaxMessages}." : string.Empty);
-        foreach (var message in messages.Take(MaxMessages))
+        var text = new StringBuilder().Append(queue).Append(" holds ").Append(count).Append(count == 1 ? " message." : " messages.");
+        if (messages.Length < count)
+        {
+            text.Append(messages.Length == MaxMessages ? $" These are the first {MaxMessages}." : " Those that an app is working on are not shown.");
+        }
+
+        text.AppendLine();
+        foreach (var message in messages)
         {
             text.AppendLine().Append("--- ").AppendLine(message.Id).AppendLine(Cut(message.Body, MaxShownMessageLength));
         }
@@ -199,6 +222,8 @@ internal static class EmulatorCommands
             return response.IsSuccessStatusCode ? read(response, answer) : CommandResults.Failure($"The emulator refused it with status {(int)response.StatusCode}.", Cut(answer));
         }
     }
+
+    internal static ExecuteCommandResult ShowSent(string? id) => Show($"Sent. The id of the message is {id}.");
 
     internal static ExecuteCommandResult Show(string text) => CommandResults.Success(string.Empty, text, CommandResultFormat.Text, displayImmediately: true);
 

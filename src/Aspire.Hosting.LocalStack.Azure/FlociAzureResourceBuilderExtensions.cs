@@ -65,7 +65,7 @@ public static class FlociAzureResourceBuilderExtensions
         FlociAzureDeveloperCertificate.Configure(resourceBuilder);
         resourceBuilder.WithHttpHealthCheck("/_floci/health", endpointName: FlociAzureResource.PrimaryEndpointName);
         EmulatorDetails.Show(resourceBuilder, "Floci for Azure", resource.PrimaryEndpoint, AzureBridge.HttpClientName, "/_floci/info");
-        EmulatorInventory.AddCommand(resourceBuilder, "Shows the Azure resources inside the emulator, by service.");
+        AzureCommands.AddTo(resourceBuilder);
         return resourceBuilder;
     }
 

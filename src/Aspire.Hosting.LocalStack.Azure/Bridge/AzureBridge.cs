@@ -101,7 +101,7 @@ internal static class AzureBridge
         emulator.ValidateBeforeStart(builder, startEvent);
         if (emulator.ShowResources)
         {
-            EmulatorInventoryRows.AddTo(builder, startEvent.Model, emulator);
+            EmulatorInventoryRows.AddTo(builder, startEvent.Model, emulator, AzureCommands.AddTo);
         }
 
         AdoptEligibleResources(startEvent.Model);
