@@ -541,9 +541,8 @@ The app calls Floci over HTTPS, for the login and for the data, and refuses a ce
 `FlociAzureDeveloperCertificate` lets Floci serve that one. Otherwise Floci makes a new certificate authority each time its container starts. In both cases
 **the package gives the certificate to each app that it wires,** and never changes the certificate stores of the machine or the user:
 
-- **A program on the machine** gets it through Aspire's `CertificateAuthorityCollection`.
-- **A container** gets a file through a read-only mount, and `SSL_CERT_FILE` with its path. Every user can read the file, because many images do not run as root. .NET reads this
-  variable; Node and Java do not.
+- **A program on the machine and a container** get it through Aspire's `CertificateAuthorityCollection`. Aspire writes the file and sets `SSL_CERT_DIR`. .NET, Go and OpenSSL read this
+  variable; Node and Java do not. Aspire puts the file into a container when it creates it, so a container that exists before Floci has a certificate has none until its next start.
 - **A .NET program on Windows or macOS** is the exception. It trusts only the stores of the system, so the developer certificate works there without any help. Without
   it, the program gets a warning [in its own log](#a-warning-stands-in-the-log-of-a-resource).
 
@@ -553,8 +552,8 @@ not the bare name of the resource.
 The [guide](../CONFIGURATION.md#certificates-on-floci-azure) says what this means for certificates of your own.
 
 **When:** before an app starts, the package waits until Floci is healthy and then reads the certificate. It waits itself, because Aspire's own `WaitFor` is not active yet at this
-point. All apps share one download and one file per start of Floci. An app that is canceled does not cancel the download for the others, and a failed download is
-tried again for the next app. The file is written under another name and then renamed, so nobody reads half of it.
+point. All apps share one download per start of Floci. An app that is canceled does not cancel the download for the others, and a failed download is
+tried again for the next app.
 
 **When Floci starts again,** the old certificate is forgotten first. The replaced objects are not disposed, because Aspire can still be reading them for an app that is
 starting.

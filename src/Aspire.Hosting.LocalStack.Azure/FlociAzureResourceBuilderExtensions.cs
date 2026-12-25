@@ -7,8 +7,6 @@ using Aspire.Hosting.LocalStack.Azure.Floci;
 using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Hosting;
 
 #pragma warning disable IDE0130
 namespace Aspire.Hosting;
@@ -46,8 +44,6 @@ public static class FlociAzureResourceBuilderExtensions
         {
             return builder.CreateResourceBuilder(resource);
         }
-
-        builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, FlociAzureCaBundleLifetime>());
 
         var resourceBuilder = builder.AddResource(resource)
             .WithImage(FlociAzureContainerImageTags.Image)

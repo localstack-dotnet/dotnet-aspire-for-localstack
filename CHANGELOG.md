@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - TypeScript and Go AppHosts can [deploy a CloudFormation template](docs/CONFIGURATION.md#a-cloudformation-template-in-typescript-or-go) to the emulator or to AWS, set its parameters and give its outputs to an app.
 - TypeScript and Go AppHosts can declare [both Azure emulators](docs/CONFIGURATION.md#apphosts-in-typescript-and-go), with the switch, the reference and the LocalStack token.
 - Floci Azure serves Aspire's [developer certificate](docs/CONFIGURATION.md#certificates-on-floci-azure) when the machine trusts it, so .NET apps on Windows and macOS can use Floci without a container.
+- A container gets [Floci's certificate](docs/CONFIGURATION.md#certificates-on-floci-azure) from Aspire, as a program does: through `SSL_CERT_DIR`. The package no longer sets `SSL_CERT_FILE`, so a value of your own stays.
 - An unchanged app [signs in to LocalStack Azure](docs/CONFIGURATION.md#what-works-on-localstack-azure-today) and uses its Storage, on your machine and in a container. `WaitFor` on a Storage child works there too.
 - Apps can use [Key Vault on LocalStack Azure and AI Search on Floci Azure](docs/CONFIGURATION.md#azure-emulators-preview). Before, the package refused every address other than one of Storage.
 - A LocalStack license without the Azure emulator is [named as the reason](docs/CONFIGURATION.md#azure-emulators-preview) when a deployment stops.

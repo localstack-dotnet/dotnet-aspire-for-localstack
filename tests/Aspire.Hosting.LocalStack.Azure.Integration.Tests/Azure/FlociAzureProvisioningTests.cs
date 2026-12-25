@@ -54,6 +54,7 @@ public class FlociAzureProvisioningTests
 
         builder.AddContainer("container-workload", AzureDockerProcess.ContainerDotnetRuntimeImage)
             .WithBindMount(workloadDir, "/app", isReadOnly: true)
+            .WithContainerRuntimeArgs("--user", "65532:65532") // Many images do not run as root, and the app must be able to read the certificate.
             .WithArgs(
                 "dotnet", "/app/Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll",
                 "--container", "both-box", "--write-blob", "from-container.bin",

@@ -257,39 +257,32 @@ public class AzureOutputMappingTests
         var container = builder.AddContainer("worker", "unused-image").WithReference(blobs);
 
         await using var app = builder.Build();
-        try
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
+
+        var endpointAnnotation = floci.Resource.Annotations.OfType<EndpointAnnotation>()
+            .Single(static e => string.Equals(e.Name, FlociAzureResource.PrimaryEndpointName, StringComparison.Ordinal));
+        endpointAnnotation.AllocatedEndpoint = new AllocatedEndpoint(endpointAnnotation, "127.0.0.1", 43210);
+
+        storage.Resource.Outputs["blobEndpoint"] = "https://127.0.0.1:43210/flociacct01";
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        tcs.TrySetResult();
+        storage.Resource.ProvisioningTaskCompletionSource = tcs;
+
+        var context = new EnvironmentCallbackContext(builder.ExecutionContext, container.Resource);
+        foreach (var callback in container.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
         {
-            await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
-
-            var endpointAnnotation = floci.Resource.Annotations.OfType<EndpointAnnotation>()
-                .Single(static e => string.Equals(e.Name, FlociAzureResource.PrimaryEndpointName, StringComparison.Ordinal));
-            endpointAnnotation.AllocatedEndpoint = new AllocatedEndpoint(endpointAnnotation, "127.0.0.1", 43210);
-
-            storage.Resource.Outputs["blobEndpoint"] = "https://127.0.0.1:43210/flociacct01";
-            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            tcs.TrySetResult();
-            storage.Resource.ProvisioningTaskCompletionSource = tcs;
-
-            var context = new EnvironmentCallbackContext(builder.ExecutionContext, container.Resource);
-            foreach (var callback in container.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
-            {
-                await callback.Callback(context);
-            }
-
-            var connStringProvider = context.EnvironmentVariables["ConnectionStrings__blobs"] as IValueProvider;
-            await Assert.That(connStringProvider).IsTypeOf<FlociContainerEndpointValueProvider>();
-
-            var resolved = await connStringProvider!.GetValueAsync();
-            await Assert.That(resolved).IsEqualTo($"https://floci-az.dev.internal:{FlociAzureContainerImageTags.DefaultContainerPort}/flociacct01");
-
-            // Underlying references must remain intact so DCP tracks storage provisioning dependency.
-            var references = ((IValueWithReferences)connStringProvider).References.ToArray();
-            await Assert.That(references).IsNotEmpty();
+            await callback.Callback(context);
         }
-        finally
-        {
-            floci.Resource.CleanupScopedCaBundleDirectory();
-        }
+
+        var connStringProvider = context.EnvironmentVariables["ConnectionStrings__blobs"] as IValueProvider;
+        await Assert.That(connStringProvider).IsTypeOf<FlociContainerEndpointValueProvider>();
+
+        var resolved = await connStringProvider!.GetValueAsync();
+        await Assert.That(resolved).IsEqualTo($"https://floci-az.dev.internal:{FlociAzureContainerImageTags.DefaultContainerPort}/flociacct01");
+
+        // Underlying references must remain intact so DCP tracks storage provisioning dependency.
+        var references = ((IValueWithReferences)connStringProvider).References.ToArray();
+        await Assert.That(references).IsNotEmpty();
     }
 
     private static Uri? NoOtherService(Uri advertised, string? name) => null;
