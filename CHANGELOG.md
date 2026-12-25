@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The examples have a folder for each cloud: `playground/aws` with `lambda`, `provisioning` and `startup-init`, and `playground/azure` with `functions`. [`playground/README.md`](playground/README.md) lists them.
 - The default current LocalStack image moves to `2026.12.2`, which serves AWS and Azure from one image. It needs about 4 seconds and 120 MiB more at the start than `2026.11.1`.
+- The CDK bootstrap template is the one of `aws-cdk` 2.1152.0 (`BootstrapVersion` `34`). A persistent emulator gets it with the next start.
 - AppHosts now require Aspire 17. The hosting package ships .NET 10 and .NET 11 assets, and the unit and integration suites run on both frameworks. Workloads can target their own frameworks. The 13.x integration no longer receives updates.
 - `LocalStack.Aspire.Hosting` now requires `Aspire.Hosting.AWS` 17.0.0, the release that AWS built for Aspire 17. An AppHost that pins an older `Amazon.CDK.Lib` or older AWS SDK packages [has to raise them](docs/UPGRADING.md#raise-pinned-aws-packages). With `AddAWSCDKEnvironment`, `aspire deploy` now also deploys a project added with `AddDotnetProject` that has no `PublishAs...` call, so [guard a seeder](docs/CONFIGURATION.md#guarding-seeders-when-emulation-is-off-or-publishing) that must stay local.
 - Repository builds use the .NET 11 SDK and C# 15. The packed-consumer compatibility check still uses the .NET 10 SDK and C# 12.
