@@ -4,7 +4,6 @@ using Aspire.Hosting.LocalStack.Azure.Bridge.Annotations;
 using Aspire.Hosting.LocalStack.Azure.Floci;
 using Aspire.Hosting.LocalStack.Azure.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
@@ -27,27 +26,21 @@ internal static partial class AzureWorkloadAutoWire
         Func<bool>? isMacOs = null,
         Func<bool>? systemTrustsFloci = null)
     {
-        var checkSystemTrust = systemTrustsFloci;
-        if (emulator is FlociAzureResource floci)
+        var floci = emulator is FlociAzureResource flociEmulator
+            ? new FlociWorkloadWiring(
+                builder,
+                flociEmulator,
+                dotnetAsksOnlyTheSystem: (isWindows ?? OperatingSystem.IsWindows)() || (isMacOs ?? OperatingSystem.IsMacOS)(),
+                systemTrustsFloci ?? (() => FlociAzureDeveloperCertificate.IsUsed(flociEmulator, builder.ExecutionContext.Services)))
+            : null;
+        floci?.FollowCertificate();
+
+        foreach (var workload in model.Resources.Where(resource => resource is IResourceWithEnvironment
+            && !ShouldSkipResource(resource)
+            && !resource.HasAnnotationOfType<AzureWorkloadAutoWiredAnnotation>()
+            && ReferencesAdoptedAzureResource(resource, emulator)))
         {
-            EnsureFlociCaReadySubscription(builder, floci);
-            checkSystemTrust ??= () => FlociAzureDeveloperCertificate.IsUsed(floci, builder.ExecutionContext.Services);
-        }
-
-        var checkWindows = isWindows ?? OperatingSystem.IsWindows;
-        var checkMacOs = isMacOs ?? OperatingSystem.IsMacOS;
-
-        foreach (var resource in model.Resources)
-        {
-            if (ShouldSkipResource(resource)
-                || resource is not IResourceWithEnvironment
-                || !ReferencesAdoptedAzureResource(resource, emulator)
-                || resource.HasAnnotationOfType<AzureWorkloadAutoWiredAnnotation>())
-            {
-                continue;
-            }
-
-            WireSingleWorkload(builder, resource, emulator, checkWindows(), checkMacOs(), checkSystemTrust);
+            WireWorkload(workload, emulator, floci);
         }
     }
 
@@ -60,94 +53,83 @@ internal static partial class AzureWorkloadAutoWire
         foreach (var program in model.Resources.Where(resource => InheritsAppHostEnvironment(resource) && !ShouldSkipResource(resource)
             && !resource.HasAnnotationOfType<AzureWorkloadAutoWiredAnnotation>()))
         {
-            program.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
+            OnEnvironment(program, context =>
             {
                 if (WorkloadIdentity.TakeLogin(context.EnvironmentVariables))
                 {
                     LogLoginTaken(context.Logger, program.Name, emulator.Name);
                 }
-
-                return Task.CompletedTask;
-            }));
+            });
         }
     }
 
-    private static void EnsureFlociCaReadySubscription(IDistributedApplicationBuilder builder, FlociAzureResource floci)
+    /// <summary>The inspection comes after the settings of the emulator, so it sees what the workload will get.</summary>
+    private static void WireWorkload(IResource workload, IAzureEmulatorBackend emulator, FlociWorkloadWiring? floci)
     {
-        if (floci.CaReadySubscribed)
+        if (floci is not null)
         {
-            return;
+            floci.Attach(workload);
+        }
+        else
+        {
+            MaskAmbientIdentity(workload);
         }
 
-        floci.CaReadySubscribed = true;
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(floci, (_, _) =>
+        Inspect(workload);
+
+        // Only after the inspection: the sentinel must still reject EnvironmentCredential when the user selects it.
+        // Floci has selected its managed identity already.
+        if (floci is null)
         {
-            // Floci creates a new CA each time its container starts.
-            floci.ForgetCaCertificate();
-            return Task.CompletedTask;
-        });
-        builder.Eventing.Subscribe<ResourceReadyEvent>(floci, async (_, ct) =>
+            SelectCredential(workload, emulator);
+        }
+
+        if (emulator is LocalStackAzureResource localStack && workload.IsContainer())
         {
-            if (floci.PrimaryEndpoint.IsAllocated)
-            {
-                await floci.EnsureCaCertificateAsync(ct).ConfigureAwait(false);
-            }
-        });
+            workload.Annotations.Add(new ContainerRuntimeArgsCallbackAnnotation(
+                context => LocalStackAzureIdentityForwarder.AddHostEntriesAsync(context, workload, localStack)));
+        }
+
+        workload.Annotations.Add(new AzureWorkloadAutoWiredAnnotation());
     }
 
-    private static void WireSingleWorkload(
-        IDistributedApplicationBuilder builder,
-        IResource resource,
-        IAzureEmulatorBackend emulator,
-        bool isWindows,
-        bool isMacOs,
-        Func<bool>? systemTrustsFloci)
+    /// <summary>
+    /// A host process inherits ambient Azure identity keys, and the image of a container can carry them. A value that the model itself sets
+    /// stays, so that the inspection sees it.
+    /// </summary>
+    private static void MaskAmbientIdentity(IResource workload)
     {
-        var isContainer = resource.IsContainer();
-        var inheritsAppHostEnvironment = InheritsAppHostEnvironment(resource);
-        if (emulator is FlociAzureResource flociEmulator)
+        var isContainer = workload.IsContainer();
+
+        if (isContainer || InheritsAppHostEnvironment(workload))
         {
-            WireFlociWorkload(builder, resource, flociEmulator, isContainer, isWindows, isMacOs, systemTrustsFloci!);
+            OnEnvironment(workload, context => WorkloadIdentity.MaskInheritedAmbientAzureKeys(context.EnvironmentVariables, isContainer));
         }
-        else if (inheritsAppHostEnvironment || isContainer)
-        {
-            // A host process inherits ambient Azure identity keys, and the image of a container can carry them.
-            // Explicit non-empty model values stay visible to the sentinel below.
-            resource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
-                WorkloadIdentity.MaskInheritedAmbientAzureKeys(context.EnvironmentVariables, isContainer)));
-        }
-
-        if (isContainer && emulator is LocalStackAzureResource localStackEmulator)
-        {
-            resource.Annotations.Add(new ContainerRuntimeArgsCallbackAnnotation(
-                context => LocalStackAzureIdentityForwarder.AddHostEntriesAsync(context, resource, localStackEmulator)));
-        }
-
-        // Attach the sentinel AFTER workload identity/mask callbacks on Azure-path workloads.
-        resource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
-        {
-            AzureIdentitySentinel.InspectEnvironment(
-                resource.Name,
-                context.EnvironmentVariables,
-                isContainer,
-                inheritsAppHostEnvironment);
-
-            // Only after the inspection: the sentinel must still reject EnvironmentCredential when the user selects it.
-            // Floci Azure workloads already have their local managed identity selected.
-            if (emulator is LocalStackAzureResource localStack && (inheritsAppHostEnvironment || isContainer))
-            {
-                WorkloadIdentity.SelectLocalStackManagedIdentity(context.EnvironmentVariables, localStack, isContainer);
-            }
-            else if (emulator is not FlociAzureResource)
-            {
-                WorkloadIdentity.SelectUnconfiguredCredential(context.EnvironmentVariables);
-            }
-
-            return Task.CompletedTask;
-        }));
-
-        resource.Annotations.Add(new AzureWorkloadAutoWiredAnnotation());
     }
+
+    private static void Inspect(IResource workload)
+    {
+        var isContainer = workload.IsContainer();
+        OnEnvironment(workload, context =>
+            AzureIdentitySentinel.InspectEnvironment(workload.Name, context.EnvironmentVariables, isContainer, InheritsAppHostEnvironment(workload)));
+    }
+
+    private static void SelectCredential(IResource workload, IAzureEmulatorBackend emulator)
+    {
+        var isContainer = workload.IsContainer();
+
+        if (emulator is LocalStackAzureResource localStack && (isContainer || InheritsAppHostEnvironment(workload)))
+        {
+            OnEnvironment(workload, context => WorkloadIdentity.SelectLocalStackManagedIdentity(context.EnvironmentVariables, localStack, isContainer));
+        }
+        else
+        {
+            OnEnvironment(workload, static context => WorkloadIdentity.SelectUnconfiguredCredential(context.EnvironmentVariables));
+        }
+    }
+
+    internal static void OnEnvironment(IResource workload, Action<EnvironmentCallbackContext> change) =>
+        workload.Annotations.Add(new EnvironmentCallbackAnnotation(change));
 
     internal static bool ReferencesAdoptedAzureResource(IResource workload, IAzureEmulatorBackend emulator)
     {
@@ -175,163 +157,8 @@ internal static partial class AzureWorkloadAutoWire
     private static bool InheritsAppHostEnvironment(IResource resource) =>
         resource is ExecutableResource or ProjectResource;
 
-    private static bool IsDotnetHostResource(IResource resource) =>
-        resource is ProjectResource
-        || (resource is ExecutableResource executable
-            && string.Equals(Path.GetFileNameWithoutExtension(executable.Command), "dotnet", StringComparison.OrdinalIgnoreCase));
-
     private static bool IsOrHasAdoptedAncestor(IResource target, IAzureEmulatorBackend emulator) =>
         AzureModelClassifier.SelfAndParents(target).Any(resource => ReferenceEquals(resource, emulator) || AzureModelClassifier.IsAdopted(resource));
-
-    private static void WireFlociWorkload(
-        IDistributedApplicationBuilder builder,
-        IResource workload,
-        FlociAzureResource floci,
-        bool isContainer,
-        bool isWindows,
-        bool isMacOs,
-        Func<bool> systemTrustsFloci)
-    {
-        if (workload is IResourceWithWaitSupport
-            && !workload.Annotations.OfType<WaitAnnotation>().Any(wait => ReferenceEquals(wait.Resource, floci)))
-        {
-            workload.Annotations.Add(new WaitAnnotation(floci, WaitType.WaitUntilHealthy));
-        }
-
-        string? wayOut = null;
-        if ((isWindows || isMacOs) && IsDotnetHostResource(workload))
-        {
-            // .NET asks only the system here.
-            wayOut = systemTrustsFloci()
-                ? null
-                : "On Windows and macOS, .NET trusts only what the system trusts. Run 'aspire certs trust' and restart the AppHost. Floci then serves that certificate, unless the AppHost or a setting of Aspire turns this off";
-        }
-        else if (workload.TryGetLastAnnotation<CertificateAuthorityCollectionAnnotation>(out var trust) && trust.Scope == CertificateTrustScope.None)
-        {
-            wayOut = "The AppHost sets CertificateTrustScope.None on it. Remove that setting, or let the program trust the certificate itself";
-        }
-        else if (!TryAttachCertificateAuthorityCollection(builder, workload, floci.CertificateAuthorityCollection))
-        {
-            wayOut = $"Aspire cannot give a certificate to a resource of the type '{workload.GetType().Name}'";
-        }
-
-        // BeforeStart subscriptions run before ApplicationOrchestrator subscribes WaitFor, so this handler
-        // explicitly waits for Floci to become healthy with StopOnResourceUnavailable before fetching the CA.
-        builder.Eventing.Subscribe<BeforeResourceStartedEvent>(workload, async (started, ct) =>
-        {
-            if (wayOut is not null)
-            {
-                // `aspire run` does not show the log of the AppHost, and the program fails with an error about its login.
-                LogUntrustedCertificate(started.Services.GetRequiredService<ResourceLoggerService>().GetLogger(workload), workload.Name, floci.Name, wayOut);
-                LogUntrustedCertificate(started.Services.GetRequiredService<ILogger<DistributedApplication>>(), workload.Name, floci.Name, wayOut);
-            }
-
-            var notifications = started.Services.GetRequiredService<ResourceNotificationService>();
-            await notifications.WaitForResourceHealthyAsync(
-                floci.Name,
-                WaitBehavior.StopOnResourceUnavailable,
-                ct).ConfigureAwait(false);
-            await floci.EnsureCaCertificateAsync(ct).ConfigureAwait(false);
-        });
-
-        workload.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
-        {
-            if (isContainer && !context.ExecutionContext.IsPublishMode)
-            {
-                WrapContainerAzureEndpointsForFloci(context.EnvironmentVariables, floci);
-            }
-
-            WorkloadIdentity.ApplyFlociManagedIdentity(context, floci, isContainer);
-            return Task.CompletedTask;
-        }));
-    }
-
-    private static void WrapContainerAzureEndpointsForFloci(
-        Dictionary<string, object> environmentVariables,
-        FlociAzureResource floci)
-    {
-        var keysToWrap = new List<string>();
-        foreach (var (key, value) in environmentVariables)
-        {
-            if (value is IValueProvider and not FlociContainerEndpointValueProvider
-                && ReferencesAdoptedAzureBicep(value))
-            {
-                keysToWrap.Add(key);
-            }
-        }
-
-        foreach (var key in keysToWrap)
-        {
-            environmentVariables[key] = new FlociContainerEndpointValueProvider((IValueProvider)environmentVariables[key], floci);
-        }
-    }
-
-    private static bool ReferencesAdoptedAzureBicep(object root)
-    {
-        var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        var queue = new Queue<object>();
-        queue.Enqueue(root);
-
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            if (!visited.Add(current))
-            {
-                continue;
-            }
-
-            if (current is AzureBicepResource bicep && AzureModelClassifier.IsAdopted(bicep))
-            {
-                return true;
-            }
-
-            if (current is IResourceWithParent { Parent: { } parent })
-            {
-                queue.Enqueue(parent);
-            }
-
-            if (current is IValueWithReferences withReferences)
-            {
-                foreach (var reference in withReferences.References.Where(static r => r is not null))
-                {
-                    queue.Enqueue(reference);
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static bool TryAttachCertificateAuthorityCollection(
-        IDistributedApplicationBuilder builder,
-        IResource workload,
-        CertificateAuthorityCollection collection)
-    {
-        switch (workload)
-        {
-            case ProjectResource project:
-                AttachCertificateAuthorityCollection(builder, project, collection);
-                return true;
-            case ContainerResource container:
-                AttachCertificateAuthorityCollection(builder, container, collection);
-                return true;
-            case ExecutableResource executable:
-                AttachCertificateAuthorityCollection(builder, executable, collection);
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    private static void AttachCertificateAuthorityCollection<TResource>(
-        IDistributedApplicationBuilder builder,
-        TResource workload,
-        CertificateAuthorityCollection collection)
-        where TResource : IResourceWithEnvironment, IResourceWithArgs
-    {
-        var collectionBuilder = builder.CreateResourceBuilder(collection);
-        builder.CreateResourceBuilder(workload).WithCertificateAuthorityCollection(collectionBuilder);
-    }
 
     private static bool ShouldSkipResource(IResource resource) =>
         resource is IAzureEmulatorBackend
@@ -342,8 +169,4 @@ internal static partial class AzureWorkloadAutoWire
     [LoggerMessage(Level = LogLevel.Information,
         Message = "'{ResourceName}' has no reference to an Azure resource, so its real Azure login is off while the emulator '{EmulatorName}' is on. If it needs real Azure, set AZURE_TOKEN_CREDENTIALS on it in the AppHost, for example to AzureCliCredential.")]
     private static partial void LogLoginTaken(ILogger logger, string resourceName, string emulatorName);
-
-    [LoggerMessage(Level = LogLevel.Warning,
-        Message = "'{ResourceName}' does not trust the certificate of '{EmulatorName}', so its requests to the emulator fail. {WayOut}.")]
-    private static partial void LogUntrustedCertificate(ILogger logger, string resourceName, string emulatorName, string wayOut);
 }
