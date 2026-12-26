@@ -96,6 +96,7 @@ internal static class AzureIdentitySentinel
         if (inheritsAppHostEnvironment && !hasShadowingTokenCredentials)
         {
             var inheritedSelector = Environment.GetEnvironmentVariable(WorkloadIdentity.TokenCredentialsKey);
+
             if (!string.IsNullOrWhiteSpace(inheritedSelector))
             {
                 ValidateTokenCredentialsSelector(resourceName, WorkloadIdentity.TokenCredentialsKey, inheritedSelector);
@@ -184,6 +185,7 @@ internal static class AzureIdentitySentinel
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(static part => part[(part.IndexOf('=', StringComparison.Ordinal) + 1)..].Trim(' ', '"', '\''))
             .Prepend(rawValue.Trim());
+
         if (candidates.Any(IsPublicAzureAddress) || IsStorageAccountWithoutEndpoint(rawValue))
         {
             throw new DistributedApplicationException(
