@@ -18,7 +18,7 @@ public sealed class FlociAzureProvisioningTests
     [Test]
     public async Task Current_Provisioning_Task_Releases_Both_Workloads()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(3));
         var ct = timeout.Token;
 
         var flociName = $"floci-task-{Guid.NewGuid():N}"[..16];
@@ -83,7 +83,7 @@ public sealed class FlociAzureProvisioningTests
     [NotInParallel("ProcessExitCode")]
     public async Task Rejected_Deployment_Never_Releases_A_Successful_Output_And_Recovers_Fresh_After_Restart()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(3));
         var ct = timeout.Token;
         var previousExitCode = Environment.ExitCode;
         var tempDir = Directory.CreateTempSubdirectory("floci-az-rejected-");

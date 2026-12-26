@@ -139,7 +139,7 @@ public sealed class WorkloadAutoWireTests
         foreach (var tool in new IResource[] { lambda.Resource, gateway.Resource })
         {
             var variables = await AutoWireTestHost.EvaluateAsync(builder, tool, KnownNetworkIdentifiers.LocalhostNetwork);
-            await Assert.That(variables).IsEquivalentTo(AutoWireTestHost.HostIdentity(string.Empty));
+            await Assert.That(variables).IsEquivalentTo(AutoWireTestHost.HostIdentity(string.Empty), CollectionOrdering.Any);
             await Assert.That(tool.Annotations.OfType<WaitAnnotation>()).IsEmpty();
         }
     }
@@ -154,7 +154,7 @@ public sealed class WorkloadAutoWireTests
 
         var variables = await AutoWireTestHost.EvaluateAsync(builder, redis.Resource, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
 
-        await Assert.That(variables.Keys).IsEquivalentTo(["REDIS_ARGS"]);
+        await Assert.That(variables.Keys).IsEquivalentTo(["REDIS_ARGS"], CollectionOrdering.Any);
         await Assert.That(redis.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
     }
 
@@ -174,7 +174,7 @@ public sealed class WorkloadAutoWireTests
         await Assert.That(variables).IsEquivalentTo(new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["ConnectionStrings__other"] = connectionString,
-        });
+        }, CollectionOrdering.Any);
     }
 
     [Test]
@@ -416,7 +416,7 @@ public sealed class WorkloadAutoWireTests
         await AwsBridgeTests.PublishBeforeStartAsync(app);
 
         // Publish mode allocates no endpoint: a value that needed one would wait forever, so bound the evaluation.
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var timeout = HangGuard.After(TimeSpan.FromSeconds(10));
         foreach (var workload in new IResource[] { project.Resource, executable.Resource, container.Resource })
         {
             var variables = await AutoWireTestHost.EvaluateAsync(builder, workload, KnownNetworkIdentifiers.LocalhostNetwork, timeout.Token);
@@ -479,7 +479,7 @@ public sealed class WorkloadAutoWireTests
 
         using var processHooks = new CdkProcessHooksScope();
         await using var app = await StartAsync(builder, localStack);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var timeout = HangGuard.After(TimeSpan.FromSeconds(10));
 
         foreach (var consumer in new[] { wholeStack.Resource, outputConsumer.Resource, constructConsumer.Resource })
         {
@@ -581,7 +581,7 @@ public sealed class WorkloadAutoWireTests
         SetOutputs(imported.Resource, ("QueueUrl", resolvedOutput));
 
         await using var app = await StartAsync(builder, localStack);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var timeout = HangGuard.After(TimeSpan.FromSeconds(10));
 
         foreach (var consumer in new[] { wholeStack.Resource, outputConsumer.Resource })
         {

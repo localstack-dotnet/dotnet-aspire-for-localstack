@@ -1,3 +1,5 @@
+using TUnit.Assertions.Enums;
+
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 public sealed class AwsCompositionGuardTests
@@ -26,7 +28,7 @@ public sealed class AwsCompositionGuardTests
 
         await Assert.That(() => AwsBridgeTests.PublishBeforeStartAsync(app)).ThrowsNothing();
         await Assert.That(app.GetResources<LocalStackResource>().Select(resource => resource.Name))
-            .IsEquivalentTo(["enabled"]);
+            .IsEquivalentTo(["enabled"], CollectionOrdering.Matching);
     }
 
     [Test]
@@ -54,7 +56,7 @@ public sealed class AwsCompositionGuardTests
 
         await Assert.That(() => AwsBridgeTests.PublishBeforeStartAsync(app)).ThrowsNothing();
         await Assert.That(app.GetResources<ContainerResource>().Select(resource => resource.Name))
-            .IsEquivalentTo(["ddb-local"]);
+            .IsEquivalentTo(["ddb-local"], CollectionOrdering.Matching);
     }
 
     [Test]
@@ -69,7 +71,7 @@ public sealed class AwsCompositionGuardTests
 
         await Assert.That(() => AwsBridgeTests.PublishBeforeStartAsync(app)).ThrowsNothing();
         await Assert.That(app.GetResources<ContainerResource>().Select(resource => resource.Name))
-            .IsEquivalentTo(["ddb-local"]);
+            .IsEquivalentTo(["ddb-local"], CollectionOrdering.Matching);
     }
 
     [Test]

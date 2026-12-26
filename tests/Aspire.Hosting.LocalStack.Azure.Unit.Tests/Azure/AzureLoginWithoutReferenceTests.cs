@@ -1,3 +1,5 @@
+using TUnit.Assertions.Enums;
+
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
 [NotInParallel]
@@ -21,7 +23,7 @@ public sealed class AzureLoginWithoutReferenceTests
         await Assert.That(variables[InheritedKey]).IsEqualTo(string.Empty);
         await Assert.That(variables["AZURE_CLIENT_ID"]).IsEqualTo("for-the-login-of-users");
         await Assert.That(variables.Keys.Where(static key => Environment.GetEnvironmentVariable(key) is null))
-            .IsEquivalentTo(["AZURE_TOKEN_CREDENTIALS", "AZURE_CLIENT_ID", InheritedKey]);
+            .IsEquivalentTo(["AZURE_TOKEN_CREDENTIALS", "AZURE_CLIENT_ID", InheritedKey], CollectionOrdering.Any);
         await Assert.That(log).HasSingleItem();
         await Assert.That(log[0]).Contains("'program'").And.Contains("AZURE_TOKEN_CREDENTIALS");
         var inContainer = await EvaluateAsync(builder: null, container.Resource);

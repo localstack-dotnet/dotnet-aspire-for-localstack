@@ -1,6 +1,7 @@
 using System.Globalization;
 using Amazon;
 using Aspire.Hosting.AWS.Lambda;
+using TUnit.Assertions.Enums;
 using static Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities.AutoWiredAppHost;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
@@ -41,7 +42,7 @@ public sealed class AwsConnectionSettingsTests
             ["LocalStack__Config__UseSsl"] = "False",
             ["LocalStack__Config__EdgePort"] = HostPort,
             ["AWS_ENDPOINT_URL"] = HostUrl,
-        });
+        }, CollectionOrdering.Any);
         await Assert.That(contained["LocalStack__Config__LocalStackHost"]).IsEqualTo(AutoWireTestHost.ContainerAlias);
         await Assert.That(contained["LocalStack__Config__EdgePort"]).IsEqualTo(ContainerPort);
         await Assert.That(contained["AWS_ENDPOINT_URL"]).IsEqualTo(ContainerUrl);
@@ -159,7 +160,7 @@ public sealed class AwsConnectionSettingsTests
         {
             ["LocalStack__UseLocalStack"] = "False",
             ["AWS_ENDPOINT_URL"] = HostUrl,
-        });
+        }, CollectionOrdering.Any);
         await Assert.That(contained["AWS_ENDPOINT_URL"]).IsEqualTo(ContainerUrl);
         await Assert.That(contained).DoesNotContainKey("AWS_SESSION_TOKEN");
     }
@@ -177,7 +178,7 @@ public sealed class AwsConnectionSettingsTests
         await Assert.That(variables).IsEquivalentTo(new Dictionary<string, string>(AutoWireTestHost.HostIdentity("synthetic-session"), StringComparer.Ordinal)
         {
             ["LocalStack__UseLocalStack"] = "False",
-        });
+        }, CollectionOrdering.Any);
     }
 
     [Test]
@@ -219,7 +220,7 @@ public sealed class AwsConnectionSettingsTests
                 "LocalStack__Config__LocalStackHost",
                 "LocalStack__Config__UseSsl",
                 "LocalStack__Config__EdgePort",
-            ]);
+            ], CollectionOrdering.Any);
     }
 
     [Test]

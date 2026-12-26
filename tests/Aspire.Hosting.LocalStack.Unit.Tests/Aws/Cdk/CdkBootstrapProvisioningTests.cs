@@ -87,7 +87,7 @@ public sealed class CdkBootstrapProvisioningTests
             }
 
             reportStage(failBootstrap ? ChildResult.FailedDependents : ChildResult.SuccessfulDeploys);
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var deadline = HangGuard.After(TimeSpan.FromSeconds(15));
             await notifications.PublishUpdateAsync(localStack, snapshot => snapshot with { State = KnownResourceStates.Running });
             var actual = bootstrap ?? throw new InvalidOperationException("The startup sweep did not create a bootstrap template.");
 

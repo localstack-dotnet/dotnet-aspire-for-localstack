@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
@@ -24,7 +25,7 @@ public sealed class LocalStackHealthRegistrationTests
 
         var health = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
         await Assert.That(health.Registrations.Select(registration => registration.Name))
-            .IsEquivalentTo(["localstack_health_first", "localstack_health_second"]);
+            .IsEquivalentTo(["localstack_health_first", "localstack_health_second"], CollectionOrdering.Matching);
         var clients = app.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>();
         var clientOptions = clients.Get(Constants.LocalStackHealthClientName);
         await Assert.That(clientOptions.HttpClientActions).HasSingleItem();
