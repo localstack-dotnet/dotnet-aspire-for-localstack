@@ -51,7 +51,7 @@ internal static class AzureCommands
             return CommandResults.Success();
         }).ConfigureAwait(false);
         return counted.Success
-            ? await AskAsync(call, HttpMethod.Get, "queue", call.Name, $"/messages?peekonly=true&numofmessages={EmulatorCommands.MaxMessages}", (_, answer) =>
+            ? await AskAsync(call, HttpMethod.Get, "queue", call.Name, $"/messages?peekonly=true&numofmessages={EmulatorAnswers.MaxMessages}", (_, answer) =>
                 EmulatorAnswers.ShowMessages(call.Name, count, [.. XDocument.Parse(answer).Descendants("QueueMessage").Select(Read)])).ConfigureAwait(false)
             : counted;
     }
@@ -103,6 +103,6 @@ internal static class AzureCommands
         var request = new HttpRequestMessage(method, $"{address}/{Uri.EscapeDataString(resource[(slash + 1)..])}{rest}") { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Add("x-ms-version", AdoptedStorageChildHealthCheck.StorageApiVersion);
-        return await EmulatorAnswers.AskAsync(call, request, read).ConfigureAwait(false);
+        return await call.AskAsync(request, read).ConfigureAwait(false);
     }
 }

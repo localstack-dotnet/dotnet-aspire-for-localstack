@@ -10,18 +10,9 @@ namespace Aspire.Hosting.LocalStack.Shared;
 /// </summary>
 internal static class EmulatorAnswers
 {
+    internal const int MaxMessages = 20;
     private const int MaxShownMessageLength = 2_000;
     private const int MaxShownResultLength = 10_000;
-
-    internal static async Task<ExecuteCommandResult> AskAsync(EmulatorCall call, HttpRequestMessage request, Func<HttpResponseMessage, string, ExecuteCommandResult> read)
-    {
-        using (request)
-        {
-            using var response = await call.Client.SendAsync(request, call.CancellationToken).ConfigureAwait(false);
-            var answer = await response.Content.ReadAsStringAsync(call.CancellationToken).ConfigureAwait(false);
-            return response.IsSuccessStatusCode ? read(response, answer) : CommandResults.Failure($"The emulator refused it with status {(int)response.StatusCode}.", Cut(answer));
-        }
-    }
 
     internal static ExecuteCommandResult ShowSent(string? id) => Show($"Sent. The id of the message is {id}.");
 
@@ -32,9 +23,10 @@ internal static class EmulatorAnswers
     internal static ExecuteCommandResult ShowMessages(string queue, int count, ImmutableArray<QueueMessage> messages)
     {
         var text = new StringBuilder().Append(queue).Append(" holds ").Append(count).Append(count == 1 ? " message." : " messages.");
+
         if (messages.Length < count)
         {
-            text.Append(messages.Length == EmulatorCommands.MaxMessages ? $" These are the first {EmulatorCommands.MaxMessages}." : " Those that an app is working on are not shown.");
+            text.Append(messages.Length == MaxMessages ? $" These are the first {MaxMessages}." : " Those that an app is working on are not shown.");
         }
 
         text.AppendLine();

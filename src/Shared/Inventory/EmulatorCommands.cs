@@ -6,15 +6,13 @@ namespace Aspire.Hosting.LocalStack.Shared;
 /// <summary>What a person or an agent can do with the resources of a row, in the same words for every cloud.</summary>
 internal static class EmulatorCommands
 {
-    internal const int MaxMessages = 20;
-
     /// <summary>The largest SQS message. Without a limit of ours, Aspire takes 8,000 characters.</summary>
     private const int MaxInputLength = 1_048_576;
 
     internal static void AddQueueCommands(IResourceBuilder<EmulatorServiceRow> row, Func<EmulatorCall, Task<ExecuteCommandResult>> look,
         Func<EmulatorCall, Task<ExecuteCommandResult>> send, Func<EmulatorCall, Task<ExecuteCommandResult>> empty, params InteractionInput[] sendInputs)
     {
-        Add(row, new EmulatorCommand("look-at-messages", "Look at messages", $"Shows up to {MaxMessages} messages of a queue. Looking does not take them.", "MailRead", look));
+        Add(row, new EmulatorCommand("look-at-messages", "Look at messages", $"Shows up to {EmulatorAnswers.MaxMessages} messages of a queue. Looking does not take them.", "MailRead", look));
         Add(row, new EmulatorCommand("send-message", "Send a message", "Sends a text to a queue.", "MailAdd", send)
         {
             Inputs = [Text("message", "Message", required: true), .. sendInputs],

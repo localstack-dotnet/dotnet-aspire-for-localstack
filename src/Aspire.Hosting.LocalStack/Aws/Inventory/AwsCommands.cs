@@ -46,10 +46,10 @@ internal static class AwsCommands
         var queueUrl = await GetQueueUrlAsync(call).ConfigureAwait(false);
         // Not ReceiveMessage: it counts as a receive, and can move a message to the dead-letter queue.
         var request = EmulatorRequest.Get(Identity(call), "sqs", $"/_aws/sqs/messages?QueueUrl={Uri.EscapeDataString(queueUrl)}&ShowInvisible=true&ShowDelayed=true");
-        return await EmulatorAnswers.AskAsync(call, request, (_, answer) =>
+        return await call.AskAsync(request, (_, answer) =>
         {
             var messages = ((IAwsEmulatorBackend)call.Emulator).ReadMessages(answer);
-            return EmulatorAnswers.ShowMessages(call.Name, messages.Length, [.. messages.Take(EmulatorCommands.MaxMessages)]);
+            return EmulatorAnswers.ShowMessages(call.Name, messages.Length, [.. messages.Take(EmulatorAnswers.MaxMessages)]);
         }).ConfigureAwait(false);
     }
 
@@ -66,7 +66,7 @@ internal static class AwsCommands
             body["MessageDeduplicationId"] = Guid.NewGuid().ToString();
         }
 
-        return await EmulatorAnswers.AskAsync(call, Sqs(call, "SendMessage", body), static (_, answer) =>
+        return await call.AskAsync(Sqs(call, "SendMessage", body), static (_, answer) =>
         {
             using var sent = JsonDocument.Parse(answer);
             return EmulatorAnswers.ShowSent(sent.RootElement.GetProperty("MessageId").GetString());
@@ -76,7 +76,7 @@ internal static class AwsCommands
     private static async Task<ExecuteCommandResult> PurgeQueueAsync(EmulatorCall call)
     {
         var queueUrl = await GetQueueUrlAsync(call).ConfigureAwait(false);
-        return await EmulatorAnswers.AskAsync(call, Sqs(call, "PurgeQueue", new { QueueUrl = queueUrl }), (_, _) => EmulatorAnswers.Show($"The queue '{call.Name}' is empty.")).ConfigureAwait(false);
+        return await call.AskAsync(Sqs(call, "PurgeQueue", new { QueueUrl = queueUrl }), (_, _) => EmulatorAnswers.Show($"The queue '{call.Name}' is empty.")).ConfigureAwait(false);
     }
 
     private static Task<ExecuteCommandResult> CreateQueueAsync(EmulatorCall call)
@@ -84,7 +84,7 @@ internal static class AwsCommands
         object body = call.Name.EndsWith(".fifo", StringComparison.Ordinal)
             ? new { QueueName = call.Name, Attributes = new { FifoQueue = "true" } }
             : new { QueueName = call.Name };
-        return EmulatorAnswers.AskAsync(call, Sqs(call, "CreateQueue", body), (_, _) => EmulatorAnswers.Show($"The queue '{call.Name}' is ready."));
+        return call.AskAsync(Sqs(call, "CreateQueue", body), (_, _) => EmulatorAnswers.Show($"The queue '{call.Name}' is ready."));
     }
 
     private static async Task<ExecuteCommandResult> CreateBucketAsync(EmulatorCall call)
@@ -95,18 +95,18 @@ internal static class AwsCommands
             ? string.Empty
             : $"<CreateBucketConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><LocationConstraint>{region}</LocationConstraint></CreateBucketConfiguration>");
         using var request = EmulatorRequest.Put(Identity(call), "s3", $"/{Uri.EscapeDataString(call.Name)}", body);
-        return await EmulatorAnswers.AskAsync(call, request, (_, _) => EmulatorAnswers.Show($"The bucket '{call.Name}' is ready.")).ConfigureAwait(false);
+        return await call.AskAsync(request, (_, _) => EmulatorAnswers.Show($"The bucket '{call.Name}' is ready.")).ConfigureAwait(false);
     }
 
     private static Task<ExecuteCommandResult> UploadAsync(EmulatorCall call, string name, HttpContent content) =>
-        EmulatorAnswers.AskAsync(call, EmulatorRequest.Put(Identity(call), "s3", $"/{Uri.EscapeDataString(call.Name)}/{EmulatorCommands.EscapePath(name)}", content),
+        call.AskAsync(EmulatorRequest.Put(Identity(call), "s3", $"/{Uri.EscapeDataString(call.Name)}/{EmulatorCommands.EscapePath(name)}", content),
             (_, _) => EmulatorAnswers.Show($"Stored as s3://{call.Name}/{name}"));
 
     private static Task<ExecuteCommandResult> InvokeAsync(EmulatorCall call)
     {
         var payload = call.Arguments.GetString("payload") is { Length: > 0 } given ? given : "{}";
         var request = EmulatorRequest.Post(Identity(call), "lambda", $"/2015-03-31/functions/{Uri.EscapeDataString(call.Name)}/invocations", payload, "application/json");
-        return EmulatorAnswers.AskAsync(call, request, (response, result) =>
+        return call.AskAsync(request, (response, result) =>
         {
             if (response.Headers.Contains("X-Amz-Function-Error"))
             {
