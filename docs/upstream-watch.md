@@ -17,6 +17,15 @@ dotnet test --project tests/Aspire.Hosting.LocalStack.Unit.Tests -- --treenode-f
 
 The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests marked with (i) are integration tests and need Docker.
 
+**Which of the files that we link have changed?** Our pages and comments link the source of Aspire at one commit. In Bash, with a clone of Aspire that has both tags:
+
+```sh
+git -C <clone of microsoft/aspire> diff --stat v17.0.0 v17.0.2 -- \
+  $(git grep -ohP 'microsoft/aspire/blob/\w{40}/\K[^)#\s"]+' -- docs src | sort -u)
+```
+
+Read the changes in the files that it lists, and then move the links to the new commit. For `Aspire.Hosting.AWS`, take a clone of `aws/integrations-on-dotnet-aspire-for-aws` and put that name into the pattern.
+
 | You update | Entry | Tests |
 | --- | --- | --- |
 | Aspire | [Settings get lost after an early evaluation](#live-appending-an-environment-callback-after-a-gather-can-drop-settings) | `AwsWorkloadAutoWirePhaseTests`, `AwsIdentitySentinelTests` |

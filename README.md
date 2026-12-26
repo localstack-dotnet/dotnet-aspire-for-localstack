@@ -25,7 +25,7 @@ dotnet add package LocalStack.Aspire.Hosting
 - **`aspire add` does not find our packages,** because it knows only names that start with `Aspire.Hosting.` or `CommunityToolkit.Aspire.Hosting.`.
 - **AppHosts in TypeScript and Go** work too: [add the package to `aspire.config.json`](docs/CONFIGURATION.md#apphosts-in-typescript-and-go).
 
-The package follows Aspire's major and minor version. Patch versions are our own, so update both packages together when Aspire's minor version changes.
+The package follows Aspire's major and minor version. Patch versions are our own, so update both packages together when Aspire's minor version changes. The [security policy](.github/SECURITY.md) says which releases get security fixes.
 
 ## AWS
 
