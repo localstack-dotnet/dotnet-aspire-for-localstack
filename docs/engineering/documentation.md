@@ -18,7 +18,7 @@ maintenance.
 | Domain vocabulary | [`GLOSSARY.md`](../../GLOSSARY.md) | Current terms and explicitly avoided synonyms |
 | Operational state | The [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) | What is done, next, open, and known to be incomplete; shrinks as work lands |
 | Upstream defects | [`docs/upstream-watch.md`](../upstream-watch.md) | Which upstream defects affect this package, and what closes them |
-| Consumer documentation | [`README.md`](../../README.md), [`docs/CONFIGURATION.md`](../CONFIGURATION.md), [`docs/UPGRADING.md`](../UPGRADING.md), [`CHANGELOG.md`](../../CHANGELOG.md) | How to use the shipped packages, complete on its own ([below](#consumer-documentation)) |
+| Consumer documentation | [`README.md`](../../README.md), [`docs/CONFIGURATION.md`](../CONFIGURATION.md) for AWS and what both packages share, [`docs/CONFIGURATION-AZURE.md`](../CONFIGURATION-AZURE.md), [`docs/UPGRADING.md`](../UPGRADING.md), [`CHANGELOG.md`](../../CHANGELOG.md) | How to use the shipped packages, complete on its own ([below](#consumer-documentation)) |
 | Package, SDK, framework, image, and CI values | `global.json`, `Directory.Build.props`, `Directory.Packages.props`, the project files, `LocalStackContainerImageTags.cs`, the workflows | The value itself, never a copy in prose |
 
 Dated research evidence and session operations live in a private companion repository

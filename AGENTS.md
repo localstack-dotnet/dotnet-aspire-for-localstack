@@ -99,7 +99,7 @@ positions.
 | Reviewing a change, or recognizing slop and suppressions | [Slop review](docs/engineering/slop-review.md) |
 | Dependency refresh, findings, commits, delivery, or closing a session | [Workflow](docs/engineering/workflow.md) |
 | Documentation, research, ADRs, README, or changelog | [Documentation](docs/engineering/documentation.md) and the [ADR guide](docs/adr/README.md) |
-| Consumer-facing configuration behavior | [Configuration](docs/CONFIGURATION.md) |
+| Consumer-facing configuration behavior | [Configuration](docs/CONFIGURATION.md), and [its Azure page](docs/CONFIGURATION-AZURE.md) |
 | A failure that smells like an upstream defect | [Upstream Watch](docs/upstream-watch.md) for upstream defects and closing triggers; the roadmap for package defects and test gaps. Neither is license to refactor nearby code. |
 | Domain terminology | [Glossary](GLOSSARY.md) |
 | Contributions and pull requests | [Contribution guide](.github/CONTRIBUTING.md) |

@@ -7,7 +7,7 @@ One app, two clouds: it takes messages from an AWS queue and writes each one to 
 
 ## Run it
 
-You need Docker and the [Bicep compiler](../../docs/CONFIGURATION.md#deployments-run-on-your-machine). This needs no token and no cloud account:
+You need Docker and the [Bicep compiler](../../docs/CONFIGURATION-AZURE.md#deployments-run-on-your-machine). This needs no token and no cloud account:
 
 ```sh
 Playground__Emulator=floci dotnet run --project playground/sqs-to-blob/LocalStack.SqsToBlob.AppHost
@@ -28,6 +28,6 @@ Only the declaration of the emulator changes, never the app.
 | `Playground__LocalStack__UseLegacy=true` | The older LocalStack image, without a token |
 
 Azure runs on Floci. `Playground__AzureEmulator=localstack` takes LocalStack instead. It needs an activation token with a
-[license that includes Azure](../../docs/CONFIGURATION.md#azure-emulators-preview), and the sample gives it the Docker socket.
+[license that includes Azure](../../docs/CONFIGURATION-AZURE.md), and the sample gives it the Docker socket.
 
-On Windows and macOS, Floci needs [Aspire's developer certificate](../../docs/CONFIGURATION.md#certificates-on-floci-azure) as a trusted certificate. `aspire run` sets it up at its first start, or run `dotnet dev-certs https --trust` once.
+On Windows and macOS, Floci needs [Aspire's developer certificate](../../docs/CONFIGURATION-AZURE.md#certificates-on-floci-azure) as a trusted certificate. `aspire run` sets it up at its first start, or run `dotnet dev-certs https --trust` once.

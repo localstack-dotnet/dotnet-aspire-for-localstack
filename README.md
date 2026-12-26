@@ -10,7 +10,7 @@ With the emulator on, nothing silently reaches the real cloud.
 | `LocalStack.Aspire.Hosting` | [LocalStack](https://localstack.cloud/) and [Floci](https://github.com/floci-io/floci) for AWS. Extends the official [AWS integration for Aspire](https://github.com/aws/integrations-on-dotnet-aspire-for-aws) | [![NuGet Version](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Fpackages%2Fnuget%2FLocalStack.Aspire.Hosting)](https://www.nuget.org/packages/LocalStack.Aspire.Hosting) | [![GitHub Packages](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Fpackages%2Fgithub%2Flocalstack-dotnet%2FLocalStack.Aspire.Hosting%3Fprerelease%3Dtrue)](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pkgs/nuget/LocalStack.Aspire.Hosting) |
 | `LocalStack.Aspire.Hosting.Azure` | LocalStack and Floci for Azure. Uses Aspire's own Azure resources | Not yet | [![GitHub Packages](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Fpackages%2Fgithub%2Flocalstack-dotnet%2FLocalStack.Aspire.Hosting.Azure%3Fprerelease%3Dtrue)](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pkgs/nuget/LocalStack.Aspire.Hosting.Azure) |
 
-The [feature table](docs/feature-table.md) says what works on which emulator. The [configuration guide](docs/CONFIGURATION.md) has every option.
+The [feature table](docs/feature-table.md) says what works on which emulator. Every option is in the [guide for AWS](docs/CONFIGURATION.md) and the [guide for Azure](docs/CONFIGURATION-AZURE.md).
 
 ## Installation
 
@@ -68,9 +68,9 @@ var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
 builder.AddDotnetProject("api", "../MyService/MyService.csproj").WithReference(blobs);
 ```
 
-Aspire deploys the resources to the emulator. You need the Bicep compiler, but no Azure account and no login. See [which services were tried](docs/CONFIGURATION.md#azure-emulators-preview).
+Aspire deploys the resources to the emulator. You need the Bicep compiler, but no Azure account and no login. See [which services were tried](docs/CONFIGURATION-AZURE.md).
 
-`AddLocalStackForAzure()` runs LocalStack. It needs a token whose license includes Azure, and [the Docker socket for Storage](docs/CONFIGURATION.md#what-works-on-localstack-azure-today).
+`AddLocalStackForAzure()` runs LocalStack. It needs a token whose license includes Azure, and [the Docker socket for Storage](docs/CONFIGURATION-AZURE.md#what-works-on-localstack-azure-today).
 
 ## Turn the emulator off
 
@@ -86,11 +86,11 @@ An emulator is on when it is declared. In `appsettings.json` of the AppHost:
 }
 ```
 
-As an environment variable, it is `Aspire__Hosting__LocalStack__Enabled=false`. The names for [Floci](docs/CONFIGURATION.md#floci-backend) and for [Azure](docs/CONFIGURATION.md#azure-emulators-preview) are in the guide.
+As an environment variable, it is `Aspire__Hosting__LocalStack__Enabled=false`. The names for [Floci](docs/CONFIGURATION.md#floci-backend) and for [Azure](docs/CONFIGURATION-AZURE.md) are in the guide.
 
 **Your apps and AWS resources then use real AWS,** with the profile and the keys that they find.
 
-While an emulator is on, one program can still work with a real account, when you give it [your AWS files](docs/CONFIGURATION.md#your-own-aws-profiles) or [your Azure login](docs/CONFIGURATION.md#which-apps-get-settings) in the AppHost.
+While an emulator is on, one program can still work with a real account, when you give it [your AWS files](docs/CONFIGURATION.md#your-own-aws-profiles) or [your Azure login](docs/CONFIGURATION-AZURE.md#which-apps-get-settings) in the AppHost.
 An emulator that cannot start is an error and never a switch to the real cloud.
 
 ## Limits

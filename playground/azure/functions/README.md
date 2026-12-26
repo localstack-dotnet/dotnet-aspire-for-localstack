@@ -8,7 +8,7 @@ A URL shortener with QR codes on Azure Functions. Everything runs on your machin
 
 ## Run it
 
-You need Docker, the [Bicep compiler](../../../docs/CONFIGURATION.md#deployments-run-on-your-machine) and the
+You need Docker, the [Bicep compiler](../../../docs/CONFIGURATION-AZURE.md#deployments-run-on-your-machine) and the
 [Azure Functions Core Tools 4](https://learn.microsoft.com/azure/azure-functions/functions-run-local#install-the-azure-functions-core-tools), which take about 1.3 GB on
 disk. This needs no token, no cloud account and no login:
 
@@ -39,4 +39,4 @@ The functions, their triggers and the Functions host sign in with a managed iden
 To use real Azure, turn the emulator off with `Aspire__Hosting__Floci__Azure__Enabled=false`. `aspire deploy` puts the two apps into Azure Container Apps. We checked the
 files that it generates, but never deployed them.
 
-On Windows and macOS, the sample needs [Aspire's developer certificate](../../../docs/CONFIGURATION.md#certificates-on-floci-azure) as a trusted certificate. We have tried this sample on Linux only.
+On Windows and macOS, the sample needs [Aspire's developer certificate](../../../docs/CONFIGURATION-AZURE.md#certificates-on-floci-azure) as a trusted certificate. We have tried this sample on Linux only.
