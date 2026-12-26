@@ -45,7 +45,7 @@ internal sealed partial class FlociWorkloadWiring(IDistributedApplicationBuilder
 
         var wayOut = AttachTrust(workload);
         LoadCertificateBeforeStart(workload, wayOut);
-        AttachIdentity(workload);
+        AttachIdentityAndAddresses(workload);
     }
 
     /// <summary>Gives the workload the certificate, or the way out for the user when it cannot trust it.</summary>
@@ -89,10 +89,10 @@ internal sealed partial class FlociWorkloadWiring(IDistributedApplicationBuilder
             await floci.EnsureCaCertificateAsync(ct).ConfigureAwait(false);
         });
 
-    private void AttachIdentity(IResource workload)
+    private void AttachIdentityAndAddresses(IResource workload)
     {
         var isContainer = workload.IsContainer();
-        AzureWorkloadAutoWire.OnEnvironment(workload, context =>
+        workload.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
         {
             if (isContainer && !context.ExecutionContext.IsPublishMode)
             {
@@ -100,7 +100,7 @@ internal sealed partial class FlociWorkloadWiring(IDistributedApplicationBuilder
             }
 
             WorkloadIdentity.ApplyFlociManagedIdentity(context, floci, isContainer);
-        });
+        }));
     }
 
     /// <summary>The deployment gives out the address of the emulator on the machine, which a container cannot reach.</summary>

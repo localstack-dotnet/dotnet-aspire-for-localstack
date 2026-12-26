@@ -31,16 +31,16 @@ public class LocalStackAzureHostEntriesTests
         var endpoint = new EndpointReference(emulator.Resource, LocalStackAzureIdentityForwarder.EndpointName).EndpointAnnotation;
         endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "127.0.0.1", ((IPEndPoint)forwarder.LocalEndpoint).Port);
 
-        var arguments = await ReadArgumentsAsync(container.Resource, emulator.Resource, forwarder, cancellationToken);
+        var arguments = await ReadArgumentsAsync(container.Resource, forwarder, cancellationToken);
 
         await Assert.That(arguments).IsEquivalentTo(names.SelectMany(static name => new[] { "--add-host", $"{name}:10.0.0.9" }));
     }
 
-    private static async Task<List<object>> ReadArgumentsAsync(ContainerResource app, LocalStackAzureResource emulator, TcpListener forwarder, CancellationToken cancellationToken)
+    private static async Task<List<object>> ReadArgumentsAsync(ContainerResource app, TcpListener forwarder, CancellationToken cancellationToken)
     {
         var answering = AnswerOnceAsync(forwarder, "10.0.0.9", cancellationToken);
         List<object> arguments = [];
-        await LocalStackAzureIdentityForwarder.AddHostEntriesAsync(new ContainerRuntimeArgsCallbackContext(arguments, cancellationToken), app, emulator);
+        await app.Annotations.OfType<ContainerRuntimeArgsCallbackAnnotation>().Single().Callback(new ContainerRuntimeArgsCallbackContext(arguments, cancellationToken));
         forwarder.Stop();
         await answering.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         return arguments;

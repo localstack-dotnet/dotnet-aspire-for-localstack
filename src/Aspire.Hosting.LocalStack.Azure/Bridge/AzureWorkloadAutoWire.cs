@@ -75,14 +75,17 @@ internal static partial class AzureWorkloadAutoWire
             MaskAmbientIdentity(workload);
         }
 
-        Inspect(workload);
-
-        // Only after the inspection: the sentinel must still reject EnvironmentCredential when the user selects it.
-        // Floci has selected its managed identity already.
-        if (floci is null)
+        OnEnvironment(workload, context =>
         {
-            SelectCredential(workload, emulator);
-        }
+            Inspect(workload, context.EnvironmentVariables);
+
+            // Only after the inspection: the sentinel must still reject EnvironmentCredential when the user selects it. And in the same
+            // callback, so that nothing can come between the two. Floci has selected its managed identity already.
+            if (floci is null)
+            {
+                SelectCredential(workload, emulator, context.EnvironmentVariables);
+            }
+        });
 
         if (emulator is LocalStackAzureResource localStack && workload.IsContainer())
         {
@@ -107,28 +110,24 @@ internal static partial class AzureWorkloadAutoWire
         }
     }
 
-    private static void Inspect(IResource workload)
-    {
-        var isContainer = workload.IsContainer();
-        OnEnvironment(workload, context =>
-            AzureIdentitySentinel.InspectEnvironment(workload.Name, context.EnvironmentVariables, isContainer, InheritsAppHostEnvironment(workload)));
-    }
+    private static void Inspect(IResource workload, Dictionary<string, object> variables) =>
+        AzureIdentitySentinel.InspectEnvironment(workload.Name, variables, workload.IsContainer(), InheritsAppHostEnvironment(workload));
 
-    private static void SelectCredential(IResource workload, IAzureEmulatorBackend emulator)
+    private static void SelectCredential(IResource workload, IAzureEmulatorBackend emulator, Dictionary<string, object> variables)
     {
         var isContainer = workload.IsContainer();
 
         if (emulator is LocalStackAzureResource localStack && (isContainer || InheritsAppHostEnvironment(workload)))
         {
-            OnEnvironment(workload, context => WorkloadIdentity.SelectLocalStackManagedIdentity(context.EnvironmentVariables, localStack, isContainer));
+            WorkloadIdentity.SelectLocalStackManagedIdentity(variables, localStack, isContainer);
         }
         else
         {
-            OnEnvironment(workload, static context => WorkloadIdentity.SelectUnconfiguredCredential(context.EnvironmentVariables));
+            WorkloadIdentity.SelectUnconfiguredCredential(variables);
         }
     }
 
-    internal static void OnEnvironment(IResource workload, Action<EnvironmentCallbackContext> change) =>
+    private static void OnEnvironment(IResource workload, Action<EnvironmentCallbackContext> change) =>
         workload.Annotations.Add(new EnvironmentCallbackAnnotation(change));
 
     internal static bool ReferencesAdoptedAzureResource(IResource workload, IAzureEmulatorBackend emulator)
