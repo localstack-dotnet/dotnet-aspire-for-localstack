@@ -134,7 +134,7 @@ and single-owner rules.
   `chore`. Commits and pull request descriptions carry no AI-attribution trailers or footers
   (session links, co-author lines, "generated with" notes), even when a tool adds them by default.
 - `perf` is distinct from `refactor` because performance work requires before and after benchmark
-  evidence. The list of types in `AGENTS.md` does not name `perf` yet; the maintainer decides about it.
+  evidence.
 - A pull request opens once its change is reviewed and, where [quality gates](quality-gates.md) asks for
   the local check, has passed it, so the CI the pull request triggers runs on finished work.
 - New work goes to the integration branch of the next release (`release/17.0`). `master` holds the last

@@ -36,7 +36,7 @@ Everything else proceeds without asking, including:
 - Removing, merging, or changing a test added since the last published release, under the [gardening rules](docs/engineering/slop-review.md#gardening) and named in the pull request.
 - Rewriting history on your own feature branch, and discarding your own uncommitted changes. Preserve changes you did not make.
 
-Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci`, `chore`. No AI attribution trailers.
+Commit on feature branches as you go. Types: `feat`, `fix`, `perf`, `docs`, `test`, `refactor`, `build`, `ci`, `chore`. No AI attribution trailers.
 
 ## Universal Rules
 
