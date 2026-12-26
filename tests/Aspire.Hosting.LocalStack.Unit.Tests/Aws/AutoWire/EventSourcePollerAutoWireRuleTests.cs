@@ -2,6 +2,7 @@ using Amazon;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Microsoft.Extensions.Hosting;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
@@ -77,7 +78,7 @@ public sealed class EventSourcePollerAutoWireRuleTests
             ["AWS_CONFIG_FILE"] = "[default]\nregion = eu-central-1\n",
             ["AWS_SHARED_CREDENTIALS_FILE"] = AutoWireTestHost.HostIdentity(expectedToken)["AWS_SHARED_CREDENTIALS_FILE"],
             ["AWS__Profile"] = string.Empty,
-        });
+        }, CollectionOrdering.Any);
         await Assert.That(poller.Annotations.OfType<AwsAutoWiredAnnotation>()).HasSingleItem();
         await poller.ShouldWaitFor(localStack.Resource);
     }

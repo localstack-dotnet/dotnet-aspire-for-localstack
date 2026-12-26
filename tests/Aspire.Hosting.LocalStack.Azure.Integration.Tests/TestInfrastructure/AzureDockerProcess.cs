@@ -55,8 +55,7 @@ internal static class AzureDockerProcess
         var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
 
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        cts.CancelAfter(timeout ?? TimeSpan.FromSeconds(120));
+        using var cts = HangGuard.After(timeout ?? TimeSpan.FromSeconds(120), cancellationToken);
 
         try
         {
@@ -149,8 +148,7 @@ internal static class AzureDockerProcess
         string description,
         CancellationToken cancellationToken)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(timeout);
+        using var deadline = HangGuard.After(timeout, cancellationToken);
 
         if (await predicate(deadline.Token).ConfigureAwait(false))
         {

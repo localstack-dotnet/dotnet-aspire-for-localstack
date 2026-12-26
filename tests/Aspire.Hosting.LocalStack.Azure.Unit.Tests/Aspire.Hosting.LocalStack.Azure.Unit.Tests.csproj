@@ -27,4 +27,10 @@
     <Compile Include="../Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/PublicApiBaseline.cs" Link="TestUtilities/PublicApiBaseline.cs"/>
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- One source for all test projects. -->
+    <Compile Include="../Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/HangGuard.cs" Link="TestUtilities/HangGuard.cs"/>
+    <Using Include="Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities"/>
+  </ItemGroup>
+
 </Project>

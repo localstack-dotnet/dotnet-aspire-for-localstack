@@ -42,4 +42,10 @@
                       Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Aspire.Hosting.LocalStack.Azure.Integration.Workload/Aspire.Hosting.LocalStack.Azure.Integration.Workload.csproj'))"/>
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- One source for all test projects. -->
+    <Compile Include="../Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/HangGuard.cs" Link="TestUtilities/HangGuard.cs"/>
+    <Using Include="Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities"/>
+  </ItemGroup>
+
 </Project>

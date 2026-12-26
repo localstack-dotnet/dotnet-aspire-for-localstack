@@ -187,7 +187,7 @@ public sealed class RuntimeTestConfigurationTests
             localStack.WithImageRegistry(null);
             var unqualified = $"{LocalStackContainerImageTags.Image}:{LocalStackContainerImageTags.LegacyTag}";
             await PublishImageAsync(app, localStack.Resource, unqualified, "test-container-id");
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var timeout = HangGuard.After(TimeSpan.FromSeconds(15));
             var error = await Assert.That(async () =>
                 { await configuration.WriteStartedImageReceiptAsync(app, localStack.Resource.Name, "started", timeout.Token); })
                 .ThrowsExactly<InvalidOperationException>();

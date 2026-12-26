@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Net;
 using Aspire.Hosting.LocalStack.Shared;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
@@ -32,7 +33,7 @@ public sealed class AzureInventoryTests
             $"blobs: 1 container: good/uploads. Not everything could be listed: {failure}",
             $"queues: Could not be listed: {failure}",
             $"tables: 1 table: good/Urls. Not everything could be listed: {failure}",
-        ]);
+        ], CollectionOrdering.Matching);
     }
 
     [Test]
@@ -76,7 +77,7 @@ public sealed class AzureInventoryTests
 
         var partly = await LoadChoicesAsync(new ServiceInventory(service, [new(service.Kind, "good/orders", "any")], "bad: no answer"), cancellationToken);
 
-        await Assert.That(partly.Options!.Select(static option => option.Key)).IsEquivalentTo(["good/orders"]);
+        await Assert.That(partly.Options!.Select(static option => option.Key)).IsEquivalentTo(["good/orders"], CollectionOrdering.Matching);
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => LoadChoicesAsync(new ServiceInventory(service, [], "bad: no answer"), cancellationToken));
         await Assert.That(error!.Message).Contains("bad: no answer");
     }
@@ -97,7 +98,7 @@ public sealed class AzureInventoryTests
 
         await Assert.That(builder.Services.Any(static service => service.ImplementationType == typeof(EmulatorInventoryRows))).IsEqualTo(showResources);
         await Assert.That(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<EmulatorServiceRow>().Select(static row => row.Name))
-            .IsEquivalentTo(showResources ? ["azure-blobs", "azure-queues", "azure-tables", "azure-resources"] : Array.Empty<string>());
+            .IsEquivalentTo(showResources ? ["azure-blobs", "azure-queues", "azure-tables", "azure-resources"] : Array.Empty<string>(), CollectionOrdering.Matching);
         await Assert.That(emulator.Annotations.OfType<ResourceCommandAnnotation>().Any(static command => command.Name is EmulatorInventory.CommandName)).IsTrue();
     }
 

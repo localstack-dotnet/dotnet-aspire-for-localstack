@@ -1,5 +1,3 @@
-using Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
-
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Core;
 
 public sealed class PublicApiBaselineTests

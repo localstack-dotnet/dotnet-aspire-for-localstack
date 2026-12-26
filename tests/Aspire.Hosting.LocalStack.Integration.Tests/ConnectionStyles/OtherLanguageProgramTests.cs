@@ -1,4 +1,5 @@
 using System.Reflection;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles;
 
@@ -162,7 +163,7 @@ public sealed class OtherLanguageProgramTests
             using var egress = EmulatorEgressGuard.Allow(endpoint);
             using var sqs = LocalStackTestHelpers.CreateSqsClient(endpoint.ToString(), Region);
             var queues = await sqs.ListQueuesAsync(new ListQueuesRequest(), cancellationToken);
-            await Assert.That(queues.QueueUrls.Select(static url => url.Split('/')[^1])).IsEquivalentTo(expectedQueues);
+            await Assert.That(queues.QueueUrls.Select(static url => url.Split('/')[^1])).IsEquivalentTo(expectedQueues, CollectionOrdering.Any);
         }
         finally
         {

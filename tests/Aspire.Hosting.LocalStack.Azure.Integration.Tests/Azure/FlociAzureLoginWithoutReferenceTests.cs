@@ -9,7 +9,7 @@ public sealed class FlociAzureLoginWithoutReferenceTests
     [Test]
     public async Task A_Program_Without_A_Reference_Does_Not_Start_The_Azure_Command_Line()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(3));
         var ct = timeout.Token;
         var directory = Directory.CreateTempSubdirectory("azure-login-");
         try

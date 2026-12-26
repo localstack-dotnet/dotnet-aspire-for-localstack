@@ -1,3 +1,5 @@
+using TUnit.Assertions.Enums;
+
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
 /// <summary>
@@ -256,7 +258,7 @@ public sealed class AzureWorkloadAutoWireTests
             await Assert.That(((ReferenceExpression)hostEnv[WorkloadIdentity.IdentityEndpointKey]).ValueExpression).IsEqualTo("{ls-az.bindings.identity.url}/msi/token");
             await Assert.That(hostEnv.ContainsKey(WorkloadIdentity.IdentityHeaderKey)).IsTrue();
             await Assert.That(hostEnv.Keys.Intersect(WorkloadIdentity.AmbientAzureCredentialKeys, StringComparer.Ordinal))
-                .IsEquivalentTo(WorkloadIdentity.AmbientAzureCredentialKeys.Where(static key => Environment.GetEnvironmentVariable(key) is not null));
+                .IsEquivalentTo(WorkloadIdentity.AmbientAzureCredentialKeys.Where(static key => Environment.GetEnvironmentVariable(key) is not null), CollectionOrdering.Any);
         }
 
         var containerEnv = await EvaluateEnvironmentAsync(builder.ExecutionContext, containerWorker.Resource);
