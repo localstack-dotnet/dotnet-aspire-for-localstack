@@ -784,7 +784,6 @@ public class AwsConnectionSettingsTests
         await Assert.That(variables["LocalStack__Config__EdgePort"]).IsEqualTo(HostPort);
     }
 
-    /// <summary>Evaluates a host process and a container, each in its own network.</summary>
     internal static IResourceBuilder<LocalStackResource> AddEmulator(IDistributedApplicationBuilder builder, string? sessionToken) =>
         builder.AddLocalStack("localstack",
             options => options.WithRegion("eu-central-1").WithCredentials("synthetic-id", "synthetic-key", sessionToken)).WithLegacyRuntime();
