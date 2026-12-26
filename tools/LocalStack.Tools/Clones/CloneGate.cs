@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Abstractions;
 using System.Text.Json.Nodes;
 
 namespace LocalStack.Tools.Clones;
@@ -8,7 +9,7 @@ namespace LocalStack.Tools.Clones;
 /// Runs the pinned jscpd over every scope. A scope fails on a clone its committed baseline does not hold, on a baseline
 /// entry that matches no clone any more, above its ceiling, and when the detector analyzed no file.
 /// </summary>
-internal static class CloneGate
+internal sealed class CloneGate(IFileSystem fileSystem)
 {
     internal const string DetectorFolder = "tools/jscpd";
     private const string DetectorEntryPoint = DetectorFolder + "/node_modules/jscpd/run-jscpd.js";
@@ -21,8 +22,8 @@ internal static class CloneGate
     private static readonly CloneScope[] Scopes = [new("src", Ceiling: null), new("tools", 0.5m), new("tests", 5.0m)];
 
     /// <summary>
-    /// The generated file holds one list for each LocalStack image. The lists look alike because the images do, and every new image changes both,
-    /// so an accepted clone would have to be accepted again each time.
+    /// The generated file holds one list for each LocalStack image. The lists look alike because the images do. A new image with other services
+    /// changes them, and then the accepted clones would have to be accepted again.
     /// </summary>
     private const string TwoLikeLists = "**/LocalStackServiceCatalog.cs";
 
@@ -35,14 +36,14 @@ internal static class CloneGate
         @"(?m)^[ \t]*ArgumentException\.ThrowIfNullOrWhiteSpace\([A-Za-z_][A-Za-z0-9_]*\);[ \t]*$",
     ];
 
-    internal static async Task<int> RunAsync(string root, bool updateBaseline, string? reportDirectory, CancellationToken cancellationToken)
+    internal async Task<int> RunAsync(string root, bool updateBaseline, string? reportDirectory, CancellationToken cancellationToken)
     {
         if (reportDirectory is not null)
         {
-            return await RunAsync(root, updateBaseline, ToolApp.NewOutput(reportDirectory), ExecuteAsync, cancellationToken).ConfigureAwait(false);
+            return await RunAsync(root, updateBaseline, ToolApp.NewOutput(fileSystem, reportDirectory), ExecuteAsync, cancellationToken).ConfigureAwait(false);
         }
 
-        var scratch = Directory.CreateTempSubdirectory("localstack-clones-");
+        var scratch = fileSystem.Directory.CreateTempSubdirectory("localstack-clones-");
         try
         {
             return await RunAsync(root, updateBaseline, scratch.FullName, ExecuteAsync, cancellationToken).ConfigureAwait(false);
@@ -56,10 +57,10 @@ internal static class CloneGate
             ProcessRunner.RunAsync(info, null, null, echo: false, token);
     }
 
-    internal static async Task<int> RunAsync(string root, bool updateBaseline, string reports,
+    internal async Task<int> RunAsync(string root, bool updateBaseline, string reports,
         Func<ProcessStartInfo, CancellationToken, Task<ProcessResult>> execute, CancellationToken cancellationToken)
     {
-        if (!File.Exists(Path.Combine(root, DetectorEntryPoint)))
+        if (!fileSystem.File.Exists(Path.Combine(root, DetectorEntryPoint)))
         {
             throw new InvalidOperationException($"The clone detector is not installed. Run: npm ci --prefix {DetectorFolder} --ignore-scripts");
         }
@@ -82,21 +83,21 @@ internal static class CloneGate
         return 0;
     }
 
-    private static async Task<List<string>> CheckAsync(string root, CloneScope scope, bool updateBaseline, string reports,
+    private async Task<List<string>> CheckAsync(string root, CloneScope scope, bool updateBaseline, string reports,
         Func<ProcessStartInfo, CancellationToken, Task<ProcessResult>> execute, CancellationToken cancellationToken)
     {
         // jscpd starts from an empty baseline when the file is missing, and the message would then blame every accepted clone.
-        if (!updateBaseline && !File.Exists(Path.Combine(root, scope.Baseline)))
+        if (!updateBaseline && !fileSystem.File.Exists(Path.Combine(root, scope.Baseline)))
         {
             throw new InvalidDataException($"The clone baseline {scope.Baseline} is missing. Restore it from Git.");
         }
 
-        var accepted = File.Exists(Path.Combine(root, scope.Baseline)) ? await ReadBaselineAsync(root, scope, cancellationToken).ConfigureAwait(false) : [with(StringComparer.Ordinal)];
+        var accepted = fileSystem.File.Exists(Path.Combine(root, scope.Baseline)) ? await ReadBaselineAsync(root, scope, cancellationToken).ConfigureAwait(false) : [with(StringComparer.Ordinal)];
         var output = Path.Combine(reports, scope.Path);
         var result = await DetectAsync(root, scope, updateBaseline, output, execute, cancellationToken).ConfigureAwait(false);
         var reportPath = Path.Combine(output, ReportName + ".json");
 
-        if (!File.Exists(reportPath))
+        if (!fileSystem.File.Exists(reportPath))
         {
             throw new InvalidDataException($"jscpd wrote no report for {scope.Path}/ (exit code {result.ExitCode}): {result.Output.Trim()}");
         }
@@ -147,11 +148,11 @@ internal static class CloneGate
         return failures;
     }
 
-    private static async Task<ProcessResult> DetectAsync(string root, CloneScope scope, bool updateBaseline, string output,
+    private async Task<ProcessResult> DetectAsync(string root, CloneScope scope, bool updateBaseline, string output,
         Func<ProcessStartInfo, CancellationToken, Task<ProcessResult>> execute, CancellationToken cancellationToken)
     {
         var config = output + ".config.json";
-        await File.WriteAllTextAsync(config, new JsonObject
+        await fileSystem.File.WriteAllTextAsync(config, new JsonObject
         {
             ["ignore"] = new JsonArray("**/bin/**", "**/obj/**", "**/node_modules/**", TwoLikeLists),
             ["ignorePattern"] = new JsonArray([.. IgnoredCode.Select(static pattern => JsonValue.Create(pattern))]),
@@ -195,22 +196,22 @@ internal static class CloneGate
     }
 
     /// <summary>The SARIF report carries the fingerprints jscpd computes for the baseline.</summary>
-    private static async Task<ILookup<string, JsonNode>> ReadClonesAsync(string output, CancellationToken cancellationToken)
+    private async Task<ILookup<string, JsonNode>> ReadClonesAsync(string output, CancellationToken cancellationToken)
     {
         var sarif = await ReadAsync(Path.Combine(output, ReportName + ".sarif"), cancellationToken).ConfigureAwait(false);
         return sarif["runs"]!.AsArray().SelectMany(static run => run!["results"]!.AsArray())
             .ToLookup(static result => result!["partialFingerprints"]!["jscpdCloneHash/v1"]!.GetValue<string>(), static result => result!, StringComparer.Ordinal);
     }
 
-    private static async Task<Dictionary<string, int>> ReadBaselineAsync(string root, CloneScope scope, CancellationToken cancellationToken)
+    private async Task<Dictionary<string, int>> ReadBaselineAsync(string root, CloneScope scope, CancellationToken cancellationToken)
     {
         var baseline = await ReadAsync(Path.Combine(root, scope.Baseline), cancellationToken).ConfigureAwait(false);
         return baseline["fingerprints"]!.AsObject().ToDictionary(static entry => entry.Key, static entry => entry.Value!.GetValue<int>(), StringComparer.Ordinal);
     }
 
-    private static async Task<JsonNode> ReadAsync(string path, CancellationToken cancellationToken)
+    private async Task<JsonNode> ReadAsync(string path, CancellationToken cancellationToken)
     {
-        var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+        var text = await fileSystem.File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
         return JsonNode.Parse(text) ?? throw new InvalidDataException($"{path} is empty.");
     }
 }

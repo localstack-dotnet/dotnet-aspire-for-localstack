@@ -1,29 +1,31 @@
+using System.IO.Abstractions;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using LocalStack.Tools;
+using Testably.Abstractions.Testing;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
 public sealed class PackageVerificationTests
 {
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("localstack-package-tests-");
+    private readonly MockFileSystem _fileSystem = new();
+    private readonly IDirectoryInfo _directory;
 
-    [After(Test)]
-    public void DeleteFiles() => _directory.Delete(recursive: true);
+    public PackageVerificationTests() => _directory = _fileSystem.Directory.CreateTempSubdirectory("localstack-package-tests-");
 
     [Test]
     public async Task ConsumerVerification_Rejects_A_Candidate_With_A_Mismatched_Package_Hash()
     {
         var archive = Path.Combine(_directory.FullName, "candidate.nupkg");
         var checksum = Path.Combine(_directory.FullName, "candidate.sha512");
-        await File.WriteAllTextAsync(archive, "candidate package bytes");
-        var packed = await File.ReadAllBytesAsync(archive);
-        await File.WriteAllTextAsync(checksum, Convert.ToBase64String(SHA512.HashData(packed)));
+        await _fileSystem.File.WriteAllTextAsync(archive, "candidate package bytes");
+        var packed = await _fileSystem.File.ReadAllBytesAsync(archive);
+        await _fileSystem.File.WriteAllTextAsync(checksum, Convert.ToBase64String(SHA512.HashData(packed)));
 
-        await ConsumerVerification.VerifyPackageHashAsync(archive, checksum, CancellationToken.None);
-        await File.WriteAllTextAsync(archive, "different package bytes");
+        await new ConsumerVerification(_fileSystem).VerifyPackageHashAsync(archive, checksum, CancellationToken.None);
+        await _fileSystem.File.WriteAllTextAsync(archive, "different package bytes");
 
-        await Assert.That(async () => await ConsumerVerification.VerifyPackageHashAsync(archive, checksum, CancellationToken.None))
+        await Assert.That(async () => await new ConsumerVerification(_fileSystem).VerifyPackageHashAsync(archive, checksum, CancellationToken.None))
             .ThrowsExactly<InvalidDataException>();
     }
 
@@ -41,7 +43,7 @@ public sealed class PackageVerificationTests
     public async Task PackageVerification_Validates_Archive_Targets_Assets_Dependencies_And_Tags(string defect, string? expectedError)
     {
         var archive = Path.Combine(_directory.FullName, $"archive-{defect}.nupkg");
-        await using (var zip = await ZipFile.OpenAsync(archive, ZipArchiveMode.Create))
+        await using (var zip = new ZipArchive(_fileSystem.File.Create(archive), ZipArchiveMode.Create))
         {
             string[] frameworks = defect == "missing-framework" ? ["net10.0"] : ["net10.0", "net11.0"];
             string?[] assets =
@@ -94,7 +96,7 @@ public sealed class PackageVerificationTests
             await writer.WriteAsync(nuspec);
         }
 
-        var verify = async () => await PackageVerification.VerifyArchiveAsync(
+        var verify = async () => await new PackageVerification(_fileSystem).VerifyArchiveAsync(
             archive, PackageVerification.Aws, "LocalStack.Aspire.Hosting", "17.0.0", ["net10.0", "net11.0"], CancellationToken.None);
 
         if (expectedError is null)
@@ -118,23 +120,23 @@ public sealed class PackageVerificationTests
         var outputDir = _directory.CreateSubdirectory($"resolved-{defect}").FullName;
         var libraryBytes = "candidate-library"u8.ToArray();
         var expectedHash = Convert.ToHexString(SHA256.HashData(libraryBytes));
-        await File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.LocalStack.dll"),
+        await _fileSystem.File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.LocalStack.dll"),
             defect == "wrong-hash" ? "other-library"u8.ToArray() : libraryBytes);
-        await File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.dll"), [1]);
+        await _fileSystem.File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.dll"), [1]);
 
         if (defect != "missing-dependency")
         {
-            await File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.AWS.dll"), [1]);
+            await _fileSystem.File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.AWS.dll"), [1]);
         }
 
         if (defect == "client-dll")
         {
-            await File.WriteAllBytesAsync(Path.Combine(outputDir, "LocalStack.Client.dll"), [1]);
+            await _fileSystem.File.WriteAllBytesAsync(Path.Combine(outputDir, "LocalStack.Client.dll"), [1]);
         }
 
         var packageType = defect == "project-type" ? "project" : "package";
         var assetsPath = Path.Combine(outputDir, "project.assets.json");
-        await File.WriteAllTextAsync(assetsPath, $$"""
+        await _fileSystem.File.WriteAllTextAsync(assetsPath, $$"""
             {
               "targets": {
                 "net10.0": {
@@ -155,12 +157,12 @@ public sealed class PackageVerificationTests
 
         if (defect == "ok")
         {
-            await ConsumerVerification.VerifyResolvedAssembliesAsync(
+            await new ConsumerVerification(_fileSystem).VerifyResolvedAssembliesAsync(
                 assetsPath, outputDir, "LocalStack.Aspire.Hosting", "17.0.0", "net10.0", expectedHash, CancellationToken.None);
         }
         else
         {
-            await Assert.That(async () => await ConsumerVerification.VerifyResolvedAssembliesAsync(
+            await Assert.That(async () => await new ConsumerVerification(_fileSystem).VerifyResolvedAssembliesAsync(
                     assetsPath, outputDir, "LocalStack.Aspire.Hosting", "17.0.0", "net10.0", expectedHash, CancellationToken.None))
                 .ThrowsExactly<InvalidDataException>();
         }

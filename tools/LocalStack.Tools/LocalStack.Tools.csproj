@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp"/>
+    <PackageReference Include="Testably.Abstractions"/>
+    <PackageReference Include="TestableIO.System.IO.Abstractions.Analyzers" PrivateAssets="all"/>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj"/>

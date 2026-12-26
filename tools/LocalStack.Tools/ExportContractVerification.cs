@@ -1,17 +1,20 @@
+using System.IO.Abstractions;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
 
 namespace LocalStack.Tools;
 
 /// <summary>Compares what an AppHost in TypeScript or Go sees of our packages with a text that somebody read and approved.</summary>
-internal static class ExportContractVerification
+internal sealed class ExportContractVerification(IFileSystem fileSystem)
 {
     private const string ApprovedDirectory = "tools/LocalStack.Tools/ApprovedExports";
     private static readonly string[] SupportedLanguages = ["typescript", "go"];
+    private readonly ConsumerVerification _consumerVerification = new(fileSystem);
+    private readonly PackageVerification _packageVerification = new(fileSystem);
 
-    internal static async Task<int> RunAsync(string root, string outputPath, CancellationToken cancellationToken)
+    internal async Task<int> RunAsync(string root, string outputPath, CancellationToken cancellationToken)
     {
-        var output = ToolApp.NewOutput(outputPath);
+        var output = ToolApp.NewOutput(fileSystem, outputPath);
         var approved = true;
         foreach (var package in PackageVerification.All)
         {
@@ -21,25 +24,25 @@ internal static class ExportContractVerification
         return approved ? 0 : 1;
     }
 
-    private static async Task<bool> VerifyPackageAsync(string root, PackageContract contract, string output, CancellationToken cancellationToken)
+    private async Task<bool> VerifyPackageAsync(string root, PackageContract contract, string output, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(output);
+        fileSystem.Directory.CreateDirectory(output);
         var project = Path.Combine(root, contract.Project);
         var properties = await PackageVerification.ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
         var frameworks = properties.TargetFrameworks;
         var candidateVersion = $"{properties.VersionPrefix}-export.0";
-        var scratch = Directory.CreateTempSubdirectory("localstack-export-");
+        var scratch = fileSystem.Directory.CreateTempSubdirectory("localstack-export-");
         try
         {
             var feed = Path.Combine(scratch.FullName, "feed");
             var stage = Path.Combine(scratch.FullName, "stage");
             var packages = Path.Combine(scratch.FullName, "packages");
-            Directory.CreateDirectory(feed);
-            Directory.CreateDirectory(stage);
-            Directory.CreateDirectory(packages);
+            fileSystem.Directory.CreateDirectory(feed);
+            fileSystem.Directory.CreateDirectory(stage);
+            fileSystem.Directory.CreateDirectory(packages);
 
-            var archive = await PackageVerification.PackAsync(root, project, feed, properties.PackageId, candidateVersion, output, cancellationToken).ConfigureAwait(false);
-            await PackageVerification.VerifyArchiveAsync(archive, contract, properties.PackageId, candidateVersion, frameworks, cancellationToken)
+            var archive = await _packageVerification.PackAsync(root, project, feed, properties.PackageId, candidateVersion, output, cancellationToken).ConfigureAwait(false);
+            await _packageVerification.VerifyArchiveAsync(archive, contract, properties.PackageId, candidateVersion, frameworks, cancellationToken)
                 .ConfigureAwait(false);
             await RestoreStageAsync(stage, feed, packages, frameworks[0], properties.PackageId, candidateVersion, output, cancellationToken).ConfigureAwait(false);
 
@@ -48,18 +51,18 @@ internal static class ExportContractVerification
                 properties.PackageId.ToLowerInvariant(),
                 candidateVersion.ToLowerInvariant(),
                 $"{properties.PackageId.ToLowerInvariant()}.{candidateVersion.ToLowerInvariant()}.nupkg.sha512");
-            await ConsumerVerification.VerifyPackageHashAsync(archive, checksum, cancellationToken).ConfigureAwait(false);
+            await _consumerVerification.VerifyPackageHashAsync(archive, checksum, cancellationToken).ConfigureAwait(false);
 
             var approved = true;
             foreach (var language in SupportedLanguages)
             {
                 var json = await ExportSdkAsync(root, packages, properties.AspireVersion, language, properties.PackageId, candidateVersion, output, cancellationToken)
                     .ConfigureAwait(false);
-                await File.WriteAllTextAsync(Path.Combine(output, $"{language}.json"), json, cancellationToken).ConfigureAwait(false);
+                await fileSystem.File.WriteAllTextAsync(Path.Combine(output, $"{language}.json"), json, cancellationToken).ConfigureAwait(false);
 
                 var file = $"{properties.PackageId}.{language}.txt";
                 var received = Path.Combine(output, file);
-                await File.WriteAllTextAsync(received, Describe(json, properties.PackageId), cancellationToken).ConfigureAwait(false);
+                await fileSystem.File.WriteAllTextAsync(received, Describe(json, properties.PackageId), cancellationToken).ConfigureAwait(false);
                 var comparison = ProcessRunner.Create("git", root, ["diff", "--no-index", "--", $"{ApprovedDirectory}/{file}", received]);
                 var difference = await ProcessRunner.RunAsync(comparison, null, null, echo: true, cancellationToken).ConfigureAwait(false);
 
@@ -93,7 +96,7 @@ internal static class ExportContractVerification
             string.Concat((type["members"]?.AsArray() ?? []).Select(static member => $"  {member!["declaration"]}\n").Order(StringComparer.Ordinal));
     }
 
-    private static async Task RestoreStageAsync(
+    private async Task RestoreStageAsync(
         string stage,
         string feed,
         string packages,
@@ -112,9 +115,9 @@ internal static class ExportContractVerification
                     new XElement("ImportDirectoryBuildTargets", "false")),
                 new XElement("ItemGroup",
                     new XElement("PackageReference", new XAttribute("Include", packageId), new XAttribute("Version", version)))));
-        await File.WriteAllTextAsync(projectPath, stageProject.ToString(), cancellationToken).ConfigureAwait(false);
+        await fileSystem.File.WriteAllTextAsync(projectPath, stageProject.ToString(), cancellationToken).ConfigureAwait(false);
 
-        var info = await ConsumerVerification.CreateCandidateRestoreAsync(stage, feed, packages, [projectPath, "-nodeReuse:false"], cancellationToken)
+        var info = await _consumerVerification.CreateCandidateRestoreAsync(stage, feed, packages, [projectPath, "-nodeReuse:false"], cancellationToken)
             .ConfigureAwait(false);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));

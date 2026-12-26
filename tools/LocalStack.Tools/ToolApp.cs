@@ -1,9 +1,11 @@
 using System.ComponentModel;
+using System.IO.Abstractions;
 using System.Text.Json;
 using System.Xml;
 using LocalStack.Tools.Catalog;
 using LocalStack.Tools.Clones;
 using LocalStack.Tools.RepositoryChecks;
+using Testably.Abstractions;
 
 namespace LocalStack.Tools;
 
@@ -12,6 +14,9 @@ namespace LocalStack.Tools;
 /// </summary>
 public static class ToolApp
 {
+    /// <summary>The disk. The commands get it from here, and their tests give them a double.</summary>
+    internal static readonly IFileSystem FileSystem = new RealFileSystem();
+
     internal const string Configuration = "Release";
     internal const string RuntimeProject = "tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj";
 
@@ -47,17 +52,17 @@ public static class ToolApp
             var exitCode = args switch
             {
                 ["check-source"] => await CheckSourceAsync(root, cancellation.Token).ConfigureAwait(false),
-                ["check-repository"] => await RepositoryCheck.RunAsync(root, cancellation.Token).ConfigureAwait(false),
+                ["check-repository"] => await new RepositoryCheck(FileSystem).RunAsync(root, cancellation.Token).ConfigureAwait(false),
                 ["check-catalog"] => await CheckCatalogAsync(root, cancellation.Token).ConfigureAwait(false),
                 ["update-catalog", var tag] => await UpdateCatalogAsync(root, tag, null, cancellation.Token).ConfigureAwait(false),
                 ["update-catalog", var tag, var expectedCommit] => await UpdateCatalogAsync(root, tag, expectedCommit, cancellation.Token).ConfigureAwait(false),
                 ["check-cdk-template"] => await CheckCdkTemplateAsync(root, cancellation.Token).ConfigureAwait(false),
-                ["check-export", var output] => await ExportContractVerification.RunAsync(root, output, cancellation.Token).ConfigureAwait(false),
-                ["check-apphosts", var output] => await AppHostVerification.RunAsync(root, output, cancellation.Token).ConfigureAwait(false),
+                ["check-export", var output] => await new ExportContractVerification(FileSystem).RunAsync(root, output, cancellation.Token).ConfigureAwait(false),
+                ["check-apphosts", var output] => await new AppHostVerification(FileSystem).RunAsync(root, output, cancellation.Token).ConfigureAwait(false),
                 ["check-image-drift"] => await CheckImageDriftAsync(cancellation.Token).ConfigureAwait(false),
                 ["package-version", var gitRef, var defaultBranch, var run, var output] =>
-                    await PackageBuildVersion.WriteAsync(root, gitRef, defaultBranch, run, output, cancellation.Token).ConfigureAwait(false),
-                ["pack", var package, var version, var output] => await PackageVerification.PackSelectedAsync(root, package, version, output, cancellation.Token).ConfigureAwait(false),
+                    await new PackageBuildVersion(FileSystem).WriteAsync(root, gitRef, defaultBranch, run, output, cancellation.Token).ConfigureAwait(false),
+                ["pack", var package, var version, var output] => await new PackageVerification(FileSystem).PackSelectedAsync(root, package, version, output, cancellation.Token).ConfigureAwait(false),
                 ["run-runtime", var runtime, var output] => await RunRuntimeAsync(root, runtime, output, null, cancellation.Token).ConfigureAwait(false),
                 ["run-runtime", var runtime, var output, var framework] => await RunRuntimeAsync(root, runtime, output, framework, cancellation.Token).ConfigureAwait(false),
                 ["validate-runtime", var current, var legacy] => await ValidatePairAsync(root, current, legacy, null, cancellation.Token).ConfigureAwait(false),
@@ -65,11 +70,11 @@ public static class ToolApp
                 ["run-unit", var output] => await RunTestsAsync(root, "unit", UnitSuites, output, cancellation.Token).ConfigureAwait(false),
                 ["run-azure-floci", var output] => await RunTestsAsync(root, "azure-floci", AzureFlociSuites, output, cancellation.Token).ConfigureAwait(false),
                 ["run-azure-localstack", var output] => await RunTestsAsync(root, "azure-localstack", AzureLocalStackSuites, output, cancellation.Token).ConfigureAwait(false),
-                ["verify-clones"] => await CloneGate.RunAsync(root, updateBaseline: false, null, cancellation.Token).ConfigureAwait(false),
-                ["verify-clones", "--update-baseline"] => await CloneGate.RunAsync(root, updateBaseline: true, null, cancellation.Token).ConfigureAwait(false),
-                ["verify-clones", var reports] => await CloneGate.RunAsync(root, updateBaseline: false, reports, cancellation.Token).ConfigureAwait(false),
-                ["verify-consumer", var packages, var output] => await ConsumerVerification.RunAsync(root, packages, output, cancellation.Token).ConfigureAwait(false),
-                ["verify-test-roster", var pass, var results] => await TestRoster.VerifyAsync(root, pass, results, cancellation.Token).ConfigureAwait(false),
+                ["verify-clones"] => await new CloneGate(FileSystem).RunAsync(root, updateBaseline: false, null, cancellation.Token).ConfigureAwait(false),
+                ["verify-clones", "--update-baseline"] => await new CloneGate(FileSystem).RunAsync(root, updateBaseline: true, null, cancellation.Token).ConfigureAwait(false),
+                ["verify-clones", var reports] => await new CloneGate(FileSystem).RunAsync(root, updateBaseline: false, reports, cancellation.Token).ConfigureAwait(false),
+                ["verify-consumer", var packages, var output] => await new ConsumerVerification(FileSystem).RunAsync(root, packages, output, cancellation.Token).ConfigureAwait(false),
+                ["verify-test-roster", var pass, var results] => await new TestRoster(FileSystem).VerifyAsync(root, pass, results, cancellation.Token).ConfigureAwait(false),
                 _ => throw new ArgumentException("""
                     Usage:
                       check-source
@@ -114,7 +119,7 @@ public static class ToolApp
 
     private static async Task<int> CheckCdkTemplateAsync(string root, CancellationToken cancellationToken)
     {
-        var version = await CdkTemplateVerification.VerifyAsync(root, cancellationToken).ConfigureAwait(false);
+        var version = await new CdkTemplateVerification(FileSystem).VerifyAsync(root, cancellationToken).ConfigureAwait(false);
         await Console.Out.WriteLineAsync($"The embedded bootstrap template matches aws-cdk {version}.".AsMemory(), cancellationToken).ConfigureAwait(false);
         return 0;
     }
@@ -128,7 +133,7 @@ public static class ToolApp
 
     private static async Task<int> CheckCatalogAsync(string root, CancellationToken cancellationToken)
     {
-        var exitCode = await CatalogTool.CheckAsync(root, cancellationToken).ConfigureAwait(false);
+        var exitCode = await new CatalogTool(FileSystem).CheckAsync(root, cancellationToken).ConfigureAwait(false);
         await Console.Out.WriteLineAsync("Verified catalog pin, Floci visibility inputs, and generated service files offline.".AsMemory(), cancellationToken).ConfigureAwait(false);
         return exitCode;
     }
@@ -138,7 +143,7 @@ public static class ToolApp
         using var handler = new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true };
         using var client = new HttpClient(handler);
         CatalogTool.ConfigureDefaultHttpClient(client);
-        var exitCode = await CatalogTool.UpdateAsync(root, tag, client, cancellationToken, expectedCommit).ConfigureAwait(false);
+        var exitCode = await new CatalogTool(FileSystem).UpdateAsync(root, tag, client, cancellationToken, expectedCommit).ConfigureAwait(false);
         await Console.Out.WriteLineAsync($"Updated catalog pin and generated service files to {tag}.".AsMemory(), cancellationToken).ConfigureAwait(false);
         return exitCode;
     }
@@ -166,8 +171,8 @@ public static class ToolApp
 
     internal static string FindRoot()
     {
-        var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
-        while (!File.Exists(Path.Combine(directory.FullName, "LocalStack.slnx")))
+        var directory = FileSystem.DirectoryInfo.New(FileSystem.Directory.GetCurrentDirectory());
+        while (!FileSystem.File.Exists(Path.Combine(directory.FullName, "LocalStack.slnx")))
         {
             directory = directory.Parent ?? throw new InvalidOperationException("Run this tool inside the LocalStack repository.");
         }
@@ -181,16 +186,16 @@ public static class ToolApp
         return result.ExitCode == 0 ? result.Output.Trim() : throw new InvalidOperationException(result.Output);
     }
 
-    internal static string NewOutput(string path)
+    internal static string NewOutput(IFileSystem fileSystem, string path)
     {
         var output = Path.GetFullPath(path);
 
-        if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
+        if (fileSystem.Directory.Exists(output) && fileSystem.Directory.EnumerateFileSystemEntries(output).Any())
         {
             throw new IOException("The output directory is not empty; existing evidence was not changed.");
         }
 
-        Directory.CreateDirectory(output);
+        fileSystem.Directory.CreateDirectory(output);
         return output;
     }
 
@@ -224,7 +229,7 @@ public static class ToolApp
 
         var secret = RuntimeRunner.GetActivationToken(runtime);
         await RuntimeRunner.PullImagesAsync(root, runtime, cancellationToken).ConfigureAwait(false);
-        var results = framework is null ? NewOutput(output) : output;
+        var results = framework is null ? NewOutput(FileSystem, output) : output;
         var status = 0;
         foreach (var target in selected)
         {
@@ -295,7 +300,7 @@ public static class ToolApp
 
     private static async Task<int> RunTestsAsync(string root, string pass, TestSuite[] suites, string output, CancellationToken cancellationToken)
     {
-        var results = NewOutput(output);
+        var results = NewOutput(FileSystem, output);
         var secret = suites == AzureLocalStackSuites ? RuntimeRunner.GetActivationToken("current") : null;
         foreach (var suite in suites)
         {
@@ -324,7 +329,7 @@ public static class ToolApp
             }
         }
 
-        return await TestRoster.VerifyAsync(root, pass, results, cancellationToken).ConfigureAwait(false);
+        return await new TestRoster(FileSystem).VerifyAsync(root, pass, results, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

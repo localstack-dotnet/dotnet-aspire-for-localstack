@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Abstractions;
 using LocalStack.Tools.RepositoryChecks.Snippets;
 using LocalStack.Tools.RepositoryChecks.Suppressions;
 using Microsoft.CodeAnalysis;
@@ -6,11 +7,11 @@ using Microsoft.CodeAnalysis;
 namespace LocalStack.Tools.RepositoryChecks;
 
 /// <summary>Runs every repository check over the files Git knows and prints all findings at once.</summary>
-internal static class RepositoryCheck
+internal sealed class RepositoryCheck(IFileSystem fileSystem)
 {
     private const string Folder = "tools/LocalStack.Tools/RepositoryChecks/";
 
-    internal static async Task<int> RunAsync(string root, CancellationToken cancellationToken)
+    internal async Task<int> RunAsync(string root, CancellationToken cancellationToken)
     {
         var files = await ReadFilesAsync(root, cancellationToken).ConfigureAwait(false);
         var inventory = new TestInventory(files);
@@ -64,7 +65,7 @@ internal static class RepositoryCheck
             $"Parse: {error.GetMessage(CultureInfo.InvariantCulture)} Fix the code, or update Microsoft.CodeAnalysis.CSharp when the SDK accepts it.");
 
     /// <summary>The tracked files and the new ones that are not ignored, as they are on disk.</summary>
-    private static async Task<IReadOnlyList<RepositoryFile>> ReadFilesAsync(string root, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<RepositoryFile>> ReadFilesAsync(string root, CancellationToken cancellationToken)
     {
         var listing = await ToolApp.GitAsync(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").ConfigureAwait(false);
         var files = new List<RepositoryFile>();
@@ -72,9 +73,9 @@ internal static class RepositoryCheck
         {
             var fullPath = Path.Combine(root, path);
 
-            if (File.Exists(fullPath))
+            if (fileSystem.File.Exists(fullPath))
             {
-                var text = await File.ReadAllTextAsync(fullPath, cancellationToken).ConfigureAwait(false);
+                var text = await fileSystem.File.ReadAllTextAsync(fullPath, cancellationToken).ConfigureAwait(false);
                 files.Add(new RepositoryFile(path, text));
             }
         }
