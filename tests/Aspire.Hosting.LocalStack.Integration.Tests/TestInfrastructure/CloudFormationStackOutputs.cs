@@ -13,6 +13,4 @@ public sealed class CloudFormationStackOutputs
     }
 
     public string? GetOutput(string outputName) => LocalStackTestHelpers.GetCloudFormationOutput(_resourceEvent, outputName);
-
-    public ICloudFormationResource CloudFormationResource => (ICloudFormationResource)_resourceEvent.Resource;
 }

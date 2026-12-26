@@ -56,15 +56,6 @@
     <None Include="$(MSBuildThisFileDirectory)assets/localstack-dotnet-square.png" Visible="False" Pack="true" PackagePath=""/>
   </ItemGroup>
 
-  <PropertyGroup>
-    <BuildOs Condition="$([MSBuild]::IsOsPlatform('Linux'))">linux</BuildOs>
-    <BuildOs Condition="$([MSBuild]::IsOsPlatform('OSX'))">darwin</BuildOs>
-    <BuildOs Condition=" '$(BuildOs)' == '' ">windows</BuildOs>
-    <BuildArch Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'X86' ">386</BuildArch>
-    <BuildArch Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64' ">arm64</BuildArch>
-    <BuildArch Condition=" '$(BuildArch)' == '' ">amd64</BuildArch>
-  </PropertyGroup>
-
   <ItemGroup>
     <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="All"/>
 

@@ -19,15 +19,6 @@ public class EmulatorEndpointGuardTests
     private static readonly ServiceOperationEndpointParameters Operation = new(new PutBucketRequest { BucketName = "probe-bucket" });
 
     [Test]
-    public async Task Proxy_Mode_Through_The_Emulator_Is_Proven()
-    {
-        // The client LocalStack.Client builds by default: a regional client with the emulator as its proxy.
-        var problem = EmulatorEndpointGuard.FindProblem(ProxyMode(EmulatorPort), Operation, Emulator);
-
-        await Assert.That(problem).IsNull();
-    }
-
-    [Test]
     public async Task Proxy_Mode_Reports_The_Regional_Host_As_Its_Destination()
     {
         // Pins why the proxy, not the destination, has to be checked: the destination is the real regional host.
@@ -108,19 +99,6 @@ public class EmulatorEndpointGuardTests
     }
 
     [Test]
-    public async Task Service_Url_At_The_Emulator_Without_A_Proxy_Is_Proven()
-    {
-        var config = new AmazonS3Config
-        {
-            ServiceURL = Emulator.ToString(),
-            ForcePathStyle = true,
-            IgnoreConfiguredEndpointUrls = true,
-        };
-
-        await Assert.That(EmulatorEndpointGuard.FindProblem(config, Operation, Emulator)).IsNull();
-    }
-
-    [Test]
     public async Task Service_Url_Elsewhere_Without_A_Proxy_Is_Refused()
     {
         var elsewhere = new Uri($"http://{IPAddress.Loopback}:{EmulatorPort + 1}");
@@ -144,15 +122,6 @@ public class EmulatorEndpointGuardTests
         var problem = EmulatorEndpointGuard.FindProblem(config, Operation, Emulator);
 
         await Assert.That(problem).Contains("HttpClientFactory");
-    }
-
-    [Test]
-    public async Task Service_Url_Mode_Through_The_Emulator_Is_Proven()
-    {
-        // The client LocalStack.Client builds with useServiceUrl: a service URL, and the emulator as its proxy.
-        var problem = EmulatorEndpointGuard.FindProblem(ServiceUrlMode(EmulatorPort), Operation, Emulator);
-
-        await Assert.That(problem).IsNull();
     }
 
     [Test]

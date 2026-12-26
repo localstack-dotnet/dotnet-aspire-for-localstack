@@ -42,7 +42,6 @@ internal static class CatalogCodeGenerator
 
     private static string GenerateLocalStackMap(VerifiedCatalogInputs inputs)
     {
-        var currentVendor = inputs.Ledger.Vendors.LocalStackCurrent;
         var legacyVendor = inputs.Ledger.Vendors.LocalStackLegacy;
 
         var sb = new StringBuilder(16_384);
@@ -55,7 +54,6 @@ internal static class CatalogCodeGenerator
         sb.Append("    ImmutableArray<string> StatusKeys);\n\n");
         sb.Append("internal static class LocalStackServiceCatalog\n");
         sb.Append("{\n");
-        sb.Append(CultureInfo.InvariantCulture, $"    internal const string CurrentVersion = {Quote(currentVendor.Version)};\n");
         sb.Append(CultureInfo.InvariantCulture, $"    internal const string CurrentImageTag = {Quote(inputs.LocalStackCurrentBinding.ImageTag)};\n");
         sb.Append(CultureInfo.InvariantCulture, $"    internal const string LegacyVersion = {Quote(legacyVendor.Version)};\n\n");
         AppendLocalStackDictionary(sb, "Current", inputs.Ledger.Services, CatalogValidator.LocalStackCurrentVendorId);

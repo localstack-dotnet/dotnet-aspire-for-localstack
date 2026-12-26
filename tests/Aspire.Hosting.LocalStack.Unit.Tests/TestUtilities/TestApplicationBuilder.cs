@@ -38,14 +38,6 @@ internal static class TestApplicationBuilder
         return builder.Build(); // Build but never Run()
     }
 
-    public static (DistributedApplication app, T resource) CreateWithResource<T>(string resourceName, Action<IDistributedApplicationBuilder> configure)
-        where T : IResource
-    {
-        var app = Create(configure);
-        var resource = app.GetResource<T>(resourceName);
-        return (app, resource);
-    }
-
     public static T GetResource<T>(this DistributedApplication app, string resourceName)
         where T : IResource
     {

@@ -90,7 +90,7 @@ public class LocalStackActivationTests
 
         await Assert.That(error!.Message).Contains("LocalStack resource 'enabled' needs an activation token for image")
             .And.Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(").And.Contains("WithLegacyRuntime()")
-            .And.Contains(TooLateGuidance);
+            .And.Contains($"{nameof(FlociAwsResourceBuilderExtensions.AddFlociForAws)}()").And.Contains(TooLateGuidance);
         await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
     }
 
