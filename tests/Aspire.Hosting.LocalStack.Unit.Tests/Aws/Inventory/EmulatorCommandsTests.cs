@@ -77,6 +77,8 @@ public class EmulatorCommandsTests
 
         var result = await RunAsync(app, "sqs", "empty-queue", cancellationToken, ("queue", "orders"));
 
+        var command = Row(app, "sqs").Annotations.OfType<ResourceCommandAnnotation>().Single(static command => command.Name == "empty-queue");
+        await Assert.That(command.Visibility).IsEqualTo(ResourceCommandVisibility.UI).Because("the command line and agents do not list it");
         await Assert.That(question).Contains("'orders' in 'localstack'");
         await Assert.That(result.Success).IsEqualTo(yes);
         await Assert.That(emptied).IsEqualTo(yes ? 1 : 0);
