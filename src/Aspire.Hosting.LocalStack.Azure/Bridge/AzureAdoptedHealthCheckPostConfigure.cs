@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
 /// <summary>
-/// Replaces the health checks that Aspire gives to the children of an adopted Azure resource, because they sign in with
+/// Replaces the health checks that Aspire gives to an adopted Azure resource and its children, because they sign in with
 /// <c>DefaultAzureCredential</c>. The checks of the user and those of Azurite stay.
 /// </summary>
 internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicationModel model)
@@ -22,7 +22,7 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
 
         foreach (var resource in model.Resources)
         {
-            if (!IsChildOfEligibleAzureResource(resource))
+            if (!BelongsToEligibleAzureResource(resource))
             {
                 continue;
             }
@@ -37,7 +37,7 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
 
             var existing = options.Registrations.FirstOrDefault(
                 registration => string.Equals(registration.Name, expectedCheckKey, StringComparison.Ordinal));
-            if (existing is null || !(AlwaysHasCheckFromAspire(resource) || IsFromAspire(existing)))
+            if (existing is null || !(AlwaysHasCheckFromAspire(resource) || (resource is not AzureBicepResource && IsFromAspire(existing))))
             {
                 continue;
             }
@@ -56,12 +56,15 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
     private static bool AlwaysHasCheckFromAspire(IResource resource) => resource.GetType().Name
         is "AzureBlobStorageResource" or "AzureBlobStorageContainerResource"
         or "AzureQueueStorageResource" or "AzureQueueStorageQueueResource"
-        or "AzureKustoReadWriteDatabaseResource";
+        or "AzureKustoClusterResource" or "AzureKustoReadWriteDatabaseResource";
 
-    /// <summary>On another type the user can take the name, for example on tables. A newer Aspire can add a check there too, so the library that creates it decides.</summary>
+    /// <summary>
+    /// On another child the user can take the name, for example on tables. A newer Aspire can add a check there too, so the library that creates it
+    /// decides. A resource that is deployed itself, such as a key vault, has no check from Aspire, so one from such a library is the user's.
+    /// </summary>
     private static bool IsFromAspire(HealthCheckRegistration registration) => registration.Factory.Method.Module.Assembly.GetName().Name is { } library
         && (library.StartsWith("Aspire.Hosting.Azure", StringComparison.Ordinal) || library.StartsWith("HealthChecks.Azure.", StringComparison.Ordinal));
 
-    private static bool IsChildOfEligibleAzureResource(IResource resource) =>
-        AzureModelClassifier.SelfAndParents(resource).Skip(1).Any(static parent => parent is AzureBicepResource && AzureModelClassifier.IsEligible(parent));
+    private static bool BelongsToEligibleAzureResource(IResource resource) =>
+        AzureModelClassifier.SelfAndParents(resource).Any(static parent => parent is AzureBicepResource && AzureModelClassifier.IsEligible(parent));
 }

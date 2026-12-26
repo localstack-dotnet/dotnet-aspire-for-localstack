@@ -441,7 +441,9 @@ public class AzureWorkloadAutoWireTests
         firstLogger.IsEnabled(Arg.Any<LogLevel>()).Returns(true);
         firstBuilder.Services.AddSingleton(firstLogger);
         var first = firstBuilder.AddFlociForAzure("floci-az");
-        var program = firstBuilder.AddExecutable("program", "dotnet", ".").WithReference(firstBuilder.AddAzureStorage("storage").AddBlobs("blobs"))
+
+        // On a Windows machine that trusts Aspire's certificate, a .NET program gets no message. The setting of this one gives a message everywhere.
+        var program = firstBuilder.AddExecutable("program", "node", ".").WithReference(firstBuilder.AddAzureStorage("storage").AddBlobs("blobs"))
             .WithCertificateTrustScope(CertificateTrustScope.None);
 
         var secondBuilder = AzureTestApplicationBuilder.CreateRunBuilder();

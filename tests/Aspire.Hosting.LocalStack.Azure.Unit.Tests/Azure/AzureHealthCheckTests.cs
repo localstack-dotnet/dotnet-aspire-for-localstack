@@ -7,6 +7,7 @@ public class AzureHealthCheckTests
     [Arguments("container", true)]
     [Arguments("queues", true)]
     [Arguments("queue", true)]
+    [Arguments("kusto", true)]
     [Arguments("kusto-database", true)]
     [Arguments("blobs", true, true)]
     [Arguments("tables", false)]
@@ -18,11 +19,13 @@ public class AzureHealthCheckTests
         storage.AddBlobContainer("container");
         storage.AddQueues("queues");
         storage.AddQueue("queue");
-        builder.AddResource(new AzureKustoReadWriteDatabaseResource("kusto-database", storage.Resource)).WithHealthCheck("kusto-database_check");
+        var kusto = builder.AddResource(new AzureKustoClusterResource("kusto")).WithHealthCheck("kusto_check");
+        builder.AddResource(new AzureKustoReadWriteDatabaseResource("kusto-database", kusto.Resource)).WithHealthCheck("kusto-database_check");
 
         // Aspire gives tables no check, so this name is free for the user.
         builder.Services.AddHealthChecks()
             .AddCheck("tables_check", static () => HealthCheckResult.Healthy())
+            .AddCheck("kusto_check", static () => HealthCheckResult.Healthy())
             .AddCheck("kusto-database_check", static () => HealthCheckResult.Healthy());
         storage.AddTables("tables").WithHealthCheck("tables_check");
         builder.AddFlociForAzure("floci-az");
@@ -45,7 +48,12 @@ public class AzureHealthCheckTests
         await Assert.That(check is AdoptedStorageChildHealthCheck).IsEqualTo(isReplaced);
     }
 
-    /// <summary>Has the name of Aspire's own type. Its package is only a preview, and it brings a library with a known vulnerability.</summary>
+    /// <summary>
+    /// The two Kusto types have the names of Aspire's own. Its package is only a preview, and it brings a library with a known vulnerability. So
+    /// their rows show that a check on a type with this name goes, and not that Aspire still has such a type.
+    /// </summary>
+    private sealed class AzureKustoClusterResource(string name) : AzureBicepResource(name, templateString: string.Empty);
+
     private sealed class AzureKustoReadWriteDatabaseResource(string name, AzureBicepResource parent) : Resource(name), IResourceWithParent<AzureBicepResource>
     {
         public AzureBicepResource Parent => parent;

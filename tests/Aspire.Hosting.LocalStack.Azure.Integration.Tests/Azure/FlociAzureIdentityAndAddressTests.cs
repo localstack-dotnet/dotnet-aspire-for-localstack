@@ -442,11 +442,7 @@ public class FlociAzureIdentityAndAddressTests
         return false;
     }
 
-    /// <param name="container">The name that the caller removes, also when the start fails halfway.</param>
-    /// <param name="networkName">The network of the workload containers.</param>
-    /// <param name="alias">The name of the emulator in that network.</param>
-    /// <param name="msiSecret">The value that a request for a token has to bring.</param>
-    /// <param name="cancellationToken">Ends the start.</param>
+    /// <summary>The caller names the container, so that it can remove it also when the start fails halfway.</summary>
     private static async Task StartFlociContainerAsync(
         string container,
         string networkName,

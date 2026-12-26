@@ -381,16 +381,16 @@ SQS queue and a Step Functions state machine, and look at the dashboard: the thr
 
 ## Live: Aspire's health checks of Azure resources sign in as the developer
 
-**What is broken.** The health checks that Aspire gives to blobs, a blob container, queues, a queue and a Kusto database use `DefaultAzureCredential` when the resource is not one of Aspire's own emulators
+**What is broken.** The health checks that Aspire gives to blobs, a blob container, queues, a queue, a Kusto cluster, and a Kusto database use `DefaultAzureCredential` when the resource is not one of Aspire's own emulators
 ([Storage](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure.Storage/AzureStorageExtensions.cs#L683-L705), [Kusto](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure.Kusto/AzureKustoBuilderExtensions.cs#L321-L333)).
 Aspire has no setting for another credential there.
 
 **What a user sees.** Nothing, as long as our part works. Without it, the AppHost would sign in to real Azure while an emulator is on.
 
-**What we do.** `AzureAdoptedHealthCheckPostConfigure` [replaces them](architecture/hosting-model.md#the-health-checks-of-storage): on these five types always, and on any other type when the check
+**What we do.** `AzureAdoptedHealthCheckPostConfigure` [replaces them](architecture/hosting-model.md#the-health-checks-of-storage): on these six types always, and on any other child of an Azure resource when the check
 comes from `Aspire.Hosting.Azure*` or `HealthChecks.Azure.*`.
 
-**Check with every new Aspire version.** A new type whose check comes from a library with another name is not recognised, and its check would sign in. Search the `Aspire.Hosting.Azure.*` packages for `WithHealthCheck`,
+**Check with every new Aspire version.** A new child type whose check comes from a library with another name is not recognised, and neither is another resource that gets a check itself, as the Kusto cluster does. Its check would sign in. Search the `Aspire.Hosting.Azure.*` packages for `WithHealthCheck`,
 and add such a type to the list. `AzureHealthCheckTests.Only_The_Checks_Of_Aspire_Are_Replaced` covers the types that we know.
 
 **When it can go.** Aspire takes the credential of these checks from the AppHost, as it does for the deployment. Then give it the credential of the emulator and delete the class.
