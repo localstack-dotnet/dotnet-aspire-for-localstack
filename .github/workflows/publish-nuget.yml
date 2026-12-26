@@ -43,18 +43,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ci-cd.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
-            --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | .id')
-          while read -r run && [ -n "$run" ]; do
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci-cd.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | max_by(.run_number).id // empty')
+          jobs=
+          if [ -n "$run" ]; then
             jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name == "CI result" or .name == "Build & Test (macOS)") | [.name, .conclusion // "pending", .run_attempt] | @tsv')
-            printf 'CI run %s (job, conclusion, attempt):\n%s\n' "$run" "$jobs"
-            if grep -q $'^CI result\tsuccess\t' <<< "$jobs"; then
-              exit 0
-            fi
-          done <<< "$runs"
-          echo "::error::No passing CI result. Start CI/CD Pipeline by hand on $GITHUB_SHA and wait for its CI result job to pass."
-          exit 1
+              --jq '.jobs[] | select(.name == "CI result" or .name == "Build & Test (macOS)") | [.name, .conclusion // "pending"] | @tsv')
+            printf 'CI run %s:\n%s\n' "$run" "$jobs"
+          fi
+          if ! grep -qx $'CI result\tsuccess' <<< "$jobs"; then
+            echo "::error::The newest CI run of this commit has no passing CI result. Start CI/CD Pipeline by hand on $GITHUB_SHA and wait for its CI result job to pass."
+            exit 1
+          fi
 
   runtime-pair:
     needs: verify-ci

@@ -126,9 +126,9 @@ files and the root `LICENSE` change, it runs `check-repository` and nothing else
 - **Trusted current and legacy runtime evidence** runs on trusted revisions only
   ([routes](#trusted-ci-and-publication)).
 
-A preview needs all of them, macOS included. The [stable release workflow](../../.github/workflows/publish-nuget.yml) runs the
-source check, the build, the unit tests and the trusted pair itself, and starts only when "CI result" of the same
-commit is green. It prints whether the macOS tests ran, and that stops nothing. The secret-free suites and the trusted runtime pair are not
+The automatic preview needs all of them, macOS included. The [manual release workflow](../../.github/workflows/publish-nuget.yml) runs the
+source check, the build, the unit tests and the trusted pair itself, and starts only when "CI result" of the newest CI run of the same
+commit is green. It prints whether the macOS tests ran, and that stops nothing. The Azure package has no stable version yet, so `pack` refuses one. The secret-free suites and the trusted runtime pair are not
 interchangeable. Inspect the evidence of each when the contract calls for it.
 
 The [shared build setup](../../.github/actions/setup-build/action.yml) pins and installs
@@ -446,7 +446,7 @@ archive:
 
 - the CI workflow's continuous deployment;
 - the manual `publish-nuget.yml` workflow, for the package that you choose there, or for both under one version. It needs a green "CI result"
-  of the same commit, from a push or a manual run. A push that changes only Markdown starts no CI run, so start one by hand before you release such a commit.
+  in the newest CI run of the same commit, from a push or a manual start. A push that changes only Markdown starts no CI run, so start one by hand before you release such a commit.
 
 The trust decision is the owner's: a manual run names the exact SHA, and master
 receives only what the owner merges. The environment's protection rules are not an

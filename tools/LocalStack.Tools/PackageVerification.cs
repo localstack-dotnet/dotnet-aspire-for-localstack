@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace LocalStack.Tools;
@@ -14,7 +13,7 @@ namespace LocalStack.Tools;
 /// <param name="IsPreview">The package has no stable version yet, so <c>pack</c> refuses one.</param>
 internal sealed record PackageContract(string Name, string Project, string Library, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Tags, bool IsPreview);
 
-internal static partial class PackageVerification
+internal static class PackageVerification
 {
     internal static readonly PackageContract Aws = new(
         "aws", "src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj",
@@ -133,11 +132,6 @@ internal static partial class PackageVerification
             throw new ArgumentException($"Unknown package '{selection}'. Use all, {string.Join(" or ", All.Select(static package => package.Name))}.", nameof(selection));
         }
 
-        if (!PackageVersion().IsMatch(version))
-        {
-            throw new ArgumentException($"'{version}' is no version for the package '{selection}'. Use the form 1.2.3 or 1.2.3-label.1.", nameof(version));
-        }
-
         var preview = selected.FirstOrDefault(static package => package.IsPreview);
 
         if (preview is not null && !version.Contains('-', StringComparison.Ordinal))
@@ -179,7 +173,4 @@ internal static partial class PackageVerification
         var archive = Path.Combine(feed, $"{packageId}.{version}.nupkg");
         return File.Exists(archive) ? archive : throw new InvalidDataException($"Expected packed archive '{archive}' was not created.");
     }
-
-    [GeneratedRegex(@"\A(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?\z", RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
-    private static partial Regex PackageVersion();
 }

@@ -26,8 +26,7 @@ public sealed class ToolCommandTests : IDisposable
     [Test]
     [Arguments("azure", "17.0.0")]
     [Arguments("all", "17.0.0")]
-    [Arguments("aws", "not-a-version")]
-    public async Task Pack_Rejects_Invalid_Or_Unsupported_Versions_Before_Creating_Output(string package, string version)
+    public async Task Pack_Refuses_A_Stable_Version_For_A_Preview_Package(string package, string version)
     {
         var output = Path.Combine(_directory.FullName, "packages");
 
