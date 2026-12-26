@@ -137,6 +137,31 @@ public class AwsProfileEnvironmentTests
         await Assert.That(variables["AWS_CONFIG_FILE"]).IsEqualTo("[default]\nregion = sa-east-1\n");
     }
 
+    /// <summary>The programs of an AppHost share the files, and the value of a parameter can take minutes.</summary>
+    [Test]
+    public async Task A_File_That_Changes_While_A_Value_Is_Awaited_Is_Written_Again()
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        // A key of its own gives the test a file of its own.
+        var localStack = builder.AddLocalStack("localstack", options => options.WithCredentials("late-change-id", "synthetic-key")).WithLegacyRuntime();
+        var changed = string.Empty;
+        var address = new AwaitedAddress(async () =>
+        {
+            await File.AppendAllTextAsync(changed, "[real]\n");
+            return localStack.Resource.PrimaryEndpoint.Url;
+        });
+        var executable = builder.AddExecutable("worker", "not-run", ".")
+            .WithEnvironment(context => context.EnvironmentVariables[AwsSdkSettings.EndpointUrl] = address);
+        await using var app = await AutoWiredAppHost.StartAsync(builder, localStack);
+        var files = await EmulatorAwsFiles.WriteAsync(new EnvironmentCallbackContext(builder.ExecutionContext, executable.Resource), localStack.Resource.Identity);
+        changed = files.Credentials;
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables["AWS_SHARED_CREDENTIALS_FILE"])
+            .IsEqualTo("[default]\naws_access_key_id = late-change-id\naws_secret_access_key = synthetic-key\n");
+    }
+
     private static IResource AddHostProcess(IDistributedApplicationBuilder builder, string kind) => kind switch
     {
         "project" => builder.AddResource(new ProjectResource(kind)).Resource,
@@ -147,4 +172,9 @@ public class AwsProfileEnvironmentTests
         "sqs-poller" => builder.AddResource(TestResourceFactory.CreateExecutableResourceByTypeName(AwsUpstreamTypes.SqsEventSourceResource, kind)).Resource,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
+
+    private sealed class AwaitedAddress(Func<Task<string>> read) : IValueProvider
+    {
+        public async ValueTask<string?> GetValueAsync(CancellationToken cancellationToken = default) => await read();
+    }
 }

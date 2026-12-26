@@ -13,10 +13,17 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
 
     /// <summary>
     /// Gives a host process the files and the profile of the emulator in place of every profile that the developer has. A file that the
-    /// workload names itself stays: the caller has refused it where the connection style does not allow it.
+    /// workload names itself stays: the caller has refused it where the connection style does not allow it. A container gets no files, because
+    /// it inherits no profile; the ones in its model go.
     /// </summary>
-    internal void Replace(IDictionary<string, object> variables, EmulatorAwsFiles files)
+    internal void Use(IDictionary<string, object> variables, EmulatorAwsFiles? files)
     {
+        if (files is null)
+        {
+            Remove(variables);
+            return;
+        }
+
         string[] inheritedNames = [.. readInheritedNames()];
         Set(AwsSdkSettings.Profile, EmulatorAwsFiles.ProfileName);
         Set(AwsSdkSettings.DefaultProfile, EmulatorAwsFiles.ProfileName);
@@ -58,8 +65,7 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
     internal object? FindValue(IDictionary<string, object> variables, string name) =>
         variables.FirstOrDefault(variable => IsSameName(variable.Key, name)).Value;
 
-    /// <summary>Removes every profile selection from the model of a container, which inherits none.</summary>
-    internal static void Remove(IDictionary<string, object> variables)
+    private static void Remove(IDictionary<string, object> variables)
     {
         foreach (var key in variables.Keys.Where(IsConfigurationKey).ToArray())
         {
