@@ -14,10 +14,12 @@ internal static partial class CloudEmulators
         IDistributedApplicationBuilder builder, T emulator, Action<BeforeStartEvent, CloudEmulatorRegistration<T>> beforeStart) where T : class, ICloudEmulator
     {
         var marker = builder.Services.SingleOrDefault(static service => service.ServiceType == typeof(CloudEmulatorRegistration<T>));
+
         if (marker?.ImplementationInstance is not CloudEmulatorRegistration<T> registration)
         {
             registration = new CloudEmulatorRegistration<T>();
             builder.Services.AddSingleton(registration);
+
             if (builder.ExecutionContext.IsRunMode)
             {
                 builder.Eventing.Subscribe<BeforeStartEvent>((startEvent, _) =>
@@ -39,6 +41,7 @@ internal static partial class CloudEmulators
     internal static T? SingleEnabledOrThrow<T>(DistributedApplicationModel model, string cloud, string toolkitType, Func<string, string> wayOut) where T : class, ICloudEmulator
     {
         T[] enabled = [.. model.Resources.OfType<T>().Where(static emulator => emulator.IsEnabled)];
+
         if (enabled.Length > 1)
         {
             throw new DistributedApplicationException($"Only one {cloud} cloud emulator may be enabled per AppHost. Found: {Names(enabled)}.");
@@ -91,6 +94,7 @@ internal static partial class CloudEmulators
 
         var logger = startEvent.Services.GetRequiredService<ILogger<DistributedApplication>>();
         T[] disabled = [.. registration.Emulators.Where(static emulator => !emulator.IsEnabled)];
+
         if (disabled.Length == 0 || !logger.IsEnabled(LogLevel.Information))
         {
             return;

@@ -17,6 +17,7 @@ internal static class AwsBridge
     {
         var registration = CloudEmulators.Register(builder, backend, (startEvent, registered) => BeforeStart(builder, startEvent, registered));
         builder.Services.TryAddSingleton(AwsProfileEnvironment.Process);
+
         if (builder.ExecutionContext.IsRunMode && backend.IsEnabled && !registration.ServicesRegistered)
         {
             AddWorkloadSubscriber(builder.Services);
@@ -47,6 +48,7 @@ internal static class AwsBridge
     {
         var emulator = AwsCompositionGuard.SingleEnabledEmulatorOrThrow(startEvent.Model);
         CloudEmulators.SwitchOffDisabled(startEvent, registration, emulator, "AWS");
+
         if (emulator is null)
         {
             return;
@@ -55,6 +57,7 @@ internal static class AwsBridge
         CloudEmulators.RequireSequentialHostedStartup(startEvent.Services, emulator, "AWS");
         emulator.ValidateBeforeStart(builder, startEvent);
         CdkBootstrapTemplate.AddIfNeeded(builder, startEvent);
+
         if (emulator.ShowResources)
         {
             EmulatorInventoryRows.AddTo(builder, startEvent.Model, emulator, AwsCommands.AddTo);

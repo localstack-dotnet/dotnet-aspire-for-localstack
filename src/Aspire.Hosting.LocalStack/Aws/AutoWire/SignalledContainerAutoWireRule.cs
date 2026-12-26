@@ -29,6 +29,7 @@ internal sealed class SignalledContainerAutoWireRule : IAwsAutoWireRule
         }
 
         var annotations = container.Annotations;
+
         if (annotations.OfType<AwsConnectionStyleAnnotation>().Any())
         {
             return AwsWorkloadAutoWire.OverrideReason;

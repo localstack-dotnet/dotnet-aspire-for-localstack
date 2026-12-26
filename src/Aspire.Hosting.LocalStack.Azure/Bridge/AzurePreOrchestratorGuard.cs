@@ -14,6 +14,7 @@ internal sealed class AzurePreOrchestratorGuard(
     public Task StartAsync(CancellationToken cancellationToken)
     {
         var emulator = AzureCompositionGuard.SingleEnabledEmulatorOrThrow(model);
+
         if (emulator is null)
         {
             return Task.CompletedTask;

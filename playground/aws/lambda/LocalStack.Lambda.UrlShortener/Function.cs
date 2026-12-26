@@ -64,6 +64,7 @@ public class Function
             }
 
             var payload = JsonSerializer.Deserialize<ShortenRequest>(proxyRequest.Body);
+
             if (payload is null || string.IsNullOrWhiteSpace(payload.Url))
             {
                 activity?.SetStatus(ActivityStatusCode.Error);

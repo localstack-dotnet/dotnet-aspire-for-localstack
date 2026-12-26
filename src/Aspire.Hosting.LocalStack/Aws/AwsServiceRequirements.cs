@@ -9,6 +9,7 @@ internal static class AwsServiceRequirements
     {
         ArgumentNullException.ThrowIfNull(services);
         var invalidIndex = Array.FindIndex(services, static service => !Enum.IsDefined(service));
+
         if (invalidIndex >= 0)
         {
             var invalid = services[invalidIndex];

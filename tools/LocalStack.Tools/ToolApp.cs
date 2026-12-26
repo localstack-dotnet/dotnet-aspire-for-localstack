@@ -149,6 +149,7 @@ public static class ToolApp
         var info = ProcessRunner.Create("dotnet", root,
             ["slopwatch", "analyze", "--fail-on", "warning", "--exclude", "external/**,artifacts/**,**/bin/**,**/obj/**,**/node_modules/**"]);
         var result = await ProcessRunner.RunAsync(info, null, null, echo: true, cancellationToken).ConfigureAwait(false);
+
         if (result.ExitCode != 0)
         {
             return result.ExitCode;
@@ -181,6 +182,7 @@ public static class ToolApp
     internal static string NewOutput(string path)
     {
         var output = Path.GetFullPath(path);
+
         if (Directory.Exists(output) && Directory.EnumerateFileSystemEntries(output).Any())
         {
             throw new IOException("The output directory is not empty; existing evidence was not changed.");
@@ -198,6 +200,7 @@ public static class ToolApp
             "msbuild", path, "-nologo", "-verbosity:quiet", $"-p:Configuration={Configuration}", $"-getProperty:{property}",
         ]);
         var result = await ProcessRunner.RunAsync(info, null, null, echo: false, cancellationToken).ConfigureAwait(false);
+
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"Could not evaluate {property} for {project}.{Environment.NewLine}{result.Output}");
@@ -228,6 +231,7 @@ public static class ToolApp
             {
                 var directory = framework is null ? Path.Combine(results, target) : results;
                 var result = await RuntimeRunner.RunAsync(root, runtime, directory, target, secret, cancellationToken).ConfigureAwait(false);
+
                 if (result != 0)
                 {
                     status = result;
@@ -248,6 +252,7 @@ public static class ToolApp
     private static async Task<string[]> SelectRuntimeFrameworksAsync(string root, string? requested, CancellationToken cancellationToken)
     {
         var frameworks = await ReadFrameworksAsync(Path.Combine(root, RuntimeProject), cancellationToken).ConfigureAwait(false);
+
         if (requested is null)
         {
             return frameworks;
@@ -308,6 +313,7 @@ public static class ToolApp
                 }
 
                 var result = await ProcessRunner.RunAsync(info, secret, null, echo: true, cancellationToken).ConfigureAwait(false);
+
                 if (result.ExitCode != 0)
                 {
                     return result.ExitCode;

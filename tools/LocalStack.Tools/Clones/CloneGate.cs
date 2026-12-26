@@ -88,6 +88,7 @@ internal static class CloneGate
         var output = Path.Combine(reports, scope.Path);
         var result = await DetectAsync(root, scope, updateBaseline, output, execute, cancellationToken).ConfigureAwait(false);
         var reportPath = Path.Combine(output, ReportName + ".json");
+
         if (!File.Exists(reportPath))
         {
             throw new InvalidDataException($"jscpd wrote no report for {scope.Path}/ (exit code {result.ExitCode}): {result.Output.Trim()}");
@@ -99,6 +100,7 @@ internal static class CloneGate
         await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
             $"{scope.Path}: {total["clones"]} clones, {total["duplicatedLines"]} of {total["lines"]} lines ({percentage:0.00} %), {total["newClones"]} new").AsMemory(),
             cancellationToken).ConfigureAwait(false);
+
         if (total["sources"]!.GetValue<int>() == 0)
         {
             return [$"{scope.Path}/: jscpd analyzed no file. Check the scope's path and the ignore patterns."];
@@ -106,6 +108,7 @@ internal static class CloneGate
 
         var failures = new List<string>();
         var clones = await ReadClonesAsync(output, cancellationToken).ConfigureAwait(false);
+
         if (updateBaseline)
         {
             // The baseline holds only hashes, so this output is what a reviewer can judge.
@@ -121,6 +124,7 @@ internal static class CloneGate
             failures.AddRange(accepted.Where(entry => clones[entry.Key].Count() < entry.Value)
                 .Select(entry => $"{scope.Baseline}: the entry {entry.Key} accepts {entry.Value} clones and {clones[entry.Key].Count()} exist. "
                     + "Run verify-clones --update-baseline and commit the file."));
+
             if (scope.Ceiling is { } ceiling && percentage > (double)ceiling)
             {
                 failures.Add(string.Create(CultureInfo.InvariantCulture,

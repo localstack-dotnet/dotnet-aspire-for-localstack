@@ -61,6 +61,7 @@ internal static class ExportContractVerification
                 var received = Path.Combine(output, file);
                 await File.WriteAllTextAsync(received, Describe(json, properties.PackageId), cancellationToken).ConfigureAwait(false);
                 var comparison = ProcessRunner.Create("git", root, ["diff", "--no-index", "--", $"{ApprovedDirectory}/{file}", received]);
+
                 if ((await ProcessRunner.RunAsync(comparison, null, null, echo: true, cancellationToken).ConfigureAwait(false)).ExitCode != 0)
                 {
                     approved = false;
@@ -117,6 +118,7 @@ internal static class ExportContractVerification
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var result = await ProcessRunner.RunAsync(info, null, Path.Combine(output, "restore.log"), echo: true, timeout.Token).ConfigureAwait(false);
+
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"Restoring candidate {packageId}@{version} into isolated cache failed; see restore.log.");
@@ -142,6 +144,7 @@ internal static class ExportContractVerification
         ]);
         info.Environment["NUGET_PACKAGES"] = packages;
         var result = await ProcessRunner.RunWithStreamsAsync(info, null, Path.Combine(output, $"export-{language}.log"), echo: false, timeout.Token).ConfigureAwait(false);
+
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException(

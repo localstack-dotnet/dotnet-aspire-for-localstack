@@ -28,6 +28,7 @@ public static class AwsConnectionStyleExtensions
         where T : IResourceWithEnvironment
     {
         ArgumentNullException.ThrowIfNull(builder);
+
         if (!Enum.IsDefined(style))
         {
             throw new ArgumentOutOfRangeException(nameof(style), style, "The connection style is not a defined value.");

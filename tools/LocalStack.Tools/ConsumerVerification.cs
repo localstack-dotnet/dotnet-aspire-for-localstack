@@ -20,6 +20,7 @@ internal static class ConsumerVerification
         {
             var (packageId, _, aspireVersion, targets) = await PackageVerification.ReadProjectMetadataAsync(Path.Combine(root, package.Project), cancellationToken)
                 .ConfigureAwait(false);
+
             if (await FindPackageAsync(packages, packageId, cancellationToken).ConfigureAwait(false) is not var (archive, version))
             {
                 continue;
@@ -96,6 +97,7 @@ internal static class ConsumerVerification
                 var missingInfo = CreateCallerProcess(staging, stagedCaller, expected, emptyAws);
                 var result = await ProcessRunner.RunAsync(missingInfo, null,
                     Path.Combine(output, "missing-assembly-negative.log"), echo: true, missingTimeout.Token).ConfigureAwait(false);
+
                 if (result.ExitCode == 0
                     || result.Output.Contains("ABI_OK", StringComparison.Ordinal)
                     || result.Output.Contains("ROUNDTRIP_OK", StringComparison.Ordinal))
@@ -127,6 +129,7 @@ internal static class ConsumerVerification
         var libraries = assets["libraries"]?.AsObject()
             ?? throw new InvalidDataException("project.assets.json is missing libraries.");
         var key = $"{packageId}/{version}";
+
         if (libraries[key]?["type"]?.GetValue<string>() != "package")
         {
             throw new InvalidDataException($"Consumer did not resolve '{key}' as a NuGet package.");
@@ -141,12 +144,14 @@ internal static class ConsumerVerification
             entry.Key.Equals(framework, StringComparison.Ordinal) || entry.Key.StartsWith(framework + "/", StringComparison.Ordinal)).Value?.AsObject()
             ?? throw new InvalidDataException($"project.assets.json is missing target '{framework}'.");
         var runtime = target[key]?["runtime"]?.AsObject();
+
         if (runtime is null || !runtime.ContainsKey($"lib/{framework}/{Library}"))
         {
             throw new InvalidDataException($"Target '{framework}' does not select 'lib/{framework}/{Library}' from '{key}'.");
         }
 
         var resolvedLibrary = Path.Combine(outputDirectory, Library);
+
         if (!File.Exists(resolvedLibrary)
             || Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(resolvedLibrary, cancellationToken).ConfigureAwait(false))) != expectedLibrarySha256)
         {
@@ -154,6 +159,7 @@ internal static class ConsumerVerification
         }
 
         string[] requiredAssemblies = ["Aspire.Hosting.dll", "Aspire.Hosting.AWS.dll"];
+
         if (requiredAssemblies.FirstOrDefault(required => !File.Exists(Path.Combine(outputDirectory, required))) is { } missingDependency)
         {
             throw new InvalidDataException($"The candidate output is missing resolved dependency '{missingDependency}'.");
@@ -178,6 +184,7 @@ internal static class ConsumerVerification
     internal static async Task VerifyPackageHashAsync(string archive, string checksum, CancellationToken cancellationToken)
     {
         var expected = Convert.ToBase64String(SHA512.HashData(await File.ReadAllBytesAsync(archive, cancellationToken).ConfigureAwait(false)));
+
         if ((await File.ReadAllTextAsync(checksum, cancellationToken).ConfigureAwait(false)).Trim() != expected)
         {
             throw new InvalidDataException("The restored candidate differs from the supplied package archive.");
@@ -223,6 +230,7 @@ internal static class ConsumerVerification
             var package = await ZipFile.OpenReadAsync(path, cancellationToken).ConfigureAwait(false);
             await using var packageLifetime = package.ConfigureAwait(false);
             var metadata = await PackageVerification.ReadNuspecMetadataAsync(package, cancellationToken).ConfigureAwait(false);
+
             if (string.Equals(PackageVerification.ReadValue(metadata, "id"), packageId, StringComparison.OrdinalIgnoreCase))
             {
                 matches.Add((Path.GetFullPath(path), PackageVerification.ReadValue(metadata, "version")));
@@ -332,6 +340,7 @@ internal static class ConsumerVerification
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var info = CreateCallerProcess(Path.GetDirectoryName(targetPath)!, targetPath, hash, emptyAws);
         var result = await ProcessRunner.RunAsync(info, null, log, echo: true, timeout.Token).ConfigureAwait(false);
+
         if (result.ExitCode != 0
             || !result.Output.Contains("ROUNDTRIP_OK", StringComparison.Ordinal)
             || !result.Output.Contains("ABI_OK", StringComparison.Ordinal))

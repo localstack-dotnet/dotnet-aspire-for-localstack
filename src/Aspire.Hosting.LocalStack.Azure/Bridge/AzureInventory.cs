@@ -105,6 +105,7 @@ internal static class AzureInventory
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
         if (accept is not null)
         {
             request.Headers.Accept.ParseAdd(accept);

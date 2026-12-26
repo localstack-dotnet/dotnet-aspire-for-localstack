@@ -48,6 +48,7 @@ internal static partial class EmulatorDetails
             var hostUrl = new EndpointReference(emulator, edge, KnownNetworkIdentifiers.LocalhostNetwork).Url;
             using var info = JsonDocument.Parse(await client.GetStringAsync(new Uri(new Uri(hostUrl), infoPath), cancellationToken).ConfigureAwait(false));
             details.Add(Detail(0, "version", "Version", info.RootElement.GetProperty("version").GetString()));
+
             if (info.RootElement.TryGetProperty("is_license_activated", out var activated))
             {
                 details.Add(Detail(1, "activated", "Activated", activated.GetBoolean() ? "Yes" : "No"));

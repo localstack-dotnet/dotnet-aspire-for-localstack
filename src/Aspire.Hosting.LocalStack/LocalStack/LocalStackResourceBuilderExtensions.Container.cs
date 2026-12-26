@@ -29,9 +29,11 @@ public static partial class LocalStackResourceBuilderExtensions
         this IResourceBuilder<LocalStackResource> builder, IResourceBuilder<ParameterResource> authToken)
     {
         ArgumentNullException.ThrowIfNull(builder);
+
         if (builder.Resource.IsEnabled)
         {
             ArgumentNullException.ThrowIfNull(authToken);
+
             if (!authToken.Resource.Secret)
             {
                 throw new ArgumentException("The LocalStack activation parameter must be secret.", nameof(authToken));
@@ -57,6 +59,7 @@ public static partial class LocalStackResourceBuilderExtensions
     public static IResourceBuilder<LocalStackResource> WithLegacyRuntime(this IResourceBuilder<LocalStackResource> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+
         // Aspire's own methods can set the image before or after this call, and win.
         if (builder.Resource.IsEnabled && builder.Resource.TryGetLastAnnotation<ContainerImageAnnotation>(out var image)
             && image.SHA256 is null && string.Equals(image.Tag, LocalStackContainerImageTags.Tag, StringComparison.Ordinal))
@@ -86,6 +89,7 @@ public static partial class LocalStackResourceBuilderExtensions
         this IResourceBuilder<LocalStackResource> builder, params AwsEmulatorService[] services)
     {
         ArgumentNullException.ThrowIfNull(builder);
+
         if (!builder.Resource.IsEnabled)
         {
             return builder;
@@ -116,6 +120,7 @@ public static partial class LocalStackResourceBuilderExtensions
     {
         var variables = context.EnvironmentVariables;
         var keys = new[] { LocalStackConfigurationKeys.Services, LocalStackConfigurationKeys.EagerServiceLoading };
+
         if (Array.Find(keys, variables.ContainsKey) is { } key)
         {
             throw new InvalidOperationException(

@@ -21,6 +21,7 @@ internal static partial class CdkBootstrapTemplate
             .ToArray();
         var existing = resources.OfType<ICloudFormationTemplateResource>()
             .SingleOrDefault(static resource => resource.HasAnnotationOfType<Ownership>());
+
         if (stacks.Length == 0 && existing is null)
         {
             return;
@@ -47,6 +48,7 @@ internal static partial class CdkBootstrapTemplate
         // AWS walks the model in order. Putting a dependent first would block the same worker that runs the bootstrap.
         // A later sweep can find AWS resources inserted ahead of the existing bootstrap, so its position is checked every time.
         var firstAwsResource = resources.First(static resource => resource is IAWSResource);
+
         if (!ReferenceEquals(firstAwsResource, bootstrap.Resource))
         {
             resources.Remove(bootstrap.Resource);
@@ -73,6 +75,7 @@ internal static partial class CdkBootstrapTemplate
         try
         {
             var state = await notifications.WaitForResourceAsync(bootstrap.Name, [KnownResourceStates.Running, AwsFailureState], stopping).ConfigureAwait(false);
+
             if (string.Equals(state, AwsFailureState, StringComparison.Ordinal))
             {
                 await notifications.PublishUpdateAsync(bootstrap, snapshot => snapshot with

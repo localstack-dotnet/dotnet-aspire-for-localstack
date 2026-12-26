@@ -18,6 +18,7 @@ internal static partial class AwsWorkloadAutoWire
         var styleReason = workload.HasAnnotationOfType<AwsConnectionStyleAnnotation>() ? OverrideReason : reason;
         context.Builder.CreateResourceBuilder(workload).WithEnvironment(environment =>
             AwsConnectionSettings.ApplyAsync(environment, style, emulator, profiles));
+
         if (context.Logs?.GetLogger(workload) is { } logger)
         {
             LogConnectionStyle(logger, emulator.Name, style, styleReason);
@@ -31,6 +32,7 @@ internal static partial class AwsWorkloadAutoWire
         var profiles = context.Profiles;
         context.Builder.CreateResourceBuilder(tool).WithEnvironment(environment =>
             AwsConnectionSettings.ApplyLocalToolAsync(environment, emulator, profiles));
+
         if (context.Logs?.GetLogger(tool) is { } logger)
         {
             LogLocalTool(logger, emulator.Name, reason);

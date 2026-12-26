@@ -59,6 +59,7 @@ internal static class AwsUpstreamTypes
         foreach (var annotation in resource.Annotations)
         {
             var annotationType = annotation.GetType();
+
             if (!string.Equals(annotationType.FullName, fullName, StringComparison.Ordinal))
             {
                 continue;

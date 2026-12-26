@@ -56,6 +56,7 @@ public class Function
                 try
                 {
                     var analyticsEvent = JsonSerializer.Deserialize<AnalyticsEvent>(record.Body);
+
                     if (analyticsEvent != null)
                     {
                         await ProcessAnalyticsEventAsync(analyticsEvent, lambdaContext).ConfigureAwait(false);

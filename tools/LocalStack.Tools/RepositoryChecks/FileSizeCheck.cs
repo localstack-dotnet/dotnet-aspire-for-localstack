@@ -18,6 +18,7 @@ internal static class FileSizeCheck
             }
 
             var size = list.Number(entry, 1);
+
             if (file.LineCount > size)
             {
                 yield return new Finding(file.Path, size + 1,

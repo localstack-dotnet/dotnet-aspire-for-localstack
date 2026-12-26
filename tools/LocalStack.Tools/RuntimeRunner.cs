@@ -112,6 +112,7 @@ internal static class RuntimeRunner
         {
             summaryFailure = await ReportRedaction.RedactSummaryAsync(summary, summaryDestination, secret).ConfigureAwait(false);
             completed &= summaryFailure is null;
+
             if (summaryFailure is not null)
             {
                 record["status"] = "failed";
@@ -178,6 +179,7 @@ internal static class RuntimeRunner
         }
 
         ProcessRunner.CopyDirectory(reports, output);
+
         if (exitCode == 0)
         {
             await RuntimeEvidence.ValidateResultsAsync(reports, runtime, manifest, images, record).ConfigureAwait(false);
@@ -245,6 +247,7 @@ internal static class RuntimeRunner
         }
 
         var secret = runtime == "current" ? Environment.GetEnvironmentVariable("LOCALSTACK_AUTH_TOKEN") : null;
+
         if (runtime == "current" && string.IsNullOrWhiteSpace(secret))
         {
             throw new InvalidOperationException("Current runtime credentials are missing; no tests ran.");
@@ -281,6 +284,7 @@ internal static class RuntimeRunner
         info.Environment["AWS_SHARED_CREDENTIALS_FILE"] = credentials;
         info.Environment["AWS_CONFIG_FILE"] = credentials;
         info.Environment["TESTINGPLATFORM_PIPE_DIRECTORY"] = pipes;
+
         // Keep process temp outside runner-owned scratch. The detached DCP process owns
         // its session directory and may still use or remove it after its managed host stops.
         if (secret is not null)

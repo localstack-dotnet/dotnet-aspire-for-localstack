@@ -150,6 +150,7 @@ internal static class ProcessRunner
             var safe = ReportRedaction.Mask(line, secret);
             captured.AppendLine(safe);
             await log.WriteLineAsync(safe).ConfigureAwait(false);
+
             if (echo)
             {
                 await Console.Out.WriteLineAsync(safe).ConfigureAwait(false);

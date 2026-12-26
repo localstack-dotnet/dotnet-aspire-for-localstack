@@ -18,6 +18,7 @@ internal static class TimeFormatting
         }
 
         var minutes = Math.Round(seconds / 60);
+
         if (minutes < 60)
         {
             return $"{minutes:0}m ago";

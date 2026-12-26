@@ -26,6 +26,7 @@ internal sealed class EventSourcePollerAutoWireRule(LambdaTestToolWarning toolWa
             var variables = environment.EnvironmentVariables;
             var identity = emulator.Identity;
             variables[AwsSdkSettings.EndpointUrl] = emulator.Edge;
+
             if (dynamoDbStreams)
             {
                 variables[AwsSdkSettings.DynamoDbEndpoint] = emulator.Edge;

@@ -96,6 +96,7 @@ internal static class WorkloadIdentity
         {
             environmentVariables[IdentityEndpointKey] = emulator.IdentityEndpoint;
             environmentVariables[IdentityHeaderKey] = "local";
+
             if (isContainer)
             {
                 // The empty value hides one from the image. LocalStack takes any ID, and Go's azidentity refuses an empty one.

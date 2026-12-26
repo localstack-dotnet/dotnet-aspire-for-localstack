@@ -30,6 +30,7 @@ internal sealed partial class AnalyzerConfigFile
         for (var index = 0; index < lines.Length; index++)
         {
             var line = lines[index].Trim();
+
             if (line is [] or ['#' or ';', ..])
             {
                 continue;

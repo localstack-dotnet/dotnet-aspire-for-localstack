@@ -16,6 +16,7 @@ switch (builder.Configuration["Playground:Emulator"]?.ToLowerInvariant())
             .WithReference(awsConfig)
             .WithLifetime(ContainerLifetime.Session)
             .WithLogLevel(LogLevel.Information);
+
         if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
         {
             localstack.WithLegacyRuntime();
@@ -27,6 +28,7 @@ switch (builder.Configuration["Playground:Emulator"]?.ToLowerInvariant())
         var floci = builder.AddFlociForAws("floci")
             .WithReference(awsConfig)
             .WithLogLevel(LogLevel.Information);
+
         if (floci.Resource.IsEnabled)
         {
             // The script of route 1 calls the AWS CLI. Of the two images of each Floci version, only this one has it.

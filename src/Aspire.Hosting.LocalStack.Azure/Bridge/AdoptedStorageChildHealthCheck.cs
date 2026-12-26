@@ -24,6 +24,7 @@ internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emula
             ? await child.ConnectionStringExpression.GetValueAsync(cancellationToken).ConfigureAwait(false)
             : null;
         var local = emulator.GetLocalArmEndpoint();
+
         if (!TryExtractServiceUri(connectionString, out var serviceUri)
             || serviceUri.Port != local.Port
             || !serviceUri.Host.EndsWith(local.Host, StringComparison.Ordinal))
@@ -65,6 +66,7 @@ internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emula
     internal static bool TryExtractServiceUri(string? connectionString, out Uri serviceUri)
     {
         serviceUri = null!;
+
         if (string.IsNullOrWhiteSpace(connectionString))
         {
             return false;
@@ -80,6 +82,7 @@ internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emula
         foreach (var part in connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             const string prefix = "Endpoint=";
+
             if (part.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                 && Uri.TryCreate(part[prefix.Length..], UriKind.Absolute, out var endpointUri)
                 && string.Equals(endpointUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))

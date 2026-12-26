@@ -184,6 +184,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
             try
             {
                 using var response = await client.GetAsync(healthUri, cancellationToken).ConfigureAwait(false);
+
                 if (response.IsSuccessStatusCode)
                 {
                     return;

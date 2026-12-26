@@ -30,6 +30,7 @@ internal static class ArmTargetGuard
                 $"{SeamUnavailableReason}: Upstream Aspire seam '{ArmClientProviderInterfaceName}' was not found in '{azureAssembly.GetName().Name}'");
 
         var provider = services.GetService(contractType);
+
         if (provider is null || !string.Equals(provider.GetType().FullName, DefaultArmClientProviderTypeName, StringComparison.Ordinal))
         {
             throw new AzureDeploymentRejectedException(
@@ -77,6 +78,7 @@ internal static class ArmTargetGuard
         }
 
         var resolvedEndpoint = environment.Endpoint;
+
         if (!IsAllowedLocalArmUri(resolvedEndpoint)
             || !Equals(resolvedEndpoint, expectedEndpoint))
         {

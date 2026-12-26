@@ -40,6 +40,7 @@ internal static class RepositoryCheck
     {
         var findings = new List<Finding>();
         var pages = files.Where(SnippetReader.Reads).Select(page => SnippetReader.Read(page, findings)).Where(static page => page.Count > 0).ToArray();
+
         if (pages.Length == 0)
         {
             throw new InvalidDataException("No C# example was found in the documentation; the snippet check would pass without compiling anything.");
@@ -67,6 +68,7 @@ internal static class RepositoryCheck
         foreach (var path in listing.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             var fullPath = Path.Combine(root, path);
+
             if (File.Exists(fullPath))
             {
                 files.Add(new RepositoryFile(path, await File.ReadAllTextAsync(fullPath, cancellationToken).ConfigureAwait(false)));

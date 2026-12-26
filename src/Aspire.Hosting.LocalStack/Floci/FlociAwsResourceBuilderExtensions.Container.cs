@@ -44,6 +44,7 @@ public static partial class FlociAwsResourceBuilderExtensions
         this IResourceBuilder<FlociAwsResource> builder, LogLevel level)
     {
         ArgumentNullException.ThrowIfNull(builder);
+
         if (!builder.Resource.IsEnabled)
         {
             return builder;
@@ -65,6 +66,7 @@ public static partial class FlociAwsResourceBuilderExtensions
         this IResourceBuilder<FlociAwsResource> builder, string? name = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
+
         if (!builder.Resource.IsEnabled)
         {
             return builder;
@@ -94,6 +96,7 @@ public static partial class FlociAwsResourceBuilderExtensions
         this IResourceBuilder<FlociAwsResource> builder, params AwsEmulatorService[] services)
     {
         ArgumentNullException.ThrowIfNull(builder);
+
         if (!builder.Resource.IsEnabled)
         {
             return builder;

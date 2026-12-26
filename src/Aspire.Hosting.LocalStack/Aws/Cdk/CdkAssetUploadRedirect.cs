@@ -119,12 +119,14 @@ internal sealed class CdkAssetUploadEndpointRedirectHandler(Uri emulatorUrl) : P
     private void RedirectEndpoint(IExecutionContext executionContext)
     {
         var requestContext = executionContext.RequestContext;
+
         if (CdkAssetUploadRedirect.HasAssignedServiceUrl(requestContext.ClientConfig))
         {
             return;
         }
 
         var request = requestContext.Request;
+
         if (request?.Endpoint is { } resolved)
         {
             request.Endpoint = new UriBuilder(resolved)

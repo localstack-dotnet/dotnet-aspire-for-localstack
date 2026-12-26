@@ -34,6 +34,7 @@ internal static class PackageVerification
         var package = await ZipFile.OpenReadAsync(archive, cancellationToken).ConfigureAwait(false);
         await using var packageLifetime = package.ConfigureAwait(false);
         var requiredEntries = frameworks.Select(framework => $"lib/{framework}/{contract.Library}").Concat(RequiredAssets);
+
         if (requiredEntries.FirstOrDefault(entry => package.GetEntry(entry) is null) is { } missingEntry)
         {
             throw new InvalidDataException($"The packed archive is missing '{missingEntry}'.");
@@ -42,6 +43,7 @@ internal static class PackageVerification
         var metadata = await ReadNuspecMetadataAsync(package, cancellationToken).ConfigureAwait(false);
         var actualId = ReadValue(metadata, "id");
         var actualVersion = ReadValue(metadata, "version");
+
         if (!string.Equals(actualId, packageId, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(actualVersion, version, StringComparison.Ordinal))
         {
@@ -49,6 +51,7 @@ internal static class PackageVerification
         }
 
         var tags = ReadValue(metadata, "tags");
+
         if (contract.Tags.Except(tags.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal).FirstOrDefault() is { } missingTag)
         {
             throw new InvalidDataException($"The packed nuspec is missing the '{missingTag}' tag.");
@@ -68,6 +71,7 @@ internal static class PackageVerification
     {
         var groups = metadata.Elements().Where(static element => element.Name.LocalName == "dependencies").Elements().ToArray();
         var groupFrameworks = groups.Select(static group => group.Attribute("targetFramework")?.Value ?? "any").ToArray();
+
         if (!groupFrameworks.ToHashSet(StringComparer.Ordinal).SetEquals(frameworks))
         {
             throw new InvalidDataException(
@@ -78,6 +82,7 @@ internal static class PackageVerification
         {
             var actual = groups.SingleOrDefault(group => string.Equals(group.Attribute("targetFramework")?.Value, framework, StringComparison.Ordinal))?
                 .Elements().Select(static dependency => dependency.Attribute("id")?.Value ?? string.Empty).ToArray() ?? [];
+
             if (!actual.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(expected))
             {
                 throw new InvalidDataException(
@@ -127,6 +132,7 @@ internal static class PackageVerification
     internal static async Task<int> PackSelectedAsync(string root, string selection, string version, string output, CancellationToken cancellationToken)
     {
         PackageContract[] selected = [.. All.Where(package => selection is "all" || package.Name == selection)];
+
         if (selected.Length == 0)
         {
             throw new ArgumentException($"Unknown package '{selection}'. Use all, {string.Join(" or ", All.Select(static package => package.Name))}.", nameof(selection));
@@ -165,6 +171,7 @@ internal static class PackageVerification
             "pack", project, "--configuration", ToolApp.Configuration, "--output", feed, $"/p:PackageVersion={version}", "-nodeReuse:false",
         ]);
         var result = await ProcessRunner.RunAsync(info, null, Path.Combine(output, "pack.log"), echo: true, timeout.Token).ConfigureAwait(false);
+
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"Packing {packageId}@{version} failed; see pack.log.");

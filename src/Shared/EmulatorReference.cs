@@ -13,6 +13,7 @@ internal static class EmulatorReference
         where TDestination : IResourceWithWaitSupport
     {
         var app = workload.ApplicationBuilder;
+
         if (!emulator.IsEnabled || (!app.ExecutionContext.IsRunMode && !app.Resources.Contains(emulator)) || References(workload.Resource, emulator))
         {
             return;
@@ -44,6 +45,7 @@ internal static class EmulatorReference
         }
 
         var displayName = emulator.Resource.BackendDisplayName;
+
         if (connectionName is not null)
         {
             throw new InvalidOperationException($"Reference names are not supported for {displayName} resources.");

@@ -22,6 +22,7 @@ public sealed class HttpFunctions(BlobServiceClient blobs, QueueServiceClient qu
     {
         var cancellationToken = request.HttpContext.RequestAborted;
         var url = (await request.ReadFromJsonAsync<ShortenRequest>(cancellationToken).ConfigureAwait(false))?.Url;
+
         if (!Uri.TryCreate(url, UriKind.Absolute, out _))
         {
             return new BadRequestObjectResult(new { error = "The 'url' property is missing or not a complete address" });
@@ -48,6 +49,7 @@ public sealed class HttpFunctions(BlobServiceClient blobs, QueueServiceClient qu
         var cancellationToken = request.HttpContext.RequestAborted;
         var link = await tables.GetTableClient(StorageNames.Links)
             .GetEntityIfExistsAsync<TableEntity>(StorageNames.LinksPartition, slug, cancellationToken: cancellationToken).ConfigureAwait(false);
+
         if (!link.HasValue)
         {
             return new NotFoundResult();
@@ -65,6 +67,7 @@ public sealed class HttpFunctions(BlobServiceClient blobs, QueueServiceClient qu
         var cancellationToken = request.HttpContext.RequestAborted;
         var link = await tables.GetTableClient(StorageNames.Links)
             .GetEntityIfExistsAsync<TableEntity>(StorageNames.LinksPartition, slug, cancellationToken: cancellationToken).ConfigureAwait(false);
+
         if (!link.HasValue)
         {
             return new NotFoundResult();

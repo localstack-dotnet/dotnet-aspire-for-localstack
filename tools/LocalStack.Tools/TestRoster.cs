@@ -16,6 +16,7 @@ internal static class TestRoster
     {
         var passes = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root, RosterFile), cancellationToken).ConfigureAwait(false))?["passes"]?.AsObject()
             ?? throw new InvalidDataException($"{RosterFile} lists no passes.");
+
         if (passes[pass]?.AsArray() is not { Count: > 0 } entries)
         {
             throw new InvalidDataException($"{RosterFile} lists no modules for the pass '{pass}'.");
@@ -39,6 +40,7 @@ internal static class TestRoster
             .Select(run => $"{run.Module}: {run.Report} is not expected in the pass '{pass}'. Add the module to {RosterFile}."));
         failures.AddRange(runs.GroupBy(static run => run.Module, StringComparer.Ordinal).Where(static group => group.Skip(1).Any())
             .Select(static group => $"{group.Key}: more than one report: {string.Join(", ", group.Select(static run => run.Report))}. Use a new results directory."));
+
         if (failures.Count > 0)
         {
             throw new InvalidDataException($"The '{pass}' reports do not match {RosterFile}:{Environment.NewLine}- {string.Join(Environment.NewLine + "- ", failures)}");
@@ -60,6 +62,7 @@ internal static class TestRoster
             var assembly = document.Descendants(trx + "TestMethod").FirstOrDefault()?.Attribute("codeBase")?.Value.Split(PathSeparators);
             var executed = (int?)document.Descendants(trx + "Counters").SingleOrDefault()?.Attribute("executed") ?? 0;
             var report = Path.GetRelativePath(results, path);
+
             if (executed == 0 || assembly is not [.., var framework, var file])
             {
                 throw new InvalidDataException($"{report} executed no test. Fix the test discovery or the filter of the pass.");

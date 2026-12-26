@@ -44,6 +44,7 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
         }
 
         var azureResource = ResolveAzureResource(startedEvent.Resource);
+
         if (azureResource is not AzureBicepResource bicepResource
             || bicepResource.IsContainer()
             || bicepResource.IsEmulator())
@@ -166,6 +167,7 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
         catch (Exception) when (task.IsFaulted && task.Exception is { InnerExceptions.Count: > 0 } aggregate)
         {
             var failure = aggregate.InnerExceptions[0];
+
             if (IsPropagatedDependencyFailure(failure))
             {
                 return;
@@ -173,6 +175,7 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
 
             var sanitizedCause = FormatSanitizedCause(failure);
             LogDeploymentRejected(logger, resourceName, backendDisplayName, sanitizedCause);
+
             if (Environment.ExitCode == 0)
             {
                 Environment.ExitCode = 1;

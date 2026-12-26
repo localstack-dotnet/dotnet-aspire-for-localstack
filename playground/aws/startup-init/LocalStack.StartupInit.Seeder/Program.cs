@@ -8,6 +8,7 @@ if (args is ["--check", var checkEmail])
 {
     var response = await sesClient.ListIdentitiesAsync(new ListIdentitiesRequest { IdentityType = IdentityType.EmailAddress })
         .ConfigureAwait(false);
+
     if (!response.Identities.Contains(checkEmail, StringComparer.Ordinal))
     {
         await Console.Error.WriteLineAsync($"Identity '{checkEmail}' was not found.").ConfigureAwait(false);

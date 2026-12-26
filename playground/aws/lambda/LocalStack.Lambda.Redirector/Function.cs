@@ -70,6 +70,7 @@ public class Function
             using var activity = RedirectorActivitySource.ActivitySource.StartActivity(nameof(FunctionHandler));
 
             var slug = request.PathParameters?["slug"] ?? request.PathParameters?.Values.FirstOrDefault();
+
             if (string.IsNullOrWhiteSpace(slug))
             {
                 activity?.SetStatus(ActivityStatusCode.Error);
@@ -82,6 +83,7 @@ public class Function
             }
 
             var item = await GetUrlItemAsync(slug).ConfigureAwait(false);
+
             if (item is null)
             {
                 activity?.SetStatus(ActivityStatusCode.Error);
@@ -127,6 +129,7 @@ public class Function
         activity?.AddTag("slug", slug);
 
         var item = await GetUrlItemAsync(slug).ConfigureAwait(false);
+
         if (item is null)
         {
             activity?.SetStatus(ActivityStatusCode.Error);

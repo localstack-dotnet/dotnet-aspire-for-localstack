@@ -26,6 +26,7 @@ internal sealed class FlociHealthCheck(
         try
         {
             var httpClient = httpClientFactory.CreateClient(Constants.LocalStackHealthClientName);
+
             if (await CheckInitAsync(httpClient, cancellationToken).ConfigureAwait(false) is { } initFailure)
             {
                 return initFailure;
@@ -56,6 +57,7 @@ internal sealed class FlociHealthCheck(
     private async Task<HealthCheckResult?> CheckInitAsync(HttpClient httpClient, CancellationToken cancellationToken)
     {
         using var response = await httpClient.GetAsync(initUri, cancellationToken).ConfigureAwait(false);
+
         if (!response.IsSuccessStatusCode)
         {
             return HealthCheckResult.Unhealthy($"Floci init endpoint returned HTTP {(int)response.StatusCode}.");
@@ -90,6 +92,7 @@ internal sealed class FlociHealthCheck(
     private async Task<HealthCheckResult?> CheckRequiredServicesAsync(HttpClient httpClient, CancellationToken cancellationToken)
     {
         using var response = await httpClient.GetAsync(_healthUri, cancellationToken).ConfigureAwait(false);
+
         if (!response.IsSuccessStatusCode)
         {
             return HealthCheckResult.Unhealthy($"Floci health endpoint returned HTTP {(int)response.StatusCode}.");

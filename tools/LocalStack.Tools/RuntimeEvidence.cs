@@ -23,6 +23,7 @@ internal static class RuntimeEvidence
 
         var run = await ReadAsync(Path.Combine(directory, "profile-run.json")).ConfigureAwait(false);
         RequireFields(run, RunFields);
+
         if (run["schema_version"]?.GetValue<int>() != 2 || run["runtime_id"]?.GetValue<string>() != runtime
             || run["revision"]?.GetValue<string>() != revision || run["status"]?.GetValue<string>() != "passed"
             || run["configuration"]?.GetValue<string>() != configuration
@@ -38,6 +39,7 @@ internal static class RuntimeEvidence
         string directory, string runtime, JsonNode manifest, JsonNode images, JsonNode run)
     {
         var executionId = Text(run, "execution_id");
+
         if (string.IsNullOrWhiteSpace(executionId))
         {
             throw new InvalidDataException("A nonblank runtime execution id is required.");
@@ -53,6 +55,7 @@ internal static class RuntimeEvidence
         var required = manifest["scenarios"]?.AsArray()
             .Select(ScenarioIdentity).ToHashSet()
             ?? throw new InvalidDataException("The required scenario manifest is missing.");
+
         if (required.Count == 0 || required.Count != manifest["scenarios"]!.AsArray().Count)
         {
             throw new InvalidDataException("The required scenario list must be nonempty and unique.");
@@ -62,6 +65,7 @@ internal static class RuntimeEvidence
         foreach (var row in manifest["exclusions"]?.AsArray() ?? [])
         {
             var identity = ScenarioIdentity(row);
+
             if (string.IsNullOrWhiteSpace(row?["reason"]?.GetValue<string>()) || required.Contains(identity) || !exclusions.Add(identity))
             {
                 throw new InvalidDataException($"Native test exclusion must have a reason, be unique, and not be required: {identity}.");
@@ -70,6 +74,7 @@ internal static class RuntimeEvidence
 
         var observed = await ReadReportAsync(Path.Combine(directory, "runtime.trx")).ConfigureAwait(false);
         var observedCommon = observed.Except(exclusions).ToHashSet();
+
         if (!required.SetEquals(observedCommon))
         {
             var differences = required.Except(observedCommon).Select(identity => $"Missing required native test identity: {identity}.")
@@ -87,6 +92,7 @@ internal static class RuntimeEvidence
         RequireRegularFile(Path.Combine(directory, "runtime.trx"));
         var artifacts = Directory.EnumerateFiles(directory, "*-image-*.json", SearchOption.AllDirectories)
             .Append(Path.Combine(directory, "runtime.trx")).ToArray();
+
         if (run["artifact_sha256"] is not JsonObject hashes || hashes.Count != artifacts.Length
             || artifacts.Any(path => !hashes.ContainsKey(Path.GetRelativePath(directory, path).Replace('\\', '/'))))
         {
@@ -98,6 +104,7 @@ internal static class RuntimeEvidence
             RequireRegularFile(path);
             var relative = Path.GetRelativePath(directory, path).Replace('\\', '/');
             var digest = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(path).ConfigureAwait(false)));
+
             if (hashes[relative]?.GetValue<string>() != digest)
             {
                 throw new InvalidDataException($"Runtime artifact hash mismatch: {relative}");
@@ -110,6 +117,7 @@ internal static class RuntimeEvidence
     {
         var first = await ValidateAsync(current, "current", revision, manifest, images, framework).ConfigureAwait(false);
         var second = await ValidateAsync(legacy, "legacy", revision, manifest, images, framework).ConfigureAwait(false);
+
         if (!first.SetEquals(second))
         {
             throw new InvalidDataException("The current and legacy runs executed different test sets.");
@@ -177,6 +185,7 @@ internal static class RuntimeEvidence
 
             var method = Attribute(definition, "name");
             var display = Attribute(result, "testName");
+
             if (!observed.Add((Attribute(definition, "className"), method, display == method ? null : display)))
             {
                 throw new InvalidDataException("Duplicate native test outcomes were recorded.");
@@ -185,6 +194,7 @@ internal static class RuntimeEvidence
 
         var counters = root.Element(trx + "ResultSummary")?.Element(trx + "Counters")
             ?? throw new InvalidDataException("Native result counters are missing.");
+
         if (observed.Count == 0 || CounterNames
             .Any(key => Counter(Attribute(counters, key)) != observed.Count)
             || counters.Attributes().Any(item => item.Name.LocalName is not ("total" or "executed" or "passed")
@@ -203,6 +213,7 @@ internal static class RuntimeEvidence
         foreach (var path in Directory.EnumerateFiles(directory, "*-image-*.json", SearchOption.AllDirectories))
         {
             var receipt = await ReadAsync(path).ConfigureAwait(false);
+
             if (receipt["execution_id"] is null)
             {
                 throw new InvalidDataException($"Runtime receipt execution id is missing: {Path.GetRelativePath(directory, path)}");
@@ -210,6 +221,7 @@ internal static class RuntimeEvidence
 
             RequireFields(receipt, ReceiptFields);
             RequireFields(receipt["image"], ImageFields);
+
             if (Text(receipt, "execution_id") != executionId)
             {
                 throw new InvalidDataException($"Runtime receipt execution id mismatch: {Path.GetRelativePath(directory, path)}");
@@ -225,6 +237,7 @@ internal static class RuntimeEvidence
 
         var required = manifest["scenario_groups"]?.AsArray().Select(node => node!.GetValue<string>())
             ?? throw new InvalidDataException("The expected host groups are missing.");
+
         if (!groups.SetEquals(required))
         {
             throw new InvalidDataException("Required host image evidence is missing or unexpected.");

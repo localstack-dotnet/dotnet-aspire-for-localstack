@@ -20,6 +20,7 @@ internal static partial class FeatureTableCheck
         for (var index = 0; index < lines.Length; index++)
         {
             var line = lines[index];
+
             if (line.StartsWith("## ", StringComparison.Ordinal))
             {
                 section.Close(findings);
@@ -32,6 +33,7 @@ internal static partial class FeatureTableCheck
             else if (line is ['|', ..] && !line.StartsWith("| ---", StringComparison.Ordinal))
             {
                 var cells = line.Trim().Trim('|').Split('|', StringSplitOptions.TrimEntries);
+
                 if (cells is ["#", "Capability", .., "Proof"])
                 {
                     section.Backends = cells[2..^1];
@@ -44,6 +46,7 @@ internal static partial class FeatureTableCheck
         }
 
         section.Close(findings);
+
         if (rows == 0)
         {
             findings.Add(new Finding(Path, 1, "Feature table: no row was found. Restore the tables or teach this check their new form."));
@@ -65,6 +68,7 @@ internal static partial class FeatureTableCheck
         foreach (var (backend, cell) in section.Backends.Zip(cells[2..^1]))
         {
             var state = State().Match(cell);
+
             if (!state.Success)
             {
                 findings.Add(new Finding(Path, line, $"{row}, {backend}: '{cell}' is no state. Write Proven, Planned, 'Partly [n]' or 'Not offered [n]' with the number of a note."));
@@ -83,6 +87,7 @@ internal static partial class FeatureTableCheck
     private static HashSet<string> CheckProof(string proof, int line, string row, Section section, TestInventory inventory, List<Finding> findings)
     {
         var proven = new HashSet<string>(StringComparer.Ordinal);
+
         if (proof == "None")
         {
             return proven;
@@ -92,6 +97,7 @@ internal static partial class FeatureTableCheck
         {
             var match = Proof().Match(part);
             var backends = match.Groups["backends"].Value.Split(',', StringSplitOptions.TrimEntries);
+
             if (!match.Success || backends.Except(section.Backends, StringComparer.Ordinal).Any())
             {
                 findings.Add(new Finding(Path, line, $"{row}: cannot read the proof '{part}'. Write 'Backend: `Class.Method`, `Class.Method`' with the backends of this table, or None."));
