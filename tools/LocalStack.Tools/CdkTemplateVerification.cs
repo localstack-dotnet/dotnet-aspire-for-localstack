@@ -20,7 +20,7 @@ internal static class CdkTemplateVerification
 
         if (!File.Exists(packageManifest))
         {
-            throw new InvalidOperationException("The pinned AWS CDK CLI is not installed. Run npm ci --prefix tools/cdk.");
+            throw new InvalidOperationException("The pinned AWS CDK CLI is not installed. Run npm ci --prefix tools/cdk --ignore-scripts.");
         }
 
         var installedManifest = await File.ReadAllTextAsync(packageManifest, cancellationToken).ConfigureAwait(false);
@@ -29,7 +29,7 @@ internal static class CdkTemplateVerification
 
         if (installed?["name"]?.GetValue<string>() != "aws-cdk" || !string.Equals(pinned, version, StringComparison.Ordinal))
         {
-            throw new InvalidDataException($"The installed aws-cdk version does not match the exact pin '{pinned}'. Run npm ci --prefix tools/cdk.");
+            throw new InvalidDataException($"The installed aws-cdk version does not match the exact pin '{pinned}'. Run npm ci --prefix tools/cdk --ignore-scripts.");
         }
 
         var upstream = Path.Combine(package, "lib", "api", "bootstrap", "bootstrap-template.yaml");

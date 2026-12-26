@@ -14,7 +14,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 - `Not offered [n]`: 17.0 does not have it. Note `n` says why. Only the maintainer decides this state; the note says so while a decision is still open.
 - The proof names the backend and then its tests as `Class.Method`. `check-export`, `check-apphosts` and `verify-consumer` are commands of `tools/localstack-tool.cs` that CI runs. A proof on a `Partly` or `Not offered` state covers only the part that exists.
 - CI runs the tests with containers on Linux only, on both target frameworks. LocalStack AWS runs them on the older image and on the current one.
-- A pull request runs the older LocalStack image and Floci. The current LocalStack image, LocalStack Azure and `verify-consumer` run on pushes to the integration branch and on manual runs.
+- A pull request runs the older LocalStack image, Floci and `verify-consumer`. The current LocalStack image and LocalStack Azure run on pushes to the integration branch and on manual runs.
 - The change that adds, breaks or proves a capability, or removes its proof, updates its row.
 
 ## Start and switch

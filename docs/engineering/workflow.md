@@ -144,9 +144,9 @@ and single-owner rules.
   run is not acceptance. The push publishes a preview to GitHub Packages. After the merge, the work is done
   when the CI the merge commit triggers is green: a green result from an older base is not enough. There is no merge
   queue, so only that run tests the code as it was merged. A red one is fixed or reverted before the next merge. A merge
-  of only Markdown and `LICENSE` triggers no run, and its pull request result stands.
+  of only Markdown and `LICENSE` runs the documentation checks and publishes nothing.
 - CI runs on every pull request to `master` or `release/**`. A change whose paths are all Markdown or `LICENSE` skips the build and
-  test jobs. A push that starts CI is never classified: only a full run covers the code it holds. Never put
+  test jobs. A push is classified in the same way, against the commit that the branch had before it. Never put
   `[skip ci]` in a pull request's commits: the "CI result" check would not report. Do not treat a job that
   a path filter left out as executed.
 

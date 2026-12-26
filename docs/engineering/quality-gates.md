@@ -149,10 +149,10 @@ What the steps cover:
 
 ### What CI runs
 
-The [build workflow](../../.github/workflows/ci-cd.yml) runs for every pull request. When only Markdown
-files and the root `LICENSE` change, it runs `check-repository` and nothing else.
+The [build workflow](../../.github/workflows/ci-cd.yml) runs for every pull request and for every push to
+`master` and `release/**`. When only Markdown files and the root `LICENSE` change, it runs `check-repository` and nothing else, and it publishes nothing.
 
-- **Lint** runs the static checks above once, on Linux, and builds with the analyzers.
+- **Lint** runs the static checks above once, on Linux, and builds with the analyzers. It also packs both packages and runs `verify-consumer` on them.
 - **Build & Test** builds without analyzers and runs the unit tests on Windows, Linux and macOS.
   The Linux job also runs the Floci Azure suite and the TypeScript and Go AppHosts.
 - **Legacy integration** runs the secret-free legacy profile, one job per target framework.
@@ -166,8 +166,8 @@ files and the root `LICENSE` change, it runs `check-repository` and nothing else
   ([routes](#trusted-ci-and-publication)).
 
 The automatic preview needs all of them, macOS included. The [manual release workflow](../../.github/workflows/publish-nuget.yml) runs the
-source check, the build, the unit tests and the trusted pair itself, and starts only when "CI result" of the newest CI run of the same
-commit is green. It prints whether the macOS tests ran, and that stops nothing. The Azure package has no stable version yet, so `pack` refuses one. The secret-free suites and the trusted runtime pair are not
+source check, the build, the unit tests and the trusted pair itself, and starts only when "CI result" and "Lint" of the newest CI run of the same
+commit are green. It sends a package to NuGet.org only from `master`, and `pack` refuses a version whose number is not the one of the projects. It prints whether the macOS tests ran, and that stops nothing. The Azure package has no stable version yet, so `pack` refuses one. The secret-free suites and the trusted runtime pair are not
 interchangeable. Inspect the evidence of each when the contract calls for it.
 
 The [shared build setup](../../.github/actions/setup-build/action.yml) pins and installs
@@ -486,7 +486,7 @@ archive:
 
 - the CI workflow's continuous deployment;
 - the manual `publish-nuget.yml` workflow, for the package that you choose there, or for both under one version. It needs a green "CI result"
-  in the newest CI run of the same commit, from a push or a manual start. A push that changes only Markdown starts no CI run, so start one by hand before you release such a commit.
+  and a green "Lint" in the newest CI run of the same commit, from a push or a manual start. A push that changes only Markdown does not build the packages, so start a run by hand before you release such a commit.
 
 The trust decision is the owner's: a manual run names the exact SHA, and master
 receives only what the owner merges. The environment's protection rules are not an

@@ -1,14 +1,12 @@
 name: "CI/CD Pipeline"
 
 on:
+  # No path filter: a required check of a skipped workflow never reports, so a Markdown pull request could not merge. A push that changes only
+  # Markdown runs the documentation checks and publishes nothing.
   push:
-    paths-ignore:
-      - "**.md"
-      - LICENSE
     branches:
       - "master"
       - "release/**"
-  # No path filter: a required check of a skipped workflow never reports, so a Markdown pull request could not merge.
   pull_request:
     branches:
       - master
@@ -24,6 +22,10 @@ on:
         type: boolean
         default: false
 
+# What a job without a list of its own gets.
+permissions:
+  contents: read
+
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
@@ -36,8 +38,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Every other job needs this one. Deleting a branch is a push too, and its run stands on the default branch.
   changes:
     name: "Changes"
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -53,8 +57,15 @@ jobs:
         id: compare
         env:
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- . ':(exclude)*.md' ':(exclude)LICENSE'; then
+          base=
+          if [ "$EVENT" = pull_request ]; then
+            base=HEAD^1
+          elif [ "$EVENT" = push ] && git fetch --quiet --depth=1 origin "$BEFORE"; then
+            base=$BEFORE # Missing for a new branch, which then needs the build.
+          fi
+          if [ -n "$base" ] && git diff --quiet "$base" HEAD -- . ':(exclude)*.md' ':(exclude)LICENSE'; then
             echo "build=false" >> "$GITHUB_OUTPUT"
           else
             echo "build=true" >> "$GITHUB_OUTPUT"
@@ -114,6 +125,12 @@ jobs:
 
       - name: "Verify the package archives and their exports for TypeScript and Go"
         run: dotnet tools/localstack-tool.cs -- check-export "$LINT_RESULTS_DIR/export-contract"
+
+      - name: "Verify that a program can use the packed packages"
+        run: |
+          number=$(dotnet msbuild src/Aspire.Hosting.LocalStack -getProperty:VersionPrefix)
+          dotnet tools/localstack-tool.cs -- pack all "$number-lint.0" "$RUNNER_TEMP/packages"
+          dotnet tools/localstack-tool.cs -- verify-consumer "$RUNNER_TEMP/packages" "$LINT_RESULTS_DIR/consumer"
 
       - name: "Verify clones"
         run: dotnet tools/localstack-tool.cs -- verify-clones "$LINT_RESULTS_DIR/clones"
@@ -176,8 +193,10 @@ jobs:
         timeout-minutes: 30
         run: dotnet tools/localstack-tool.cs -- run-unit "${{ env.BASE_TEST_RESULTS_DIR }}/unit"
 
+      # A limit on a step that starts containers lies above the limits inside the tool: the tool ends a run that hangs and says where.
       - name: "Run secret-free Floci Azure integration suite"
         if: runner.os == 'Linux'
+        timeout-minutes: 25 # Two sessions of 10 minutes.
         run: |
           # Floci serves the developer certificate only where the machine trusts it. OpenSSL finds that trust through this folder.
           export SSL_CERT_DIR="$HOME/.aspnet/dev-certs/trust:/etc/ssl/certs"
@@ -186,6 +205,7 @@ jobs:
 
       - name: "Run the TypeScript and Go AppHosts"
         if: runner.os == 'Linux'
+        timeout-minutes: 35 # Six waits of 3 minutes, and the starts and stops around them.
         run: dotnet tools/localstack-tool.cs -- check-apphosts "$BASE_TEST_RESULTS_DIR/apphosts"
 
       - name: "Upload Test Artifacts"
@@ -261,6 +281,7 @@ jobs:
             core.exportVariable('TUNIT_ARTIFACT_RETENTION_DAYS', '7');
 
       - name: "Run secret-free legacy integration suite"
+        timeout-minutes: 80 # The tool stops after 60 minutes, not counting the pull of the images.
         run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/legacy/${{ matrix.framework }}" "${{ matrix.framework }}"
 
       - name: "Upload Test Artifacts"
@@ -312,7 +333,7 @@ jobs:
 
       - name: "Publish Test Results"
         id: test-results
-        uses: dorny/test-reporter@v3
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         if: success() || failure()
         # Allow fork PRs to fail gracefully (permission error) without breaking the workflow
         continue-on-error: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
@@ -358,7 +379,7 @@ jobs:
   ci-result:
     name: "CI result"
     needs: [changes, documentation, lint, build-and-test, build-and-test-macos, legacy-integration, test-report]
-    if: always()
+    if: ${{ always() && !github.event.deleted }}
     runs-on: ubuntu-24.04
     permissions: {} # The jobs of a public repository can be read without a permission.
     steps:
@@ -391,11 +412,12 @@ jobs:
 
   runtime-pair:
     name: "Trusted current and legacy runtime evidence"
+    needs: changes
     permissions:
       contents: read
     # A manual run is an explicit approval of this exact revision, not a PR checkout with a secret.
     if: >-
-      github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
+      github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' && needs.changes.outputs.build == 'true' &&
       ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/'))) ||
        (github.event_name == 'workflow_dispatch' && inputs.trusted_revision == github.sha))
     uses: ./.github/workflows/runtime-pair.yml
