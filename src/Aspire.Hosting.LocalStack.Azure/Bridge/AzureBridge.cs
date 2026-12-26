@@ -51,7 +51,8 @@ internal static class AzureBridge
 
     private static void RegisterEnabledRunModeServices(IDistributedApplicationBuilder builder, IAzureEmulatorBackend backend)
     {
-        builder.Services.TryAddSingleton(provider => new AzurePreOrchestratorGuard(builder, provider.GetRequiredService<DistributedApplicationModel>()));
+        builder.Services.TryAddSingleton(provider => new AzurePreOrchestratorGuard(
+            builder, provider.GetRequiredService<DistributedApplicationModel>(), provider.GetRequiredService<IOptions<HealthCheckServiceOptions>>()));
         PreOrchestratorHostedService.Add<AzurePreOrchestratorGuard>(builder.Services);
 
         EmulatorHttpClient.Add(builder.Services, HttpClientName);

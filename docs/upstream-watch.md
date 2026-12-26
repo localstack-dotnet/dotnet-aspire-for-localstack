@@ -389,11 +389,11 @@ Aspire has no setting for another credential there.
 
 **What a user sees.** Nothing, as long as our part works. Without it, the AppHost would sign in to real Azure while an emulator is on.
 
-**What we do.** `AzureAdoptedHealthCheckPostConfigure` [replaces them](architecture/hosting-model.md#the-health-checks-of-storage): on these six types always, and on any other child of an Azure resource when the check
-comes from `Aspire.Hosting.Azure*` or `HealthChecks.Azure.*`.
+**What we do.** `AzureAdoptedHealthCheckPostConfigure` [replaces them](architecture/hosting-model.md#the-health-checks-of-storage), and the start stops when a check with
+Aspire's name for them, `<resource>_check`, is left that we do not know.
 
-**Check with every new Aspire version.** A new child type whose check comes from a library with another name is not recognised, and neither is another resource that gets a check itself, as the Kusto cluster does. Its check would sign in. Search the `Aspire.Hosting.Azure.*` packages for `WithHealthCheck`,
-and add such a type to the list. `AzureHealthCheckTests.Only_The_Checks_Of_Aspire_Are_Replaced` covers the types that we know.
+**Check with every new Aspire version.** Only a check with another name from a library outside `Aspire.Hosting.Azure*` would still sign in without a word. Search the `Aspire.Hosting.Azure.*` packages for
+`WithHealthCheck` and look at the name. `AzureHealthCheckTests` holds the rest.
 
 **When it can go.** Aspire takes the credential of these checks from the AppHost, as it does for the deployment. Then give it the credential of the emulator and delete the class.
 

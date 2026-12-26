@@ -21,30 +21,8 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
             return;
         }
 
-        foreach (var resource in model.Resources)
+        foreach (var (resource, existing) in ChecksOfEligibleResources(model, options).Where(static check => IsFromAspire(check.Resource, check.Registration)).ToArray())
         {
-            if (!BelongsToEligibleAzureResource(resource))
-            {
-                continue;
-            }
-
-            var expectedCheckKey = $"{resource.Name}_check";
-            var hasStockCheck = resource.Annotations.OfType<HealthCheckAnnotation>()
-                .Any(annotation => string.Equals(annotation.Key, expectedCheckKey, StringComparison.Ordinal));
-
-            if (!hasStockCheck)
-            {
-                continue;
-            }
-
-            var existing = options.Registrations.FirstOrDefault(
-                registration => string.Equals(registration.Name, expectedCheckKey, StringComparison.Ordinal));
-
-            if (existing is null || !(AlwaysHasCheckFromAspire(resource) || (resource is not AzureBicepResource && IsFromAspire(existing))))
-            {
-                continue;
-            }
-
             options.Registrations.Remove(existing);
             options.Registrations.Add(new HealthCheckRegistration(
                 existing.Name,
@@ -55,19 +33,59 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
         }
     }
 
-    /// <summary>The name of the check is taken here, so it cannot be a check of the user. The packages that declare these types are not a dependency of this one.</summary>
-    private static bool AlwaysHasCheckFromAspire(IResource resource) => resource.GetType().Name
-        is "AzureBlobStorageResource" or "AzureBlobStorageContainerResource"
-        or "AzureQueueStorageResource" or "AzureQueueStorageQueueResource"
-        or "AzureKustoClusterResource" or "AzureKustoReadWriteDatabaseResource";
+    /// <summary>
+    /// Stops the start when a check has the name that Aspire gives its own and was not replaced: nobody knows whether it signs in to real Azure.
+    /// What Aspire runs on the machine by itself, such as Foundry Local with its models, asks nothing in Azure.
+    /// </summary>
+    internal static void RefuseUnknown(DistributedApplicationModel model, HealthCheckServiceOptions options, IAzureEmulatorBackend emulator)
+    {
+        foreach (var (resource, registration) in ChecksOfEligibleResources(model, options))
+        {
+            var isReplaced = registration.Factory.Method.Module == typeof(AdoptedStorageChildHealthCheck).Module;
+            var runsOnThisMachine = AzureModelClassifier.SelfAndParents(resource).Any(static owner => owner.IsEmulator());
+
+            if (HasNameFromAspire(resource, registration) && !isReplaced && !runsOnThisMachine)
+            {
+                throw new DistributedApplicationException(
+                    $"'{resource.Name}' runs on the Azure emulator '{emulator.Name}', but its health check '{registration.Name}' comes from '{LibraryOf(registration)}' and could sign in to real Azure. " +
+                    $"If the check is yours, give it another name than '{registration.Name}'. If it is not, use a newer version of LocalStack.Aspire.Hosting.Azure, or disable '{emulator.Name}'.");
+            }
+        }
+    }
+
+    private static IEnumerable<ResourceCheck> ChecksOfEligibleResources(DistributedApplicationModel model, HealthCheckServiceOptions options) =>
+        from resource in model.Resources
+        where BelongsToEligibleAzureResource(resource)
+        from key in resource.Annotations.OfType<HealthCheckAnnotation>().Select(static annotation => annotation.Key).Distinct(StringComparer.Ordinal)
+        from registration in options.Registrations
+        where string.Equals(registration.Name, key, StringComparison.Ordinal)
+        select new ResourceCheck(resource, registration);
 
     /// <summary>
-    /// On another child the user can take the name, for example on tables. A newer Aspire can add a check there too, so the library that creates it
-    /// decides. A resource that is deployed itself, such as a key vault, has no check from Aspire, so one from such a library is the user's.
+    /// A check from Aspire's Azure packages is never one of the user. Aspire creates the checks of Storage with a library that the user can call too,
+    /// so there the name counts, and on a resource that is deployed itself, such as a key vault, such a check is the user's.
     /// </summary>
-    private static bool IsFromAspire(HealthCheckRegistration registration) => registration.Factory.Method.Module.Assembly.GetName().Name is { } library
-        && (library.StartsWith("Aspire.Hosting.Azure", StringComparison.Ordinal) || library.StartsWith("HealthChecks.Azure.", StringComparison.Ordinal));
+    private static bool IsFromAspire(IResource resource, HealthCheckRegistration registration)
+    {
+        var library = LibraryOf(registration);
+
+        return library.StartsWith("Aspire.Hosting.Azure", StringComparison.Ordinal)
+            || (HasNameFromAspire(resource, registration)
+                && (AlwaysHasCheckFromAspire(resource) || (resource is not AzureBicepResource && library.StartsWith("HealthChecks.Azure.", StringComparison.Ordinal))));
+    }
+
+    /// <summary>The name of the check is taken here, so it cannot be a check of the user. The package that declares these types is not a dependency of this one.</summary>
+    private static bool AlwaysHasCheckFromAspire(IResource resource) => resource.GetType().Name
+        is "AzureBlobStorageResource" or "AzureBlobStorageContainerResource"
+        or "AzureQueueStorageResource" or "AzureQueueStorageQueueResource";
+
+    private static bool HasNameFromAspire(IResource resource, HealthCheckRegistration registration) =>
+        string.Equals(registration.Name, $"{resource.Name}_check", StringComparison.Ordinal);
+
+    private static string LibraryOf(HealthCheckRegistration registration) => registration.Factory.Method.Module.Assembly.GetName().Name ?? string.Empty;
 
     private static bool BelongsToEligibleAzureResource(IResource resource) =>
         AzureModelClassifier.SelfAndParents(resource).Any(static parent => parent is AzureBicepResource && AzureModelClassifier.IsEligible(parent));
+
+    private sealed record ResourceCheck(IResource Resource, HealthCheckRegistration Registration);
 }

@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Floci for AWS.** `AddFlociForAws` runs [Floci](docs/CONFIGURATION.md#floci-backend) in place of LocalStack, without a token. The rest of the AppHost stays the same. The URLs that Floci returns [work on your machine only](docs/CONFIGURATION.md#advertised-addresses).
 - **A package for Azure (preview).** `LocalStack.Aspire.Hosting.Azure` has `AddFlociForAzure` and `AddLocalStackForAzure`. They run [Aspire's own Azure resources](docs/CONFIGURATION-AZURE.md) on an emulator, without an
-  Azure account or login. Storage works on both, Key Vault on LocalStack, and AI Search on Floci.
+  Azure account or login. Storage works on both, Key Vault on LocalStack, and AI Search on Floci. A health check that could sign in to real Azure [stops the AppHost](docs/CONFIGURATION-AZURE.md#deployments-run-on-your-machine).
 - **Automatic wiring.** An enabled emulator serves [every CloudFormation template, imported stack, CDK stack, Lambda event source and app](docs/CONFIGURATION.md#what-auto-wiring-covers), in any order of declaration.
 - **Connection styles.** `WithAwsConnectionStyle` and `WithConnectionStyle` choose [which settings an app gets](docs/CONFIGURATION.md#connection-styles): those of LocalStack.Client, those of the AWS SDK, or no address at all.
 - **A check for real AWS.** While an emulator is on, a workload with [settings that lead to real AWS](docs/CONFIGURATION.md#what-the-guarantee-covers) does not start, and the message names the setting. A container that

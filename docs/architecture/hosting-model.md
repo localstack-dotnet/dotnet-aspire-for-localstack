@@ -542,11 +542,14 @@ The requests of the package itself trust only this certificate and check the hos
 ### The health checks of Storage
 
 Aspire's health check of `AddBlobs` and `AddQueues`, of a container or queue in them, and of a Kusto cluster and its databases signs in with `DefaultAzureCredential` inside the AppHost: that is a real login.
-`AzureAdoptedHealthCheckPostConfigure` replaces these checks for marked resources and their children, and no other check. The new one asks the emulator, with a token of the emulator.
+`AzureAdoptedHealthCheckPostConfigure` replaces these checks for marked resources and their children. The new one asks the emulator, with a token of the emulator. It replaces:
 
-On a type that always has a check from Aspire, the check named `<resource>_check` is replaced, whatever library creates it. On another child, such as tables, the user can take that name. There the check is
-replaced only when it comes from `Aspire.Hosting.Azure*` or `HealthChecks.Azure.*`, so that a check which a newer Aspire adds cannot sign in either. Any other resource that is deployed
-itself, such as a key vault, has no check from Aspire, and one of the user stays.
+- every check that a package `Aspire.Hosting.Azure*` creates, whatever its name and the type of the resource. A user cannot create one.
+- the check named `<resource>_check` on the four types of Storage that always have one from Aspire, whatever library creates it.
+- a check with this name on another child, when it comes from `HealthChecks.Azure.*`.
+
+**A check with this name that is left stops the AppHost** before the first container (`AzurePreOrchestratorGuard`), because Aspire gives its Azure checks this name and nobody knows whether this one signs in. The
+user can give a check of their own any other name, and then it stays. What Aspire runs on the machine by itself is left out, such as Foundry Local and its models.
 
 ### The Azure sentinel
 
