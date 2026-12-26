@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Aspire.Hosting.LocalStack.Azure.LocalStack;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
@@ -33,7 +34,7 @@ public sealed class LocalStackAzureHostEntriesTests
 
         var arguments = await ReadArgumentsAsync(container.Resource, forwarder, cancellationToken);
 
-        await Assert.That(arguments).IsEquivalentTo(names.SelectMany(static name => new[] { "--add-host", $"{name}:10.0.0.9" }));
+        await Assert.That(arguments).IsEquivalentTo(names.SelectMany(static name => new object[] { "--add-host", $"{name}:10.0.0.9" }), CollectionOrdering.Matching);
     }
 
     private static async Task<List<object>> ReadArgumentsAsync(ContainerResource app, TcpListener forwarder, CancellationToken cancellationToken)

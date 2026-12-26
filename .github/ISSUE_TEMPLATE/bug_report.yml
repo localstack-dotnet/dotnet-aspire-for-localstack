@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a defect in the .NET Aspire LocalStack integration
+description: Report a defect in LocalStack.Aspire.Hosting or LocalStack.Aspire.Hosting.Azure
 labels: ["bug"]
 body:
   - type: markdown
@@ -57,8 +57,8 @@ body:
   - type: input
     id: package-version
     attributes:
-      label: LocalStack.Aspire.Hosting version
-      placeholder: 13.6.0
+      label: Package and version
+      description: LocalStack.Aspire.Hosting or LocalStack.Aspire.Hosting.Azure, with the version from your project file.
     validations:
       required: true
 
@@ -66,43 +66,53 @@ body:
     id: aspire-version
     attributes:
       label: Aspire.Hosting version
-      placeholder: 13.6.5
+      description: The version from your project file.
     validations:
       required: true
 
   - type: input
     id: aws-integration-version
     attributes:
-      label: Aspire.Hosting.AWS version
-      placeholder: 17.0.0
+      label: Aspire.Hosting.AWS or Aspire.Hosting.Azure version
+      description: The version from your project file, or "the one of the package" when you do not name it.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: emulator
+    attributes:
+      label: Emulator
+      multiple: true
+      options:
+        - LocalStack for AWS
+        - Floci for AWS
+        - LocalStack for Azure
+        - Floci for Azure
     validations:
       required: true
 
   - type: input
-    id: localstack-image
+    id: image
     attributes:
-      label: LocalStack image
-      description: The full tag, because behavior differs across LocalStack versions.
-      placeholder: localstack/localstack:2026.10.6
+      label: Image of the emulator
+      description: Name and tag as `docker ps` shows them, because behavior differs across versions.
     validations:
       required: true
 
   - type: input
-    id: localstack-services
+    id: services
     attributes:
-      label: LocalStack services involved
-      placeholder: S3, DynamoDB, SNS, CloudFormation
+      label: AWS or Azure services involved
+      placeholder: S3, DynamoDB, CloudFormation, Azure Storage
     validations:
       required: false
 
   - type: dropdown
     id: dotnet-version
     attributes:
-      label: Target framework
+      label: Target framework of the AppHost
       multiple: true
       options:
-        - net8.0
-        - net9.0
         - net10.0
         - net11.0
     validations:
@@ -138,7 +148,7 @@ body:
     id: app-config
     attributes:
       label: Configuration section
-      description: The Aspire:Hosting:LocalStack or legacy LocalStack section in use.
+      description: The part below Aspire:Hosting in use. Leave out keys and tokens.
       render: json
     validations:
       required: false
@@ -167,5 +177,5 @@ body:
           required: true
         - label: I reproduced this on the latest release of this package
           required: true
-        - label: I confirmed the same code works against real AWS, or stated that I did not check
+        - label: I confirmed the same code works against real AWS or Azure, or stated that I did not check
           required: false

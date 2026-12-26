@@ -1,5 +1,6 @@
 using System.Globalization;
 using LocalStack.Tools;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
@@ -30,7 +31,7 @@ public sealed class DockerHubReleaseDriftTests
 
         var exitCode = await DockerHubReleaseDrift.CheckAsync(client, output, CancellationToken.None);
         await Assert.That(exitCode).IsEqualTo(1);
-        await Assert.That(handler.RequestedQueries).IsEquivalentTo(["?page_size=100&page=1", "?page_size=100&page=2"]);
+        await Assert.That(handler.RequestedQueries).IsEquivalentTo(["?page_size=100&page=1", "?page_size=100&page=2"], CollectionOrdering.Matching);
         await Assert.That(output.ToString()).Contains($"LocalStack {TagPageHandler.NewerTag} is newer");
     }
 

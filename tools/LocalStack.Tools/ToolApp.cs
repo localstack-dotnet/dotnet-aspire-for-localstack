@@ -24,11 +24,12 @@ public static class ToolApp
     private const string AzureIntegrationProject =
         "tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests.csproj";
 
+    /// <summary>The pass leaves out by category and chooses nothing by name, so a new test class without a category runs with every pull request.</summary>
     private static readonly TestSuite[] AzureFlociSuites =
-        [new(AzureIntegrationProject, "Floci Azure integration tests", "testResults-azure-floci", ["--treenode-filter", "/*/*/FlociAzure*/*"])];
+        [new(AzureIntegrationProject, "Floci Azure integration tests", "testResults-azure-floci", ["--treenode-filter", "/*/*/*/*[(Category!=LocalStackAzure)&(Category!=ByHand)]"])];
 
     private static readonly TestSuite[] AzureLocalStackSuites =
-        [new(AzureIntegrationProject, "LocalStack Azure integration tests", "testResults-azure-localstack", ["--treenode-filter", "/*/*/LocalStackAzureSignInTests/*"])];
+        [new(AzureIntegrationProject, "LocalStack Azure integration tests", "testResults-azure-localstack", ["--treenode-filter", "/*/*/*/*[Category=LocalStackAzure]"])];
 
     /// <summary>
     /// Runs the selected repository check, preserving diagnostics and nonzero failures.
