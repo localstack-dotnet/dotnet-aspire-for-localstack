@@ -11,6 +11,7 @@ return args switch
     [CdkBootstrapChildDiagnosticsTests.Command, var exitCode] =>
         await CdkBootstrapChildDiagnosticsTests.EmitUntrustedOutputAsync(int.Parse(exitCode, CultureInfo.InvariantCulture)),
     [CdkBootstrapChildEnvironmentTests.Command] => CdkBootstrapChildEnvironmentTests.VerifyProvisioningChildEnvironment(),
+    [AwsProfileCheckTests.Command, var emulator] => await AwsProfileCheckTests.StartInChildAsync(emulator),
     [EmulatorAwsFilesTests.Command, var root, var self, var other] => await EmulatorAwsFilesTests.WriteInChildAsync(root, self, other),
     _ => await MicrosoftTestingPlatformApplication.RunAsync(args),
 };

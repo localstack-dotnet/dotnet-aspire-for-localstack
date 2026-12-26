@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Workloads added after the AWS auto-wire sweep receive the same [connection settings](docs/CONFIGURATION.md#auto-wire-by-reach) as workloads declared earlier, before the identity sentinel inspects them.
 - With an Azure emulator enabled, the dashboard [no longer links](docs/CONFIGURATION.md#what-is-inside-the-azure-emulator) your Azure resources to the real Azure portal.
 - An AWS emulator becomes healthy also when the AppHost has read `PrimaryEndpoint.IsAllocated` before the start.
+- With an AWS emulator enabled, the AppHost no longer [asks real AWS who you are](docs/upstream-watch.md#live-the-aws-hosting-integration-validates-a-visible-aws-profile-against-real-sts). `Aspire.Hosting.AWS` did this at the start when it found an AWS profile.
 - A Go app on your machine can sign in to Floci Azure. It stopped at an empty `AZURE_CLIENT_ID` that the package had written.
 
 ### Changed

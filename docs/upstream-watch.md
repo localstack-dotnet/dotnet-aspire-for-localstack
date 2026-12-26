@@ -32,7 +32,7 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | `Aspire.Hosting.AWS` | [Internal types known by name](#live-internal-aws-hosting-types-recognized-by-name) | `AwsUpstreamTypesTests`, `WorkloadAutoWireTests`, `EventSourcePollerAutoWireRuleTests` |
 | `Aspire.Hosting.AWS` | [No CloudFormation in TypeScript and Go](#live-aspirehostingaws-has-no-cloudformation-methods-for-typescript-and-go) | none; look at its exports as the entry says |
 | `Aspire.Hosting.AWS` | [Files of a CDK stack](#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack) | none; try it as the entry says |
-| `Aspire.Hosting.AWS` | [Real STS call](#live-the-aws-hosting-integration-validates-a-visible-aws-profile-against-real-sts), [old Lambda test tool](#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1) | none; read the source as the entry says |
+| `Aspire.Hosting.AWS` | [Real STS call](#live-the-aws-hosting-integration-validates-a-visible-aws-profile-against-real-sts), [old Lambda test tool](#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1) | `AwsProfileCheckTests` for the STS call; for the tool, read the source as the entry says |
 | `Aspire.Hosting.AWS` | [Lambda folders in temp](#live-aws-lambda-wrapper-projects-accumulate-in-the-system-temp-directory) | the Lambda tests without the cleanup, as the entry says |
 | `Aspire.Hosting.AWS` or the AWS SDK | [CDK uploads through hooks](#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) | `CdkAssetUploadRedirectTests`, `CdkCredentialsOverrideTests` notice a change of the SDK. For a new option in `IAWSSDKConfig`, read the source |
 | `Amazon.CDK.Lib` | [CDK folders in temp](#live-the-cdk-runtime-leaves-its-folders-in-the-temp-directory) | none; look at the temp folder |
@@ -182,17 +182,24 @@ own handler. It has to stay green without the observer.
 
 ## Live: the AWS hosting integration validates a visible AWS profile against real STS
 
-**What is broken.** `Aspire.Hosting.AWS` 17.0.0 calls the real `sts:GetCallerIdentity` in the background, also when an emulator is on. It does so in run mode when the AppHost has a CloudFormation or
-CDK stack or a Lambda function, and the AWS SDK finds a profile with the name in `AWS_PROFILE`, otherwise `default`
+**What is broken.** `Aspire.Hosting.AWS` 17.0.0 calls the real `sts:GetCallerIdentity` in the background, also when an emulator is on. It does so in run mode, in two places: when the AppHost
+starts with a CloudFormation or CDK stack or a Lambda function, and the AWS SDK finds a profile with the name in `AWS_PROFILE`, otherwise `default`; and for each AWS SDK configuration, when it prepares a
+program that uses one, directly or through its stack
 ([where](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/SdkUtilities.cs#L79-L94), [the call](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/SdkUtilities.cs#L130)). `WithSdkValidation(false)` turns this off for a configuration of your own, but not for the default profile.
 
-**What a user sees.** One request to real AWS with the developer's identity, and a warning in the log when it fails. Nothing is changed in the account.
+**What a user sees.** With the emulator off, a request to real AWS with the developer's identity for the default profile and for each configuration, and a warning or an error in the log when it fails. Nothing is changed in the account.
 
-**What we do.** Nothing in the package: the call starts before the emulator has an address. Our tests must never do this, so they hide the profiles
-([how](engineering/quality-gates.md#keep-integration-tests-off-real-aws)). The AWS SDK reads the profile files once per process, at the first access, so they have to be hidden before that.
+**What we do.** While an emulator is on, the package answers this one operation itself, before the AWS SDK reads a credential or starts a login
+([`AwsProfileCheck`](../src/Aspire.Hosting.LocalStack/Aws/AwsProfileCheck.cs)). A client that is created with credentials or an address, in its constructor or its configuration, is not answered, so the upload of CDK files stays as it is. Two limits:
 
-**When it can go.** Read `BackgroundSDKDefaultConfigValidation` in the new version. When the default profile is checked only on request, or the check can be turned off, turn it off when an emulator is on, and
-delete this entry.
+- The hook of the AWS SDK belongs to the process, and nothing in a request says which AppHost sent it. An AppHost without an emulator gets the answer of real AWS as soon as the last AppHost with one is
+  disposed. While both run in one process, it gets the local answer too.
+- AWS's package remembers each pair of profile and region that it has checked, for the whole process. An AppHost without an emulator that starts later does not check such a pair again.
+
+Our container tests still hide the profiles ([how](engineering/quality-gates.md#keep-integration-tests-off-real-aws)), so that no other client can find one.
+
+**When it can go.** Read `ValidateSdkConfigAsync` in the new version. When the check runs only on request, or an AppHost can turn it off for the default profile too, turn it off when an emulator is on, and
+delete the hook. [`AwsProfileCheckTests`](../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsProfileCheckTests.cs) has to stay green without it.
 
 ## Live: CommunityToolkit Floci emulators recognized by name
 

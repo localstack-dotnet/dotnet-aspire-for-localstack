@@ -502,6 +502,9 @@ What you may notice:
 - **A program that names a profile of yours stops.** This can be a name in the code, `--profile` in a command, or a `.env` file whose loader overwrites existing
   variables. The message says that the profile was not found. Before, the program took your real keys.
 - **Other settings in your `~/.aws/config` do not count,** for example retries, the output format or S3 options. Put them in the environment or in the code.
+- **The AppHost does not ask real AWS who you are.** The check of your profiles that AWS's package makes is answered on your machine, also for a profile that you select with `WithProfile`
+  and after `WithSdkValidation(true)`. Its log line names the account of the emulator: `Default AWS SDK config validated for account: 000000000000`. A call of `GetCallerIdentity` in the
+  AppHost's own code gets the same answer, unless the client is created with credentials or an address, in its constructor or its configuration. Other calls are not answered this way.
 - **The JavaScript SDK warns** that it found a profile and keys together. Both are the emulator's.
 - **You name one of the two files on the resource:** the program does not start, and the message names the setting. The next example shows the exception.
 

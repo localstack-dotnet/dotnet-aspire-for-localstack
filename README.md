@@ -50,7 +50,6 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 // 1. Set up AWS SDK configuration (optional)
 var awsConfig = builder.AddAWSSDKConfig()
-    .WithProfile("default")
     .WithRegion(RegionEndpoint.USWest2);
 
 // 2. Add LocalStack container with hosting options. Declaring it auto-wires the AWS resources.

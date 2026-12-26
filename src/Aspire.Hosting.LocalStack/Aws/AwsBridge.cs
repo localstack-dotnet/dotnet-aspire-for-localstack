@@ -21,6 +21,7 @@ internal static class AwsBridge
         {
             AddWorkloadSubscriber(builder.Services);
             builder.Services.TryAddSingleton<AwsIdentitySentinel>();
+            builder.Services.TryAddSingleton<AwsProfileCheck>();
             PreOrchestratorHostedService.Add<AwsIdentitySentinel>(builder.Services);
             registration.ServicesRegistered = true;
         }
