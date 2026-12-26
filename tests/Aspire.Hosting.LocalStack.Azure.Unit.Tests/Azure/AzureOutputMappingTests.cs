@@ -24,9 +24,9 @@ public class AzureOutputMappingTests
               "properties": {
                 "provisioningState": "Succeeded",
                 "outputs": {
-                  "name": { "type": "String", "value": "{{account}}" },
                   "id": { "type": "String", "value": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-test/providers/Microsoft.Storage/storageAccounts/{{account}}" },
                   "blobEndpoint": { "type": "String", "value": "https://{{account}}.blob.core.windows.net/" },
+                  "name": { "type": "String", "value": "{{account}}" },
                   "queueEndpoint": { "type": "String", "value": "https://{{account}}.queue.core.windows.net/" },
                   "tableEndpoint": { "type": "String", "value": "https://{{account}}.table.core.windows.net/" },
                   "dataLakeEndpoint": { "type": "String", "value": "https://{{account}}.dfs.core.windows.net/" },
@@ -146,7 +146,7 @@ public class AzureOutputMappingTests
 
     [Test]
     [Arguments("""{ "url": "https://public.invalid/" }""", "unrecognized public or non-local host 'public.invalid' on ARM output 'url'")]
-    [Arguments("""["https://public.invalid/"]""", "unrecognized public or non-local host 'public.invalid' on ARM output 'settings'")]
+    [Arguments("""["harmless", "https://public.invalid/"]""", "unrecognized public or non-local host 'public.invalid' on ARM output 'settings'")]
     [Arguments("\"myserver.database.windows.net\"", "invalid ARM output URI for 'settings'")]
     public async Task LocalArmHandler_Rejects_Public_Addresses_In_Any_Output(string value, string expectedReason)
     {

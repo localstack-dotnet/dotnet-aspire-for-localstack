@@ -459,7 +459,7 @@ because its base class is shared with the toolkit's AWS and GCP emulators, which
    and lists, and every address inside a connection string. **An address passes only when we can say why it ends at the emulator.** LocalStack gives out names under its own one, and the port
    has to be the one of this emulator. No service is named there, so a service on another port is refused. Floci gives out the public names of Azure. `AzureEndpointTranslator` turns those
    of Storage and of each service in its table into Floci's address, and the name has to be the one of the deployed resource. A service gets into the table together with a container test
-   that uses it. Every other address ends the deployment.
+   that uses it. Every other address that it finds ends the deployment.
 
 **It does not check every output.** It checks one when the name ends in `Endpoint`, `Uri` or `Url`, or when the text contains `://` or one of the four parts of Azure host
 names in `AzureDeploymentOutputs`. That includes bare host names under `windows.net`, such as the address of a SQL server. A bare host name of another Azure service passes, for example `myregistry.azurecr.io` or

@@ -4,8 +4,9 @@ using System.Text.Json.Nodes;
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 
 /// <summary>
-/// Checks the outputs of a deployment before they become the connection settings of an app. An address passes only when it ends at the emulator,
-/// and the public names of Azure that an emulator gives out are translated. Every other address ends the deployment.
+/// Checks the outputs of a deployment before they become the connection settings of an app. An address that it finds passes only when it ends at
+/// the emulator, and the public names of Azure that an emulator gives out are translated. Any other one ends the deployment. It finds an address
+/// by the name of the output or by a part that it knows, so a bare host name of some services passes.
 /// </summary>
 /// <param name="emulatorAddress">The address of the emulator, where the deployment went.</param>
 /// <param name="emulatorName">The name for messages.</param>
