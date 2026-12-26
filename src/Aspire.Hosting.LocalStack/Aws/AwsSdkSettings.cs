@@ -25,6 +25,10 @@ internal static class AwsSdkSettings
     internal const string AccessKeyId = "AWS_ACCESS_KEY_ID";
     internal const string SecretAccessKey = "AWS_SECRET_ACCESS_KEY";
     internal const string SessionToken = "AWS_SESSION_TOKEN";
+
+    /// <summary>Some sign-in tools put it into the shell. boto3 takes it for the end of whatever keys it finds, and stops when it has passed.</summary>
+    internal const string CredentialExpiration = "AWS_CREDENTIAL_EXPIRATION";
+
     internal const string Region = "AWS_REGION";
 
     /// <summary>The region key that AWSSDK.Extensions.NETCore.Setup reads through configuration.</summary>

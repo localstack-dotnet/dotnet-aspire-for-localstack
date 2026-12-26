@@ -46,7 +46,7 @@ public class AwsProfileEnvironmentTests
         await Assert.That(variables.GetValueOrDefault(inheritedKey)).IsEqualTo(expected);
     }
 
-    /// <summary>An AWS SDK can take a real identity from each of these although the keys of the emulator are set.</summary>
+    /// <summary>An AWS SDK can take a real identity from each of these although the keys of the emulator are set, or an end of those keys from the last one.</summary>
     [Test]
     [Arguments("AWS_BEARER_TOKEN_BEDROCK", "project", null)]
     [Arguments("AWS_BEARER_TOKEN_BEDROCK", "executable", AwsConnectionStyle.Contained)]
@@ -57,6 +57,7 @@ public class AwsProfileEnvironmentTests
     [Arguments("AWS_WEB_IDENTITY_TOKEN_FILE", "executable", null)]
     [Arguments("AWS_CONTAINER_CREDENTIALS_FULL_URI", "executable", null)]
     [Arguments("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "executable", null)]
+    [Arguments("AWS_CREDENTIAL_EXPIRATION", "executable", null)]
     public async Task An_Identity_In_The_Shell_Reaches_No_Host_Process(string key, string kind, AwsConnectionStyle? style)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();

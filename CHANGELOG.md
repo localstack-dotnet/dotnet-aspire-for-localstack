@@ -80,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `AWS_WEB_IDENTITY_TOKEN_FILE`, concerns build agents and development containers in EKS, with programs that use version 3 of the AWS SDK for .NET. The old session token, `AWS_SECURITY_TOKEN`, concerns boto3, which sends it with every request that is signed with keys.
   - A CloudFormation or CDK stack that is added too late stops the AppHost instead of being deployed to your AWS account. [One case](docs/CONFIGURATION.md#what-auto-wiring-covers) is not caught.
   - Lambda event sources no longer use the profile and region of the function's `WithReference(awsConfig)`, or a region from your shell.
+- A Python program no longer stops on the emulator when your own AWS session is over. boto3 took [`AWS_CREDENTIAL_EXPIRATION`](docs/CONFIGURATION.md#an-aws-identity-in-your-shell) from your shell for the end of our keys.
 - [#24](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/24): The `QueueUrl` that LocalStack returns [works for the caller](docs/CONFIGURATION.md#advertised-addresses), on your machine and in a container.
 - [#34](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/34): The health checks of an AppHost share one HTTP client.
 - [#35](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/35): The package sets `DOCKER_HOST` only together with `WithDockerSocket()`.
