@@ -2,7 +2,7 @@ namespace LocalStack.Tools.RepositoryChecks;
 
 /// <summary>
 /// Three rules for tests that no compiler checks. A place that was there before a rule stands in the committed list, as a number for its file and
-/// rule, and the number only falls. A new place is a finding.
+/// rule, and a file with more or fewer places is a finding. A higher number in the list passes here; the reviewer refuses it.
 /// </summary>
 internal static class TestRulesCheck
 {
@@ -11,7 +11,7 @@ internal static class TestRulesCheck
         new("order", TestRulePlaces.OrderBlind,
             "IsEquivalentTo ignores the order unless the test asks for it, so a wrong order would pass. Say CollectionOrdering.Matching, or CollectionOrdering.Any when no order is promised."),
         new("verdict", TestRulePlaces.OnlyTrueOrFalse,
-            "a failure prints only \"false\" and not the values. Use an assertion that knows them, such as Contains, IsEquivalentTo or IsEqualTo."),
+            "a failure says only \"found False\". Use an assertion that names what is wrong, such as Contains, or say it with Because, for example the whole list."),
         new("clock", TestRulePlaces.RealClock,
             "the real clock decides here. Wait for the event, or give the product a controlled TimeProvider. A limit that only a hang reaches comes from HangGuard."),
     ];

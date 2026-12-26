@@ -167,8 +167,9 @@ rather than projecting completeness onto it.
   `[Before(Test)]`; no state carried between tests, no shared mutable fields. Await every assertion.
 - An assertion about a collection says whether the order counts: `CollectionOrdering.Matching`, or `.Any` when no order is
   promised. TUnit ignores the order by default, so a wrong one would pass.
-- An assertion shows the values when it fails. `Assert.That(list.Contains(x)).IsTrue()` prints only "false"; `Assert.That(list).Contains(x)`
-  prints the list.
+- An assertion says more than "false" when it fails. `Assert.That(list.Contains(x)).IsTrue()` prints only "found False"; `Assert.That(list).Contains(x)`
+  names the missing item. TUnit prints the whole list only for `IsEmpty`. Where a new run is expensive, the test adds it:
+  `.Because($"the list holds {string.Join(", ", list)}")`.
 - Assertions state intent in the test body. The recorded public API and exports are the only snapshots;
   behavior tests never snapshot.
 - Parallel keys and `[NotInParallel]` order tests inside one host only. The test hosts of two projects or

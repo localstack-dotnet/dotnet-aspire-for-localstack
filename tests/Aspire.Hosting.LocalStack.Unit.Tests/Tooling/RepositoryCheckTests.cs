@@ -141,8 +141,9 @@ public sealed class RepositoryCheckTests
     [Arguments("order", "await Assert.That(a).IsEquivalentTo(b);")]
     [Arguments("order", "await Assert.That(a).IsNotNull().And.IsEquivalentTo([1, 2]);")]
     [Arguments("verdict", "await Assert.That(a.Any(static x => x.Fits)).IsTrue();")]
-    [Arguments("verdict", "await Assert.That(!Array.Exists(a, Fits)).IsFalse().Because(reason);")]
+    [Arguments("verdict", "await Assert.That(!Array.Exists(a, Fits)).IsFalse();")]
     [Arguments("clock", "await Task.Delay(100);")]
+    [Arguments("clock", "await Task.Delay(100, token);")]
     [Arguments("clock", "using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(1));")]
     [Arguments("clock", "limit.CancelAfter(100);")]
     [Arguments("clock", "var watch = Stopwatch.StartNew();")]
@@ -157,6 +158,9 @@ public sealed class RepositoryCheckTests
     [Arguments("await Assert.That(a).IsEquivalentTo(b, CollectionOrdering.Any);")]
     [Arguments("await Assert.That(File.Exists(path)).IsTrue();")]
     [Arguments("await Assert.That(a).Contains(b);")]
+    [Arguments("await Assert.That(a.Contains(b)).IsTrue().Because(reason);")]
+    [Arguments("await Assert.That(a.Contains(b)).Because(reason).IsTrue();")]
+    [Arguments("await Task.Delay(duration, clock, token); await Task.Delay(Timeout.InfiniteTimeSpan, token); Thread.Sleep(Timeout.Infinite);")]
     [Arguments("using var limit = HangGuard.After(TimeSpan.FromMinutes(1)); using var other = new CancellationTokenSource();")]
     public async Task A_Test_That_Keeps_The_Rules_Is_Not_Reported(string statement)
     {
@@ -169,7 +173,7 @@ public sealed class RepositoryCheckTests
     [Arguments("order\ttests/ATests.cs\t3", "list:1: Test rule 'order': tests/ATests.cs has only 2 places. Replace 3 with 2.")]
     [Arguments("order\ttests/ATests.cs\t2\norder\ttests/Gone.cs\t1", "list:2: Test rule: no file tests/Gone.cs")]
     [Arguments("order\ttests/ATests.cs\t2\norders\ttests/ATests.cs\t1", "list:2: Test rule: no file tests/ATests.cs, or no rule 'orders'")]
-    public async Task The_Number_Of_Accepted_Places_Only_Falls(string list, string finding)
+    public async Task A_File_Has_Exactly_Its_Accepted_Places(string list, string finding)
     {
         var findings = TestRulesCheck.Find([TestFile("await Assert.That(a).IsEquivalentTo(b);\nawait Assert.That(a).IsEquivalentTo(b);")], new CommittedList("list", list)).ToArray();
 

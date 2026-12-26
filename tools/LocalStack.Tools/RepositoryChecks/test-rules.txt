@@ -1,4 +1,4 @@
-# Places that were there before the rules of TestRulesCheck: rule, file, number of places. The numbers only fall.
+# Places that were there before the rules of TestRulesCheck: rule, file, number of places. No number rises; the reviewer watches that.
 # The tests published in 13.6.0, and the helpers that they call, keep their text. The other lines go when somebody touches the test.
 clock	tests/Aspire.Hosting.LocalStack.Integration.AppHost/ProfileOverrideScenario.cs	1
 clock	tests/Aspire.Hosting.LocalStack.Integration.Tests/EagerServices/EagerServicesTests.cs	4
@@ -17,7 +17,6 @@ verdict	tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureBridgeTests.
 verdict	tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureInventoryTests.cs	1
 verdict	tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureProvisioningTests.cs	2
 verdict	tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureWorkloadAutoWireTests.cs	10
-verdict	tests/Aspire.Hosting.LocalStack.Integration.Tests/Composition/AllowedCompositionTests.cs	1
 verdict	tests/Aspire.Hosting.LocalStack.Integration.Tests/EagerServices/EagerServicesTests.cs	6
 verdict	tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/ActivationOverrideWarningTests.cs	1
 verdict	tests/Aspire.Hosting.LocalStack.Integration.Tests/Playground/Lambda/LambdaFunctionalTests.cs	1
@@ -25,10 +24,8 @@ verdict	tests/Aspire.Hosting.LocalStack.Integration.Tests/Playground/Lambda/Loca
 verdict	tests/Aspire.Hosting.LocalStack.Integration.Tests/Playground/Provisioning/LocalStackCDKResourceTests.cs	1
 verdict	tests/Aspire.Hosting.LocalStack.Unit.Tests/Ats/LocalStackAtsExportTests.cs	2
 verdict	tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AutoWire/EventSourcePollerAutoWireRuleTests.cs	1
-verdict	tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsConnectionSettingsTests.cs	2
 verdict	tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsIdentitySentinelTests.cs	7
 verdict	tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsRealEndpointTests.cs	2
-verdict	tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkBootstrapChildDiagnosticsTests.cs	2
 verdict	tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkBootstrapManagerTests.cs	1
 verdict	tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/CloudEmulatorReferenceExtensionsTests.cs	3
 verdict	tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Inventory/EmulatorInventoryRowsTests.cs	1

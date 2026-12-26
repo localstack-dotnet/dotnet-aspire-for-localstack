@@ -13,11 +13,11 @@ internal static class TestRulePlaces
             && !call.ArgumentList.DescendantNodes().OfType<SimpleNameSyntax>().Any(static name => name.Identifier.ValueText == "CollectionOrdering")
         select NameNode(call);
 
-    /// <summary>An assertion that a question about a collection is true or false.</summary>
+    /// <summary>An assertion that a question about a collection is true or false, without a <c>Because</c>.</summary>
     internal static IEnumerable<SyntaxNode> OnlyTrueOrFalse(SyntaxNode root) =>
         from call in Calls(root)
         where call.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "Assert" }, Name.Identifier.ValueText: "That" }
-            && call.Parent is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "IsTrue" or "IsFalse", Parent: InvocationExpressionSyntax }
+            && call.Parent is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "IsTrue" or "IsFalse", Parent: InvocationExpressionSyntax { Parent: not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Because" } } }
             && call.ArgumentList.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(static question => NameOf(question)
                 is "Any" or "All" or "SequenceEqual" or "SetEquals" or "ReferenceEquals" or "DeepEquals" or "TrueForAll" or "Contains" or "ContainsKey" || IsExistsOfCollection(question))
         select call;
@@ -29,10 +29,14 @@ internal static class TestRulePlaces
             IdentifierNameSyntax { Identifier.ValueText: "Stopwatch" } => true,
             ObjectCreationExpressionSyntax { Type: IdentifierNameSyntax { Identifier.ValueText: "CancellationTokenSource" }, ArgumentList.Arguments.Count: 1 } => true,
             InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "CancelAfter" } } => true,
-            InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Delay", Expression: IdentifierNameSyntax { Identifier.ValueText: "Task" } } } => true,
-            InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Sleep", Expression: IdentifierNameSyntax { Identifier.ValueText: "Thread" } } } => true,
+            InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Delay", Expression: IdentifierNameSyntax { Identifier.ValueText: "Task" } } } wait => !IsEndlessOrControlled(wait),
+            InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Sleep", Expression: IdentifierNameSyntax { Identifier.ValueText: "Thread" } } } wait => !IsEndlessOrControlled(wait),
             _ => false,
         });
+
+    /// <summary>A wait until <c>Timeout.Infinite</c>, or with a duration, a clock and a token. A clock without a token looks like a token, so it stays a finding.</summary>
+    private static bool IsEndlessOrControlled(InvocationExpressionSyntax wait) => wait.ArgumentList.Arguments
+        is { Count: 3 } or [{ Expression: MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "Timeout" } } }, ..];
 
     /// <summary>Whether a file or a folder exists is a plain yes or no. Whether a collection has such an element is not.</summary>
     private static bool IsExistsOfCollection(InvocationExpressionSyntax question) =>
