@@ -1,14 +1,14 @@
 # .NET Aspire Integrations for LocalStack
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![NuGet Version](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Fpackages%2Fnuget%2FLocalStack.Aspire.Hosting%3Fprerelease%3Dtrue)](https://www.nuget.org/packages/LocalStack.Aspire.Hosting) [![CI/CD Pipeline](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/actions/workflows/ci-cd.yml) [![Security](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/actions/workflows/github-code-scanning/codeql) [![Linux Tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Ftests%2Flinux%2Flocalstack-dotnet%2Fdotnet-aspire-for-localstack%2Fmaster)](https://api.localstackfor.net/redirect/test-results/linux/localstack-dotnet/dotnet-aspire-for-localstack/master)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![CI/CD Pipeline](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/actions/workflows/ci-cd.yml) [![Security](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/actions/workflows/github-code-scanning/codeql) [![Linux Tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Ftests%2Flinux%2Flocalstack-dotnet%2Fdotnet-aspire-for-localstack%2Fmaster&label=Linux)](https://api.localstackfor.net/redirect/test-results/linux/localstack-dotnet/dotnet-aspire-for-localstack/master) [![Windows Tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Ftests%2Fwindows%2Flocalstack-dotnet%2Fdotnet-aspire-for-localstack%2Fmaster&label=Windows)](https://api.localstackfor.net/redirect/test-results/windows/localstack-dotnet/dotnet-aspire-for-localstack/master) [![macOS Tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Ftests%2Fmacos%2Flocalstack-dotnet%2Fdotnet-aspire-for-localstack%2Fmaster&label=macOS)](https://api.localstackfor.net/redirect/test-results/macos/localstack-dotnet/dotnet-aspire-for-localstack/master)
 
 Run your Aspire app against a local AWS or Azure emulator, and against the real cloud, with the same AppHost and the same application code. One setting switches between them.
 With the emulator on, nothing silently reaches the real cloud.
 
-| Package | Emulators | State |
-| --- | --- | --- |
-| `LocalStack.Aspire.Hosting` | [LocalStack](https://localstack.cloud/) and [Floci](https://github.com/floci-io/floci), for AWS | Extends the official [AWS integration for Aspire](https://github.com/aws/integrations-on-dotnet-aspire-for-aws) |
-| `LocalStack.Aspire.Hosting.Azure` | LocalStack and Floci, for Azure | Preview. Uses Aspire's own Azure resources |
+| Package | What it does | Released | Preview |
+| --- | --- | --- | --- |
+| `LocalStack.Aspire.Hosting` | [LocalStack](https://localstack.cloud/) and [Floci](https://github.com/floci-io/floci) for AWS. Extends the official [AWS integration for Aspire](https://github.com/aws/integrations-on-dotnet-aspire-for-aws) | [![NuGet Version](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Fpackages%2Fnuget%2FLocalStack.Aspire.Hosting)](https://www.nuget.org/packages/LocalStack.Aspire.Hosting) | [![GitHub Packages](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Fpackages%2Fgithub%2Flocalstack-dotnet%2FLocalStack.Aspire.Hosting%3Fprerelease%3Dtrue)](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pkgs/nuget/LocalStack.Aspire.Hosting) |
+| `LocalStack.Aspire.Hosting.Azure` | LocalStack and Floci for Azure. Uses Aspire's own Azure resources | Not yet | [![GitHub Packages](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Fpackages%2Fgithub%2Flocalstack-dotnet%2FLocalStack.Aspire.Hosting.Azure%3Fprerelease%3Dtrue)](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pkgs/nuget/LocalStack.Aspire.Hosting.Azure) |
 
 The [feature table](docs/feature-table.md) says what works on which emulator. The [configuration guide](docs/CONFIGURATION.md) has every option.
 
@@ -18,7 +18,7 @@ The [feature table](docs/feature-table.md) says what works on which emulator. Th
 dotnet add package LocalStack.Aspire.Hosting
 ```
 
-**This page describes 17.0.** While the NuGet badge above shows an earlier version, 17.0 is a preview: [take it from GitHub Packages](#preview-builds).
+**This page describes 17.0.** While the badge under "Released" shows an earlier version, 17.0 is a preview: [take it from GitHub Packages](#preview-builds).
 
 - **Your AppHost** needs Aspire 17 and .NET 10 or .NET 11. Your apps can target any framework.
 - **Coming from 13.x?** That line gets no updates any more. Follow the [upgrade guide](docs/UPGRADING.md).
@@ -64,7 +64,7 @@ See [what auto-wiring covers](docs/CONFIGURATION.md#what-auto-wiring-covers).
 builder.AddFlociForAzure();
 
 var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
-builder.AddProject<Projects.Api>("api").WithReference(blobs);
+builder.AddDotnetProject("api", "../MyService/MyService.csproj").WithReference(blobs);
 ```
 
 Aspire deploys the resources to the emulator. You need the Bicep compiler, but no Azure account and no login. `AddLocalStackForAzure()` uses LocalStack instead.
@@ -110,8 +110,6 @@ switch to real AWS.
 [How to run them](playground/README.md).
 
 ## Preview builds
-
-[![Github Packages](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.localstackfor.net%2Fbadges%2Fpackages%2Fgithub%2Flocalstack-dotnet%2FLocalStack.Aspire.Hosting%3Fprerelease%3Dtrue)](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pkgs/nuget/LocalStack.Aspire.Hosting)
 
 GitHub Packages asks for a [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token) with `read:packages`:
 
