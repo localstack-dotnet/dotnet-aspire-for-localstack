@@ -18,7 +18,7 @@ public class FlociAzureLoginWithoutReferenceTests
             var path = await AzureDockerProcess.CreateDecoyAzCliDirectoryAsync(directory.FullName, azWasStarted, ct);
             await using var builder = await FlociAzureGoAppTests.CreateAppHostAsync(ct);
             builder.AddFlociForAzure("floci-azure");
-            var workload = Path.Combine(AzureDockerProcess.LocateWorkloadOutputDirectory(), "Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll");
+            var workload = Path.Combine(AzureDockerProcess.WorkloadOutputDirectory, "Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll");
             var program = builder.AddExecutable("program", "dotnet", directory.FullName, workload)
                 .WithEnvironment("ConnectionStrings__blobs", "https://127.0.0.1:1/account")
                 .WithEnvironment("HTTPS_PROXY", "http://127.0.0.1:1")

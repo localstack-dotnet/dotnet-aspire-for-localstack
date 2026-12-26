@@ -12,6 +12,9 @@ internal sealed record CapturedTlsConnection(string TargetPeer, string? TlsServe
 /// </summary>
 internal sealed class WireTlsObserver : IDisposable
 {
+    private const int RecordHeaderLength = 5;
+    private const byte Handshake = 0x16;
+
     private readonly TcpListener _listener;
     private readonly string _targetHost;
     private readonly int _targetPort;
@@ -75,17 +78,19 @@ internal sealed class WireTlsObserver : IDisposable
                 await using var clientStream = incoming.GetStream();
                 await using var upstreamStream = upstream.GetStream();
 
-                var initialBuffer = new byte[4096];
-                var read = await clientStream.ReadAsync(initialBuffer, relayCts.Token).ConfigureAwait(false);
-                if (read <= 0)
+                var start = new byte[RecordHeaderLength];
+                await clientStream.ReadExactlyAsync(start, relayCts.Token).ConfigureAwait(false);
+
+                // The package asks for the certificate without TLS. That connection is passed on and says nothing about a name.
+                if (start[0] == Handshake)
                 {
-                    return;
+                    // The length of the record stands in its last two header bytes. One read can end before the name.
+                    Array.Resize(ref start, RecordHeaderLength + BinaryPrimitives.ReadUInt16BigEndian(start.AsSpan(RecordHeaderLength - 2)));
+                    await clientStream.ReadExactlyAsync(start.AsMemory(RecordHeaderLength), relayCts.Token).ConfigureAwait(false);
+                    _connections.Enqueue(new CapturedTlsConnection(remoteEndpoint, ReadServerName(start)));
                 }
 
-                var sni = TryParseClientHelloSni(initialBuffer.AsSpan(0, read));
-                _connections.Enqueue(new CapturedTlsConnection(remoteEndpoint, sni));
-
-                await upstreamStream.WriteAsync(initialBuffer.AsMemory(0, read), relayCts.Token).ConfigureAwait(false);
+                await upstreamStream.WriteAsync(start, relayCts.Token).ConfigureAwait(false);
                 await RelayStreamsAsync(clientStream, upstreamStream, relayCts).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException)
@@ -115,66 +120,32 @@ internal sealed class WireTlsObserver : IDisposable
         return endPoint?.ToString() ?? string.Create(CultureInfo.InvariantCulture, $"{fallbackHost}:{fallbackPort}");
     }
 
-    internal static string? TryParseClientHelloSni(ReadOnlySpan<byte> record)
+    /// <summary>Gives null only for a complete ClientHello without a name. A cut or unknown record throws, and then the connection is not in the list.</summary>
+    private static string? ReadServerName(ReadOnlySpan<byte> record)
     {
-        // TLS record: type(1)=0x16 Handshake, version(2), length(2), handshake type(1)=0x01 ClientHello
-        if (record.Length < 43 || record[0] != 0x16 || record[5] != 0x01)
+        const byte clientHello = 0x01;
+        if (record[RecordHeaderLength] != clientHello)
         {
-            return null;
+            throw new InvalidDataException("The connection does not start with a TLS ClientHello.");
         }
 
-        var offset = 5 + 4 + 2 + 32;
-        if (offset >= record.Length)
+        // Behind the type and the length: the version, 32 random bytes, the session, the cipher suites and the compression methods.
+        var rest = record[(RecordHeaderLength + 4 + 2 + 32)..];
+        rest = rest[(1 + rest[0])..];
+        rest = rest[(2 + BinaryPrimitives.ReadUInt16BigEndian(rest))..];
+        rest = rest[(1 + rest[0])..];
+        var extensions = rest.Slice(2, BinaryPrimitives.ReadUInt16BigEndian(rest));
+        while (!extensions.IsEmpty)
         {
-            return null;
-        }
-
-        var sessionIdLen = record[offset];
-        offset += 1 + sessionIdLen;
-        if (offset + 2 > record.Length)
-        {
-            return null;
-        }
-
-        var cipherSuitesLen = BinaryPrimitives.ReadUInt16BigEndian(record.Slice(offset, 2));
-        offset += 2 + cipherSuitesLen;
-        if (offset + 1 > record.Length)
-        {
-            return null;
-        }
-
-        var compressionLen = record[offset];
-        offset += 1 + compressionLen;
-        if (offset + 2 > record.Length)
-        {
-            return null;
-        }
-
-        var extensionsLen = BinaryPrimitives.ReadUInt16BigEndian(record.Slice(offset, 2));
-        offset += 2;
-        var extensionsEnd = Math.Min(record.Length, offset + extensionsLen);
-
-        while (offset + 4 <= extensionsEnd)
-        {
-            var extType = BinaryPrimitives.ReadUInt16BigEndian(record.Slice(offset, 2));
-            var extLen = BinaryPrimitives.ReadUInt16BigEndian(record.Slice(offset + 2, 2));
-            offset += 4;
-            if (offset + extLen > extensionsEnd)
+            var type = BinaryPrimitives.ReadUInt16BigEndian(extensions);
+            var content = extensions.Slice(4, BinaryPrimitives.ReadUInt16BigEndian(extensions[2..]));
+            if (type == 0)
             {
-                break;
+                // The length of the list, the type of the name, and the length of the name.
+                return Encoding.ASCII.GetString(content.Slice(5, BinaryPrimitives.ReadUInt16BigEndian(content[3..])));
             }
 
-            if (extType == 0x0000 && extLen >= 5)
-            {
-                var nameType = record[offset + 2];
-                var nameLen = BinaryPrimitives.ReadUInt16BigEndian(record.Slice(offset + 3, 2));
-                if (nameType == 0x00 && offset + 5 + nameLen <= extensionsEnd)
-                {
-                    return Encoding.ASCII.GetString(record.Slice(offset + 5, nameLen));
-                }
-            }
-
-            offset += extLen;
+            extensions = extensions[(4 + content.Length)..];
         }
 
         return null;

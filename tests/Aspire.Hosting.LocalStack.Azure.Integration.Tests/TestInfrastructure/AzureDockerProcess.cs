@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
 
 internal sealed record ProcessOutput(int ExitCode, string StandardOutput, string StandardError);
@@ -108,46 +110,9 @@ internal static class AzureDockerProcess
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
-    internal static string LocateWorkloadOutputDirectory()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "LocalStack.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        if (directory is null)
-        {
-            throw new InvalidOperationException("Repository root containing LocalStack.slnx was not found.");
-        }
-
-        var outputDir = Path.Combine(
-            directory.FullName,
-            "tests",
-            "Aspire.Hosting.LocalStack.Azure.Integration.Workload",
-            "bin",
-            "Release",
-            "net10.0");
-
-        if (!File.Exists(Path.Combine(outputDir, "Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll")))
-        {
-            var debugDir = Path.Combine(
-                directory.FullName,
-                "tests",
-                "Aspire.Hosting.LocalStack.Azure.Integration.Workload",
-                "bin",
-                "Debug",
-                "net10.0");
-            if (File.Exists(Path.Combine(debugDir, "Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll")))
-            {
-                return debugDir;
-            }
-
-            throw new FileNotFoundException("Built Azure integration workload assembly was not found.", outputDir);
-        }
-
-        return outputDir;
-    }
+    /// <summary>The workload of the same build as this test. Another configuration can hold an older one.</summary>
+    internal static string WorkloadOutputDirectory { get; } = typeof(AzureDockerProcess).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .Single(static metadata => metadata.Key is "WorkloadOutput").Value!;
 
     internal static async Task<string> CreateDecoyAzCliDirectoryAsync(string parentDirectory, string markerFilePath, CancellationToken cancellationToken)
     {

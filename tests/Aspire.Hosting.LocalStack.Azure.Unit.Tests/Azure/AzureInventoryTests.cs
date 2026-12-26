@@ -36,12 +36,13 @@ public class AzureInventoryTests
     }
 
     [Test]
+    [Timeout(60_000)]
     public async Task Many_Accounts_Are_Not_Asked_All_At_Once(CancellationToken cancellationToken)
     {
+        const int accountCount = 30;
         var open = 0;
         var mostOpen = 0;
-        var isFull = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var mayAnswer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var answers = new SemaphoreSlim(0);
         using var handler = new AnswerHandler(async address =>
         {
             if (address.Contains("/metadata/identity/", StringComparison.Ordinal))
@@ -51,26 +52,18 @@ public class AzureInventoryTests
 
             if (address.EndsWith("/resources?api-version=2021-04-01", StringComparison.Ordinal))
             {
-                var accounts = Enumerable.Range(1, 30).Select(static number => $$"""{"id":"/a/{{number}}","name":"account{{number}}","type":"Microsoft.Storage/storageAccounts"}""");
+                var accounts = Enumerable.Range(1, accountCount).Select(static number => $$"""{"id":"/a/{{number}}","name":"account{{number}}","type":"Microsoft.Storage/storageAccounts"}""");
                 return $$"""{"value":[{{string.Join(',', accounts)}}]}""";
             }
 
             mostOpen = Math.Max(mostOpen, Interlocked.Increment(ref open));
-            if (mostOpen == AzureInventory.MaxAccountsAtOnce)
-            {
-                isFull.TrySetResult();
-            }
-
-            await mayAnswer.Task;
+            await answers.WaitAsync(cancellationToken);
             Interlocked.Decrement(ref open);
             return null;
         });
         using var client = new HttpClient(handler);
 
-        var reading = AzureInventory.ReadAsync(client, StartedEmulator(), cancellationToken);
-        await isFull.Task.WaitAsync(cancellationToken);
-        mayAnswer.SetResult();
-        var inventory = await reading;
+        var inventory = await ReadWhileNobodyAnswersAsync(client, answers, accountCount, cancellationToken);
 
         await Assert.That(mostOpen).IsEqualTo(AzureInventory.MaxAccountsAtOnce);
         await Assert.That(inventory.Single(static service => service.Service.Key is "blobs").Failure).Contains("account1:").And.Contains("account30:");
@@ -106,6 +99,14 @@ public class AzureInventoryTests
         await Assert.That(app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<EmulatorServiceRow>().Select(static row => row.Name))
             .IsEquivalentTo(showResources ? ["azure-blobs", "azure-queues", "azure-tables", "azure-resources"] : Array.Empty<string>());
         await Assert.That(emulator.Annotations.OfType<ResourceCommandAnnotation>().Any(static command => command.Name is EmulatorInventory.CommandName)).IsTrue();
+    }
+
+    /// <summary>The first answer comes only after the listing has sent every request that it sends without waiting for one.</summary>
+    private static async Task<ImmutableArray<ServiceInventory>> ReadWhileNobodyAnswersAsync(HttpClient client, SemaphoreSlim answers, int count, CancellationToken cancellationToken)
+    {
+        var reading = AzureInventory.ReadAsync(client, StartedEmulator(), cancellationToken);
+        answers.Release(count);
+        return await reading;
     }
 
     private static LocalStackAzureResource StartedEmulator()

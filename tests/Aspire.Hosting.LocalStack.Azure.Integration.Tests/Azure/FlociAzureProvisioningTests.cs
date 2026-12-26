@@ -26,7 +26,7 @@ public class FlociAzureProvisioningTests
             .GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(static attr => string.Equals(attr.Key, "WorkloadProjectPath", StringComparison.Ordinal))
             .Value!;
-        var workloadDir = AzureDockerProcess.LocateWorkloadOutputDirectory();
+        var workloadDir = AzureDockerProcess.WorkloadOutputDirectory;
         var expectedHostHash = ComputeExpectedPayloadHash("both-host-seed");
 
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.Aspire_Hosting_LocalStack_Azure_Integration_AppHost>(

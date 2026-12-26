@@ -17,12 +17,12 @@ public class FlociAzureIdentityAndAddressTests
         var ct = timeout.Token;
         var tempDir = Directory.CreateTempSubdirectory("floci-az-live-");
         var networkName = $"floci-az-net-{Guid.NewGuid():N}";
-        string? firstContainerId = null;
-        string? secondContainerId = null;
+        var firstContainer = $"{networkName}-one";
+        var secondContainer = $"{networkName}-two";
 
         try
         {
-            var workloadDir = AzureDockerProcess.LocateWorkloadOutputDirectory();
+            var workloadDir = AzureDockerProcess.WorkloadOutputDirectory;
             var workloadDll = Path.Combine(workloadDir, "Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll");
             var azMarker = Path.Combine(tempDir.FullName, "az-invoked.log");
             var decoyBin = await AzureDockerProcess.CreateDecoyAzCliDirectoryAsync(tempDir.FullName, azMarker, ct);
@@ -31,8 +31,8 @@ public class FlociAzureIdentityAndAddressTests
 
             const string emulatorName = "floci-azure";
             var wired = await WireWorkloadsThroughAppHostAsync(emulatorName, ct);
-            firstContainerId = await StartFlociContainerAsync(networkName, emulatorName, wired.FlociResource.ManagedIdentityHeaderSecret, ct);
-            var port1 = await AzureDockerProcess.GetMappedHostPortAsync(firstContainerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
+            await StartFlociContainerAsync(firstContainer, networkName, emulatorName, wired.FlociResource.ManagedIdentityHeaderSecret, ct);
+            var port1 = await AzureDockerProcess.GetMappedHostPortAsync(firstContainer, FlociAzureContainerImageTags.DefaultContainerPort, ct);
             await Assert.That(port1).IsNotEqualTo(4577).And.IsNotEqualTo(4566);
 
             await WaitForFlociHealthAsync(port1, ct);
@@ -61,14 +61,14 @@ public class FlociAzureIdentityAndAddressTests
             await RunNonRootContainerWorkloadAndAssertCrossReadAsync(
                 networkName, workloadDir, caPath, resolved.ContainerEnv, hostHash, ct);
 
-            await VerifyParsedFlociAccessLogsAsync(firstContainerId, wired.FlociResource.ContainerHostName, hostObserver.ListenPort, accountName, ct);
+            await VerifyParsedFlociAccessLogsAsync(firstContainer, wired.FlociResource.ContainerHostName, hostObserver.ListenPort, accountName, ct);
 
-            secondContainerId = await VerifySecondDynamicPortInstanceAsync(networkName, firstContainerId, workloadDll, decoyBin, azMarker, ct);
+            await VerifySecondDynamicPortInstanceAsync(secondContainer, networkName, port1, workloadDll, decoyBin, azMarker, ct);
         }
         finally
         {
-            await AzureDockerProcess.RemoveContainerQuietlyAsync(secondContainerId);
-            await AzureDockerProcess.RemoveContainerQuietlyAsync(firstContainerId);
+            await AzureDockerProcess.RemoveContainerQuietlyAsync(secondContainer);
+            await AzureDockerProcess.RemoveContainerQuietlyAsync(firstContainer);
             await AzureDockerProcess.RemoveNetworkQuietlyAsync(networkName);
             tempDir.Delete(recursive: true);
         }
@@ -107,7 +107,7 @@ public class FlociAzureIdentityAndAddressTests
         {
             var closedIssuerPort = AzureDockerProcess.ReserveEphemeralLoopbackPort();
             var workloadDll = Path.Combine(
-                AzureDockerProcess.LocateWorkloadOutputDirectory(),
+                AzureDockerProcess.WorkloadOutputDirectory,
                 "Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll");
             var azMarker = Path.Combine(tempDir.FullName, "az-invoked.log");
             var decoyBin = await AzureDockerProcess.CreateDecoyAzCliDirectoryAsync(tempDir.FullName, azMarker, ct);
@@ -192,20 +192,19 @@ public class FlociAzureIdentityAndAddressTests
         await Assert.That(workloadEntries).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
-    private static async Task<string> VerifySecondDynamicPortInstanceAsync(
+    private static async Task VerifySecondDynamicPortInstanceAsync(
+        string container,
         string networkName,
-        string firstContainerId,
+        int firstPort,
         string workloadDll,
         string decoyBin,
         string azMarker,
         CancellationToken ct)
     {
-        var firstPort = await AzureDockerProcess.GetMappedHostPortAsync(firstContainerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
         const string secondName = "floci-azure-two";
         var wired2 = await WireWorkloadsThroughAppHostAsync(secondName, ct);
-        string? containerId = null;
-        containerId = await StartFlociContainerAsync(networkName, secondName, wired2.FlociResource.ManagedIdentityHeaderSecret, ct);
-        var port2 = await AzureDockerProcess.GetMappedHostPortAsync(containerId, FlociAzureContainerImageTags.DefaultContainerPort, ct);
+        await StartFlociContainerAsync(container, networkName, secondName, wired2.FlociResource.ManagedIdentityHeaderSecret, ct);
+        var port2 = await AzureDockerProcess.GetMappedHostPortAsync(container, FlociAzureContainerImageTags.DefaultContainerPort, ct);
         await Assert.That(port2).IsNotEqualTo(firstPort).And.IsNotEqualTo(4577).And.IsNotEqualTo(4566);
 
         await WaitForFlociHealthAsync(port2, ct);
@@ -217,7 +216,7 @@ public class FlociAzureIdentityAndAddressTests
         await RunHostWorkloadAndAssertAsync(
             workloadDll, resolved2.HostEnv, await WriteCaAsync(azMarker, caPem2, ct), accountName2, "box-p2", "from-host-p2.bin", "host-seed-p2", decoyBin, azMarker, ct);
 
-        var logs2 = await AzureDockerProcess.DockerAsync(["logs", containerId], cancellationToken: ct);
+        var logs2 = await AzureDockerProcess.DockerAsync(["logs", container], cancellationToken: ct);
         var authority2 = $"127.0.0.1:{port2}";
         var workloadEntries2 = ParseAccessLogs(logs2)
             .Where(e => string.Equals(e.Host, authority2, StringComparison.Ordinal)
@@ -232,7 +231,6 @@ public class FlociAzureIdentityAndAddressTests
             new(authority2, "GET", $"/{accountName2}/box-p2/from-host-p2.bin", 200),
         ];
         await Assert.That(workloadEntries2).IsEquivalentTo(expected2, CollectionOrdering.Matching);
-        return containerId;
     }
 
     private static async Task<AppHostModelFixture> WireWorkloadsThroughAppHostAsync(string emulatorName, CancellationToken ct)
@@ -444,16 +442,22 @@ public class FlociAzureIdentityAndAddressTests
         return false;
     }
 
-    private static async Task<string> StartFlociContainerAsync(
+    /// <param name="container">The name that the caller removes, also when the start fails halfway.</param>
+    /// <param name="networkName">The network of the workload containers.</param>
+    /// <param name="alias">The name of the emulator in that network.</param>
+    /// <param name="msiSecret">The value that a request for a token has to bring.</param>
+    /// <param name="cancellationToken">Ends the start.</param>
+    private static async Task StartFlociContainerAsync(
+        string container,
         string networkName,
         string alias,
         string msiSecret,
         CancellationToken cancellationToken)
     {
         var image = $"{FlociAzureContainerImageTags.Image}:{FlociAzureContainerImageTags.Tag}";
-        var containerId = await AzureDockerProcess.DockerAsync(
+        await AzureDockerProcess.DockerAsync(
             [
-                "run", "-d",
+                "run", "-d", "--name", container,
                 "-p", $"127.0.0.1:0:{FlociAzureContainerImageTags.DefaultContainerPort}",
                 "-e", $"{FlociAzureConfigurationKeys.TlsEnabled}=true",
                 "-e", $"{FlociAzureConfigurationKeys.Port}={FlociAzureContainerImageTags.DefaultContainerPort}",
@@ -465,9 +469,8 @@ public class FlociAzureIdentityAndAddressTests
             ],
             cancellationToken: cancellationToken).ConfigureAwait(false);
         await AzureDockerProcess.DockerAsync(
-            ["network", "connect", "--alias", $"{alias}.dev.internal", networkName, containerId],
+            ["network", "connect", "--alias", $"{alias}.dev.internal", networkName, container],
             cancellationToken: cancellationToken).ConfigureAwait(false);
-        return containerId;
     }
 
     private static async Task WaitForFlociHealthAsync(int port, CancellationToken cancellationToken)
