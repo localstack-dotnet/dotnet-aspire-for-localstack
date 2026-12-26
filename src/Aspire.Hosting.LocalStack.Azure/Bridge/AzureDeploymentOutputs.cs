@@ -93,13 +93,21 @@ internal sealed class AzureDeploymentOutputs(
     {
         JsonObject properties => properties.SelectMany(static property => FindAddresses(property.Key, property.Value)),
         JsonArray items => items.SelectMany(item => FindAddresses(key, item)),
-        JsonValue value when value.TryGetValue<string>(out var text) && IsEndpointOrUriOutput(key, text) => [new OutputAddress(key, value, text)],
+        JsonValue value when value.TryGetValue<string>(out var text)
+            && (IsEndpointOrUriOutput(key, text) || AzureIdentitySentinel.IsStorageAccountWithoutEndpoint(text)) => [new OutputAddress(key, value, text)],
         _ => [],
     };
 
     /// <summary>The output is an address or a connection string, such as <c>Endpoint=https://…;Key=…</c>. Each address in it has to pass.</summary>
     private string ValidateAndTranslateOutput(string outputKey, string rawValue, string? expectedAccountName)
     {
+        if (AzureIdentitySentinel.IsStorageAccountWithoutEndpoint(rawValue))
+        {
+            throw new AzureDeploymentRejectedException(
+                $"{emulatorName} rejected ARM output '{outputKey}' because it names a storage account without an endpoint. " +
+                "A client would go to public Azure. Put the endpoint of the account into the output, for example as BlobEndpoint.");
+        }
+
         if (!IsEndpointOrUriOutput(outputKey: string.Empty, rawValue))
         {
             return ValidateAndTranslateUriOutput(outputKey, rawValue, expectedAccountName);

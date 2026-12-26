@@ -203,7 +203,7 @@ internal static class AzureIdentitySentinel
     }
 
     /// <summary>The Storage client sends an account without any endpoint setting to public Azure.</summary>
-    private static bool IsStorageAccountWithoutEndpoint(string text) =>
+    internal static bool IsStorageAccountWithoutEndpoint(string text) =>
         text.Contains("AccountName=", StringComparison.OrdinalIgnoreCase)
         && !text.Contains("Endpoint=", StringComparison.OrdinalIgnoreCase)
         && !text.Contains("EndpointSuffix=", StringComparison.OrdinalIgnoreCase);
