@@ -44,79 +44,87 @@ public sealed class AzureHealthCheckTests
         await Assert.That(check is AdoptedStorageChildHealthCheck).IsEqualTo(isReplaced);
     }
 
-    /// <summary>The library of the check decides. So the check of a type that we have never seen is replaced too, whatever its name.</summary>
+    /// <summary>Our check asks a question of Storage. On a resource that we do not know it would say nothing, or something wrong.</summary>
     [Test]
-    [Arguments("cluster_check")]
-    [Arguments("cluster_of_a_new_kind")]
-    public async Task A_Check_From_An_Azure_Package_Of_Aspire_Is_Replaced_On_A_Resource_That_Nobody_Knows(string name)
+    [Arguments("the name", "adopted_check", NewResource.Deployed)]
+    [Arguments("the name", "adopted_check", NewResource.DeployedByAnnotation)]
+    [Arguments("the name", "adopted_check", NewResource.ChildOfDeployed)]
+    [Arguments("the library", "of_a_new_kind", NewResource.Deployed)]
+    [Arguments("the library", "of_a_new_kind", NewResource.ChildOfDeployed)]
+    public async Task A_Check_That_Nobody_Knows_Stops_The_Start(string because, string name, NewResource kind)
     {
-        var builder = CreateBuilderWithNewResource(name, CheckFromAspire(name));
-        await using var app = builder.Build();
-
-        var registrations = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations;
-
-        await Assert.That(registrations.Single(registration => registration.Name == name).Factory(app.Services)).IsTypeOf<AdoptedStorageChildHealthCheck>();
-        await StartGuardAsync(app);
-    }
-
-    [Test]
-    public async Task An_Unknown_Check_With_The_Name_That_Aspire_Gives_Stops_The_Start()
-    {
-        var builder = CreateBuilderWithNewResource("cluster_check", new HealthCheckRegistration("cluster_check", static _ => throw new InvalidOperationException("Not asked"), null, null));
-        await using var app = builder.Build();
+        var check = because == "the library" ? CheckFromAspire(name) : UserCheck(name);
+        await using var app = CreateBuilder(kind, check).Build();
 
         var error = await Assert.That(() => StartGuardAsync(app)).ThrowsExactly<DistributedApplicationException>();
 
         await Assert.That(error!.Message)
-            .Contains("'cluster'").And.Contains("'floci-az'").And.Contains("'cluster_check'")
-            .And.Contains("'Aspire.Hosting.LocalStack.Azure.Unit.Tests'")
-            .And.Contains("give it another name than 'cluster_check'");
+            .Contains("'adopted' runs on the Azure emulator 'floci-az'").And.Contains($"'{name}' comes from ")
+            .And.Contains(because == "the library" ? "'Aspire.Hosting.Azure.NewKind' and could sign in to real Azure. Use a newer version" : $"give it another name than '{name}'");
+    }
+
+    /// <summary>Foundry Local is such a program on the machine: only the account is marked, and the model below it has a check too.</summary>
+    [Test]
+    [Arguments("mine", NewResource.Deployed, true)]
+    [Arguments("adopted_check", NewResource.ProgramOnTheMachine, true)]
+    [Arguments("adopted_check", NewResource.ChildOfProgramOnTheMachine, true)]
+    [Arguments("adopted_check", NewResource.Deployed, false)]
+    public async Task A_Check_Stays_When_The_Name_Is_The_Users_Or_Aspire_Runs_The_Resource_Itself_Or_The_Emulator_Is_Off(string name, NewResource kind, bool isEnabled)
+    {
+        var check = kind == NewResource.ProgramOnTheMachine ? CheckFromAspire(name) : UserCheck(name);
+        await using var app = CreateBuilder(kind, check, isEnabled).Build();
+
+        await StartGuardAsync(app);
+
+        await Assert.That(app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations).Contains(check);
     }
 
     [Test]
-    [Arguments("mine", false, true)]
-    [Arguments("cluster_check", true, true)]
-    [Arguments("cluster_check", false, false)]
-    public async Task A_Check_Stays_When_The_Name_Is_The_Users_Or_Aspire_Runs_The_Resource_Itself_Or_The_Emulator_Is_Off(string name, bool runsOnTheMachine, bool isEnabled)
+    public async Task A_Replaced_Check_That_Two_Resources_Share_Is_Registered_Once()
     {
-        var builder = CreateBuilderWithNewResource(name, new HealthCheckRegistration(name, static _ => throw new InvalidOperationException("Not asked"), null, null),
-            runsOnTheMachine, isEnabled);
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var storage = builder.AddAzureStorage("storage");
+        storage.AddBlobs("blobs");
+        storage.AddTables("tables").WithHealthCheck("blobs_check");
+        builder.AddFlociForAzure("floci-az");
         await using var app = builder.Build();
 
         await StartGuardAsync(app);
 
-        await Assert.That(() => app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations
-            .Single(registration => registration.Name == name).Factory(app.Services)).Throws<InvalidOperationException>().WithMessage("Not asked", StringComparison.Ordinal);
+        var shared = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value.Registrations.Single(static registration => registration.Name == "blobs_check");
+        await Assert.That(shared.Factory(app.Services)).IsTypeOf<AdoptedStorageChildHealthCheck>();
     }
 
-    /// <summary>A model on Foundry Local has a check from Aspire, and only the account above it is marked as running on the machine.</summary>
-    [Test]
-    public async Task The_Check_Of_A_Child_Stays_When_Aspire_Runs_Its_Parent_Itself()
-    {
-        var builder = CreateBuilderWithNewResource("mine", new HealthCheckRegistration("mine", static _ => throw new InvalidOperationException("Not asked"), null, null), runsOnTheMachine: true);
-        var cluster = (AzureBicepResource)builder.Resources.Single(static resource => resource.Name == "cluster");
-        builder.AddResource(new ChildOfNewResource("child", cluster)).WithHealthCheck("child_check");
-        builder.Services.AddHealthChecks().AddCheck("child_check", static () => HealthCheckResult.Healthy());
-        await using var app = builder.Build();
-
-        await Assert.That(() => StartGuardAsync(app)).ThrowsNothing();
-    }
-
-    private static IDistributedApplicationBuilder CreateBuilderWithNewResource(
-        string checkName, HealthCheckRegistration check, bool runsOnTheMachine = false, bool isEnabled = true)
+    private static IDistributedApplicationBuilder CreateBuilder(NewResource kind, HealthCheckRegistration check, bool isEnabled = true)
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
-        var cluster = builder.AddResource(new AzureBicepResource("cluster", templateString: string.Empty)).WithHealthCheck(checkName);
-        builder.Services.AddHealthChecks().Add(check);
-        builder.AddFlociForAzure("floci-az", options => options.WithEnabled(isEnabled));
+        var isChild = kind is NewResource.ChildOfDeployed or NewResource.ChildOfProgramOnTheMachine;
+        var deployed = new AzureBicepResource(isChild ? "account" : "adopted", templateString: string.Empty);
 
-        if (runsOnTheMachine)
+        if (kind is NewResource.ProgramOnTheMachine or NewResource.ChildOfProgramOnTheMachine)
         {
-            cluster.WithAnnotation(new EmulatorResourceAnnotation());
+            deployed.Annotations.Add(new EmulatorResourceAnnotation());
         }
 
+        IResource adopted = deployed;
+
+        if (isChild)
+        {
+            builder.AddResource(deployed);
+            adopted = new ChildOfNewResource("adopted", deployed);
+        }
+        else if (kind == NewResource.DeployedByAnnotation)
+        {
+            adopted = new ExecutableResource("adopted", "not-run", ".") { Annotations = { new AzureBicepResourceAnnotation(deployed) } };
+        }
+
+        builder.AddResource(adopted).WithHealthCheck(check.Name);
+        builder.Services.AddHealthChecks().Add(check);
+        builder.AddFlociForAzure("floci-az", options => options.WithEnabled(isEnabled));
         return builder;
     }
+
+    private static HealthCheckRegistration UserCheck(string name) => new(name, static _ => throw new InvalidOperationException("Not asked"), null, null);
 
     /// <summary>Only Aspire's Kusto package creates a check itself, and it brings a library with a known vulnerability. So this makes such a library.</summary>
     private static HealthCheckRegistration CheckFromAspire(string name)
@@ -133,6 +141,16 @@ public sealed class AzureHealthCheckTests
     {
         await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
         await (app.Services.GetService<AzurePreOrchestratorGuard>()?.StartAsync(CancellationToken.None) ?? Task.CompletedTask);
+    }
+
+    /// <summary>The ways in which a resource that we have never seen can stand in the model.</summary>
+    public enum NewResource
+    {
+        Deployed,
+        DeployedByAnnotation,
+        ChildOfDeployed,
+        ProgramOnTheMachine,
+        ChildOfProgramOnTheMachine,
     }
 
     private sealed class ChildOfNewResource(string name, AzureBicepResource parent) : Resource(name), IResourceWithParent<AzureBicepResource>

@@ -541,15 +541,17 @@ The requests of the package itself trust only this certificate and check the hos
 
 ### The health checks of Storage
 
-Aspire's health check of `AddBlobs` and `AddQueues`, of a container or queue in them, and of a Kusto cluster and its databases signs in with `DefaultAzureCredential` inside the AppHost: that is a real login.
-`AzureAdoptedHealthCheckPostConfigure` replaces these checks for marked resources and their children. The new one asks the emulator, with a token of the emulator. It replaces:
+Aspire's health checks of `AddBlobs` and `AddQueues` and of a container or queue in them sign in with `DefaultAzureCredential` inside the AppHost: that is a real login.
+`AzureAdoptedHealthCheckPostConfigure` replaces the check named `<resource>_check` on these four types, when their account is marked. The new one asks the emulator, with a token of the emulator.
 
-- every check that a package `Aspire.Hosting.Azure*` creates, whatever its name and the type of the resource. A user cannot create one.
-- the check named `<resource>_check` on the four types of Storage that always have one from Aspire, whatever library creates it.
-- a check with this name on another child, when it comes from `HealthChecks.Azure.*`.
+**Every other check that can sign in stops the AppHost** before the first container (`AzurePreOrchestratorGuard`). We have no right check to put in its place, because ours asks a question of Storage. This counts for a
+marked resource and for everything below it, and a check is refused when one of these is true:
 
-**A check with this name that is left stops the AppHost** before the first container (`AzurePreOrchestratorGuard`), because Aspire gives its Azure checks this name and nobody knows whether this one signs in. The
-user can give a check of their own any other name, and then it stays. What Aspire runs on the machine by itself is left out, such as Foundry Local and its models.
+- it has the name `<resource>_check`, which Aspire gives its Azure checks. The user can give a check of their own any other name, and then it stays.
+- a package `Aspire.Hosting.Azure*` creates it in its own code, as the Kusto package does, whatever its name. A user cannot create one.
+
+What Aspire runs on the machine by itself keeps its checks, such as Foundry Local and its models. The refusal comes before any check runs: Aspire asks a resource only when it is running, and it starts the containers and
+the deployment after this guard.
 
 ### The Azure sentinel
 
