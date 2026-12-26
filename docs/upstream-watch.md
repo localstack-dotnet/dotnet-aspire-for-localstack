@@ -23,6 +23,7 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | Aspire | [No hook before DCP starts](#live-no-supported-hook-between-hosted-startingasync-and-dcp-start) | `AwsIdentitySentinelTests`, `LocalStackActivationTests`, `AzureCompositionTests` |
 | Aspire | [Dashboard rows placed by name](#live-the-dashboard-places-rows-through-properties-without-a-public-name) | none; look at the dashboard as the entry says |
 | Aspire | [Azure address in a private field](#live-aspires-azure-arm-client-options-are-internal-to-defaultarmclientprovider) | `AzureProvisioningTests` |
+| Aspire | [Health checks sign in as the developer](#live-aspires-health-checks-of-azure-resources-sign-in-as-the-developer) | `AzureHealthCheckTests`; look for new checks as the entry says |
 | Aspire | [Links to the real portal](#live-aspire-links-a-deployment-on-an-emulator-to-the-real-azure-portal) | `FlociAzureFunctionsTests` (i) |
 | Aspire | [Azure deployment is not canceled](#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment) | none; try it as the entry says |
 | Aspire | [Generated file, two AppHosts](#live-two-apphosts-cannot-create-the-same-generated-file-at-once) | `EmulatorAwsFilesTests` guards our part; try it as the entry says |
@@ -377,6 +378,22 @@ SQS queue and a Step Functions state machine, and look at the dashboard: the thr
 
 **When it can go.** `Aspire.Hosting.Azure` has a public option for the address and the transport in run mode. Use it in `ArmTargetGuard`, and change
 [`Upstream_Aspire_ArmClientProvider_Seam_Contract_Matches_Pinned_Assembly`](../tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureProvisioningTests.cs), which holds the type and the field today.
+
+## Live: Aspire's health checks of Azure resources sign in as the developer
+
+**What is broken.** The health checks that Aspire gives to blobs, a blob container, queues, a queue, a Kusto cluster, and a Kusto database use `DefaultAzureCredential` when the resource is not one of Aspire's own emulators
+([Storage](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure.Storage/AzureStorageExtensions.cs#L683-L705), [Kusto](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure.Kusto/AzureKustoBuilderExtensions.cs#L321-L333)).
+Aspire has no setting for another credential there.
+
+**What a user sees.** Nothing, as long as our part works. Without it, the AppHost would sign in to real Azure while an emulator is on.
+
+**What we do.** `AzureAdoptedHealthCheckPostConfigure` [replaces them](architecture/hosting-model.md#the-health-checks-of-storage): on these six types always, and on any other child of an Azure resource when the check
+comes from `Aspire.Hosting.Azure*` or `HealthChecks.Azure.*`.
+
+**Check with every new Aspire version.** A new child type whose check comes from a library with another name is not recognised, and neither is another resource that gets a check itself, as the Kusto cluster does. Its check would sign in. Search the `Aspire.Hosting.Azure.*` packages for `WithHealthCheck`,
+and add such a type to the list. `AzureHealthCheckTests.Only_The_Checks_Of_Aspire_Are_Replaced` covers the types that we know.
+
+**When it can go.** Aspire takes the credential of these checks from the AppHost, as it does for the deployment. Then give it the credential of the emulator and delete the class.
 
 ## Live: Aspire links a deployment on an emulator to the real Azure portal
 

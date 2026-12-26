@@ -563,8 +563,12 @@ The requests of the package itself trust only this certificate and check the hos
 
 ### The health checks of Storage
 
-Aspire's health check of `AddBlobs` and `AddQueues` signs in with `DefaultAzureCredential` inside the AppHost: that is a real login. `AzureAdoptedHealthCheckPostConfigure` replaces
-this check for the children of marked resources, and no other check. The new one asks the emulator, with a token of the emulator.
+Aspire's health check of `AddBlobs` and `AddQueues`, of a container or queue in them, and of a Kusto cluster and its databases signs in with `DefaultAzureCredential` inside the AppHost: that is a real login.
+`AzureAdoptedHealthCheckPostConfigure` replaces these checks for marked resources and their children, and no other check. The new one asks the emulator, with a token of the emulator.
+
+On a type that always has a check from Aspire, the check named `<resource>_check` is replaced, whatever library creates it. On another child, such as tables, the user can take that name. There the check is
+replaced only when it comes from `Aspire.Hosting.Azure*` or `HealthChecks.Azure.*`, so that a check which a newer Aspire adds cannot sign in either. Any other resource that is deployed
+itself, such as a key vault, has no check from Aspire, and one of the user stays.
 
 ### The Azure sentinel
 

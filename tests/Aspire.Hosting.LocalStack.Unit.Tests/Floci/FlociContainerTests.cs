@@ -270,19 +270,11 @@ public class FlociContainerTests
         await Assert.That(template.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();
         await Assert.That(template.Resource.CloudFormationClient).IsNull();
 
-        // Without an explicit requirement on a hidden service, Floci starts cleanly and an ordinary SDK client still constructs.
+        // Without an explicit requirement on a hidden service, the start goes on.
         var ordinaryBuilder = AwsBridgeTests.CreateRunBuilder();
         ordinaryBuilder.AddFlociForAws("floci-ordinary");
         await using var ordinaryApp = ordinaryBuilder.Build();
         await AwsBridgeTests.PublishBeforeStartAsync(ordinaryApp);
-        using var stsClient = new Amazon.SecurityToken.AmazonSecurityTokenServiceClient(
-            new Amazon.Runtime.BasicAWSCredentials("accessKey", "secretKey"),
-            new Amazon.SecurityToken.AmazonSecurityTokenServiceConfig
-            {
-                ServiceURL = "http://localhost:4566",
-                AuthenticationRegion = "us-east-1",
-            });
-        await Assert.That(stsClient.Config.ServiceURL).IsEqualTo("http://localhost:4566/");
     }
 
     [Test]

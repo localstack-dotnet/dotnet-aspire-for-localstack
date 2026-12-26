@@ -1,5 +1,3 @@
-using Aspire.Hosting.LocalStack.Aws.Inventory;
-
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Inventory;
 
 public class EmulatorInventoryRowsTests
@@ -119,19 +117,25 @@ public class EmulatorInventoryRowsTests
     }
 
     [Test]
-    public async Task Rows_Take_No_Name_From_The_User_And_Fit_Into_The_Limit_Of_Aspire()
+    [Arguments("localstack", "localstack-sqs-2", "LocalStack-SQS")]
+    [Arguments("localstack", "localstack-sqs-3", "localstack-sqs", "localstack-sqs-2")]
+    [Arguments("a-long-name-that-ends-like-its-own-row-aaaaaaaaaaaaaaaaaaaaa-sqs", "a-long-name-that-ends-like-its-own-row-aaaaaaaaaaaaaaaaaaa-sqs-2")]
+    public async Task Rows_Take_No_Name_From_The_User_And_Fit_Into_The_Limit_Of_Aspire(string emulatorName, string rowName, params string[] userNames)
     {
-        var emulatorName = "a-long-name-" + new string('x', 52);
         var builder = AwsBridgeTests.CreateRunBuilder();
         builder.AddLocalStack(emulatorName).WithLegacyRuntime();
-        builder.AddContainer("localstack-sqs", "image");
+        foreach (var name in userNames)
+        {
+            builder.AddContainer(name, "image");
+        }
+
         await using var app = builder.Build();
 
         await AwsBridgeTests.PublishBeforeStartAsync(app);
 
         var rows = app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<EmulatorServiceRow>().ToArray();
-        await Assert.That(rows.Max(static row => row.Name.Length)).IsEqualTo(64);
-        await Assert.That(EmulatorServiceRow.Create(AwsServices.Find("sqs"), new LocalStackResource("localstack", new LocalStackHostingOptions()), builder.Resources).Name).IsEqualTo("localstack-sqs-resources");
+        await Assert.That(rows.Single(static row => row.Service.Key is "sqs").Name).IsEqualTo(rowName);
+        await Assert.That(rows.Max(static row => row.Name.Length)).IsLessThanOrEqualTo(64);
     }
 
     internal static Task<HttpResponseMessage> Answer(string text) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text) });

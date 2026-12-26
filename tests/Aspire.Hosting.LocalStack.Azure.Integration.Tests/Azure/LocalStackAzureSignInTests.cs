@@ -94,7 +94,7 @@ public class LocalStackAzureSignInTests
     internal static string[] AddApps(IDistributedApplicationBuilder builder, params IResourceBuilder<IResourceWithConnectionString>[] services)
     {
         const string workload = "Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll";
-        var output = AzureDockerProcess.LocateWorkloadOutputDirectory();
+        var output = AzureDockerProcess.WorkloadOutputDirectory;
         return
         [
             Connect(builder.AddExecutable("program", "dotnet", ".", Path.Combine(output, workload))),

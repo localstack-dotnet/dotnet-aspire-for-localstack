@@ -154,27 +154,28 @@ public sealed class AllowedCompositionTests
         var region = RegionEndpoint.USEast1.SystemName;
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
         await using var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
+        var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.GetBySystemName(region)).WithSdkValidation(false);
+        var stack = builder.AddAWSCDKStack("custom", scope => new UrlShortenerStack(scope, "aspire-url-shortener-reverse"))
+            .WithReference(awsConfig);
+        stack.AddOutput("AnalyticsQueueUrl", s => s.AnalyticsQueue.QueueUrl);
+        stack.AddOutput("UrlsTableName", s => s.UrlsTable.TableName);
+
+        var analyzer = builder.AddAWSLambdaFunction<Projects.LocalStack_Lambda_Analyzer>(
+                name: "AnalyzerLambda",
+                lambdaHandler: "LocalStack.Lambda.Analyzer::LocalStack.Lambda.Analyzer.Function::FunctionHandler")
+            .WithSQSEventSource(stack.GetOutput("AnalyticsQueueUrl"))
+            .WithReference(stack);
+        var apiGateway = builder.AddAWSAPIGatewayEmulator("APIGatewayEmulator", APIGatewayType.HttpV2)
+            .WithReference(analyzer, Method.Post, "/analyze");
+        var frontend = builder.AddProbeProject("frontend")
+            .WithReference(stack)
+            .WithEnvironment("ApiGateway__BaseUrl", apiGateway.GetEndpoint("http"));
+        AddEmulatorLast(runtime, builder, ProbeScenario.LocalStackName, region, awsConfig);
+
+        // Aspire writes the wrappers when it starts, so the function has to be in the model by now.
         var wrappers = new LambdaWrappers(builder.Resources, Path.GetTempPath());
         try
         {
-            var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.GetBySystemName(region)).WithSdkValidation(false);
-            var stack = builder.AddAWSCDKStack("custom", scope => new UrlShortenerStack(scope, "aspire-url-shortener-reverse"))
-                .WithReference(awsConfig);
-            stack.AddOutput("AnalyticsQueueUrl", s => s.AnalyticsQueue.QueueUrl);
-            stack.AddOutput("UrlsTableName", s => s.UrlsTable.TableName);
-
-            var analyzer = builder.AddAWSLambdaFunction<Projects.LocalStack_Lambda_Analyzer>(
-                    name: "AnalyzerLambda",
-                    lambdaHandler: "LocalStack.Lambda.Analyzer::LocalStack.Lambda.Analyzer.Function::FunctionHandler")
-                .WithSQSEventSource(stack.GetOutput("AnalyticsQueueUrl"))
-                .WithReference(stack);
-            var apiGateway = builder.AddAWSAPIGatewayEmulator("APIGatewayEmulator", APIGatewayType.HttpV2)
-                .WithReference(analyzer, Method.Post, "/analyze");
-            var frontend = builder.AddProbeProject("frontend")
-                .WithReference(stack)
-                .WithEnvironment("ApiGateway__BaseUrl", apiGateway.GetEndpoint("http"));
-            AddEmulatorLast(runtime, builder, ProbeScenario.LocalStackName, region, awsConfig);
-
             await using var app = await builder.BuildAsync(cancellationToken);
             await ProbeScenario.StartAndRecordImageAsync(app, "allowed-composition-lambda-reverse", cancellationToken);
 

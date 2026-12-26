@@ -442,6 +442,10 @@ public class AzureWorkloadAutoWireTests
         firstBuilder.Services.AddSingleton(firstLogger);
         var first = firstBuilder.AddFlociForAzure("floci-az");
 
+        // On a Windows machine that trusts Aspire's certificate, a .NET program gets no message. The setting of this one gives a message everywhere.
+        var program = firstBuilder.AddExecutable("program", "node", ".").WithReference(firstBuilder.AddAzureStorage("storage").AddBlobs("blobs"))
+            .WithCertificateTrustScope(CertificateTrustScope.None);
+
         var secondBuilder = AzureTestApplicationBuilder.CreateRunBuilder();
         var second = secondBuilder.AddFlociForAzure("floci-az");
 
@@ -451,12 +455,15 @@ public class AzureWorkloadAutoWireTests
 
         await using var app = firstBuilder.Build();
         await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => app.Services.GetRequiredService<IDistributedApplicationEventing>()
+            .PublishAsync(new BeforeResourceStartedEvent(program.Resource, app.Services), new CancellationToken(canceled: true)));
 
         var loggedMessages = firstLogger.ReceivedCalls()
             .Where(static call => call.GetMethodInfo().Name == nameof(ILogger.Log))
             .Select(static call => call.GetArguments()[2]?.ToString())
             .OfType<string>()
             .ToArray();
+        await Assert.That(loggedMessages).Contains(static msg => msg.Contains("does not trust the certificate", StringComparison.Ordinal));
         await Assert.That(loggedMessages.Where(msg => msg.Contains(first.Resource.ManagedIdentityHeaderSecret, StringComparison.Ordinal)))
             .IsEmpty();
     }
