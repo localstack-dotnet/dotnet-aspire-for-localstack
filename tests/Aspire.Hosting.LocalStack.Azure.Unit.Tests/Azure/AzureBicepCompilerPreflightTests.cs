@@ -173,7 +173,7 @@ public sealed class AzureBicepCompilerPreflightTests
     }
 
     [Test]
-    [NotInParallel("ProcessPath")]
+    [NotInParallel(TestLocks.ProcessPath)]
     public async Task CompilerPreflight_Invalid_Template_Fails_With_Standalone_Bicep_And_Never_Retries_With_Az()
     {
         if (OperatingSystem.IsWindows())

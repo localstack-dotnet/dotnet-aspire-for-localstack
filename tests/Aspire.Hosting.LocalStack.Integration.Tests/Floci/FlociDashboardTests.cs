@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Floci;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class FlociDashboardTests
 {
     private const string ClosedProxy = "http://127.0.0.1:1";

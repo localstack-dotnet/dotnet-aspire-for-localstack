@@ -2,7 +2,7 @@ using Aspire.Hosting.AWS;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.EagerServices;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class EagerServicesTests
 {
     [Test]

@@ -1,10 +1,8 @@
 using System.Diagnostics;
 using System.Net.Sockets;
-using System.Reflection;
-
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Floci;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class FlociEndpointContractTests
 {
     private const string ConsumerImage = "curlimages/curl";
@@ -189,10 +187,7 @@ public sealed class FlociEndpointContractTests
             Skip.Test("Node.js or npm is not available on PATH; skipping JavaScript SQS SDK contract test.");
         }
 
-        var fixturePath = typeof(FlociEndpointContractTests).Assembly
-            .GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(static attribute => attribute.Key == "SqsJsSdkFixturePath")
-            .Value ?? throw new InvalidOperationException("SqsJsSdkFixturePath assembly metadata is missing.");
+        var fixturePath = TestPaths.Get("SqsJsSdkFixturePath");
         var directory = Directory.CreateTempSubdirectory("floci-js-sdk-");
         try
         {

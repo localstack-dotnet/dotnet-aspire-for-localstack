@@ -1,6 +1,7 @@
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
+using Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
@@ -67,9 +68,9 @@ public sealed class FlociAzureIdentityAndAddressTests
         }
         finally
         {
-            await AzureDockerProcess.RemoveContainerQuietlyAsync(secondContainer);
-            await AzureDockerProcess.RemoveContainerQuietlyAsync(firstContainer);
-            await AzureDockerProcess.RemoveNetworkQuietlyAsync(networkName);
+            await DockerCli.RemoveContainerAsync(secondContainer);
+            await DockerCli.RemoveContainerAsync(firstContainer);
+            await DockerCli.RemoveNetworkAsync(networkName);
             tempDir.Delete(recursive: true);
         }
     }

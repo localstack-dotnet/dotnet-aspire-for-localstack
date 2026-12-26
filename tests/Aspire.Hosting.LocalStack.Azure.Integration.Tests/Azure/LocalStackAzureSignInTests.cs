@@ -1,11 +1,12 @@
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
+using Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 using Aspire.Hosting.Testing;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
 /// <summary>Needs <c>LOCALSTACK_AUTH_TOKEN</c>, and <c>/var/run/docker.sock</c> because the emulator starts a container for each storage account.</summary>
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 [Category("LocalStackAzure")]
 public sealed class LocalStackAzureSignInTests
 {
@@ -119,7 +120,7 @@ public sealed class LocalStackAzureSignInTests
         var list = await AzureDockerProcess.RunAsync("docker", ["ps", "-aq", "--filter", $"name={account}"], timeout: TimeSpan.FromSeconds(15));
         foreach (var id in list.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            await AzureDockerProcess.RemoveContainerQuietlyAsync(id);
+            await DockerCli.RemoveContainerAsync(id);
         }
     }
 

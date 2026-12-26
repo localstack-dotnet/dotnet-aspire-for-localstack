@@ -250,7 +250,7 @@ public sealed class AzureProvisioningTests
     }
 
     [Test]
-    [NotInParallel("ProcessExitCode")]
+    [NotInParallel(TestLocks.ProcessExitCode)]
     public async Task Rejected_Deployment_Sanitizes_Canaries_Stops_Host_And_Preserves_Earlier_Outputs()
     {
         var previousExitCode = Environment.ExitCode;

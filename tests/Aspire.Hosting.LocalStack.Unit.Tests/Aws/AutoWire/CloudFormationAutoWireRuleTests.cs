@@ -7,7 +7,7 @@ using Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
-[NotInParallel(["AwsSdkPipelineCustomizer", "AwsSdkCredentialsGenerators"])]
+[NotInParallel([TestLocks.AwsSdkPipeline, TestLocks.AwsSdkCredentials])]
 public sealed class CloudFormationAutoWireRuleTests
 {
     [Test]

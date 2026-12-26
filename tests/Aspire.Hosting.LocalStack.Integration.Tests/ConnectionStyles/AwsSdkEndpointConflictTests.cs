@@ -2,7 +2,7 @@ using static Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure.Prob
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class AwsSdkEndpointConflictTests
 {
     [Test]

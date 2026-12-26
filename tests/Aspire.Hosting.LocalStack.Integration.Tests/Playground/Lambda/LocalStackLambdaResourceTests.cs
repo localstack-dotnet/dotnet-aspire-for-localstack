@@ -4,7 +4,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda;
 /// Tests for LocalStack Lambda playground resources.
 /// These tests verify that CloudFormation stack outputs and AWS resources are created correctly.
 /// </summary>
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 [ClassDataSource<LocalStackLambdaFixture>(Shared = SharedType.PerTestSession)]
 public sealed class LocalStackLambdaResourceTests(LocalStackLambdaFixture fixture)
 {

@@ -25,23 +25,8 @@ internal static class DataVolumePersistenceCheck
         }
         finally
         {
-            await RemoveVolumeAsync(volume);
-            await RemoveVolumeAsync(emptyVolume);
-        }
-    }
-
-    internal static async Task RemoveVolumeAsync(string volumeName)
-    {
-        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("docker", ["volume", "rm", "-f", volumeName])
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        });
-
-        if (process is not null)
-        {
-            await process.WaitForExitAsync();
+            await DockerCli.RemoveVolumeAsync(volume);
+            await DockerCli.RemoveVolumeAsync(emptyVolume);
         }
     }
 

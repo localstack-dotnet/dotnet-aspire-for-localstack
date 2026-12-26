@@ -3,7 +3,7 @@ using Amazon.Runtime;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 
-[NotInParallel("AwsSdkCredentialsGenerators")]
+[NotInParallel(TestLocks.AwsSdkCredentials)]
 public sealed class CdkCredentialsOverrideTests
 {
     [Test]
