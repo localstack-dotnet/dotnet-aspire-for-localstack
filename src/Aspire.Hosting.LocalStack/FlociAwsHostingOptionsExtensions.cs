@@ -45,7 +45,8 @@ public static class FlociAwsHostingOptionsExtensions
     }
 
     /// <summary>
-    /// Sets the AWS credentials for Floci sessions.
+    /// Sets the AWS credentials for Floci sessions. Invent them, and never use real ones: every program that the package wires gets them,
+    /// and they are written into a file in the folder of the project.
     /// </summary>
     /// <param name="options">The hosting options instance.</param>
     /// <param name="accessKeyId">The AWS access key ID.</param>

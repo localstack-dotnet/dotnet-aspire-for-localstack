@@ -140,7 +140,7 @@ either to `WithLogLevel` on an enabled LocalStack resource throws
 
 ### Migrate eager services to `AwsEmulatorService`
 
-`WithEagerServices` takes the package's own `AwsEmulatorService` instead of the `AwsService` of LocalStack.Client, on LocalStack and on Floci. The names are the same.
+`WithEagerServices` takes the package's own `AwsEmulatorService` instead of the `AwsService` of LocalStack.Client, on LocalStack and on Floci. It has all old names, and more.
 
 Before:
 
@@ -668,6 +668,8 @@ var localStack = builder.AddLocalStack().WithReference(awsConfig); // ap-south-1
 
 Set `Region` in the callback to override both configuration and the reference.
 
+A callback that reads `options.Region` can find `null` now. In 13.6.0 it had the default `us-east-1`. The package takes this default later, when neither the options nor the reference has a region.
+
 ### Session token is optional
 
 In 13.x, `WithCredentials` needed a third argument:
@@ -685,4 +687,4 @@ var localStack = builder.AddLocalStack(configure: options =>
     options.WithCredentials("accessKey", "secretKey"));
 ```
 
-Keep the third argument if you need a session token. The guide says [what the apps get without one](CONFIGURATION.md#c-callback-configuration).
+Keep the third argument if you need a session token. A callback that reads `options.SessionToken` finds `null` without one; in 13.6.0 the default was `token`. The guide says [what the apps get without one](CONFIGURATION.md#c-callback-configuration).

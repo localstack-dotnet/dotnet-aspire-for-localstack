@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Floci for AWS.** `AddFlociForAws` runs [Floci](docs/CONFIGURATION.md#floci-backend) in place of LocalStack, without a token. Everything else in the AppHost stays the same.
+- **Floci for AWS.** `AddFlociForAws` runs [Floci](docs/CONFIGURATION.md#floci-backend) in place of LocalStack, without a token. The rest of the AppHost stays the same. The URLs that Floci returns [work on your machine only](docs/CONFIGURATION.md#advertised-addresses).
 - **A package for Azure (preview).** `LocalStack.Aspire.Hosting.Azure` has `AddFlociForAzure` and `AddLocalStackForAzure`. They run [Aspire's own Azure resources](docs/CONFIGURATION.md#azure-emulators-preview) on an emulator, without an
   Azure account or login. Storage works on both, Key Vault on LocalStack, and AI Search on Floci.
 - **Automatic wiring.** An enabled emulator serves [every CloudFormation template, imported stack, CDK stack, Lambda event source and app](docs/CONFIGURATION.md#what-auto-wiring-covers), in any order of declaration.
@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The AWS session token [is optional](docs/UPGRADING.md#session-token-is-optional).
 - The activation token from `WithAuthToken` or the configuration [wins over `WithEnvironment`](docs/UPGRADING.md#activation-token-precedence).
 - The CDK bootstrap is deployed before every CDK stack, in any order of declaration, and a failed one [stops the stacks that need it](docs/CONFIGURATION.md#cdk-bootstrap). The template is the one of `aws-cdk` 2.1152.0 (version `34`).
-- A persistent container [no longer takes host port `4566`](docs/UPGRADING.md#configure-the-container-on-the-resource-builder) by itself. Aspire keeps the port that it chose.
+- A persistent container [no longer takes host port `4566`](docs/UPGRADING.md#configure-the-container-on-the-resource-builder) by itself. Aspire [keeps the port that it chose](docs/CONFIGURATION.md#port-configuration), unless its random ports are on or it cannot save the port.
 - The LocalStack image is `2026.12.2`. It needs about 4 seconds and 120 MiB more at the start than `2026.11.1`.
 - The examples have a folder for each cloud, [`playground/aws` and `playground/azure`](playground/README.md).
 
@@ -75,9 +75,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Requests that could reach real AWS while the emulator is on:**
   - The AppHost no longer [asks real AWS who you are](docs/CONFIGURATION.md#your-own-aws-profiles) at the start. `Aspire.Hosting.AWS` did that when it found a profile.
   - `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` in your shell no longer [sends programs to real AWS](docs/CONFIGURATION.md#what-each-style-writes).
-  - A CloudFormation or CDK stack that is added too late [stops the AppHost](docs/CONFIGURATION.md#what-auto-wiring-covers) instead of being deployed to your AWS account.
+  - A CloudFormation or CDK stack that is added too late stops the AppHost instead of being deployed to your AWS account. [One case](docs/CONFIGURATION.md#what-auto-wiring-covers) is not caught.
   - Lambda event sources no longer use the profile and region of the function's `WithReference(awsConfig)`, or a region from your shell.
-- [#24](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/24): The `QueueUrl` of SQS [works for the caller](docs/CONFIGURATION.md#advertised-addresses), on your machine and in a container.
+- [#24](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/24): The `QueueUrl` that LocalStack returns [works for the caller](docs/CONFIGURATION.md#advertised-addresses), on your machine and in a container.
 - [#34](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/34): The health checks of an AppHost share one HTTP client.
 - [#35](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/35): The package sets `DOCKER_HOST` only together with `WithDockerSocket()`.
 - The dashboard no longer links a local stack to the console of real AWS.

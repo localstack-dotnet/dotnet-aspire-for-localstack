@@ -64,6 +64,8 @@ Aspire__Hosting__LocalStack__SecretAccessKey=secretKey
 Aspire__Hosting__LocalStack__ConnectionStyle=AwsSdk
 ```
 
+**Invent the two keys, never put real ones here.** Every program that the package wires gets them, and they are written into a file in the folder of your project. Without the settings, the package takes `accessKey` and `secretKey`.
+
 `ConnectionStyle` is optional. Leave it unset to [select the style by workload type](#selecting-a-style).
 
 A section `LocalStack:*` of the AppHost, as in 13.x, is ignored with a warning. In an app that uses LocalStack.Client it is still the right one.
@@ -209,7 +211,8 @@ they are declared in. No call on the resource is needed:
 | The Lambda test tool and the API Gateway emulator | Credentials, region, `AWS_EC2_METADATA_DISABLED=true`, `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`, no profile that the AppHost or its shell selects, and an empty `AWS_SESSION_TOKEN` when none is configured; no endpoint and no `LocalStack__` settings. They ignore `WithAwsConnectionStyle`. |
 | A workload with `WithReference(localStack)` | Waits for the emulator and shows the reference on the dashboard. A container is auto-wired by the reference. No connection string is added. |
 
-**Declare every stack before the AppHost is built.** One that an event handler adds later can be too late for the emulator. The AppHost then stops with an error that names the stack.
+**Declare every stack before the AppHost is built.** One that an event handler adds later can be too late for the emulator. The AppHost then stops with an error that names the stack. **One case is not caught:** when the emulator is declared before the first
+AWS resource, and another package adds a stack during the start, AWS's package can already have begun to deploy it to your real account.
 
 The dashboard shows no link to the AWS console for these resources, because they are not there.
 
@@ -349,7 +352,7 @@ A program on your machine inherits your shell and finds your AWS login. A contai
 
 **To work with real AWS, turn the emulator off.** No switch takes only one program out of the wiring, because that program would use your AWS login without a message. There are two choices for one program:
 
-- [`Contained`](#selecting-a-style) keeps it away from the emulator and from real AWS.
+- [`Contained`](#selecting-a-style) gives it no address of the emulator, but the keys of the emulator, which real AWS refuses.
 - If it needs a real account on purpose, beside the emulator, [give it your AWS files](#your-own-aws-profiles).
 
 The log of each workload has one line with its style and the reason. When you publish, the package writes no settings of an emulator.
