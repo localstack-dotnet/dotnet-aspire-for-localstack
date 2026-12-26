@@ -193,5 +193,4 @@ internal static class EmulatorCommands
 
     /// <summary>The name in an address. A slash stays a slash.</summary>
     internal static string EscapePath(string name) => string.Join('/', name.Split('/').Select(Uri.EscapeDataString));
-
 }
