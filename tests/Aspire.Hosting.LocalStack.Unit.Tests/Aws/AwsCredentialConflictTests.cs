@@ -8,6 +8,8 @@ public class AwsCredentialConflictTests
     [Arguments("AWS_SECRET_ACCESS_KEY", "user-synthetic-secret", AwsConnectionStyle.AwsSdk)]
     [Arguments("AWS_SESSION_TOKEN", "user-synthetic-session", AwsConnectionStyle.LocalStackClient)]
     [Arguments("AWS_ACCESS_KEY_ID", "AKIAUSERSYNTHETIC0001", AwsConnectionStyle.Contained)]
+    [Arguments("AWS_BEARER_TOKEN_BEDROCK", "user-synthetic-token", AwsConnectionStyle.Contained)]
+    [Arguments("AWS_WEB_IDENTITY_TOKEN_FILE", "/synthetic/token", AwsConnectionStyle.AwsSdk)]
     public async Task Conflicting_User_Credentials_Fail_In_Every_Style(string key, string value, AwsConnectionStyle style)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();

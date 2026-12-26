@@ -197,6 +197,7 @@ internal sealed class AwsIdentitySentinel(Func<ImmutableArray<AwsIdentitySentine
 
         private static string? FindCredentialKey(IEnumerable<string> keys) =>
             keys.FirstOrDefault(key => AwsProfileEnvironment.IsConfigurationKey(key)
+                || AwsSdkSettings.BringsAnIdentity(key, NativeEnvironmentComparison)
                 || AwsSdkSettings.CredentialAndProfileKeys.Contains(key, StringComparer.FromComparison(NativeEnvironmentComparison)));
 
         private static void InspectInheritedEndpoints(IResource resource, IReadOnlyDictionary<string, object> modelVariables,

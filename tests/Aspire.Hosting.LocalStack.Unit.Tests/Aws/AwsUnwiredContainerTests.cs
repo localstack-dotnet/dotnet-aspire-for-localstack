@@ -10,6 +10,7 @@ public class AwsUnwiredContainerTests
     [Arguments("AWS_ACCESS_KEY_ID", false)]
     [Arguments("AWS_SECRET_ACCESS_KEY", false)]
     [Arguments("AWS_SESSION_TOKEN", false)]
+    [Arguments("AWS_SECURITY_TOKEN", false)]
     [Arguments("AWS_PROFILE", false)]
     [Arguments("AWS__Profile", false)]
     [Arguments("AWS__PROFILE", false)]

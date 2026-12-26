@@ -318,6 +318,7 @@ A program on your machine gets the address on your machine, and a container the 
 | `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` | `false` | `false` | `false`, unless the workload sets it | the same as `Contained` |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | written | written | written | written |
 | `AWS_SESSION_TOKEN` | the token; empty on a host process without one | the same | the same | the same |
+| [Other names that bring an identity](#an-aws-identity-in-your-shell) | empty on a host process, but only when your shell has the name | the same | the same | the same |
 | `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` | the emulator region | the emulator region | the same, but not written when the workload [names AWS files itself](#your-own-aws-profiles) | the emulator region |
 | `AWS_EC2_METADATA_DISABLED` | `true` | `true` | `true` | `true` |
 | `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`, `AWS_PROFILE`, `AWS_DEFAULT_PROFILE` | on a host process, [files of the emulator and their only profile](#your-own-aws-profiles) | the same | the same, unless the workload names files itself | the same |
@@ -380,7 +381,8 @@ builder.AddProject<Projects.Reports>("reports").WithAwsConnectionStyle(AwsConnec
 Before the package writes its settings, it looks at those that the workload already has. The workload does not start with one of these:
 
 - an `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` or `AWS_SESSION_TOKEN` that
-  differs from the emulator's identity;
+  differs from the emulator's identity, or one of the
+  [other names that bring an identity](#an-aws-identity-in-your-shell);
 - on `LocalStackClient`, an `AWS_ENDPOINT_URL` or `AWS_ENDPOINT_URL_<service>`
   that points anywhere other than the emulator, except
   `AWS_ENDPOINT_URL_BEDROCK_AGENTCORE`, which the AWS integration sets for a
@@ -484,6 +486,22 @@ Details:
 - A poller does not get the profile or region of its Lambda function's AWS SDK configuration.
 - **On Windows,** .NET code that names a profile can still find one that the AWS Toolkit has stored. The SDK looks into that store first, and no setting moves it.
 
+### An AWS identity in your shell
+
+An AWS SDK can take a real identity from some variables although the keys of the emulator are set. While an emulator is on, a program on your machine gets an empty value for each of them that your shell has. A variable that your shell does not
+have is not written.
+
+| Variable | Who uses it beside our keys | Who has it |
+| --- | --- | --- |
+| `AWS_BEARER_TOKEN_BEDROCK` | Every SDK that calls Bedrock, before any key | Developers who work with Bedrock |
+| `AWS_BEARER_TOKEN_…` for another service | boto3 | |
+| `AWS_SECURITY_TOKEN`, the old name of the session token | boto3, in every request | Users of some sign-in tools |
+| `AWS_WEB_IDENTITY_TOKEN_FILE` | The .NET SDK in version 3, before any key. The JavaScript SDK, when a program names a profile that does not exist | Build agents and development containers in EKS |
+| `AWS_CONTAINER_CREDENTIALS_FULL_URI`, `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` | The JavaScript SDK, when a program names a profile that does not exist | The same in ECS and EKS |
+
+**With a Bedrock token in the shell, start the AppHost without it when a boto3 or JavaScript program calls Bedrock on the emulator.** These two take the empty value for a token and stop, boto3 with `Bearer authorization requires an HTTPS endpoint` and
+JavaScript with ``request could not be signed with `token` since the `token` is not defined``. The .NET SDK uses the keys of the emulator.
+
 ### What the guarantee covers
 
 With an enabled emulator in run mode, every auto-wired workload gets the emulator's identity. The package also looks for settings that would still lead
@@ -491,7 +509,7 @@ to real AWS. When it finds one, the workload does not start: it ends in `FailedT
 
 | Where | What is rejected |
 | --- | --- |
-| A container that is not auto-wired | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE`, `AWS__Profile` and `AWS__AWSProfileName`, even with an empty value. Also a mounted `.aws` folder and a volume named `.aws`: these stop the AppHost. |
+| A container that is not auto-wired | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, [other names that bring an identity](#an-aws-identity-in-your-shell), `AWS_PROFILE`, `AWS__Profile` and `AWS__AWSProfileName`, even with an empty value. Also a mounted `.aws` folder and a volume named `.aws`: these stop the AppHost. |
 | Every workload | An address of real AWS (`amazonaws.com`, `amazonaws.com.cn`, `api.aws`) in `AWS_ENDPOINT_URL`, `AWS_ENDPOINT_URL_<SERVICE>` or `AWS__ServiceURL`. |
 | A program on your machine | The same addresses, when it would inherit them from the shell of the AppHost. Unset the variable there. |
 

@@ -333,6 +333,10 @@ identity, the callback writes an empty `AWS_SESSION_TOKEN` to host processes, so
 that an inherited token is not paired with the emulator's keys; the AWS SDK
 treats an empty token as no token.
 
+Some other names bring an identity too, and an SDK can take it although the keys are set: the guide [lists them](../CONFIGURATION.md#an-aws-identity-in-your-shell), and
+`AwsSdkSettings.BringsAnIdentity` knows them. They get an empty value only when the AppHost has them, and not always as the session token does. For a Bedrock token, which SDKs prefer in
+their default order, boto3 and the JavaScript SDK take an empty value for a token, and Aspire [cannot take a variable away](../upstream-watch.md#live-a-program-cannot-start-without-one-variable-of-the-apphost).
+
 A host process also inherits the developer's AWS profiles, through its environment and through
 `~/.aws`. Hiding the selected name is not enough: a program can name another profile, and
 `boto3` and the AWS CLI stop at an empty name. So `EmulatorAwsFiles` writes a config and a

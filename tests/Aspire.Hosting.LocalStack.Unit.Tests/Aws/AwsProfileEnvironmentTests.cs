@@ -31,6 +31,8 @@ public class AwsProfileEnvironmentTests
     [Arguments("aws_profile", true, "default")]
     [Arguments("aws_config_file", true, OwnConfig)]
     [Arguments("aws_profile", false, null)]
+    [Arguments("aws_bearer_token_bedrock", true, "")]
+    [Arguments("aws_bearer_token_bedrock", false, null)]
     public async Task Every_Inherited_Spelling_That_Is_The_Same_Name_Is_Replaced(string inheritedKey, bool ignoresNativeKeyCase, string? expected)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
@@ -42,6 +44,36 @@ public class AwsProfileEnvironmentTests
         var variables = await AutoWireTestHost.EvaluateAsync(builder, executable.Resource, KnownNetworkIdentifiers.LocalhostNetwork);
 
         await Assert.That(variables.GetValueOrDefault(inheritedKey)).IsEqualTo(expected);
+    }
+
+    /// <summary>An AWS SDK can take a real identity from each of these although the keys of the emulator are set.</summary>
+    [Test]
+    [Arguments("AWS_BEARER_TOKEN_BEDROCK", "project", null)]
+    [Arguments("AWS_BEARER_TOKEN_BEDROCK", "executable", AwsConnectionStyle.Contained)]
+    [Arguments("AWS_BEARER_TOKEN_BEDROCK", "lambda-tool", null)]
+    [Arguments("AWS_BEARER_TOKEN_BEDROCK", "sqs-poller", null)]
+    [Arguments("AWS_BEARER_TOKEN_CODECATALYST", "executable", null)]
+    [Arguments("AWS_SECURITY_TOKEN", "executable", null)]
+    [Arguments("AWS_WEB_IDENTITY_TOKEN_FILE", "executable", null)]
+    [Arguments("AWS_CONTAINER_CREDENTIALS_FULL_URI", "executable", null)]
+    [Arguments("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "executable", null)]
+    public async Task An_Identity_In_The_Shell_Reaches_No_Host_Process(string key, string kind, AwsConnectionStyle? style)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.Services.AddSingleton(new AwsProfileEnvironment(() => [key]));
+        var localStack = AwsConnectionSettingsTests.AddEmulator(builder, sessionToken: null);
+        var resource = AddHostProcess(builder, kind);
+
+        if (style is { } selected)
+        {
+            builder.CreateResourceBuilder((IResourceWithEnvironment)resource).WithAwsConnectionStyle(selected);
+        }
+
+        await using var app = await AutoWiredAppHost.StartAsync(builder, localStack);
+
+        var variables = await AutoWireTestHost.EvaluateAsync(builder, resource, KnownNetworkIdentifiers.LocalhostNetwork);
+
+        await Assert.That(variables[key]).IsEmpty();
     }
 
     [Test]
