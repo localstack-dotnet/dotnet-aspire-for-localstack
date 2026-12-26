@@ -55,11 +55,13 @@ internal static class AwsCommands
 
     private static async Task<ExecuteCommandResult> SendMessageAsync(EmulatorCall call)
     {
+        var queueUrl = await GetQueueUrlAsync(call).ConfigureAwait(false);
         var body = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["QueueUrl"] = await GetQueueUrlAsync(call).ConfigureAwait(false),
+            ["QueueUrl"] = queueUrl,
             ["MessageBody"] = call.Arguments.GetString("message")!,
         };
+
         if (call.Name.EndsWith(".fifo", StringComparison.Ordinal))
         {
             body["MessageGroupId"] = "aspire-dashboard";
@@ -120,8 +122,9 @@ internal static class AwsCommands
     private static async Task<string> GetQueueUrlAsync(EmulatorCall call)
     {
         var request = Sqs(call, "GetQueueUrl", new { QueueName = call.Name });
-        using var answer = JsonDocument.Parse(await EmulatorRequest.SendAsync(call.Client, request, call.CancellationToken).ConfigureAwait(false));
-        return answer.RootElement.GetProperty("QueueUrl").GetString()!;
+        var answer = await EmulatorRequest.SendAsync(call.Client, request, call.CancellationToken).ConfigureAwait(false);
+        using var queue = JsonDocument.Parse(answer);
+        return queue.RootElement.GetProperty("QueueUrl").GetString()!;
     }
 
     private static HttpRequestMessage Sqs(EmulatorCall call, string operation, object body) =>
