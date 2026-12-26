@@ -1,6 +1,7 @@
 using LocalStack.Tools.RepositoryChecks;
 using LocalStack.Tools.RepositoryChecks.Snippets;
 using LocalStack.Tools.RepositoryChecks.Suppressions;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
@@ -40,7 +41,7 @@ public sealed class RepositoryCheckTests
     {
         var findings = SuppressionLedgerCheck.Find([new RepositoryFile(path, text), new RepositoryFile("src/B.cs", "class B;")], new CommittedList("ledger", "")).ToArray();
 
-        await Assert.That(findings.Select(static finding => finding.Message.Split('\'', 2)[1].Split("' is not in ledger")[0])).IsEquivalentTo(entries.Split('|'));
+        await Assert.That(findings.Select(static finding => finding.Message.Split('\'', 2)[1].Split("' is not in ledger")[0])).IsEquivalentTo(entries.Split('|'), CollectionOrdering.Matching);
         await Assert.That(findings).All(finding => finding.File == path && finding.Line == line);
     }
 
@@ -134,6 +135,46 @@ public sealed class RepositoryCheckTests
 
         await Assert.That(findings.Length).IsEqualTo(message.Length == 0 ? 0 : 1);
         await Assert.That(string.Concat(findings)).Contains(message);
+    }
+
+    [Test]
+    [Arguments("order", "await Assert.That(a).IsEquivalentTo(b);")]
+    [Arguments("order", "await Assert.That(a).IsNotNull().And.IsEquivalentTo([1, 2]);")]
+    [Arguments("verdict", "await Assert.That(a.Any(static x => x.Fits)).IsTrue();")]
+    [Arguments("verdict", "await Assert.That(!Array.Exists(a, Fits)).IsFalse().Because(reason);")]
+    [Arguments("clock", "await Task.Delay(100);")]
+    [Arguments("clock", "using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(1));")]
+    [Arguments("clock", "limit.CancelAfter(100);")]
+    [Arguments("clock", "var watch = Stopwatch.StartNew();")]
+    public async Task A_Place_That_Breaks_A_Test_Rule_Is_Reported(string rule, string statement)
+    {
+        var finding = TestRulesCheck.Find([TestFile($"\n{statement}")], new CommittedList("list", "")).Single();
+
+        await Assert.That(finding.ToString()).StartsWith($"tests/ATests.cs:2: Test rule '{rule}': ");
+    }
+
+    [Test]
+    [Arguments("await Assert.That(a).IsEquivalentTo(b, CollectionOrdering.Any);")]
+    [Arguments("await Assert.That(File.Exists(path)).IsTrue();")]
+    [Arguments("await Assert.That(a).Contains(b);")]
+    [Arguments("using var limit = HangGuard.After(TimeSpan.FromMinutes(1)); using var other = new CancellationTokenSource();")]
+    public async Task A_Test_That_Keeps_The_Rules_Is_Not_Reported(string statement)
+    {
+        await Assert.That(TestRulesCheck.Find([TestFile(statement)], new CommittedList("list", ""))).IsEmpty();
+    }
+
+    [Test]
+    [Arguments("order\ttests/ATests.cs\t2", "")]
+    [Arguments("order\ttests/ATests.cs\t1", "tests/ATests.cs:2: ")]
+    [Arguments("order\ttests/ATests.cs\t3", "list:1: Test rule 'order': tests/ATests.cs has only 2 places. Replace 3 with 2.")]
+    [Arguments("order\ttests/ATests.cs\t2\norder\ttests/Gone.cs\t1", "list:2: Test rule: no file tests/Gone.cs")]
+    [Arguments("order\ttests/ATests.cs\t2\norders\ttests/ATests.cs\t1", "list:2: Test rule: no file tests/ATests.cs, or no rule 'orders'")]
+    public async Task The_Number_Of_Accepted_Places_Only_Falls(string list, string finding)
+    {
+        var findings = TestRulesCheck.Find([TestFile("await Assert.That(a).IsEquivalentTo(b);\nawait Assert.That(a).IsEquivalentTo(b);")], new CommittedList("list", list)).ToArray();
+
+        await Assert.That(findings.Length).IsEqualTo(finding.Length == 0 ? 0 : 1);
+        await Assert.That(string.Concat(findings.Select(static found => found.ToString()))).StartsWith(finding);
     }
 
     [Test]
@@ -232,6 +273,8 @@ public sealed class RepositoryCheckTests
         await Assert.That(string.Join('|', snippets.Select(static snippet => $"{snippet.Line}: {snippet.Code}"))).IsEqualTo(compiled);
         await Assert.That(string.Concat(findings)).StartsWith(finding);
     }
+
+    private static RepositoryFile TestFile(string statements) => new("tests/ATests.cs", $"class ATests {{ async Task Works() {{ {statements} }} }}");
 
     private static TestInventory Inventory(string source) => new([new RepositoryFile("tests/ATests.cs", source)]);
 }

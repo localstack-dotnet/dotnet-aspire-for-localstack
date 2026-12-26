@@ -10,7 +10,7 @@ public sealed class ManifestActivationTests
         var directory = Directory.CreateTempSubdirectory("localstack-bootstrap-manifest-");
         try
         {
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var deadline = HangGuard.After(TimeSpan.FromSeconds(15));
             var path = Path.Combine(directory.FullName, "manifest.json");
             var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
             {

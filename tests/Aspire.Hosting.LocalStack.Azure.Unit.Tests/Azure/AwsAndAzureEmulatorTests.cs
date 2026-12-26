@@ -1,3 +1,5 @@
+using TUnit.Assertions.Enums;
+
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
 /// <summary>An AWS and an Azure emulator in one AppHost. Neither changes what the other one does to an app.</summary>
@@ -28,7 +30,7 @@ public sealed class AwsAndAzureEmulatorTests
                 expected[key] = value;
             }
 
-            await Assert.That(both[app]).IsEquivalentTo(expected);
+            await Assert.That(both[app]).IsEquivalentTo(expected, CollectionOrdering.Any);
             // Without these, an app that no emulator touches would pass too.
             await Assert.That(fromAws.Length > 0).IsEqualTo(app is not "container-with-blobs");
             await Assert.That(fromAzure.Length > 0).IsEqualTo(app is not "program-without-reference");

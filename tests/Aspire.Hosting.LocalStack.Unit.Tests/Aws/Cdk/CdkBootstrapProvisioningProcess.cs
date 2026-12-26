@@ -147,7 +147,7 @@ internal static class CdkBootstrapProvisioningProcess
     internal static async Task<int> RunToExitAsync(ProcessStartInfo start, TimeSpan limit)
     {
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start the CDK provisioning test process.");
-        using var deadline = new CancellationTokenSource(limit);
+        using var deadline = HangGuard.After(limit);
         // The process exit code is the entire protocol; neither output stream is trusted.
         var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null, deadline.Token);
         var output = process.StandardOutput.BaseStream.CopyToAsync(Stream.Null, deadline.Token);

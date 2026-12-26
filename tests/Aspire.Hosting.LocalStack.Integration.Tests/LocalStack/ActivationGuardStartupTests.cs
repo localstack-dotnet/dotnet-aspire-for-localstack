@@ -63,8 +63,7 @@ public sealed class ActivationGuardStartupTests
             // Aspire creates a persistent explicit-start container during StartAsync, before any start command, and
             // evaluates its environment then.
             await app.StartAsync(cancellationToken);
-            using var created = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            created.CancelAfter(TimeSpan.FromSeconds(30));
+            using var created = HangGuard.After(TimeSpan.FromSeconds(30), cancellationToken);
             var snapshot = await WaitForStateAsync(app.ResourceNotifications, name, KnownResourceStates.FailedToStart, created.Token);
 
             await Assert.That(snapshot.State?.Text).IsEqualTo(KnownResourceStates.FailedToStart);

@@ -266,6 +266,9 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
 - **Test infrastructure.** `test-infrastructure.txt` holds the ceiling for the lines of C# under `tests/` that
   carry no test of the product: the `TestInfrastructure`, `TestUtilities`, `Fixtures`, and `Support` folders,
   and every other file without a test.
+- **Test rules.** Three [rules for tests](testing-style.md#5-tunit-mechanics) are checked: an assertion about a collection says whether the order
+  counts, an assertion shows the values when it fails, and no real clock decides a test. `test-rules.txt` holds the number of older places for
+  each file and rule. The numbers only fall. The tests published in 13.6.0 and the helpers that they call stay on it with their text.
 - **Suppression ledger.** `suppressions.txt` lists everything that lowers, silences, or switches off a
   diagnostic, by file and rule: pragmas, attributes, Slopwatch comments and baseline entries, warning lists,
   build switches, generated-code file names and headers, and severities and rule options of `.editorconfig` and `.globalconfig`. It also lists an

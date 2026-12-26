@@ -10,6 +10,7 @@ using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
 using Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 using Microsoft.Extensions.Logging;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
@@ -52,7 +53,7 @@ public sealed class AwsProfileCheckTests
             var askedHosts = await RunAsync(start, proxy);
 
             // Each check has a region of its own. The one of the default profile is us-west-2.
-            await Assert.That(askedHosts).IsEquivalentTo([StsIn(RegionOfOwnClient), StsIn(RegionWithoutEmulator)]);
+            await Assert.That(askedHosts).IsEquivalentTo([StsIn(RegionOfOwnClient), StsIn(RegionWithoutEmulator)], CollectionOrdering.Any);
         }
         finally
         {
@@ -188,7 +189,7 @@ public sealed class AwsProfileCheckTests
 
         internal async Task ExpectAsync(string result, int count)
         {
-            using var hang = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var hang = HangGuard.After(TimeSpan.FromSeconds(30));
             for (var check = 0; check < count; check++)
             {
                 var message = await _checks.Reader.ReadAsync(hang.Token);

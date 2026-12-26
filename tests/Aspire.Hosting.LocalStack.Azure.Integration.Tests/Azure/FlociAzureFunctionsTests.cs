@@ -2,6 +2,7 @@ using Aspire.Hosting.Azure;
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
 using Aspire.Hosting.Testing;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
@@ -13,7 +14,7 @@ public sealed class FlociAzureFunctionsTests
     [Test]
     public async Task Link_Gets_Its_Qr_Image_And_Its_Analytics_Through_Queues_And_Tables()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
         await using var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LocalStack_Functions_AppHost>(
             new DistributedApplicationTestingBuilderOptions { EnableDashboard = false }, [], ct);
@@ -49,7 +50,7 @@ public sealed class FlociAzureFunctionsTests
             "a finished QR image and two analytics events",
             ct);
         await Assert.That(snapshot.Links[0]).IsEqualTo(new Link(slug, Target, "Ready", 1));
-        await Assert.That(snapshot.AnalyticsEvents).IsEquivalentTo([new AnalyticsEvent("url_created", slug, Target), new AnalyticsEvent("url_accessed", slug, Target)]);
+        await Assert.That(snapshot.AnalyticsEvents).IsEquivalentTo([new AnalyticsEvent("url_created", slug, Target), new AnalyticsEvent("url_accessed", slug, Target)], CollectionOrdering.Any);
 
         // The app creates the tables. Aspire has no method that declares one, so nothing else shows them.
         await WaitForRowAsync(app, floci, "tables", "2 tables: ", ["/UrlAnalytics", "/Urls"], ct);

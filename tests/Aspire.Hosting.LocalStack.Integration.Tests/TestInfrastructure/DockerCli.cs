@@ -7,7 +7,7 @@ internal static class DockerCli
     /// <summary>Removes the container with exactly this name, and its anonymous volumes, if it exists.</summary>
     internal static async Task RemoveContainerAsync(string name)
     {
-        using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var cleanup = HangGuard.After(TimeSpan.FromSeconds(30));
         var id = await RunAsync(["ps", "-aq", "--filter", $"name=^/{name}$"], cleanup.Token);
 
         if (id.Length > 0)

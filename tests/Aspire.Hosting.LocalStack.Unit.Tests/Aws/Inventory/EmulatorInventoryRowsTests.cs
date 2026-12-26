@@ -1,3 +1,5 @@
+using TUnit.Assertions.Enums;
+
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Inventory;
 
 public sealed class EmulatorInventoryRowsTests
@@ -28,8 +30,8 @@ public sealed class EmulatorInventoryRowsTests
         [
             "localstack-sns: 1 topic in us-east-1: order-events",
             "localstack-sqs: Could not be listed: Response status code does not indicate success: 500 (Internal Server Error).",
-        ]);
-        await Assert.That(asked).IsEquivalentTo(["/_localstack/health", "/Action=ListTopics&Version=2010-03-31", "/{}"]);
+        ], CollectionOrdering.Matching);
+        await Assert.That(asked).IsEquivalentTo(["/_localstack/health", "/Action=ListTopics&Version=2010-03-31", "/{}"], CollectionOrdering.Any);
     }
 
     [Test]
@@ -50,7 +52,7 @@ public sealed class EmulatorInventoryRowsTests
         await rows.RefreshAsync(Emulator(app), cancellationToken);
         await rows.RefreshAsync(Emulator(app), cancellationToken);
 
-        await Assert.That(Shown(app)).IsEquivalentTo(["localstack-sns: 1 topic in us-east-1: order-events"]);
+        await Assert.That(Shown(app)).IsEquivalentTo(["localstack-sns: 1 topic in us-east-1: order-events"], CollectionOrdering.Matching);
         var log = await AutoWireTestHost.ReadLogsAsync(app, Emulator(app));
         await Assert.That(log.Count(static line => line.Contains("does not show what is inside", StringComparison.Ordinal))).IsEqualTo(1);
     }

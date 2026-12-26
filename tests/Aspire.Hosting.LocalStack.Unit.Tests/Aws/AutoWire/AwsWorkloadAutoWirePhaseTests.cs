@@ -1,3 +1,5 @@
+using TUnit.Assertions.Enums;
+
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
 public sealed class AwsWorkloadAutoWirePhaseTests
@@ -112,7 +114,7 @@ public sealed class AwsWorkloadAutoWirePhaseTests
         {
             var resource = start.Model.Resources.Single(resource => resource.Name == templateName);
             await Assert.That(resource.Annotations.OfType<WaitAnnotation>().Select(wait => wait.Resource.Name))
-                .IsEquivalentTo(["localstack"]);
+                .IsEquivalentTo(["localstack"], CollectionOrdering.Matching);
             throw stopBeforeProvisioning;
         });
         var template = builder.AddAWSCloudFormationTemplate(templateName, "unused-template.json");

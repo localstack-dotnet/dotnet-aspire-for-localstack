@@ -183,7 +183,7 @@ public sealed class AzureBridgeTests
         await Assert.That(floci.Resource.IsEnabled).IsTrue();
         await Assert.That(builder.Resources.OfType<LocalStackAzureResource>()).IsEmpty();
         await Assert.That(builder.Resources.OfType<FlociAzureResource>().Select(static r => r.Name))
-            .IsEquivalentTo(["floci-az"]);
+            .IsEquivalentTo(["floci-az"], CollectionOrdering.Matching);
 
         var builder2 = AzureTestApplicationBuilder.CreateRunBuilder();
         builder2.Configuration["Aspire:Hosting:LocalStack:Azure:Enabled"] = "true";
@@ -196,7 +196,7 @@ public sealed class AzureBridgeTests
         await Assert.That(floci2.Resource.IsEnabled).IsFalse();
         await Assert.That(builder2.Resources.OfType<FlociAzureResource>()).IsEmpty();
         await Assert.That(builder2.Resources.OfType<LocalStackAzureResource>().Select(static r => r.Name))
-            .IsEquivalentTo(["ls-az"]);
+            .IsEquivalentTo(["ls-az"], CollectionOrdering.Matching);
     }
 
     [Test]

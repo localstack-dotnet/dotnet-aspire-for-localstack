@@ -12,7 +12,7 @@ public sealed class FlociAzureCaCertificateTests
     [Test]
     public async Task Floci_BeforeResourceStarted_Stops_Waiting_Before_Ca_Fetch_When_Floci_Fails_To_Start()
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var cts = HangGuard.After(TimeSpan.FromSeconds(15));
         var ct = cts.Token;
 
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
@@ -43,7 +43,7 @@ public sealed class FlociAzureCaCertificateTests
         // Positive-path verification that the BeforeResourceStarted handler completes with
         // the CA once Floci transitions from Running/Unhealthy to Healthy.
         // Floci_BeforeResourceStarted_Stops_Waiting_Before_Ca_Fetch_When_Floci_Fails_To_Start is the wait-before-fetch oracle.
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var cts = HangGuard.After(TimeSpan.FromSeconds(30));
         var ct = cts.Token;
 
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
@@ -95,7 +95,7 @@ public sealed class FlociAzureCaCertificateTests
     [Test]
     public async Task Floci_Ca_Fetch_Is_Shared_Survives_A_Cancelled_First_Caller_And_Is_Renewed_When_Floci_Starts_Again()
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var cts = HangGuard.After(TimeSpan.FromSeconds(30));
         var ct = cts.Token;
 
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();

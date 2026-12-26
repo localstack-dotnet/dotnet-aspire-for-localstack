@@ -27,6 +27,7 @@ internal sealed class RepositoryCheck(IFileSystem fileSystem)
             .. CommentResidueCheck.Find(files, inventory),
             .. FeatureTableCheck.Find(Single(files, FeatureTableCheck.Path), inventory),
             .. SwitchedOffTestsCheck.Find(inventory),
+            .. TestRulesCheck.Find(files, List("test-rules.txt")),
             .. RuntimeTestsCheck.Find(Single(files, RuntimeTestsCheck.Path), inventory),
             .. inSnippets,
         ];
