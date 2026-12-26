@@ -396,13 +396,15 @@ SQS queue and a Step Functions state machine, and look at the dashboard: the thr
 ([Storage](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure.Storage/AzureStorageExtensions.cs#L683-L705), [Kusto](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Azure.Kusto/AzureKustoBuilderExtensions.cs#L321-L333)).
 Aspire has no setting for another credential there.
 
-**What a user sees.** Nothing, as long as our part works. Without it, the AppHost would sign in to real Azure while an emulator is on.
+**What a user sees.** For Storage nothing, as long as our part works. A Kusto cluster beside an Azure emulator stops the start, and so do `AsAzureSqlDatabase()`, `AsAzurePostgresFlexibleServer()` and `AsAzureRedis()`. Without
+our part, the AppHost would sign in to real Azure while an emulator is on.
 
-**What we do.** `AzureAdoptedHealthCheckPostConfigure` [replaces them](architecture/hosting-model.md#the-health-checks-of-storage): on these six types always, and on any other child of an Azure resource when the check
-comes from `Aspire.Hosting.Azure*` or `HealthChecks.Azure.*`.
+**What we do.** `AzureAdoptedHealthCheckPostConfigure` [replaces the checks of Storage](architecture/hosting-model.md#the-health-checks-of-storage). The start stops for every other check that has
+Aspire's name, `<resource>_check`, or that one of Aspire's Azure packages creates in its own code.
 
-**Check with every new Aspire version.** A new child type whose check comes from a library with another name is not recognised, and neither is another resource that gets a check itself, as the Kusto cluster does. Its check would sign in. Search the `Aspire.Hosting.Azure.*` packages for `WithHealthCheck`,
-and add such a type to the list. `AzureHealthCheckTests.Only_The_Checks_Of_Aspire_Are_Replaced` covers the types that we know.
+**Check with every new Aspire version.** Two kinds of checks would still sign in without a word, when their name is not `<resource>_check`. The first comes from a library that is none of Aspire's Azure packages (`Aspire.Hosting.Azure` and `Aspire.Hosting.Azure.*`). The
+second is registered by such a package as an object or a type (`AddCheck`): then the library of Microsoft creates it, and we read that name. In 17.0.0 there is neither. Search the `Aspire.Hosting.Azure.*` packages for
+`WithHealthCheck`, and look at the name and at the way it is registered. `AzureHealthCheckTests` holds the rest.
 
 **When it can go.** Aspire takes the credential of these checks from the AppHost, as it does for the deployment. Then give it the credential of the emulator and delete the class.
 

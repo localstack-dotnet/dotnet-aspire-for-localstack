@@ -428,9 +428,9 @@ Aspire's provisioner, the health checks of Storage and the apps each have a way 
 
 **Without our code,** Aspire deploys every Azure resource of the model to real Azure.
 
-In the builder phase of `BeforeStartEvent`, the package marks each Azure resource that Aspire would deploy (`AzureModelClassifier`). Two kinds are left alone: a resource
-that is not published, and one that already runs in a container, such as Storage on Azurite. Aspire's `EmulatorResourceAnnotation` alone does not count, because it
-does not prove that a container exists.
+In the builder phase of `BeforeStartEvent`, the package marks each Azure resource that Aspire would deploy (`AzureModelClassifier`). Three kinds are left alone, the same that Aspire does not
+deploy: a resource that is not published, one that already runs in a container, such as Storage on Azurite, and one that Aspire marks with `EmulatorResourceAnnotation`. Foundry Local has only the mark: it is a
+program on the machine. An app that uses it waits for no emulator and gets no address of one.
 
 **A resource that is added late** gets a second look directly before the orchestrator starts (`AzurePreOrchestratorGuard`):
 
@@ -541,12 +541,17 @@ The requests of the package itself trust only this certificate and check the hos
 
 ### The health checks of Storage
 
-Aspire's health check of `AddBlobs` and `AddQueues`, of a container or queue in them, and of a Kusto cluster and its databases signs in with `DefaultAzureCredential` inside the AppHost: that is a real login.
-`AzureAdoptedHealthCheckPostConfigure` replaces these checks for marked resources and their children, and no other check. The new one asks the emulator, with a token of the emulator.
+Aspire's health checks of `AddBlobs` and `AddQueues` and of a container or queue in them sign in with `DefaultAzureCredential` inside the AppHost: that is a real login.
+`AzureAdoptedHealthCheckPostConfigure` replaces the check named `<resource>_check` on these four types, when their account is marked. The new one asks the emulator, with a token of the emulator.
 
-On a type that always has a check from Aspire, the check named `<resource>_check` is replaced, whatever library creates it. On another child, such as tables, the user can take that name. There the check is
-replaced only when it comes from `Aspire.Hosting.Azure*` or `HealthChecks.Azure.*`, so that a check which a newer Aspire adds cannot sign in either. Any other resource that is deployed
-itself, such as a key vault, has no check from Aspire, and one of the user stays.
+**Every other check that can sign in stops the AppHost** before the first container (`AzurePreOrchestratorGuard`). We have no right check to put in its place, because ours asks a question of Storage. This counts for a
+marked resource and for everything below it, and a check is refused when one of these is true:
+
+- it has the name `<resource>_check`, which Aspire gives its Azure checks. The user can give a check of their own any other name, and then it stays.
+- one of Aspire's Azure packages, `Aspire.Hosting.Azure` or `Aspire.Hosting.Azure.*`, creates it in its own code, as the Kusto package does, whatever its name. A user cannot create one.
+
+The refusal comes before any check runs: Aspire asks a resource only when it is running, and it starts the containers and
+the deployment after this guard.
 
 ### The Azure sentinel
 

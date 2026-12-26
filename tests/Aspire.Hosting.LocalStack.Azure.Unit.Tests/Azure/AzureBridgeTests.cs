@@ -45,8 +45,7 @@ public sealed class AzureBridgeTests
         var storageAfter = builder.AddAzureStorage("storage-after");
         var blobsAfter = storageAfter.AddBlobs("blobs-after");
         var unrelated = builder.AddContainer("redis", "redis:7").WithHealthCheck("existing-user-check");
-        var bareEmulatorAnnotated = builder.AddAzureStorage("storage-bare-emulator-annotation")
-            .WithAnnotation(new EmulatorResourceAnnotation());
+        builder.AddAzureStorage("storage-that-aspire-runs-itself").WithAnnotation(new EmulatorResourceAnnotation());
         var customEmulatorAnnotated = builder.AddAzureStorage("storage-custom-emulator-annotation")
             .WithAnnotation(new CustomUnrelatedEmulatorAnnotation());
 
@@ -63,10 +62,10 @@ public sealed class AzureBridgeTests
             .ToArray();
 
         await Assert.That(adoptedNames).IsEquivalentTo(
-            ["storage-before", "storage-after", "storage-bare-emulator-annotation", "storage-custom-emulator-annotation"],
+            ["storage-before", "storage-after", "storage-custom-emulator-annotation"],
             CollectionOrdering.Matching);
 
-        foreach (var adopted in new IResource[] { storageBefore.Resource, storageAfter.Resource, bareEmulatorAnnotated.Resource, customEmulatorAnnotated.Resource })
+        foreach (var adopted in new IResource[] { storageBefore.Resource, storageAfter.Resource, customEmulatorAnnotated.Resource })
         {
             var annotations = adopted.Annotations.OfType<AzureAdoptedResourceAnnotation>().ToArray();
             await Assert.That(annotations).HasSingleItem();
@@ -422,6 +421,33 @@ public sealed class AzureBridgeTests
             .OfType<string>()
             .Where(static message => message.StartsWith("Azure cloud emulator", StringComparison.Ordinal))
     ];
+
+    /// <summary>Foundry Local is such a program: only the account has the mark of Aspire, and the app uses the model below it.</summary>
+    [Test]
+    public async Task A_Program_That_Aspire_Runs_On_The_Machine_And_The_App_That_Uses_It_Are_Left_Alone()
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var account = builder.AddResource(new AzureBicepResource("account", templateString: string.Empty)).WithAnnotation(new EmulatorResourceAnnotation());
+        var model = builder.AddResource(new ModelOnTheMachine("model", account.Resource));
+        var app = builder.AddContainer("app", "unused-image").WithReference(model);
+        builder.AddFlociForAzure("floci-az");
+        await using var host = builder.Build();
+
+        await AzureTestApplicationBuilder.PublishBeforeStartAsync(host);
+        await host.Services.GetRequiredService<AzurePreOrchestratorGuard>().StartAsync(CancellationToken.None);
+
+        await Assert.That(AzureModelClassifier.IsAdopted(account.Resource)).IsFalse();
+        await Assert.That(AzureModelClassifier.IsAdopted(model.Resource)).IsFalse();
+        await Assert.That(app.Resource.HasAnnotationOfType<AzureWorkloadAutoWiredAnnotation>()).IsFalse();
+        await Assert.That(app.Resource.HasAnnotationOfType<WaitAnnotation>()).IsFalse();
+    }
+
+    private sealed class ModelOnTheMachine(string name, AzureBicepResource parent) : Resource(name), IResourceWithParent<AzureBicepResource>, IResourceWithConnectionString
+    {
+        public AzureBicepResource Parent => parent;
+
+        public ReferenceExpression ConnectionStringExpression => ReferenceExpression.Create($"Endpoint=http://127.0.0.1:5273;Model={Name}");
+    }
 
     private sealed class CustomUnrelatedEmulatorAnnotation : IResourceAnnotation;
 }
