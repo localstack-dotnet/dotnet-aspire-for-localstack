@@ -398,7 +398,7 @@ public sealed class LocalStackHealthCheckTests : IDisposable
 
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Unhealthy);
         await Assert.That(result.Description).IsEqualTo("LocalStack is unhealthy. The following required services are not running: dynamodb");
-        await Assert.That(_messageHandler.RequestedPaths).IsEquivalentTo(["/_localstack/health"]);
+        await Assert.That(_messageHandler.RequestedPaths).IsEquivalentTo(["/_localstack/health"], CollectionOrdering.Matching);
     }
 
     /// <summary>

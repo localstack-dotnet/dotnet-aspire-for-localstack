@@ -1,4 +1,5 @@
 using Aspire.Hosting.LocalStack.Aws.AutoWire;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
@@ -17,7 +18,7 @@ public sealed class AwsAutoWireSweepTests
         AwsAutoWireSweep.ApplyRules(new AwsAutoWireContext(builder, localStack.Resource, app.Services.GetRequiredService<AwsProfileEnvironment>()),
             [.. app.Services.GetRequiredService<DistributedApplicationModel>().Resources], [first, second]);
 
-        await Assert.That(first.AutoWired).IsEquivalentTo(new IResource[] { worker.Resource });
+        await Assert.That(first.AutoWired).IsEquivalentTo(new IResource[] { worker.Resource }, CollectionOrdering.Matching);
         await Assert.That(second.AutoWired).IsEmpty();
     }
 

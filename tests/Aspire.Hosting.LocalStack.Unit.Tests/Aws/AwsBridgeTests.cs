@@ -39,7 +39,7 @@ public sealed class AwsBridgeTests
         await Assert.That(app.Services.GetServices<IDistributedApplicationEventingSubscriber>().OfType<AwsWorkloadAutoWireSubscriber>()).HasSingleItem();
         await Assert.That(app.Services.GetServices<IHostedService>().OfType<AwsIdentitySentinel>()).HasSingleItem();
         await Assert.That(workload.Resource.Annotations.OfType<AwsAutoWiredAnnotation>().Select(annotation => annotation.Emulator.Name))
-            .IsEquivalentTo(["enabled"]);
+            .IsEquivalentTo(["enabled"], CollectionOrdering.Matching);
         await Assert.That(workload.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Count()).IsEqualTo(2);
     }
 
@@ -138,11 +138,11 @@ public sealed class AwsBridgeTests
         await Assert.That(environment["AWS_ACCESS_KEY_ID"]).IsEqualTo("selected-key");
         await Assert.That(environment["AWS_SECRET_ACCESS_KEY"]).IsEqualTo("selected-secret");
         await Assert.That(workload.Resource.Annotations.OfType<AwsAutoWiredAnnotation>().Select(annotation => annotation.Emulator.Name))
-            .IsEquivalentTo(["selected"]);
+            .IsEquivalentTo(["selected"], CollectionOrdering.Matching);
         await Assert.That(workload.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().Count()).IsEqualTo(2);
         var healthChecks = app.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
         await Assert.That(healthChecks.Registrations.Select(static registration => registration.Name))
-            .IsEquivalentTo(["localstack_health_selected"]);
+            .IsEquivalentTo(["localstack_health_selected"], CollectionOrdering.Matching);
         await Assert.That(app.Services.GetServices<IDistributedApplicationEventingSubscriber>().OfType<AwsWorkloadAutoWireSubscriber>()).HasSingleItem();
     }
 
@@ -238,7 +238,7 @@ public sealed class AwsBridgeTests
 
         await Assert.That(error!.Message).Contains("'enabled'").And.Contains($"'{conflicting}'");
         await Assert.That(worker.Resource.Annotations.OfType<WaitAnnotation>().Select(wait => wait.Resource.Name))
-            .IsEquivalentTo(["disabled"]);
+            .IsEquivalentTo(["disabled"], CollectionOrdering.Matching);
         await Assert.That(DisabledMessages(logger)).IsEmpty();
     }
 
@@ -290,7 +290,7 @@ public sealed class AwsBridgeTests
 
         await Assert.That(() => PublishBeforeStartAsync(app)).ThrowsNothing();
         await Assert.That(worker.Resource.Annotations.OfType<WaitAnnotation>().Select(wait => wait.Resource.Name))
-            .IsEquivalentTo(["disabled"]);
+            .IsEquivalentTo(["disabled"], CollectionOrdering.Matching);
         await Assert.That(DisabledMessages(logger)).IsEmpty();
     }
 

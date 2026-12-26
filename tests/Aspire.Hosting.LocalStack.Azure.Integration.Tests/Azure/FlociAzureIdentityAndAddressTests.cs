@@ -13,7 +13,7 @@ public sealed class FlociAzureIdentityAndAddressTests
     [Test]
     public async Task Floci_Unchanged_Workload_CrossReads_From_Host_And_NonRoot_Isolated_Container_On_Two_Dynamic_Ports()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(3));
         var ct = timeout.Token;
         var tempDir = Directory.CreateTempSubdirectory("floci-az-live-");
         var networkName = $"floci-az-net-{Guid.NewGuid():N}";
@@ -54,9 +54,9 @@ public sealed class FlociAzureIdentityAndAddressTests
 
             await Assert.That(hostObserver.Connections).IsNotEmpty();
             await Assert.That(hostObserver.Connections.Select(static c => c.TargetPeer).Distinct(StringComparer.Ordinal).ToArray())
-                .IsEquivalentTo([$"127.0.0.1:{port1}"]);
+                .IsEquivalentTo([$"127.0.0.1:{port1}"], CollectionOrdering.Matching);
             await Assert.That(hostObserver.Connections.Select(static c => c.TlsServerName).Distinct(StringComparer.Ordinal).ToArray())
-                .IsEquivalentTo([(string?)null]);
+                .IsEquivalentTo([(string?)null], CollectionOrdering.Matching);
 
             await RunNonRootContainerWorkloadAndAssertCrossReadAsync(
                 networkName, workloadDir, caPath, resolved.ContainerEnv, hostHash, ct);
@@ -77,7 +77,7 @@ public sealed class FlociAzureIdentityAndAddressTests
     [Test]
     public async Task Floci_Unavailable_Issuer_Fails_Locally_Without_Data_Request_Or_Cli_Fallback()
     {
-        using var timeout = new CancellationTokenSource(AzureDockerProcess.UnreachableIssuerLimit + TimeSpan.FromSeconds(30));
+        using var timeout = HangGuard.After(AzureDockerProcess.UnreachableIssuerLimit + TimeSpan.FromSeconds(30));
         var ct = timeout.Token;
         var tempDir = Directory.CreateTempSubdirectory("floci-az-no-issuer-");
 

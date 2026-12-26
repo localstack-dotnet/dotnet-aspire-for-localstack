@@ -6,6 +6,7 @@ using Aspire.Hosting.Pipelines;
 using Azure;
 using Azure.Core;
 using Azure.ResourceManager;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
@@ -150,7 +151,7 @@ public sealed class AzureProvisioningTests
 
         // Inner manager must never see Azure or Azure:Deployments:* reads or writes.
         await Assert.That(inner.RecordedOperations)
-            .IsEquivalentTo(["read:Parameters:db-password", "write:Parameters:db-password"]);
+            .IsEquivalentTo(["read:Parameters:db-password", "write:Parameters:db-password"], CollectionOrdering.Matching);
 
         // Re-reading Azure section returns cloned in-memory data with incremented version.
         var azureReload = await state.AcquireSectionAsync("Azure");

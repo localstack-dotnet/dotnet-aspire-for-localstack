@@ -20,7 +20,7 @@ public sealed class FlociAzureWithAwsTests
     [Arguments("floci")]
     public async Task Sqs_Messages_Become_Azure_Blobs_On_The_Machine_And_In_A_Container(string awsEmulator)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
         // One case always runs with Floci's own certificate, the other with the developer certificate where the machine trusts it.
         var (builder, project, blobs) = await CreateSampleAsync(awsEmulator, $"ASPIRE_DEVELOPER_CERTIFICATE_DEFAULT_HTTPS_TERMINATION={awsEmulator is "floci"}", ct);

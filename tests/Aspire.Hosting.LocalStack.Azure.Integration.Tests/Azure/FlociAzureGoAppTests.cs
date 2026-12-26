@@ -10,7 +10,7 @@ public sealed class FlociAzureGoAppTests
     [Test]
     public async Task A_Go_App_On_The_Machine_Signs_In()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
         await using var builder = await CreateAppHostAsync(ct);
         builder.AddFlociForAzure("floci-azure");

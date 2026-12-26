@@ -14,7 +14,7 @@ public sealed class LocalStackAzureSignInTests
     [Test]
     public async Task An_Unchanged_App_Uses_Storage_And_A_Vault_On_The_Machine_And_In_A_Container()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
         await using var builder = await FlociAzureGoAppTests.CreateAppHostAsync(ct);
         builder.AddLocalStackForAzure("localstack-azure").WithBindMount("/var/run/docker.sock", "/var/run/docker.sock");
@@ -36,7 +36,7 @@ public sealed class LocalStackAzureSignInTests
     [Test]
     public async Task The_Commands_Work_With_What_Is_Inside()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(5));
         await using var builder = await FlociAzureGoAppTests.CreateAppHostAsync(timeout.Token);
         var emulator = builder.AddLocalStackForAzure("azure").WithBindMount("/var/run/docker.sock", "/var/run/docker.sock");
         var storage = builder.AddAzureStorage("storage").Resource;
@@ -54,7 +54,7 @@ public sealed class LocalStackAzureSignInTests
     [Test]
     public async Task LocalStack_Gives_Out_No_Token_Under_Its_Own_Name()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(3));
         var ct = timeout.Token;
         await using var builder = await FlociAzureGoAppTests.CreateAppHostAsync(ct);
         IAzureEmulatorBackend emulator = builder.AddLocalStackForAzure("azure").Resource;
@@ -77,7 +77,7 @@ public sealed class LocalStackAzureSignInTests
     [Arguments("floci")]
     public async Task Sqs_Messages_Become_Azure_Blobs_Beside_Each_Aws_Emulator(string awsEmulator)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
         var (builder, project, blobs) = await FlociAzureWithAwsTests.CreateSampleAsync(awsEmulator, "Playground:AzureEmulator=localstack", ct);
         await using var builderLifetime = builder;

@@ -1,6 +1,7 @@
 using Aspire.Hosting.AWS.Lambda;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Microsoft.Extensions.Hosting;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
@@ -333,7 +334,7 @@ public sealed class AwsIdentitySentinelTests
                 .WithEnvironment(appSetting, "synthetic");
             var first = await ExecutionConfigurationBuilder.Create(workload.Resource).WithEnvironmentVariablesConfig()
                 .BuildAsync(start.Services.GetRequiredService<DistributedApplicationExecutionContext>(), cancellationToken: cancellationToken);
-            await Assert.That(first.EnvironmentVariables.Select(variable => variable.Key)).IsEquivalentTo([appSetting]);
+            await Assert.That(first.EnvironmentVariables.Select(variable => variable.Key)).IsEquivalentTo([appSetting], CollectionOrdering.Matching);
         }
     }
 

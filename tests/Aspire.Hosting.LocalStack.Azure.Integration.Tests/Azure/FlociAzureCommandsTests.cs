@@ -11,7 +11,7 @@ public sealed class FlociAzureCommandsTests
     [Test]
     public async Task The_Commands_Work_With_What_Is_Inside()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var timeout = HangGuard.After(TimeSpan.FromMinutes(3));
         await using var builder = await FlociAzureGoAppTests.CreateAppHostAsync(timeout.Token);
         var emulator = builder.AddFlociForAzure("azure");
         await UseTheCommandsAsync(builder, emulator.Resource, builder.AddAzureStorage("storage").Resource, takesAnyName: true, timeout.Token);

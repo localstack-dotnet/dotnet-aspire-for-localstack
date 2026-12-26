@@ -33,7 +33,7 @@ public sealed class DetachedResourceBuilderTests
         var actualState = actual.Annotations.OfType<ResourceSnapshotAnnotation>().Single().InitialSnapshot;
         await Assert.That(actualState.ResourceType).IsEqualTo(expectedState.ResourceType).And.IsEqualTo("CloudFormationTemplate");
         await Assert.That(actualState.State).IsEqualTo(expectedState.State);
-        await Assert.That(actualState.Properties).IsEquivalentTo(expectedState.Properties);
+        await Assert.That(actualState.Properties).IsEquivalentTo(expectedState.Properties, CollectionOrdering.Matching);
         var actualTemplate = await RenderCallbackAsync(builder, actual);
         var expectedTemplate = await RenderCallbackAsync(referenceBuilder, expected);
         await Assert.That(actualTemplate).IsEqualTo(expectedTemplate);
