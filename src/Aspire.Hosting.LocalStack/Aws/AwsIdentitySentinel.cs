@@ -8,7 +8,7 @@ using Microsoft.Extensions.Hosting;
 namespace Aspire.Hosting.LocalStack.Aws;
 
 /// <summary>
-/// Decides when the workloads are inspected: each one as soon as it is in the model, and all of them once more directly before the
+/// Decides when the workloads are inspected: each one as soon as it is in the model, and the mounts of all once more directly before the
 /// orchestrator starts. <see cref="AwsWorkloadInspection"/> says what is rejected.
 /// </summary>
 internal sealed class AwsIdentitySentinel(Func<ImmutableArray<AwsWorkloadInspection.AppHostEndpoint>>? readAppHostEndpoints = null)

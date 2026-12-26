@@ -124,7 +124,7 @@ public class AwsIdentitySentinelTests
         IResourceWithEnvironment resource = useProject
             ? builder.AddResource(new ProjectResource(WorkloadName)).WithEnvironment(AwsSdkSettings.EndpointUrl, LocalEndpoint).Resource
             : builder.AddExecutable(WorkloadName, "unused-command", ".").Resource;
-        var sentinel = new AwsIdentitySentinel(() => [new(key, PointsToRealAws: true)]);
+        var sentinel = new AwsIdentitySentinel(() => [new("AWS_ENDPOINT_URL_SNS", PointsToRealAws: false), new(key, PointsToRealAws: true)]);
         sentinel.Attach(resource);
         await using var app = builder.Build();
         await sentinel.StartAsync(CancellationToken.None);
