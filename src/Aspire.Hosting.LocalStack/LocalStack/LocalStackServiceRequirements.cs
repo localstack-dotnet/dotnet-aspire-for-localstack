@@ -5,13 +5,16 @@ using Aspire.Hosting.LocalStack.Aws;
 
 namespace Aspire.Hosting.LocalStack.LocalStack;
 
-internal static class LocalStackServiceRequirements
+/// <summary>The required services, as LocalStack names them.</summary>
+/// <param name="EagerLoadingNames">The names for the setting that starts them early.</param>
+/// <param name="StatusKeys">The names on the health page.</param>
+internal sealed record LocalStackServiceRequirements(ImmutableArray<string> EagerLoadingNames, ImmutableArray<string> StatusKeys)
 {
-    internal static (ImmutableArray<string> EagerLoadingNames, ImmutableArray<string> StatusKeys) Resolve(LocalStackResource resource)
+    internal static LocalStackServiceRequirements Resolve(LocalStackResource resource)
     {
         if (resource.RequiredServices.IsEmpty)
         {
-            return ([], []);
+            return new LocalStackServiceRequirements([], []);
         }
 
         var (catalog, runtimeLabel) = SelectCatalog(resource);
@@ -47,21 +50,21 @@ internal static class LocalStackServiceRequirements
                 "Remove unsupported services from WithEagerServices or omit explicit service requirements to use default lazy health.");
         }
 
-        return (eagerNames.ToImmutable(), statusKeys.ToImmutable());
+        return new LocalStackServiceRequirements(eagerNames.ToImmutable(), statusKeys.ToImmutable());
     }
 
-    private static (FrozenDictionary<AwsEmulatorService, LocalStackServiceMapping> Catalog, string Label) SelectCatalog(LocalStackResource resource)
+    private static SelectedCatalog SelectCatalog(LocalStackResource resource)
     {
         if (resource.TryGetLastAnnotation<ContainerImageAnnotation>(out var image))
         {
             if (AwsServiceRequirements.Matches(image, LocalStackContainerImageTags.Image, LocalStackServiceCatalog.LegacyVersion))
             {
-                return (LocalStackServiceCatalog.Legacy, $"localstack-legacy {LocalStackServiceCatalog.LegacyVersion}");
+                return new SelectedCatalog(LocalStackServiceCatalog.Legacy, $"localstack-legacy {LocalStackServiceCatalog.LegacyVersion}");
             }
 
             if (AwsServiceRequirements.Matches(image, LocalStackContainerImageTags.Image, LocalStackServiceCatalog.CurrentImageTag))
             {
-                return (LocalStackServiceCatalog.Current, $"localstack-current {LocalStackServiceCatalog.CurrentImageTag}");
+                return new SelectedCatalog(LocalStackServiceCatalog.Current, $"localstack-current {LocalStackServiceCatalog.CurrentImageTag}");
             }
         }
 
@@ -70,4 +73,6 @@ internal static class LocalStackServiceRequirements
             $"LocalStack resource '{resource.Name}' cannot resolve explicit service requirements for unmatched image '{effective}'. " +
             $"Explicit service requirements match only qualified cataloged LocalStack images ({LocalStackContainerImageTags.Image}:{LocalStackServiceCatalog.CurrentImageTag} and {LocalStackContainerImageTags.Image}:{LocalStackServiceCatalog.LegacyVersion}).");
     }
+
+    private sealed record SelectedCatalog(FrozenDictionary<AwsEmulatorService, LocalStackServiceMapping> Services, string Label);
 }

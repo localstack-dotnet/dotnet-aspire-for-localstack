@@ -16,25 +16,26 @@ internal static class LocalStackInventory
 {
     private static readonly ImmutableArray<Listing> Listings =
     [
-        Json("dynamodb", "DynamoDB_20120810.ListTables", "TableNames", "LastEvaluatedTableName", "ExclusiveStartTableName", static table => (table.GetString()!, table.GetString()!)),
+        Json("dynamodb", "DynamoDB_20120810.ListTables", "TableNames", "LastEvaluatedTableName", "ExclusiveStartTableName", static table => new(table.GetString()!, table.GetString()!)),
         new("lambda",
             static (identity, page) => EmulatorRequest.Get(identity, "lambda", page is null ? "/2015-03-31/functions/" : $"/2015-03-31/functions/?Marker={Uri.EscapeDataString(page)}"),
-            static answer => ReadJson(answer, "Functions", "NextMarker", static function => (Text(function, "FunctionName"), Text(function, "FunctionArn")))),
+            static answer => ReadJson(answer, "Functions", "NextMarker", static function => new(Text(function, "FunctionName"), Text(function, "FunctionArn")))),
         new("s3",
             static (identity, _) => EmulatorRequest.Get(identity, "s3", "/"),
-            static answer => ReadXml(answer, "Bucket", static bucket => (Text(bucket, "Name"), $"arn:aws:s3:::{Text(bucket, "Name")}"))),
-        Json("secretsmanager", "secretsmanager.ListSecrets", "SecretList", "NextToken", "NextToken", static secret => (Text(secret, "Name"), Text(secret, "ARN"))),
+            static answer => ReadXml(answer, "Bucket", static bucket => new(Text(bucket, "Name"), $"arn:aws:s3:::{Text(bucket, "Name")}"))),
+        Json("secretsmanager", "secretsmanager.ListSecrets", "SecretList", "NextToken", "NextToken", static secret => new(Text(secret, "Name"), Text(secret, "ARN"))),
         new("sns",
             static (identity, page) => EmulatorRequest.Post(identity, "sns", "/",
                 $"Action=ListTopics&Version=2010-03-31{(page is null ? string.Empty : $"&NextToken={Uri.EscapeDataString(page)}")}", "application/x-www-form-urlencoded"),
-            static answer => ReadXml(answer, "member", static topic => (LastPart(Text(topic, "TopicArn"), ':'), Text(topic, "TopicArn")))),
-        Json("sqs", "AmazonSQS.ListQueues", "QueueUrls", "NextToken", "NextToken", static queue => (LastPart(queue.GetString()!, '/'), queue.GetString()!)),
-        Json("ssm", "AmazonSSM.DescribeParameters", "Parameters", "NextToken", "NextToken", static parameter => (Text(parameter, "Name"), Text(parameter, "Name"))),
+            static answer => ReadXml(answer, "member", static topic => new(LastPart(Text(topic, "TopicArn"), ':'), Text(topic, "TopicArn")))),
+        Json("sqs", "AmazonSQS.ListQueues", "QueueUrls", "NextToken", "NextToken", static queue => new(LastPart(queue.GetString()!, '/'), queue.GetString()!)),
+        Json("ssm", "AmazonSSM.DescribeParameters", "Parameters", "NextToken", "NextToken", static parameter => new(Text(parameter, "Name"), Text(parameter, "Name"))),
     ];
 
     internal static async Task<ImmutableArray<ServiceInventory>> ReadAsync(HttpClient client, AwsEmulatorIdentity identity, CancellationToken cancellationToken)
     {
-        using var health = JsonDocument.Parse(await client.GetStringAsync(new Uri(Constants.LocalStackHealthPath, UriKind.Relative), cancellationToken).ConfigureAwait(false));
+        var healthPage = await client.GetStringAsync(new Uri(Constants.LocalStackHealthPath, UriKind.Relative), cancellationToken).ConfigureAwait(false);
+        using var health = JsonDocument.Parse(healthPage);
         var states = health.RootElement.GetProperty("services");
         List<ServiceInventory> inventory = [];
         foreach (var listing in Listings.Where(listing => states.TryGetProperty(listing.Key, out var state) && state.ValueEquals("running")))
@@ -57,13 +58,14 @@ internal static class LocalStackInventory
     internal static ImmutableArray<QueueMessage> ReadMessages(string answer) =>
         [.. XDocument.Parse(answer).Descendants().Where(static entry => entry.Name.LocalName is "Message").Select(static message => new QueueMessage(Text(message, "MessageId"), Text(message, "Body")))];
 
-    private static async Task<List<(string Name, string Address)>> ReadAllPagesAsync(HttpClient client, AwsEmulatorIdentity identity, Listing listing, CancellationToken cancellationToken)
+    private static async Task<List<Entry>> ReadAllPagesAsync(HttpClient client, AwsEmulatorIdentity identity, Listing listing, CancellationToken cancellationToken)
     {
-        List<(string Name, string Address)> entries = [];
+        List<Entry> entries = [];
         string? next = null;
         do
         {
-            var page = listing.Read(await EmulatorRequest.SendAsync(client, listing.Request(identity, next), cancellationToken).ConfigureAwait(false));
+            var answer = await EmulatorRequest.SendAsync(client, listing.Request(identity, next), cancellationToken).ConfigureAwait(false);
+            var page = listing.Read(answer);
             entries.AddRange(page.Entries);
             next = page.Next;
         }
@@ -72,12 +74,12 @@ internal static class LocalStackInventory
         return entries;
     }
 
-    private static Listing Json(string key, string target, string array, string next, string sendNext, Func<JsonElement, (string, string)> read) => new(key,
+    private static Listing Json(string key, string target, string array, string next, string sendNext, Func<JsonElement, Entry> read) => new(key,
         (identity, page) => EmulatorRequest.Post(identity, key, "/", page is null ? "{}" : JsonSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal) { [sendNext] = page }), "application/x-amz-json-1.1", target),
         answer => ReadJson(answer, array, next, read));
 
     /// <summary>Some services leave the array out when it is empty.</summary>
-    private static Page ReadJson(string answer, string array, string next, Func<JsonElement, (string, string)> read)
+    private static Page ReadJson(string answer, string array, string next, Func<JsonElement, Entry> read)
     {
         using var document = JsonDocument.Parse(answer);
         return new Page(
@@ -85,7 +87,7 @@ internal static class LocalStackInventory
             document.RootElement.TryGetProperty(next, out var token) ? token.GetString() : null);
     }
 
-    private static Page ReadXml(string answer, string element, Func<XElement, (string, string)> read)
+    private static Page ReadXml(string answer, string element, Func<XElement, Entry> read)
     {
         var elements = XDocument.Parse(answer).Descendants().ToArray();
         return new Page([.. elements.Where(entry => entry.Name.LocalName == element).Select(read)], elements.FirstOrDefault(static entry => entry.Name.LocalName is "NextToken")?.Value);
@@ -102,5 +104,7 @@ internal static class LocalStackInventory
     /// <param name="Read">Reads one page.</param>
     private sealed record Listing(string Key, Func<AwsEmulatorIdentity, string?, HttpRequestMessage> Request, Func<string, Page> Read);
 
-    private sealed record Page(ImmutableArray<(string Name, string Address)> Entries, string? Next);
+    private sealed record Entry(string Name, string Address);
+
+    private sealed record Page(ImmutableArray<Entry> Entries, string? Next);
 }

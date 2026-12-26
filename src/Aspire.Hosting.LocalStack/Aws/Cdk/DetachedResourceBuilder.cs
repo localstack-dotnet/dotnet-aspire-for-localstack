@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Pipelines;
@@ -28,6 +29,6 @@ internal sealed class DetachedResourceBuilder(IDistributedApplicationBuilder bui
     public IResourceBuilder<T> CreateResourceBuilder<T>(T resource) where T : IResource => throw Unsupported();
     public DistributedApplication Build() => throw Unsupported();
 
-    private static NotSupportedException Unsupported([System.Runtime.CompilerServices.CallerMemberName] string? member = null) =>
+    private static NotSupportedException Unsupported([CallerMemberName] string? member = null) =>
         new($"The detached resource factory cannot use {member} on the AppHost builder.");
 }

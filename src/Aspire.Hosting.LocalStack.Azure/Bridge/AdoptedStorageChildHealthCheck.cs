@@ -36,8 +36,9 @@ internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emula
         {
             await emulator.EnsureArmReadyAsync(cancellationToken).ConfigureAwait(false);
             using var client = new HttpClient(emulator.CreateLocalArmTransportHandler()) { Timeout = TimeSpan.FromSeconds(5) };
+            var token = await AcquireTokenAsync(emulator, client, cancellationToken).ConfigureAwait(false);
             using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{serviceUri.AbsoluteUri.TrimEnd('/')}?comp=list&maxresults=1"));
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await AcquireTokenAsync(emulator, client, cancellationToken).ConfigureAwait(false));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             request.Headers.Add("x-ms-version", StorageApiVersion);
 
             using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -57,7 +58,8 @@ internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emula
         using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
-        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+        var answer = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(answer);
         return doc.RootElement.GetProperty("access_token").GetString() is { Length: > 0 } token
             ? token
             : throw new InvalidOperationException("The emulator returned an empty access token.");

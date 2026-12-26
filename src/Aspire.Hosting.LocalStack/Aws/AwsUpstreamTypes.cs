@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS;
@@ -54,7 +55,7 @@ internal static class AwsUpstreamTypes
     }
 
     internal static bool HasTargetAnnotation(IResource resource, string fullName, string targetName,
-        System.Reflection.Assembly expectedAssembly, Func<IResourceAnnotation, string?> readTarget)
+        Assembly expectedAssembly, Func<IResourceAnnotation, string?> readTarget)
     {
         foreach (var annotation in resource.Annotations)
         {
