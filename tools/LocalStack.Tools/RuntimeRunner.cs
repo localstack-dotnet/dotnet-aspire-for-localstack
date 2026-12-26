@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Aspire.Hosting.LocalStack.Floci;
@@ -23,7 +24,7 @@ internal static class RuntimeRunner
     internal static readonly TimeSpan StepLimit = SessionLimit + TimeSpan.FromMinutes(15);
 
     internal static string SessionLimitArgument =>
-        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(int)SessionLimit.TotalMinutes}m");
+        string.Create(CultureInfo.InvariantCulture, $"{(int)SessionLimit.TotalMinutes}m");
 
     /// <summary>Stops before the tests when the registry refuses an emulator. Each test would otherwise wait for its own time limit.</summary>
     internal static async Task PullImagesAsync(string root, string runtime, CancellationToken cancellationToken)
@@ -36,15 +37,24 @@ internal static class RuntimeRunner
         ];
         foreach (var image in images)
         {
-            if ((await DockerAsync("image", "inspect", image).ConfigureAwait(false)).ExitCode != 0
-                && await DockerAsync("pull", "--quiet", image).ConfigureAwait(false) is { ExitCode: not 0, Output: var answer })
+            var local = await DockerAsync("image", "inspect", image).ConfigureAwait(false);
+
+            if (local.ExitCode == 0)
             {
+                continue;
+            }
+
+            var pull = await DockerAsync("pull", "--quiet", image).ConfigureAwait(false);
+
+            if (pull.ExitCode != 0)
+            {
+                var answer = pull.Output;
                 // A registry can answer with a whole web page.
                 throw new InvalidOperationException($"The image {image} could not be pulled; no tests ran.{Environment.NewLine}{answer[..Math.Min(answer.Length, 500)]}");
             }
         }
 
-        Task<(int ExitCode, string Output)> DockerAsync(params string[] arguments) =>
+        Task<ProcessResult> DockerAsync(params string[] arguments) =>
             ProcessRunner.RunAsync(ProcessRunner.Create("docker", root, arguments), null, null, echo: false, cancellationToken);
     }
 
@@ -57,7 +67,7 @@ internal static class RuntimeRunner
 
     internal static async Task<int> RunAsync(string root, string runtime, string outputPath, string framework,
         string? secret, string? summaryDestination,
-        Func<ProcessStartInfo, CancellationToken, Task<(int ExitCode, string Output)>> execute,
+        Func<ProcessStartInfo, CancellationToken, Task<ProcessResult>> execute,
         Func<string[], Task<string>> git, TimeSpan stepLimit, ProcessStartInfo? startInfo, CancellationToken cancellationToken)
     {
         var configuration = RuntimeEvidence.GetConfiguration(framework);
@@ -73,7 +83,8 @@ internal static class RuntimeRunner
         var credentials = Path.Combine(scratch.FullName, "empty-aws");
         await File.WriteAllTextAsync(credentials, string.Empty, cancellationToken).ConfigureAwait(false);
         var revision = await git(["rev-parse", "HEAD"]).ConfigureAwait(false);
-        var clean = string.IsNullOrEmpty(await git(["status", "--porcelain", "--untracked-files=all"]).ConfigureAwait(false));
+        var changes = await git(["status", "--porcelain", "--untracked-files=all"]).ConfigureAwait(false);
+        var clean = string.IsNullOrEmpty(changes);
         var executionId = Guid.NewGuid().ToString();
         var summary = Path.Combine(scratch.FullName, "summary.md");
         var record = new JsonObject
@@ -98,7 +109,8 @@ internal static class RuntimeRunner
         var exitCode = -1;
         try
         {
-            exitCode = (await ExecuteWithinLimitAsync(execute, info, stepLimit, cancellationToken).ConfigureAwait(false)).ExitCode;
+            var tests = await ExecuteWithinLimitAsync(execute, info, stepLimit, cancellationToken).ConfigureAwait(false);
+            exitCode = tests.ExitCode;
             await ProcessReportsAsync(reports, output, secret, runtime, manifest, images, record, git, clean, revision, exitCode).ConfigureAwait(false);
             completed = true;
         }
@@ -147,8 +159,8 @@ internal static class RuntimeRunner
         }
     }
 
-    private static async Task<(int ExitCode, string Output)> ExecuteWithinLimitAsync(
-        Func<ProcessStartInfo, CancellationToken, Task<(int ExitCode, string Output)>> execute,
+    private static async Task<ProcessResult> ExecuteWithinLimitAsync(
+        Func<ProcessStartInfo, CancellationToken, Task<ProcessResult>> execute,
         ProcessStartInfo info, TimeSpan stepLimit, CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -174,8 +186,8 @@ internal static class RuntimeRunner
         foreach (var path in Directory.EnumerateFiles(reports, "*-image-*.json", SearchOption.AllDirectories)
                      .Concat(Directory.EnumerateFiles(reports, "runtime.trx", SearchOption.TopDirectoryOnly)))
         {
-            hashes[Path.GetRelativePath(reports, path).Replace('\\', '/')] = Convert.ToHexString(
-                SHA256.HashData(await File.ReadAllBytesAsync(path, CancellationToken.None).ConfigureAwait(false)));
+            var content = await File.ReadAllBytesAsync(path, CancellationToken.None).ConfigureAwait(false);
+            hashes[Path.GetRelativePath(reports, path).Replace('\\', '/')] = Convert.ToHexString(SHA256.HashData(content));
         }
 
         ProcessRunner.CopyDirectory(reports, output);
@@ -185,8 +197,9 @@ internal static class RuntimeRunner
             await RuntimeEvidence.ValidateResultsAsync(reports, runtime, manifest, images, record).ConfigureAwait(false);
         }
 
-        record["source_clean"] = clean && string.IsNullOrEmpty(await git(["status", "--porcelain", "--untracked-files=all"]).ConfigureAwait(false))
-            && revision == await git(["rev-parse", "HEAD"]).ConfigureAwait(false);
+        var changesAfterTests = await git(["status", "--porcelain", "--untracked-files=all"]).ConfigureAwait(false);
+        var revisionAfterTests = await git(["rev-parse", "HEAD"]).ConfigureAwait(false);
+        record["source_clean"] = clean && string.IsNullOrEmpty(changesAfterTests) && revision == revisionAfterTests;
         record["status"] = exitCode == 0 ? "passed" : "failed";
     }
 
@@ -271,7 +284,7 @@ internal static class RuntimeRunner
             "test", "--project", ToolApp.RuntimeProject, "--configuration", ToolApp.Configuration, "--framework", framework,
             "--report-trx", "--report-trx-filename", "runtime.trx", "--results-directory", reports,
             "--", "--maximum-parallel-tests", "1", "--minimum-expected-tests",
-            minimumTests.ToString(System.Globalization.CultureInfo.InvariantCulture), "--timeout", SessionLimitArgument,
+            minimumTests.ToString(CultureInfo.InvariantCulture), "--timeout", SessionLimitArgument,
             .. ToolApp.HangArguments("15m"),
         ], startInfo);
         info.Environment["LOCALSTACK_TEST_RUNTIME"] = runtime;

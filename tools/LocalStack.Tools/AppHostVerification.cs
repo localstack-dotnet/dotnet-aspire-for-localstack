@@ -108,7 +108,7 @@ internal static class AppHostVerification
             info.Environment["EMULATOR"] = Emulator;
             info.Environment["BLOB_APP"] = Path.Combine(Scratch, BlobApp, $"{BlobApp}.dll");
             var log = Path.Combine(Output, $"{Path.GetFileName(AppHost)}-{Emulator}-{arguments[0]}.log");
-            var result = await ProcessRunner.RunWithStreamsAsync(info, null, log, echo: false, timeout.Token).ConfigureAwait(false);
+            var result = await ProcessRunner.RunAsync(info, null, log, echo: false, timeout.Token).ConfigureAwait(false);
             return result.ExitCode == 0
                 ? result.StandardOutput
                 : throw new InvalidOperationException($"aspire {string.Join(' ', arguments)} exited with code {result.ExitCode}.{Environment.NewLine}{result.StandardOutput}{result.StandardError}");

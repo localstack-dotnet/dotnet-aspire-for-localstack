@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Text;
@@ -34,37 +35,20 @@ internal static class ProcessRunner
         return info;
     }
 
-    internal static async Task<(int ExitCode, string Output)> RunAsync(
-        ProcessStartInfo info, string? secret, string? logPath, bool echo, CancellationToken cancellationToken)
-    {
-        var result = await RunWithStreamsAsync(info, secret, logPath, echo, cancellationToken).ConfigureAwait(false);
-        return (result.ExitCode, result.StandardOutput + result.StandardError);
-    }
-
-    internal static async Task<(int ExitCode, string Output)> RunAsync(
-        Action start, Func<CancellationToken, Task> wait, Action kill, Func<bool> hasExited, Func<int> exitCode,
-        Func<Task<string?>> readOutput, Func<Task<string?>> readError, TextWriter writer,
-        string? secret, bool echo, CancellationToken cancellationToken)
-    {
-        var result = await RunWithStreamsAsync(start, wait, kill, hasExited, exitCode, readOutput, readError, writer, secret, echo, cancellationToken)
-            .ConfigureAwait(false);
-        return (result.ExitCode, result.StandardOutput + result.StandardError);
-    }
-
-    internal static async Task<(int ExitCode, string StandardOutput, string StandardError)> RunWithStreamsAsync(
+    internal static async Task<ProcessResult> RunAsync(
         ProcessStartInfo info, string? secret, string? logPath, bool echo, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var process = new Process { StartInfo = info };
         ExceptionDispatchInfo? failure = null;
-        (int ExitCode, string StandardOutput, string StandardError) result = default;
+        ProcessResult? result = null;
         try
         {
             var writer = logPath is null ? TextWriter.Null : new StreamWriter(logPath);
             await using var writerLifetime = writer.ConfigureAwait(false);
             try
             {
-                result = await RunWithStreamsAsync(() => process.Start(), process.WaitForExitAsync,
+                result = await RunAsync(() => process.Start(), process.WaitForExitAsync,
                     () => process.Kill(entireProcessTree: true), () => process.HasExited, () => process.ExitCode,
                     () => process.StandardOutput.ReadLineAsync(CancellationToken.None).AsTask(),
                     () => process.StandardError.ReadLineAsync(CancellationToken.None).AsTask(),
@@ -82,10 +66,10 @@ internal static class ProcessRunner
         }
 
         failure?.Throw();
-        return result;
+        return result!;
     }
 
-    internal static async Task<(int ExitCode, string StandardOutput, string StandardError)> RunWithStreamsAsync(
+    internal static async Task<ProcessResult> RunAsync(
         Action start, Func<CancellationToken, Task> wait, Action kill, Func<bool> hasExited, Func<int> exitCode,
         Func<Task<string?>> readOutput, Func<Task<string?>> readError, TextWriter writer,
         string? secret, bool echo, CancellationToken cancellationToken)
@@ -96,7 +80,7 @@ internal static class ProcessRunner
         var output = Task.CompletedTask;
         var error = Task.CompletedTask;
         var exited = Task.CompletedTask;
-        (int ExitCode, string StandardOutput, string StandardError) result;
+        ProcessResult result;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -113,7 +97,7 @@ internal static class ProcessRunner
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            result = (exitCode(), stdout.ToString(), stderr.ToString());
+            result = new ProcessResult(exitCode(), stdout.ToString(), stderr.ToString());
         }
         catch (Exception)
         {
@@ -135,7 +119,7 @@ internal static class ProcessRunner
                 kill();
             }
         }
-        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
         {
             await Console.Error.WriteLineAsync($"Secondary {exception.GetType().Name}: {ReportRedaction.Mask(exception.Message, secret)}").ConfigureAwait(false);
         }

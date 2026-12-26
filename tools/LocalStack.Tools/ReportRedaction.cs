@@ -10,7 +10,7 @@ namespace LocalStack.Tools;
 internal static partial class ReportRedaction
 {
     /// <summary>
-    /// Matches TUnit 1.75's gzip/base64 report JSON, which visible-text masking cannot protect.
+    /// Matches TUnit's gzip/base64 report JSON, which visible-text masking cannot protect.
     /// </summary>
     [GeneratedRegex("""<script id="report-data" type="application/octet-stream">(?<payload>[A-Za-z0-9+/=\r\n]+)</script>""",
         RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, 2000)]
@@ -114,7 +114,8 @@ internal static partial class ReportRedaction
                 return null;
             }
 
-            var text = Mask(await File.ReadAllTextAsync(source, CancellationToken.None).ConfigureAwait(false), secret);
+            var summary = await File.ReadAllTextAsync(source, CancellationToken.None).ConfigureAwait(false);
+            var text = Mask(summary, secret);
             Check(text, secret);
             await File.WriteAllTextAsync(source, text, CancellationToken.None).ConfigureAwait(false);
 

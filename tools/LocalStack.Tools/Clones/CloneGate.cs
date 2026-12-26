@@ -46,12 +46,12 @@ internal static class CloneGate
             scratch.Delete(recursive: true);
         }
 
-        static Task<(int ExitCode, string Output)> ExecuteAsync(ProcessStartInfo info, CancellationToken token) =>
+        static Task<ProcessResult> ExecuteAsync(ProcessStartInfo info, CancellationToken token) =>
             ProcessRunner.RunAsync(info, null, null, echo: false, token);
     }
 
     internal static async Task<int> RunAsync(string root, bool updateBaseline, string reports,
-        Func<ProcessStartInfo, CancellationToken, Task<(int ExitCode, string Output)>> execute, CancellationToken cancellationToken)
+        Func<ProcessStartInfo, CancellationToken, Task<ProcessResult>> execute, CancellationToken cancellationToken)
     {
         if (!File.Exists(Path.Combine(root, DetectorEntryPoint)))
         {
@@ -61,7 +61,8 @@ internal static class CloneGate
         var failures = new List<string>();
         foreach (var scope in Scopes)
         {
-            failures.AddRange(await CheckAsync(root, scope, updateBaseline, reports, execute, cancellationToken).ConfigureAwait(false));
+            var found = await CheckAsync(root, scope, updateBaseline, reports, execute, cancellationToken).ConfigureAwait(false);
+            failures.AddRange(found);
         }
 
         if (failures.Count > 0)
@@ -76,7 +77,7 @@ internal static class CloneGate
     }
 
     private static async Task<List<string>> CheckAsync(string root, CloneScope scope, bool updateBaseline, string reports,
-        Func<ProcessStartInfo, CancellationToken, Task<(int ExitCode, string Output)>> execute, CancellationToken cancellationToken)
+        Func<ProcessStartInfo, CancellationToken, Task<ProcessResult>> execute, CancellationToken cancellationToken)
     {
         // jscpd starts from an empty baseline when the file is missing, and the message would then blame every accepted clone.
         if (!updateBaseline && !File.Exists(Path.Combine(root, scope.Baseline)))
@@ -140,8 +141,8 @@ internal static class CloneGate
         return failures;
     }
 
-    private static async Task<(int ExitCode, string Output)> DetectAsync(string root, CloneScope scope, bool updateBaseline, string output,
-        Func<ProcessStartInfo, CancellationToken, Task<(int ExitCode, string Output)>> execute, CancellationToken cancellationToken)
+    private static async Task<ProcessResult> DetectAsync(string root, CloneScope scope, bool updateBaseline, string output,
+        Func<ProcessStartInfo, CancellationToken, Task<ProcessResult>> execute, CancellationToken cancellationToken)
     {
         var config = output + ".config.json";
         await File.WriteAllTextAsync(config, new JsonObject
@@ -201,7 +202,9 @@ internal static class CloneGate
         return baseline["fingerprints"]!.AsObject().ToDictionary(static entry => entry.Key, static entry => entry.Value!.GetValue<int>(), StringComparer.Ordinal);
     }
 
-    private static async Task<JsonNode> ReadAsync(string path, CancellationToken cancellationToken) =>
-        JsonNode.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false))
-            ?? throw new InvalidDataException($"{path} is empty.");
+    private static async Task<JsonNode> ReadAsync(string path, CancellationToken cancellationToken)
+    {
+        var text = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+        return JsonNode.Parse(text) ?? throw new InvalidDataException($"{path} is empty.");
+    }
 }

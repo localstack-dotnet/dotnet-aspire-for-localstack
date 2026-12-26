@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text.Json;
 using System.Xml;
 using LocalStack.Tools.Catalog;
@@ -160,7 +161,7 @@ public static class ToolApp
 
     private static bool IsCheckFailure(Exception error) =>
         error is IOException or InvalidDataException or InvalidOperationException or ArgumentException
-            or JsonException or XmlException or System.ComponentModel.Win32Exception or TimeoutException;
+            or JsonException or XmlException or Win32Exception or TimeoutException;
 
     internal static string FindRoot()
     {

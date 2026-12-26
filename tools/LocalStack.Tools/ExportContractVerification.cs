@@ -61,8 +61,9 @@ internal static class ExportContractVerification
                 var received = Path.Combine(output, file);
                 await File.WriteAllTextAsync(received, Describe(json, properties.PackageId), cancellationToken).ConfigureAwait(false);
                 var comparison = ProcessRunner.Create("git", root, ["diff", "--no-index", "--", $"{ApprovedDirectory}/{file}", received]);
+                var difference = await ProcessRunner.RunAsync(comparison, null, null, echo: true, cancellationToken).ConfigureAwait(false);
 
-                if ((await ProcessRunner.RunAsync(comparison, null, null, echo: true, cancellationToken).ConfigureAwait(false)).ExitCode != 0)
+                if (difference.ExitCode != 0)
                 {
                     approved = false;
                     await Console.Error.WriteLineAsync(
@@ -143,7 +144,7 @@ internal static class ExportContractVerification
             "--language", language, "--package", $"{packageId}@{version}", "--non-interactive", "--nologo",
         ]);
         info.Environment["NUGET_PACKAGES"] = packages;
-        var result = await ProcessRunner.RunWithStreamsAsync(info, null, Path.Combine(output, $"export-{language}.log"), echo: false, timeout.Token).ConfigureAwait(false);
+        var result = await ProcessRunner.RunAsync(info, null, Path.Combine(output, $"export-{language}.log"), echo: false, timeout.Token).ConfigureAwait(false);
 
         if (result.ExitCode != 0)
         {

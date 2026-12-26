@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Aspire.Hosting.LocalStack.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
+using TestIdentity = (string Class, string Method, string? Case);
 
 namespace LocalStack.Tools;
 
@@ -14,7 +15,7 @@ internal static class RuntimeEvidence
     private static readonly string[] RunFields = ["schema_version", "runtime_id", "revision", "source_clean", "configuration", "status", "execution_id", "artifact_sha256"];
     private static readonly string[] ReceiptFields = ["schema_version", "runtime_id", "scenario_group", "image", "execution_id"];
 
-    internal static async Task<HashSet<(string Class, string Method, string? Case)>> ValidateAsync(
+    internal static async Task<HashSet<TestIdentity>> ValidateAsync(
         string directory, string runtime, string revision, JsonNode manifest, JsonNode images,
         string framework, bool requireClean = true)
     {
@@ -35,7 +36,7 @@ internal static class RuntimeEvidence
         return await ValidateResultsAsync(directory, runtime, manifest, images, run).ConfigureAwait(false);
     }
 
-    internal static async Task<HashSet<(string Class, string Method, string? Case)>> ValidateResultsAsync(
+    internal static async Task<HashSet<TestIdentity>> ValidateResultsAsync(
         string directory, string runtime, JsonNode manifest, JsonNode images, JsonNode run)
     {
         var executionId = Text(run, "execution_id");
@@ -61,7 +62,7 @@ internal static class RuntimeEvidence
             throw new InvalidDataException("The required scenario list must be nonempty and unique.");
         }
 
-        var exclusions = new HashSet<(string Class, string Method, string? Case)>();
+        var exclusions = new HashSet<TestIdentity>();
         foreach (var row in manifest["exclusions"]?.AsArray() ?? [])
         {
             var identity = ScenarioIdentity(row);
@@ -103,7 +104,8 @@ internal static class RuntimeEvidence
         {
             RequireRegularFile(path);
             var relative = Path.GetRelativePath(directory, path).Replace('\\', '/');
-            var digest = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(path).ConfigureAwait(false)));
+            var content = await File.ReadAllBytesAsync(path).ConfigureAwait(false);
+            var digest = Convert.ToHexString(SHA256.HashData(content));
 
             if (hashes[relative]?.GetValue<string>() != digest)
             {
@@ -136,10 +138,10 @@ internal static class RuntimeEvidence
         }
     }
 
-    internal static async Task<(JsonNode Manifest, JsonNode Images)> ReadInputsAsync(string root)
+    internal static async Task<RuntimeInputs> ReadInputsAsync(string root)
     {
         var manifest = await ReadAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json")).ConfigureAwait(false);
-        return (manifest, new JsonObject
+        var images = new JsonObject
         {
             ["schema_version"] = 1,
             ["images"] = new JsonObject
@@ -147,7 +149,8 @@ internal static class RuntimeEvidence
                 ["current"] = ImageRow(LocalStackRuntimeCatalog.Production.Current),
                 ["legacy"] = ImageRow(LocalStackRuntimeCatalog.Production.Legacy),
             },
-        });
+        };
+        return new RuntimeInputs(manifest, images);
     }
 
     private static JsonObject ImageRow(LocalStackRuntimeImage image) => new()
@@ -161,20 +164,22 @@ internal static class RuntimeEvidence
     internal static async Task<JsonNode> ReadAsync(string path)
     {
         RequireRegularFile(path);
-        return JsonNode.Parse(await File.ReadAllTextAsync(path).ConfigureAwait(false))
+        var text = await File.ReadAllTextAsync(path).ConfigureAwait(false);
+        return JsonNode.Parse(text)
             ?? throw new InvalidDataException("An evidence document is empty.");
     }
 
-    private static async Task<HashSet<(string Class, string Method, string? Case)>> ReadReportAsync(string path)
+    private static async Task<HashSet<TestIdentity>> ReadReportAsync(string path)
     {
         RequireRegularFile(path);
-        var root = XDocument.Parse(await File.ReadAllTextAsync(path).ConfigureAwait(false)).Root
+        var report = await File.ReadAllTextAsync(path).ConfigureAwait(false);
+        var root = XDocument.Parse(report).Root
             ?? throw new InvalidDataException("The native TRX report is empty.");
         var trx = root.Name.Namespace;
         var definitions = root.Element(trx + "TestDefinitions")?.Elements(trx + "UnitTest")
             .ToDictionary(item => Attribute(item, "id"), item => item.Element(trx + "TestMethod"), StringComparer.Ordinal)
             ?? throw new InvalidDataException("Native test definitions are missing.");
-        var observed = new HashSet<(string Class, string Method, string? Case)>();
+        var observed = new HashSet<TestIdentity>();
         foreach (var result in root.Element(trx + "Results")?.Elements(trx + "UnitTestResult") ?? [])
         {
             if (Attribute(result, "outcome") != "Passed"
@@ -247,7 +252,7 @@ internal static class RuntimeEvidence
     private static string Text(JsonNode? node, string key)
         => node?[key]?.GetValue<string>() ?? throw new InvalidDataException($"Required metadata is missing: {key}");
 
-    private static (string Class, string Method, string? Case) ScenarioIdentity(JsonNode? row)
+    private static TestIdentity ScenarioIdentity(JsonNode? row)
         => (Text(row, "class"), Text(row, "method"), row?["case"]?.GetValue<string>());
 
     private static string Attribute(XElement element, string name)

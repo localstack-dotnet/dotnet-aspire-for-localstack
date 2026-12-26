@@ -7,8 +7,8 @@ internal static class CdkTemplateVerification
     internal static async Task<string> VerifyAsync(string root, CancellationToken cancellationToken)
     {
         var tooling = Path.Combine(root, "tools", "cdk");
-        var manifest = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(tooling, "package.json"), cancellationToken).ConfigureAwait(false));
-        var pinned = manifest?["dependencies"]?["aws-cdk"]?.GetValue<string>();
+        var manifest = await File.ReadAllTextAsync(Path.Combine(tooling, "package.json"), cancellationToken).ConfigureAwait(false);
+        var pinned = JsonNode.Parse(manifest)?["dependencies"]?["aws-cdk"]?.GetValue<string>();
 
         if (string.IsNullOrWhiteSpace(pinned))
         {
@@ -23,7 +23,8 @@ internal static class CdkTemplateVerification
             throw new InvalidOperationException("The pinned AWS CDK CLI is not installed. Run npm ci --prefix tools/cdk.");
         }
 
-        var installed = JsonNode.Parse(await File.ReadAllTextAsync(packageManifest, cancellationToken).ConfigureAwait(false));
+        var installedManifest = await File.ReadAllTextAsync(packageManifest, cancellationToken).ConfigureAwait(false);
+        var installed = JsonNode.Parse(installedManifest);
         var version = installed?["version"]?.GetValue<string>();
 
         if (installed?["name"]?.GetValue<string>() != "aws-cdk" || !string.Equals(pinned, version, StringComparison.Ordinal))

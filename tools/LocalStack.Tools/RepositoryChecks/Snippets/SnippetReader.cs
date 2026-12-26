@@ -16,7 +16,7 @@ internal static partial class SnippetReader
     internal static bool Reads(RepositoryFile file) =>
         file.Path.EndsWith(".md", StringComparison.Ordinal) && file.Path != "CHANGELOG.md" && !file.Path.StartsWith(".github/", StringComparison.Ordinal);
 
-    internal static IReadOnlyList<Snippet> Read(RepositoryFile page, List<Finding> findings)
+    internal static IReadOnlyList<Snippet> Read(RepositoryFile page, ICollection<Finding> findings)
     {
         var snippets = new List<Snippet>();
         var lines = page.Text.ReplaceLineEndings("\n").Split('\n');

@@ -104,7 +104,7 @@ internal static class PackageVerification
     internal static string ReadValue(XElement metadata, string name) =>
         metadata.Elements().SingleOrDefault(element => element.Name.LocalName == name)?.Value ?? string.Empty;
 
-    internal static async Task<(string PackageId, string VersionPrefix, string AspireVersion, string[] TargetFrameworks)> ReadProjectMetadataAsync(
+    internal static async Task<ProjectMetadata> ReadProjectMetadataAsync(
         string project,
         CancellationToken cancellationToken)
     {
@@ -125,7 +125,7 @@ internal static class PackageVerification
             throw new InvalidDataException($"Could not evaluate PackageId, VersionPrefix, AspireVersion, and TargetFrameworks for {project}.");
         }
 
-        return (packageId, versionPrefix, aspireVersion, frameworks);
+        return new ProjectMetadata(packageId, versionPrefix, aspireVersion, frameworks);
     }
 
     /// <summary>Packs one package, or with <c>all</c> every one, for a publication.</summary>
@@ -148,8 +148,8 @@ internal static class PackageVerification
         var directory = ToolApp.NewOutput(output);
         foreach (var project in selected.Select(package => Path.Combine(root, package.Project)))
         {
-            var (packageId, _, _, _) = await ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
-            await PackAsync(root, project, directory, packageId, version, directory, cancellationToken).ConfigureAwait(false);
+            var metadata = await ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
+            await PackAsync(root, project, directory, metadata.PackageId, version, directory, cancellationToken).ConfigureAwait(false);
         }
 
         return 0;
