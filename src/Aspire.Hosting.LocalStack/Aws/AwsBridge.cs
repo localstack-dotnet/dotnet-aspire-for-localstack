@@ -21,6 +21,7 @@ internal static class AwsBridge
         {
             AddWorkloadSubscriber(builder.Services);
             builder.Services.TryAddSingleton<AwsIdentitySentinel>();
+            builder.Services.TryAddSingleton<AwsProfileCheck>();
             PreOrchestratorHostedService.Add<AwsIdentitySentinel>(builder.Services);
             registration.ServicesRegistered = true;
         }
@@ -51,6 +52,7 @@ internal static class AwsBridge
             return;
         }
 
+        startEvent.Services.GetRequiredService<AwsProfileCheck>().AnswerLocally();
         CloudEmulators.RequireSequentialHostedStartup(startEvent.Services, emulator, "AWS");
         emulator.ValidateBeforeStart(builder, startEvent);
         CdkBootstrapTemplate.AddIfNeeded(builder, startEvent);
