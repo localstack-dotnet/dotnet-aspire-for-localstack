@@ -58,11 +58,9 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
         }
     }
 
-    /// <summary>What Aspire runs on the machine by itself, such as Foundry Local with its models, asks nothing in Azure, so its checks are left out.</summary>
     private static IEnumerable<ResourceCheck> ChecksOfAdoptedResources(DistributedApplicationModel model, HealthCheckServiceOptions options) =>
         from resource in model.Resources
-        let owners = AzureModelClassifier.SelfAndParents(resource).ToArray()
-        where owners.Any(AzureModelClassifier.IsEligible) && !owners.Any(static owner => owner.IsEmulator())
+        where AzureModelClassifier.SelfAndParents(resource).Any(AzureModelClassifier.IsEligible)
         from key in resource.Annotations.OfType<HealthCheckAnnotation>().Select(static annotation => annotation.Key).Distinct(StringComparer.Ordinal)
         from registration in options.Registrations
         where string.Equals(registration.Name, key, StringComparison.Ordinal)

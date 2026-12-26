@@ -49,7 +49,7 @@ With the emulator off, and when you publish, the package adds nothing and your a
 ## What you can combine
 
 - One Azure emulator per AppHost. The Azure emulator of `CommunityToolkit.Aspire.Hosting.Floci` counts too; its AWS and GCP emulators do not.
-- A Storage account with `RunAsEmulator()` stays on Azurite, also next to accounts that the emulator serves.
+- A Storage account with `RunAsEmulator()` stays on Azurite, also next to accounts that the emulator serves. Foundry Local (`RunAsFoundryLocal()`) is left alone in the same way.
 
 ## Which apps get settings
 

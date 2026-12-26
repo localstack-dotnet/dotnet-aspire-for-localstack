@@ -428,9 +428,9 @@ Aspire's provisioner, the health checks of Storage and the apps each have a way 
 
 **Without our code,** Aspire deploys every Azure resource of the model to real Azure.
 
-In the builder phase of `BeforeStartEvent`, the package marks each Azure resource that Aspire would deploy (`AzureModelClassifier`). Two kinds are left alone: a resource
-that is not published, and one that already runs in a container, such as Storage on Azurite. Aspire's `EmulatorResourceAnnotation` alone does not count, because it
-does not prove that a container exists.
+In the builder phase of `BeforeStartEvent`, the package marks each Azure resource that Aspire would deploy (`AzureModelClassifier`). Three kinds are left alone, the same that Aspire does not
+deploy: a resource that is not published, one that already runs in a container, such as Storage on Azurite, and one that Aspire marks with `EmulatorResourceAnnotation`. Foundry Local has only the mark: it is a
+program on the machine. An app that uses it waits for no emulator and gets no address of one.
 
 **A resource that is added late** gets a second look directly before the orchestrator starts (`AzurePreOrchestratorGuard`):
 
@@ -550,7 +550,7 @@ marked resource and for everything below it, and a check is refused when one of 
 - it has the name `<resource>_check`, which Aspire gives its Azure checks. The user can give a check of their own any other name, and then it stays.
 - one of Aspire's Azure packages, `Aspire.Hosting.Azure` or `Aspire.Hosting.Azure.*`, creates it in its own code, as the Kusto package does, whatever its name. A user cannot create one.
 
-What Aspire runs on the machine by itself keeps its checks, such as Foundry Local and its models. The refusal comes before any check runs: Aspire asks a resource only when it is running, and it starts the containers and
+The refusal comes before any check runs: Aspire asks a resource only when it is running, and it starts the containers and
 the deployment after this guard.
 
 ### The Azure sentinel

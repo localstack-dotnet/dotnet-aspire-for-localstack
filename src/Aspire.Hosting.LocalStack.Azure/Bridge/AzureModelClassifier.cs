@@ -19,12 +19,12 @@ internal static class AzureModelClassifier
 
     /// <summary>
     /// Returns whether <paramref name="resource"/> is an Azure resource that would otherwise be provisioned
-    /// against Azure rather than already running in a per-service local container emulator such as Azurite.
+    /// against Azure rather than already running on the machine, in a container such as Azurite or as a program such as Foundry Local.
     /// </summary>
     internal static bool IsEligible(IResource resource)
     {
-        // Aspire deploys no resource that is excluded from publish, also when the AppHost runs. An app would wait for its address forever.
-        if (resource.IsExcludedFromPublish() || resource.IsContainer())
+        // Aspire deploys none of these, also when the AppHost runs. An app would wait for the address forever.
+        if (resource.IsExcludedFromPublish() || resource.IsContainer() || resource.IsEmulator())
         {
             return false;
         }
