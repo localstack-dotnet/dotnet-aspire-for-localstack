@@ -288,8 +288,7 @@ public static class ToolApp
 
     private static async Task<int> RunTestsAsync(string root, string pass, TestSuite[] suites, string output, CancellationToken cancellationToken)
     {
-        var results = Path.GetFullPath(output);
-        Directory.CreateDirectory(results);
+        var results = NewOutput(output);
         var secret = suites == AzureLocalStackSuites ? RuntimeRunner.GetActivationToken("current") : null;
         foreach (var suite in suites)
         {

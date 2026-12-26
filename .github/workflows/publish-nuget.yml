@@ -33,7 +33,31 @@ env:
   DOTNET_NOLOGO: true
 
 jobs:
+  verify-ci:
+    name: "Verify CI for this revision"
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      # The result of the run itself does not count: it is a failure when GitHub had no macOS runner.
+      - name: "Require a passing CI result"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ci-cd.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
+            --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | .id')
+          while read -r run && [ -n "$run" ]; do
+            jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "CI result" or .name == "Build & Test (macOS)") | [.name, .conclusion // "pending", .run_attempt] | @tsv')
+            printf 'CI run %s (job, conclusion, attempt):\n%s\n' "$run" "$jobs"
+            if grep -q $'^CI result\tsuccess\t' <<< "$jobs"; then
+              exit 0
+            fi
+          done <<< "$runs"
+          echo "::error::No passing CI result. Start CI/CD Pipeline by hand on $GITHUB_SHA and wait for its CI result job to pass."
+          exit 1
+
   runtime-pair:
+    needs: verify-ci
     # A manual run is an explicit approval of this exact revision; any other ref gets no secret.
     if: >-
       github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
@@ -41,6 +65,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/runtime-pair.yml
+    with:
+      publish-azure: ${{ inputs.package == 'azure' || inputs.package == 'all' }}
     secrets:
       LOCALSTACK_CI_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
       LOCALSTACK_CI_AZURE_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AZURE_AUTH_TOKEN }}
@@ -48,7 +74,11 @@ jobs:
   publish-manual:
     name: "Publish to ${{ github.event.inputs.package-source }}"
     runs-on: ubuntu-24.04
-    needs: [runtime-pair]
+    needs: [verify-ci, runtime-pair]
+    env:
+      PACKAGE: ${{ inputs.package }}
+      PACKAGE_VERSION: ${{ inputs.package-version }}
+      PACKAGE_SOURCE: ${{ inputs.package-source }}
     permissions:
       contents: read
       packages: write
@@ -73,9 +103,9 @@ jobs:
 
       - name: "Print Package Information"
         run: |
-          echo "📦 Package: ${{ github.event.inputs.package }}"
-          echo "🏷️ Version: ${{ github.event.inputs.package-version }}"
-          echo "🎯 Target: ${{ github.event.inputs.package-source }}"
+          printf '📦 Package: %q\n' "$PACKAGE"
+          printf '🏷️ Version: %q\n' "$PACKAGE_VERSION"
+          printf '🎯 Target: %q\n' "$PACKAGE_SOURCE"
           echo "🔗 Repository: ${{ github.repository }}"
 
       - name: "Setup GitHub Packages Configuration"
@@ -95,7 +125,7 @@ jobs:
           cp .github/nuget.config nuget.config
 
       - name: "Pack NuGet Package"
-        run: dotnet tools/localstack-tool.cs -- pack "${{ github.event.inputs.package }}" "${{ github.event.inputs.package-version }}" artifacts/packages
+        run: dotnet tools/localstack-tool.cs -- pack "$PACKAGE" "$PACKAGE_VERSION" artifacts/packages
 
       - name: "Verify packed consumer compatibility"
         run: dotnet tools/localstack-tool.cs -- verify-consumer artifacts/packages artifacts/compatibility
@@ -127,8 +157,7 @@ jobs:
           echo "📦 Publishing to NuGet.org..."
           dotnet nuget push ./artifacts/packages/*.nupkg \
             --source https://api.nuget.org/v3/index.json \
-            --api-key "$NUGET_API_KEY" \
-            --skip-duplicate
+            --api-key "$NUGET_API_KEY"
 
       - name: "Upload Package Artifacts"
         uses: actions/upload-artifact@v7

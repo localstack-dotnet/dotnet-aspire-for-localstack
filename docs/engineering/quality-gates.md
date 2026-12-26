@@ -177,8 +177,8 @@ project and target framework that must run. It is written by hand, because a lis
 projects would shrink together with the coverage it guards. `run-unit`, `run-azure-floci` and `run-azure-localstack`
 compare their reports with it, and `verify-test-roster <pass> <results-directory>` does so for reports that
 separate jobs produced. The check fails on a missing, unexpected or duplicate module, on a module
-that executed no test, and on a `*.Tests` project that no pass lists. Update the list in the change
-that adds or removes a test project or a target framework.
+that executed no test, and on a `*.Tests` project that no pass lists. It proves that each module ran at least one test, not that
+every test of it ran. Update the list in the change that adds or removes a test project or a target framework.
 
 A test host in which no test finishes for 3 minutes, or 15 minutes in the runtime suite, is taken as hung. The
 test platform's hang extension runs in a process of its own. It names the tests that are still
@@ -426,7 +426,7 @@ The CI and dependency review workflows cover PRs targeting `master` and `release
 The CI build, unit tests and legacy integration suite
 run without a LocalStack CI token. The trusted pair runs in the
 reusable workflow `.github/workflows/runtime-pair.yml`, in the `localstack-current`
-GitHub environment. The calling workflows pass two LocalStack CI tokens to the reusable workflow, one for each product:
+GitHub environment. A release of the AWS package alone skips the Azure suite. The calling workflows pass two LocalStack CI tokens to the reusable workflow, one for each product:
 
 | Secret | Name in the reusable workflow | The only step that gets it, as `LOCALSTACK_AUTH_TOKEN` |
 | --- | --- | --- |
@@ -445,7 +445,8 @@ needs the passing pair for the same SHA, plus a `verify-consumer` pass on the pa
 archive:
 
 - the CI workflow's continuous deployment;
-- the manual `publish-nuget.yml` workflow, for the package that you choose there, or for both under one version.
+- the manual `publish-nuget.yml` workflow, for the package that you choose there, or for both under one version. It needs a green "CI result"
+  of the same commit, from a push or a manual run. A push that changes only Markdown starts no CI run, so start one by hand before you release such a commit.
 
 The trust decision is the owner's: a manual run names the exact SHA, and master
 receives only what the owner merges. The environment's protection rules are not an

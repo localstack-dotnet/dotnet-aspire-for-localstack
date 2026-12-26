@@ -23,5 +23,19 @@ public sealed class ToolCommandTests : IDisposable
             [$"version={packageVersion}-{channel}.42", $"artifact_suffix={channel}-42"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
+    [Test]
+    [Arguments("azure", "17.0.0")]
+    [Arguments("all", "17.0.0")]
+    [Arguments("aws", "not-a-version")]
+    public async Task Pack_Rejects_Invalid_Or_Unsupported_Versions_Before_Creating_Output(string package, string version)
+    {
+        var output = Path.Combine(_directory.FullName, "packages");
+
+        var result = await ToolApp.RunAsync(["pack", package, version, output]);
+
+        await Assert.That(Directory.Exists(output)).IsFalse();
+        await Assert.That(result).IsEqualTo(1);
+    }
+
     public void Dispose() => _directory.Delete(recursive: true);
 }
