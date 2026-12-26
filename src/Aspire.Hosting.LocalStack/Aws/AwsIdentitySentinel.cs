@@ -66,6 +66,7 @@ internal sealed class AwsIdentitySentinel(Func<ImmutableArray<AwsWorkloadInspect
     public Task StartAsync(CancellationToken cancellationToken)
     {
         ReconcileWorkloads();
+
         if (_reconciliation is { } reconciliation)
         {
             // Later startup callbacks may also add a mount to a workload we have already seen.

@@ -34,10 +34,7 @@ public class PersistentLifetimeTests
         await using var app = await builder.BuildAsync(cancellationToken);
 
         await app.StartAsync(cancellationToken);
-        var started = await app.ResourceNotifications.WaitForResourceAsync(localStack.Resource.Name,
-            update => update.Snapshot.HealthStatus == HealthStatus.Healthy
-                || update.Snapshot.State?.Text == KnownResourceStates.FailedToStart, cancellationToken);
-        await Assert.That(started.Snapshot.State?.Text).IsEqualTo(KnownResourceStates.Running);
+        var started = await WaitUntilRunningAsync(app, localStack.Resource.Name, cancellationToken);
         await Assert.That(ContainerProperty(started, DcpContainerSnapshotProperties.Image))
             .IsEqualTo($"{LocalStackContainerImageTags.Registry}/{LocalStackContainerImageTags.Image}:{LocalStackContainerImageTags.LegacyTag}");
         await Assert.That(ContainerProperty(started, DcpContainerSnapshotProperties.Id)).IsNotNull();
@@ -66,10 +63,7 @@ public class PersistentLifetimeTests
         await app.StartAsync(cancellationToken);
         var name = localStack.Resource.Name;
         var legacyReference = $"{LocalStackContainerImageTags.Registry}/{LocalStackContainerImageTags.Image}:{LocalStackContainerImageTags.LegacyTag}";
-        var started = await app.ResourceNotifications.WaitForResourceAsync(name,
-            update => update.Snapshot.HealthStatus == HealthStatus.Healthy
-                || update.Snapshot.State?.Text == KnownResourceStates.FailedToStart, cancellationToken);
-        await Assert.That(started.Snapshot.State?.Text).IsEqualTo(KnownResourceStates.Running);
+        var started = await WaitUntilRunningAsync(app, name, cancellationToken);
         await Assert.That(ContainerProperty(started, DcpContainerSnapshotProperties.Image)).IsEqualTo(legacyReference);
         var firstId = ContainerProperty(started, DcpContainerSnapshotProperties.Id);
         await Assert.That(firstId).IsNotNull();
@@ -82,6 +76,16 @@ public class PersistentLifetimeTests
                 || update.Snapshot.State?.Text == KnownResourceStates.FailedToStart, cancellationToken);
         await Assert.That(replacement.Snapshot.State?.Text).IsEqualTo(KnownResourceStates.Running);
         await Assert.That(ContainerProperty(replacement, DcpContainerSnapshotProperties.Image)).IsEqualTo(legacyReference);
+    }
+
+    /// <summary>Waits until the emulator is healthy. A start that fails ends the wait and the test.</summary>
+    internal static async Task<ResourceEvent> WaitUntilRunningAsync(DistributedApplication app, string name, CancellationToken cancellationToken)
+    {
+        var started = await app.ResourceNotifications.WaitForResourceAsync(name,
+            update => update.Snapshot.HealthStatus == HealthStatus.Healthy
+                || update.Snapshot.State?.Text == KnownResourceStates.FailedToStart, cancellationToken);
+        await Assert.That(started.Snapshot.State?.Text).IsEqualTo(KnownResourceStates.Running);
+        return started;
     }
 
     private static string? ContainerProperty(ResourceEvent update, string propertyName) =>

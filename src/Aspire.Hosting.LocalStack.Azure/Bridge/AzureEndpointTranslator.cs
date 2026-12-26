@@ -41,6 +41,7 @@ internal static class AzureEndpointTranslator
     internal static Uri TranslateForLocalStack(string advertisedEndpoint, string expectedAccountName, int expectedPort)
     {
         var uri = ParseAndValidateBaseUri(advertisedEndpoint, "LocalStack Azure");
+
         if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
             throw new AzureDeploymentRejectedException(
@@ -70,6 +71,7 @@ internal static class AzureEndpointTranslator
     internal static void ValidateRedirectTarget(Uri currentUri, Uri redirectLocation, string backendName)
     {
         var resolved = redirectLocation.IsAbsoluteUri ? redirectLocation : new Uri(currentUri, redirectLocation);
+
         if (HasUserInfoQueryOrFragment(resolved))
         {
             throw new AzureDeploymentRejectedException(
@@ -125,7 +127,7 @@ internal static class AzureEndpointTranslator
         return uri;
     }
 
-    private static (string Account, string Suffix) ParseStorageAuthority(
+    private static StorageHost ParseStorageAuthority(
         string host,
         IEnumerable<string> suffixes,
         string expectedAccountName,
@@ -138,6 +140,7 @@ internal static class AzureEndpointTranslator
         }
 
         var account = host[..^matched.Length];
+
         // Reject lookalike or nested subdomains: account must be a single valid storage label.
         if (!IsValidStorageAccountName(account))
         {
@@ -151,7 +154,7 @@ internal static class AzureEndpointTranslator
                 $"{backendName} rejected storage authority '{host}' because it targets account '{account}' instead of expected '{expectedAccountName}'.");
         }
 
-        return (account.ToLowerInvariant(), matched);
+        return new StorageHost(account.ToLowerInvariant(), matched);
     }
 
     private static void ValidateEmptyOrRootPath(Uri uri, string backendName)
@@ -162,4 +165,6 @@ internal static class AzureEndpointTranslator
                 $"{backendName} rejected unexpected path '{uri.AbsolutePath}' on advertised storage endpoint '{uri.Host}'.");
         }
     }
+
+    private sealed record StorageHost(string Account, string Suffix);
 }

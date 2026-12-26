@@ -175,6 +175,7 @@ public class AzureWorkloadAutoWireTests
         // Explicit WithReference(floci) opts in: gets wait, CA on Linux, MSI identity, and masked secret.
         await Assert.That(callbackOptIn.Resource.Annotations.OfType<WaitAnnotation>().Select(static w => w.Resource.Name))
             .Contains("floci-az");
+
         if (OperatingSystem.IsLinux())
         {
             var caAnnotation = callbackOptIn.Resource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().LastOrDefault();
@@ -347,9 +348,11 @@ public class AzureWorkloadAutoWireTests
         var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
 
         IResource workerResource;
+
         if (useProjectResource)
         {
             var project = builder.AddResource(new ProjectResource("host-app")).WithReference(blobs);
+
             if (explicitScopeNone)
             {
                 project.WithCertificateTrustScope(CertificateTrustScope.None);
@@ -360,6 +363,7 @@ public class AzureWorkloadAutoWireTests
         else
         {
             var executable = builder.AddExecutable("host-app", "dotnet", ".").WithReference(blobs);
+
             if (explicitScopeNone)
             {
                 executable.WithCertificateTrustScope(CertificateTrustScope.None);
@@ -380,6 +384,7 @@ public class AzureWorkloadAutoWireTests
             .SelectMany(static a => a.CertificateAuthorityCollections)
             .ToArray();
         await Assert.That(caCollections).DoesNotContain(floci.Resource.CertificateAuthorityCollection);
+
         if (explicitScopeNone)
         {
             var scope = workerResource.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().Last().Scope;
@@ -398,7 +403,8 @@ public class AzureWorkloadAutoWireTests
         var app = builder.AddExecutable("host-app", "dotnet", ".").WithReference(blobs);
         WireModel(builder, floci.Resource, simulateWindows, simulateMacOs, systemTrustsFloci: true);
 
-        await Assert.That(await ReadStartLogAsync(builder, app.Resource)).IsEmpty();
+        var log = await ReadStartLogAsync(builder, app.Resource);
+        await Assert.That(log).IsEmpty();
     }
 
     [Test]
@@ -477,6 +483,7 @@ public class AzureWorkloadAutoWireTests
     {
         await Assert.That(hostWorker.Annotations.OfType<WaitAnnotation>().Select(static w => w.Resource.Name))
             .Contains("floci-az");
+
         if (OperatingSystem.IsLinux())
         {
             var caAnnotation = hostWorker.Annotations.OfType<CertificateAuthorityCollectionAnnotation>().LastOrDefault();
