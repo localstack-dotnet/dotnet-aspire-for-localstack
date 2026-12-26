@@ -104,8 +104,31 @@ public sealed class AwsUpstreamTypesTests
         await Assert.That(AwsUpstreamTypes.HasAnnotation(resource, AwsUpstreamTypes.CloudFormationReferenceAnnotation)).IsFalse();
         resource.Annotations.Add(annotation);
         await Assert.That(AwsUpstreamTypes.HasAnnotation(resource, AwsUpstreamTypes.CloudFormationReferenceAnnotation)).IsTrue();
-        await Assert.That(AwsUpstreamTypes.HasAnnotation(resource, "aspire.Hosting.AWS.CloudFormation.CloudFormationReferenceAnnotation")).IsFalse();
-        await Assert.That(AwsUpstreamTypes.HasAnnotation(resource, "CloudFormationReferenceAnnotation")).IsFalse();
+    }
+
+    [Test]
+    [Arguments("aspire.Hosting.AWS.CloudFormation.CloudFormationReferenceAnnotation")]
+    [Arguments("Aspire.Hosting.AWS.CloudFormation.RenamedAnnotation")]
+    public async Task An_Object_Of_The_Aws_Integration_Stops_The_Start_When_The_Type_We_Look_For_Is_Gone(string missing)
+    {
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        var stack = builder.AddAWSCloudFormationStack("stack", "existing-stack");
+        var consumer = builder.AddContainer("consumer", "unused-test-image").WithReference(stack);
+        var version = typeof(IAWSResource).Assembly.GetName().Version;
+        Func<bool>[] questions =
+        [
+            () => AwsUpstreamTypes.Is(stack.Resource, missing),
+            () => AwsUpstreamTypes.HasAnnotation(stack.Resource, missing),
+            () => AwsUpstreamTypes.HasTargetAnnotation(stack.Resource, missing, consumer.Resource.Name, typeof(IAWSResource).Assembly, _ => null),
+        ];
+
+        foreach (var question in questions)
+        {
+            var error = await Assert.That(() => question()).ThrowsExactly<InvalidOperationException>();
+            await Assert.That(error?.Message).StartsWith($"Aspire.Hosting.AWS {version} has no type '{missing}', so it is unknown whether 'Aspire.Hosting.AWS.CloudFormation.");
+        }
+
+        await Assert.That(AwsUpstreamTypes.HasAnnotation(new ExecutableResource("worker", "not-run", "."), missing)).IsFalse();
     }
 
     [Test]

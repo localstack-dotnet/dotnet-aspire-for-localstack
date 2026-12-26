@@ -7,8 +7,9 @@ namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 /// Diagnostic probe for <c>localstack/localstack-azure:2026.12.2</c> (requires <c>LOCALSTACK_AUTH_TOKEN</c>
 /// and <c>/var/run/docker.sock</c>). Uses a custom loopback dialer and static bearer token, so it is a
 /// diagnostic probe only — not qualification of an unchanged <c>AddAzureBlobServiceClient</c> product path.
-/// Excluded from secret-free CI (<c>run-azure-floci</c>).
+/// No pass runs it.
 /// </summary>
+[Category("ByHand")]
 public sealed class LocalStackAzureDiagnosticProbeTests
 {
     private const string SubscriptionId = "00000000-0000-0000-0000-000000000000";

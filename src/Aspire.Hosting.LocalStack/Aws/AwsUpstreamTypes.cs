@@ -26,11 +26,30 @@ internal static class AwsUpstreamTypes
     private static extern string GetConstructTargetResource(
         [UnsafeAccessorType(ConstructReferenceAnnotation + ", Aspire.Hosting.AWS")] object annotation);
 
-    internal static bool Is(IResource resource, string fullName)
-        => string.Equals(resource.GetType().FullName, fullName, StringComparison.Ordinal);
+    internal static bool Is(IResource resource, string fullName) => HasType(resource, fullName);
 
-    internal static bool HasAnnotation(IResource resource, string fullName)
-        => resource.Annotations.Any(annotation => string.Equals(annotation.GetType().FullName, fullName, StringComparison.Ordinal));
+    internal static bool HasAnnotation(IResource resource, string fullName) =>
+        resource.Annotations.Any(annotation => HasType(annotation, fullName));
+
+    /// <summary>
+    /// Whether an object has the internal type with this name. When Aspire.Hosting.AWS has no such type any more, one of its objects can be
+    /// the renamed one, so the start stops instead of leaving a program without the emulator.
+    /// </summary>
+    private static bool HasType(object candidate, string fullName)
+    {
+        var type = candidate.GetType();
+
+        if (string.Equals(type.FullName, fullName, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var upstream = typeof(IAWSResource).Assembly;
+        return type.Assembly == upstream && upstream.GetType(fullName) is null
+            ? throw new InvalidOperationException(
+                $"Aspire.Hosting.AWS {VersionOf(upstream)} has no type '{fullName}', so it is unknown whether '{type.FullName}' uses an AWS resource. Use a newer LocalStack.Aspire.Hosting or an older Aspire.Hosting.AWS.")
+            : false;
+    }
 
     internal static bool ReferencesAwsResource(ContainerResource container, IEnumerable<IResource> modelResources)
     {
@@ -59,15 +78,13 @@ internal static class AwsUpstreamTypes
     {
         foreach (var annotation in resource.Annotations)
         {
-            var annotationType = annotation.GetType();
-
-            if (!string.Equals(annotationType.FullName, fullName, StringComparison.Ordinal))
+            if (!HasType(annotation, fullName))
             {
                 continue;
             }
 
             // UnsafeAccessorType does not validate the receiver against the named type.
-            if (annotationType.Assembly != expectedAssembly)
+            if (annotation.GetType().Assembly != expectedAssembly)
             {
                 throw InvalidAnnotationShape(resource, fullName);
             }
@@ -94,11 +111,9 @@ internal static class AwsUpstreamTypes
         return false;
     }
 
-    private static InvalidOperationException InvalidAnnotationShape(IResource resource, string fullName, Exception? cause = null)
-    {
-        var version = typeof(IAWSResource).Assembly.GetName().Version?.ToString() ?? "unknown";
-        return new InvalidOperationException(
-            $"Resource '{resource.Name}' carries '{fullName}', but Aspire.Hosting.AWS {version} does not expose a readable string 'TargetResource' property on it.",
+    private static InvalidOperationException InvalidAnnotationShape(IResource resource, string fullName, Exception? cause = null) =>
+        new($"Resource '{resource.Name}' carries '{fullName}', but Aspire.Hosting.AWS {VersionOf(typeof(IAWSResource).Assembly)} does not expose a readable string 'TargetResource' property on it.",
             cause);
-    }
+
+    private static string VersionOf(Assembly assembly) => assembly.GetName().Version?.ToString() ?? "unknown";
 }

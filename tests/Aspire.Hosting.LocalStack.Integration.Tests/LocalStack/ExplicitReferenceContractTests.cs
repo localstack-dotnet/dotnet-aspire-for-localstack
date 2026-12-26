@@ -1,5 +1,6 @@
 using Amazon.CloudFormation;
 using Amazon.CloudFormation.Model;
+using TUnit.Assertions.Enums;
 using InvalidOperationException = System.InvalidOperationException;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
@@ -87,7 +88,7 @@ public sealed class ExplicitReferenceContractTests
             .ThrowsExactly<InvalidOperationException>();
 
         await Assert.That(wrapped.Recorder.Operations.ToArray())
-            .IsEquivalentTo(["DescribeStacksAsync", "DescribeStacksAsync", "CreateStackAsync"]);
+            .IsEquivalentTo(["DescribeStacksAsync", "DescribeStacksAsync", "CreateStackAsync"], CollectionOrdering.Matching);
     }
 
     private static async Task VerifyWorkerAsync(
