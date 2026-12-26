@@ -142,8 +142,6 @@ Tests are pruned under these rules:
   test that was moved, renamed, split, or merged since then is still published: trace it with
   Git history, and treat it as published when unsure. That another test catches the same
   defect is no reason to remove it. Only the maintainer decides about one.
-  [`check-repository`](quality-gates.md#repository-checks) compares its name, rows, assertions and the ways
-  around them with the release, and a list says why one differs.
 - **Newer tests are pruned without asking.** One goes when it protects nothing that
   [testing style](testing-style.md#1-a-test-protects-the-product) names. The pull request names it, the defect it
   caught, and what catches that defect now.

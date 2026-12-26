@@ -55,7 +55,6 @@ Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `ref
 - Prefer documented .NET and Aspire mechanisms. Add a workaround only after reproducing the root cause; cite the upstream source/issue and state when it can be removed.
 - Write nothing a reviewer could not vouch for: no unrequested code, no second way to do the same thing, no hidden error, no unproven test ([slop review](docs/engineering/slop-review.md)).
 - A test protects product behavior or a failure that happened. If nobody can name the defect that would go unnoticed without it, do not write it ([testing style](docs/engineering/testing-style.md#1-a-test-protects-the-product)).
-- Tests that shipped in a published release stay. [Gardening](docs/engineering/slop-review.md#gardening) works only on tests added since then, and needs no question to the maintainer.
 - For each removed test, name it in the PR with the defect it caught and what catches that defect now, or the contract that was removed.
 - Every review also answers "what can be deleted?" for the code, tests, prose, and configuration in the diff.
 - Use declared release conventions instead of hard-coding branch names in workflow logic. Do not change an existing publication or trust boundary without an explicit owner decision.

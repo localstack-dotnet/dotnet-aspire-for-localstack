@@ -15,8 +15,6 @@ internal sealed class CommittedList(string path, string text)
         .. Lines(text).Where(static line => line.Text is not ([] or ['#', ..])).Select(static line => new CommittedEntry(line.Number, line.Text.Split('\t'))),
     ];
 
-    internal IReadOnlyList<string> Comments { get; } = [.. Lines(text).Where(static line => line.Text is ['#', ..]).Select(static line => line.Text)];
-
     internal int Number(CommittedEntry entry, int field) =>
         int.TryParse(entry.Fields.ElementAtOrDefault(field), NumberStyles.None, CultureInfo.InvariantCulture, out var number)
             ? number

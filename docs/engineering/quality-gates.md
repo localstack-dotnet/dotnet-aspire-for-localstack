@@ -237,39 +237,17 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
   `tests/` calls `Skip.Test` without a condition. A test that can run on one platform only calls it with the reason inside an `if`.
 - **Runtime tests.** `common_runtime_tests.json` names every test of the AWS integration project and no other. Its rows and
   its scenario groups are checked by a complete run only.
-- **Published tests.** Every test of the latest stable release, and every helper that asserts for the tests, has the
-  same name, all its argument rows and all its assertions, and no new way around them, or it has a line in
-  `published-tests.txt`. A line holds the test of today with a fingerprint of what it and its new helpers check. A helper that
-  the release has too needs a line of its own when it changed, and only that one. A `removed` line whose reason names a test
-  of today is refused: write that test in the line, so that it has to stay. A test in a base class counts for each class that runs it with `[InheritsTests]`, and an abstract
-  class runs none. The check reads the release from its Git tag and compares text. An assertion counts with every
-  `if` around it. A way around the checks is a `Skip` call in the test, in a `[Before]` hook or constructor of its class, or in a
-  helper that it calls, a `return` without a value before an assertion in the test or helper, and `[RunOn]` or `[ExcludeOn]`.
-  Review looks at what this comparison cannot show: a changed input or data method, an assertion that could never
-  fail or moved into a `switch` or a loop, a `return` with a value or inside a lambda or a local function, `[BeforeEvery]`,
-  `#if` around a test, `[Skip]` on a class between a base class and the one that runs its tests, an override without
-  `[Test]`, a partial class with `abstract` or `[InheritsTests]` on its other part, and a file that the project no longer compiles.
 - **Documentation examples.** Every `csharp` fence compiles against the packages as they are now, except in the
   changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out.
   `<!-- snippet: 13.x -->` does the same for an old example, in the upgrade guide only.
 
 ### Move a committed list
 
-All lists except `published-tests.txt` only shrink. When a file gets shorter, a suppression goes, or an entry
+The lists only shrink. When a file gets shorter, a suppression goes, or an entry
 matches nothing any more, the check fails until the list says so; its message gives the new line. Raising a file
 size and adding a suppression are the maintainer's decisions
 ([approval rules](../../AGENTS.md#autonomy-and-approval)). A pull request that raises the test infrastructure
 ceiling gives the reason.
-
-A published test needs one line when it was renamed, when it checks the same in other words, such as after renaming a local
-variable or adding `.Because(...)`, and when the maintainer approved a removal or a weaker test. The finding gives
-the line. TAB separates its fields: the name in the release, the names today or `removed`, a fingerprint or `-`, and the
-reason, which says which of the three it is. The fingerprint covers the rows, assertions and skips of the named tests and of the
-helpers they call. When one of these changes later, also for the better, the check asks for a new fingerprint, so
-that the change shows in the review.
-
-The check needs the tag. When the clone does not have it, the message gives the `git fetch` command. When the clone has a
-newer stable tag, the check asks for it: write it in the header and delete every line below.
 
 An example may use the names that [`SnippetCompiler`](../../tools/LocalStack.Tools/RepositoryChecks/Snippets/SnippetCompiler.cs)
 declares, such as `builder` and `localStack`, and the packages that

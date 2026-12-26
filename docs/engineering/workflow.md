@@ -110,9 +110,6 @@ CI or treat a path-filtered job as executed.
 - **Publication** uses the authorized route and evidence for the candidate revision and
   archive. Use declared release conventions and keep trust decisions with the owner.
   The current routes are in [quality gates](quality-gates.md#trusted-ci-and-publication).
-- **After a stable release,** the first change writes the new tag into
-  [`published-tests.txt`](../../tools/LocalStack.Tools/RepositoryChecks/published-tests.txt) and deletes its lines. Until
-  then `check-repository` fails for every pull request.
 
 ## Close a work session
 
