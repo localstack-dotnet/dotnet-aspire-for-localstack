@@ -39,6 +39,7 @@ public sealed class EmulatorCommandsTests
             }
 
             var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new string('x', 10_001)) };
+
             if (functionFails)
             {
                 response.Headers.Add("X-Amz-Function-Error", "Unhandled");

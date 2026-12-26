@@ -135,11 +135,7 @@ public sealed class AwsWorkloadAutoWirePhaseTests
             await probe(start, cancellationToken);
             throw stop;
         });
-        await using var app = builder.Build();
-
-        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
-
-        await Assert.That(error).IsSameReferenceAs(stop);
+        await AwsIdentitySentinelTests.AssertStopsWithAsync(builder, stop);
     }
 
     private static Task<IExecutionConfigurationResult> GatherAsync(BeforeStartEvent start, IResource workload, CancellationToken cancellationToken) =>

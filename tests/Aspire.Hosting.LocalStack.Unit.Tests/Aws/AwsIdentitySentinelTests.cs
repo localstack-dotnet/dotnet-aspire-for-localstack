@@ -1,7 +1,6 @@
 using Aspire.Hosting.AWS.Lambda;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
@@ -9,308 +8,10 @@ public sealed class AwsIdentitySentinelTests
 {
     internal const string WorkloadName = "worker";
     internal const string TestImage = "unused-test-image";
-    private const string RealEndpoint = "https://s3.eu-central-1.amazonaws.com/synthetic-marker";
-    private const string LocalEndpoint = "http://localhost:4566";
-    private const string S3EndpointKey = "AWS_ENDPOINT_URL_S3";
+    internal const string RealEndpoint = "https://s3.eu-central-1.amazonaws.com/synthetic-marker";
+    internal const string LocalEndpoint = "http://localhost:4566";
+    internal const string S3EndpointKey = "AWS_ENDPOINT_URL_S3";
     internal const string SyntheticCredential = "AKIASYNTHETIC0000000";
-
-    [Test]
-    [Arguments("AWS_ENDPOINT_URL", RealEndpoint, false)]
-    [Arguments("AWS_ENDPOINT_URL_SQS", "https://sqs.cn-north-1.amazonaws.com.cn", false)]
-    [Arguments("AWS_ENDPOINT_URL_S3", "https://s3.dualstack.us-east-1.api.aws", true)]
-    [Arguments("AWS_ENDPOINT_URL_S3", "https://AMAZONAWS.COM", true)]
-    [Arguments("AWS_ENDPOINT_URL_S3", "https://s3.amazonaws.com./", true)]
-    [Arguments(S3EndpointKey, "s3.amazonaws.com", false)]
-    [Arguments(S3EndpointKey, "s3.amazonaws.com:443", false)]
-    [Arguments(S3EndpointKey, "https://bücher.amazonaws.com", false)]
-    [Arguments(S3EndpointKey, "https://xn--bcher-kva.amazonaws.com", false)]
-    public async Task Real_Aws_Endpoint_On_Any_Workload_Fails(string key, string endpoint, bool useProject)
-    {
-        var builder = CreateEnabledBuilder();
-        IResourceWithEnvironment resource = useProject
-            ? builder.AddResource(new ProjectResource(WorkloadName)).WithAwsConnectionStyle(AwsConnectionStyle.Contained)
-                .WithEnvironment(key, endpoint).Resource
-            : builder.AddContainer(WorkloadName, TestImage).WithEnvironment(key, endpoint).Resource;
-        await using var app = builder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-
-        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => EvaluateCallbacksAsync(builder, resource));
-
-        await Assert.That(error!.Message).Contains(WorkloadName).And.Contains(key);
-        await Assert.That(error.Message.Contains(endpoint, StringComparison.Ordinal)).IsFalse();
-    }
-
-    [Test]
-    [Arguments("AWS_ENDPOINT_URL", "https://amazonaws.com.example.test")]
-    [Arguments("AWS_ENDPOINT_URL", "https://notamazonaws.com")]
-    [Arguments("AWS_ENDPOINT_URL_OTHER", "https://notapi.aws")]
-    [Arguments("AWS_ENDPOINT_URL_OTHER", "https://example.test/amazonaws.com")]
-    [Arguments("AWS_ENDPOINT_URL_OTHER", "not-a-url")]
-    [Arguments(S3EndpointKey, "s3.amazonaws.com.example.test:443")]
-    [Arguments(S3EndpointKey, "notamazonaws.com:443")]
-    [Arguments(S3EndpointKey, "s3.amazonaws.com:")]
-    [Arguments(S3EndpointKey, "s3.amazonaws.com/path")]
-    [Arguments(S3EndpointKey, "see s3.amazonaws.com")]
-    [Arguments(S3EndpointKey, "[2001:db8::1]:443")]
-    [Arguments(S3EndpointKey, "https://\u200D.amazonaws.com")]
-    [Arguments(S3EndpointKey, "\u200D.amazonaws.com:443")]
-    [Arguments("AWS_ENDPOINT_URL_", RealEndpoint)]
-    [Arguments("AWS_ENDPOINT_URLISH", RealEndpoint)]
-    public async Task Look_Alike_Host_Does_Not_Fail(string key, string endpoint)
-    {
-        var builder = CreateEnabledBuilder();
-        var container = builder.AddContainer(WorkloadName, TestImage).WithEnvironment(key, endpoint);
-        await using var app = builder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-
-        await GetLastCallbackAsync(container.Resource, expectedCount: 2);
-        await EvaluateCallbacksAsync(builder, container.Resource);
-    }
-
-    [Test]
-    [Arguments(RealEndpoint, true)]
-    [Arguments(LocalEndpoint, false)]
-    public async Task Uri_Environment_Values_Are_Inspected_Before_Aspire_Renders_Them(string endpoint, bool rejects)
-    {
-        var builder = CreateEnabledBuilder();
-        var container = builder.AddContainer(WorkloadName, TestImage)
-            .WithEnvironment(context => context.EnvironmentVariables[S3EndpointKey] = new Uri(endpoint));
-        await using var app = builder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-
-        if (rejects)
-        {
-            var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => BuildExecutionConfigurationAsync(app, container.Resource));
-            await Assert.That(error!.Message).Contains(WorkloadName).And.Contains(S3EndpointKey).And.DoesNotContain("synthetic-marker");
-        }
-        else
-        {
-            var configuration = await BuildExecutionConfigurationAsync(app, container.Resource);
-            await Assert.That(configuration.EnvironmentVariables.ToDictionary(StringComparer.Ordinal)[S3EndpointKey] == new Uri(endpoint).ToString()).IsTrue();
-        }
-    }
-
-    [Test]
-    [Arguments("s3.amazonaws.com", true)]
-    [Arguments("s3.amazonaws.com:443", true)]
-    [Arguments("s3.amazonaws.com/path", false)]
-    public async Task Uri_Without_A_Dns_Host_Is_Checked_As_Aspire_Renders_It(string endpoint, bool rejects)
-    {
-        var builder = CreateEnabledBuilder();
-        var uri = new Uri(endpoint, UriKind.RelativeOrAbsolute);
-        var container = builder.AddContainer(WorkloadName, TestImage)
-            .WithEnvironment(context => context.EnvironmentVariables[S3EndpointKey] = uri);
-        await using var app = builder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-
-        if (rejects)
-        {
-            var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => BuildExecutionConfigurationAsync(app, container.Resource));
-            await Assert.That(error!.Message).Contains(WorkloadName).And.Contains(S3EndpointKey).And.DoesNotContain(endpoint);
-        }
-        else
-        {
-            var configuration = await BuildExecutionConfigurationAsync(app, container.Resource);
-            await Assert.That(configuration.EnvironmentVariables.ToDictionary(StringComparer.Ordinal)[S3EndpointKey] == endpoint).IsTrue();
-        }
-    }
-
-    [Test]
-    [Arguments(true, S3EndpointKey)]
-    [Arguments(false, AwsSdkSettings.EndpointUrl)]
-    public async Task Host_Process_Rejects_An_Inherited_Real_Aws_Endpoint(bool useProject, string key)
-    {
-        var builder = AwsBridgeTests.CreateRunBuilder();
-        IResourceWithEnvironment resource = useProject
-            ? builder.AddResource(new ProjectResource(WorkloadName)).WithEnvironment(AwsSdkSettings.EndpointUrl, LocalEndpoint).Resource
-            : builder.AddExecutable(WorkloadName, "unused-command", ".").Resource;
-        var sentinel = new AwsIdentitySentinel(() => [new("AWS_ENDPOINT_URL_SNS", PointsToRealAws: false), new(key, PointsToRealAws: true)]);
-        sentinel.Attach(resource);
-        await using var app = builder.Build();
-        await sentinel.StartAsync(CancellationToken.None);
-
-        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => BuildExecutionConfigurationAsync(app, resource));
-
-        await Assert.That(error!.Message).Contains(WorkloadName).And.Contains(key).And.Contains("AppHost environment")
-            .And.Contains("unset").And.Contains("model").And.DoesNotContain("synthetic-marker");
-    }
-
-    [Test]
-    public async Task Host_Processes_Share_One_AppHost_Endpoint_Snapshot()
-    {
-        var builder = AwsBridgeTests.CreateRunBuilder();
-        var isRealAwsHost = false;
-        var reads = 0;
-        ImmutableArray<AwsWorkloadInspection.AppHostEndpoint> ReadEndpoints()
-        {
-            reads++;
-            return [new(S3EndpointKey, isRealAwsHost)];
-        }
-
-        builder.Services.AddSingleton(new AwsIdentitySentinel(ReadEndpoints));
-        builder.AddLocalStack("localstack").WithLegacyRuntime();
-        var project = builder.AddResource(new ProjectResource("project")).WithAwsConnectionStyle(AwsConnectionStyle.Contained).Resource;
-        var executable = builder.AddExecutable(WorkloadName, "unused-command", ".").WithAwsConnectionStyle(AwsConnectionStyle.Contained).Resource;
-        await using var app = builder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        isRealAwsHost = true;
-        var sentinel = app.Services.GetServices<IHostedService>().OfType<AwsIdentitySentinel>().Single();
-        await sentinel.StartAsync(CancellationToken.None);
-        isRealAwsHost = false;
-
-        foreach (var resource in new IResource[] { project, executable })
-        {
-            var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => BuildExecutionConfigurationAsync(app, resource));
-            await Assert.That(error!.Message).Contains(resource.Name).And.Contains(S3EndpointKey).And.Contains("AppHost environment");
-        }
-
-        await Assert.That(reads).IsEqualTo(1);
-    }
-
-    [Test]
-    public async Task Early_Executable_Environment_Gather_Rejects_An_Inherited_Real_Aws_Endpoint()
-    {
-        var builder = CreateEnabledBuilder();
-        builder.Services.AddSingleton(new AwsIdentitySentinel(() => [new(S3EndpointKey, PointsToRealAws: true)]));
-        var executable = builder.AddExecutable(WorkloadName, "unused-command", ".")
-            .WithAwsConnectionStyle(AwsConnectionStyle.Contained).Resource;
-        AwsBridgeTests.AddBeforeStartSubscriber(builder, (start, _) => BuildExecutionConfigurationAsync(start.Services, executable));
-        await using var app = builder.Build();
-
-        var error = await Assert.That(() => AwsBridgeTests.PublishBeforeStartAsync(app)).ThrowsExactly<DistributedApplicationException>();
-
-        await Assert.That(error!.Message).Contains(WorkloadName).And.Contains(S3EndpointKey).And.Contains("AppHost environment");
-    }
-
-    [Test]
-    public async Task Early_Empty_Snapshot_Is_Reused_At_Host_Start_And_By_Another_Executable()
-    {
-        var builder = CreateEnabledBuilder();
-        var reads = 0;
-        builder.Services.AddSingleton(new AwsIdentitySentinel(() => ++reads == 1
-            ? []
-            : [new(S3EndpointKey, PointsToRealAws: true)]));
-        var early = builder.AddExecutable("early", "unused-command", ".")
-            .WithAwsConnectionStyle(AwsConnectionStyle.Contained).Resource;
-        var later = builder.AddExecutable("later", "unused-command", ".")
-            .WithAwsConnectionStyle(AwsConnectionStyle.Contained).Resource;
-        AwsBridgeTests.AddBeforeStartSubscriber(builder, (start, _) => BuildExecutionConfigurationAsync(start.Services, early));
-        await using var app = builder.Build();
-
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        await Assert.That(reads).IsEqualTo(1);
-        var sentinel = app.Services.GetServices<IHostedService>().OfType<AwsIdentitySentinel>().Single();
-        await sentinel.StartAsync(CancellationToken.None);
-        await BuildExecutionConfigurationAsync(app, later);
-
-        await Assert.That(reads).IsEqualTo(1);
-    }
-
-    [Test]
-    [Arguments(LocalEndpoint)]
-    [Arguments("")]
-    public async Task Explicit_Model_Endpoint_Overrides_An_Inherited_Real_Aws_Endpoint(string endpoint)
-    {
-        var builder = AwsBridgeTests.CreateRunBuilder();
-        var executable = builder.AddExecutable(WorkloadName, "unused-command", ".").WithEnvironment(S3EndpointKey, endpoint);
-        var sentinel = new AwsIdentitySentinel(() => [new(S3EndpointKey, PointsToRealAws: true)]);
-        sentinel.Attach(executable.Resource);
-        await using var app = builder.Build();
-        await sentinel.StartAsync(CancellationToken.None);
-
-        var configuration = await BuildExecutionConfigurationAsync(app, executable.Resource);
-
-        await Assert.That(configuration.EnvironmentVariables.ToDictionary(StringComparer.Ordinal)[S3EndpointKey] == endpoint).IsTrue();
-    }
-
-    [Test]
-    public async Task Empty_Literal_Expression_Does_Not_Override_An_Inherited_Real_Aws_Endpoint()
-    {
-        var builder = AwsBridgeTests.CreateRunBuilder();
-        var executable = builder.AddExecutable(WorkloadName, "unused-command", ".")
-            .WithEnvironment(S3EndpointKey, ReferenceExpression.Empty);
-        var control = builder.AddExecutable("control", "unused-command", ".")
-            .WithEnvironment(S3EndpointKey, ReferenceExpression.Empty);
-        var sentinel = new AwsIdentitySentinel(() => [new(S3EndpointKey, PointsToRealAws: true)]);
-        sentinel.Attach(executable.Resource);
-        await using var app = builder.Build();
-        await sentinel.StartAsync(CancellationToken.None);
-        var withoutSentinel = await BuildExecutionConfigurationAsync(app, control.Resource);
-        await Assert.That(withoutSentinel.EnvironmentVariables.Select(variable => variable.Key)).DoesNotContain(S3EndpointKey);
-
-        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => BuildExecutionConfigurationAsync(app, executable.Resource));
-
-        await Assert.That(error!.Message).Contains(WorkloadName).And.Contains(S3EndpointKey).And.Contains("AppHost environment");
-    }
-
-    [Test]
-    public async Task Container_Does_Not_Read_AppHost_Endpoints()
-    {
-        var builder = AwsBridgeTests.CreateRunBuilder();
-        var container = builder.AddContainer(WorkloadName, TestImage);
-        var sentinel = new AwsIdentitySentinel(
-            () => throw new InvalidOperationException("A container must not read the AppHost environment."));
-        sentinel.Attach(container.Resource);
-        await using var app = builder.Build();
-        await sentinel.StartAsync(CancellationToken.None);
-
-        var configuration = await BuildExecutionConfigurationAsync(app, container.Resource);
-
-        await Assert.That(configuration.EnvironmentVariables.Select(variable => variable.Key)).DoesNotContain(S3EndpointKey);
-    }
-
-    [Test]
-    public async Task Later_Execution_Configuration_Gatherer_Can_Write_An_Endpoint()
-    {
-        var builder = CreateEnabledBuilder();
-        var container = builder.AddContainer(WorkloadName, TestImage);
-        await using var app = builder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-
-        var configuration = await ExecutionConfigurationBuilder.Create(container.Resource)
-            .WithEnvironmentVariablesConfig()
-            .AddExecutionConfigurationGatherer(new EndpointGatherer())
-            .BuildAsync(builder.ExecutionContext);
-
-        await Assert.That(configuration.EnvironmentVariables.ToDictionary(StringComparer.Ordinal)[S3EndpointKey] == RealEndpoint).IsTrue();
-    }
-
-    [Test]
-    public async Task Literal_Reference_Expression_With_A_Real_Aws_Endpoint_Fails()
-    {
-        var builder = CreateEnabledBuilder();
-        var endpoint = new ReferenceExpressionBuilder();
-        endpoint.AppendLiteral(RealEndpoint);
-        var container = builder.AddContainer(WorkloadName, TestImage).WithEnvironment(AwsSdkSettings.EndpointUrl, endpoint.Build());
-        await using var app = builder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-
-        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => EvaluateCallbacksAsync(builder, container.Resource));
-
-        await Assert.That(error!.Message).Contains(WorkloadName).And.Contains(AwsSdkSettings.EndpointUrl).And.DoesNotContain("synthetic-marker");
-    }
-
-    [Test]
-    public async Task Parameter_Valued_Real_Endpoint_Is_Not_Inspected()
-    {
-        var builder = CreateEnabledBuilder();
-        var reads = 0;
-        var endpoint = builder.AddParameter("endpoint", () =>
-        {
-            reads++;
-            return RealEndpoint;
-        }, secret: true);
-        var container = builder.AddContainer(WorkloadName, TestImage).WithEnvironment(AwsSdkSettings.EndpointUrl, endpoint);
-        await using var app = builder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(app);
-        var readsBeforeCallbacks = reads;
-
-        await GetLastCallbackAsync(container.Resource, expectedCount: 2);
-        var context = await EvaluateCallbacksAsync(builder, container.Resource);
-
-        await Assert.That(reads).IsEqualTo(readsBeforeCallbacks);
-        await Assert.That(ReferenceEquals(context.EnvironmentVariables[AwsSdkSettings.EndpointUrl], endpoint.Resource)).IsTrue();
-    }
 
     [Test]
     public async Task Sentinel_Never_Changes_The_Environment()
@@ -348,7 +49,8 @@ public sealed class AwsIdentitySentinelTests
         var last = await GetLastCallbackAsync(container.Resource, expectedCount: 3);
         await AwsBridgeTests.PublishBeforeStartAsync(app);
 
-        await Assert.That(ReferenceEquals(last, await GetLastCallbackAsync(container.Resource, expectedCount: 3))).IsTrue();
+        var lastAfterSecondSweep = await GetLastCallbackAsync(container.Resource, expectedCount: 3);
+        await Assert.That(ReferenceEquals(last, lastAfterSecondSweep)).IsTrue();
         var context = await EvaluateCallbacksAsync(builder, container.Resource);
         await Assert.That(context.EnvironmentVariables[AwsSdkSettings.EndpointUrl] is ReferenceExpression).IsTrue();
         await Assert.That(context.EnvironmentVariables.ContainsKey(AwsSdkSettings.AccessKeyId)).IsTrue();
@@ -504,7 +206,8 @@ public sealed class AwsIdentitySentinelTests
         await ReconcileAsync(app);
 
         await Assert.That(container.Resource.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
-        await Assert.That(await GetLastCallbackAsync(container.Resource, expectedCount: 1)).IsSameReferenceAs(callback);
+        var callbackAfterReconciliation = await GetLastCallbackAsync(container.Resource, expectedCount: 1);
+        await Assert.That(callbackAfterReconciliation).IsSameReferenceAs(callback);
     }
 
     [Test]
@@ -531,21 +234,14 @@ public sealed class AwsIdentitySentinelTests
                 .WithEnvironment(S3EndpointKey, RealEndpoint);
             return Task.CompletedTask;
         }));
-        var stopBeforeDcp = new InvalidOperationException("The late-workload probe completed.");
-        BeforeOrchestratorStart(builder, async services =>
+        await StartUntilOrchestratorAsync(builder, async services =>
         {
             var model = services.GetRequiredService<DistributedApplicationModel>();
             var late = model.Resources.OfType<ExecutableResource>().Single(resource => resource.Name == WorkloadName);
             await Assert.That(late.Annotations.OfType<AwsAutoWiredAnnotation>()).HasSingleItem();
             var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => BuildExecutionConfigurationAsync(services, late));
             await Assert.That(error!.Message).Contains(WorkloadName).And.Contains(S3EndpointKey).And.Contains("to a real AWS endpoint");
-            throw stopBeforeDcp;
         });
-        await using var app = builder.Build();
-
-        var startupError = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
-
-        await Assert.That(startupError).IsSameReferenceAs(stopBeforeDcp);
     }
 
     [Test]
@@ -566,19 +262,12 @@ public sealed class AwsIdentitySentinelTests
             pointsToRealAws = true;
             return Task.CompletedTask;
         }));
-        var stopBeforeDcp = new InvalidOperationException("The inherited-endpoint probe completed.");
-        BeforeOrchestratorStart(builder, async services =>
+        await StartUntilOrchestratorAsync(builder, async services =>
         {
             await Assert.That(reads).IsEqualTo(1).Because("the fallback must capture before the first environment gather");
             var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => BuildExecutionConfigurationAsync(services, executable));
             await Assert.That(error!.Message).Contains(WorkloadName).And.Contains(S3EndpointKey).And.Contains("AppHost environment");
-            throw stopBeforeDcp;
         });
-        await using var app = builder.Build();
-
-        var startupError = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
-
-        await Assert.That(startupError).IsSameReferenceAs(stopBeforeDcp);
     }
 
     [Test]
@@ -600,8 +289,7 @@ public sealed class AwsIdentitySentinelTests
                 });
             return Task.CompletedTask;
         });
-        var stopBeforeDcp = new InvalidOperationException("The first environment gather completed.");
-        BeforeOrchestratorStart(builder, async services =>
+        await StartUntilOrchestratorAsync(builder, async services =>
         {
             await Assert.That(evaluations).IsEqualTo(0).Because("reconciliation must not gather workload environments");
             var model = services.GetRequiredService<DistributedApplicationModel>();
@@ -609,13 +297,7 @@ public sealed class AwsIdentitySentinelTests
             var result = await BuildExecutionConfigurationAsync(services, late);
             await Assert.That(result.EnvironmentVariables.Select(variable => variable.Key)).Contains(appSetting).And.Contains(AwsSdkSettings.AccessKeyId);
             await Assert.That(evaluations).IsEqualTo(1);
-            throw stopBeforeDcp;
         });
-        await using var app = builder.Build();
-
-        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
-
-        await Assert.That(error).IsSameReferenceAs(stopBeforeDcp);
     }
 
     [Test]
@@ -625,6 +307,7 @@ public sealed class AwsIdentitySentinelTests
     {
         const string appSetting = "APP_SETTING";
         var builder = CreateEnabledBuilder();
+
         if (addedByBuilderSubscriber)
         {
             builder.Eventing.Subscribe<BeforeStartEvent>(AddAndGatherAsync);
@@ -634,21 +317,14 @@ public sealed class AwsIdentitySentinelTests
             AwsBridgeTests.AddBeforeStartSubscriber(builder, AddAndGatherAsync);
         }
 
-        var stopBeforeDcp = new InvalidOperationException("The second environment gather completed.");
-        BeforeOrchestratorStart(builder, async services =>
+        await StartUntilOrchestratorAsync(builder, async services =>
         {
             var model = services.GetRequiredService<DistributedApplicationModel>();
             var workload = model.Resources.Single(resource => resource.Name == WorkloadName);
             var second = await BuildExecutionConfigurationAsync(services, workload);
             var keys = second.EnvironmentVariables.Select(variable => variable.Key);
             await Assert.That(keys).DoesNotContain(appSetting).And.Contains(AwsSdkSettings.AccessKeyId);
-            throw stopBeforeDcp;
         });
-        await using var app = builder.Build();
-
-        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
-
-        await Assert.That(error).IsSameReferenceAs(stopBeforeDcp);
 
         async Task AddAndGatherAsync(BeforeStartEvent start, CancellationToken cancellationToken)
         {
@@ -666,20 +342,13 @@ public sealed class AwsIdentitySentinelTests
     {
         var builder = CreateEnabledBuilder();
         builder.Services.AddSingleton(new AwsIdentitySentinel(() => []));
-        var stopBeforeDcp = new InvalidOperationException("The dashboard probe completed.");
-        BeforeOrchestratorStart(builder, async services =>
+        await StartUntilOrchestratorAsync(builder, async services =>
         {
             var model = services.GetRequiredService<DistributedApplicationModel>();
             var dashboard = model.Resources.OfType<ExecutableResource>().Single();
             await Assert.That(AwsUpstreamTypes.AspireDashboardName).IsEqualTo(dashboard.Name);
             await Assert.That(dashboard.HasAnnotationOfType<AwsAutoWiredAnnotation>()).IsFalse();
-            throw stopBeforeDcp;
         });
-        await using var app = builder.Build();
-
-        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
-
-        await Assert.That(error).IsSameReferenceAs(stopBeforeDcp);
     }
 
     [Test]
@@ -698,8 +367,7 @@ public sealed class AwsIdentitySentinelTests
         });
         await using var app = builder.Build();
         await AwsBridgeTests.PublishBeforeStartAsync(app);
-        var sentinel = app.Services.GetServices<IHostedService>().OfType<AwsIdentitySentinel>().Single();
-        await sentinel.StartAsync(CancellationToken.None);
+        await ReconcileAsync(app);
         var container = app.GetResource<ContainerResource>(WorkloadName);
 
         var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => BuildExecutionConfigurationAsync(app, container));
@@ -718,13 +386,13 @@ public sealed class AwsIdentitySentinelTests
         await using var app = builder.Build();
         await AwsBridgeTests.PublishBeforeStartAsync(app);
         var last = await GetLastCallbackAsync(container.Resource, expectedCount: 3);
+
         if (appendAfterSweep)
         {
             container.WithEnvironment("APP_SETTING", "late");
         }
 
-        var sentinel = app.Services.GetServices<IHostedService>().OfType<AwsIdentitySentinel>().Single();
-        await sentinel.StartAsync(CancellationToken.None);
+        await ReconcileAsync(app);
 
         var callbacks = container.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>().ToArray();
         await Assert.That(callbacks.Length).IsEqualTo(appendAfterSweep ? 4 : 3);
@@ -844,23 +512,39 @@ public sealed class AwsIdentitySentinelTests
         return context;
     }
 
-    private static Task<IExecutionConfigurationResult> BuildExecutionConfigurationAsync(DistributedApplication app, IResource resource) =>
+    internal static Task<IExecutionConfigurationResult> BuildExecutionConfigurationAsync(DistributedApplication app, IResource resource) =>
         BuildExecutionConfigurationAsync(app.Services, resource);
 
-    private static Task<IExecutionConfigurationResult> BuildExecutionConfigurationAsync(IServiceProvider services, IResource resource) =>
+    internal static Task<IExecutionConfigurationResult> BuildExecutionConfigurationAsync(IServiceProvider services, IResource resource) =>
         ExecutionConfigurationBuilder.Create(resource).WithEnvironmentVariablesConfig()
             .BuildAsync(services.GetRequiredService<DistributedApplicationExecutionContext>());
 
-    private static Task ReconcileAsync(DistributedApplication app) =>
+    internal static Task ReconcileAsync(DistributedApplication app) =>
         app.Services.GetServices<IHostedService>().OfType<AwsIdentitySentinel>().Single().StartAsync(CancellationToken.None);
 
-    private static void BeforeOrchestratorStart(IDistributedApplicationBuilder builder, Func<IServiceProvider, Task> probe)
+    /// <summary>Starts the AppHost, runs the probe as the last service before the orchestrator, and stops there.</summary>
+    private static async Task StartUntilOrchestratorAsync(IDistributedApplicationBuilder builder, Func<IServiceProvider, Task> probe)
     {
+        var stop = new InvalidOperationException("The probe completed.");
         var orchestrator = builder.Services.Single(service => service.ServiceType == typeof(IHostedService) &&
             service.ImplementationType?.FullName == PreOrchestratorHostedService.AspireOrchestratorHostService);
         builder.Services.Configure<HostOptions>(options => options.ServicesStartConcurrently = false);
         builder.Services.Insert(builder.Services.IndexOf(orchestrator),
-            ServiceDescriptor.Singleton<IHostedService>(services => new PreOrchestratorProbe(() => probe(services))));
+            ServiceDescriptor.Singleton<IHostedService>(services => new PreOrchestratorProbe(async () =>
+            {
+                await probe(services);
+                throw stop;
+            })));
+        await AssertStopsWithAsync(builder, stop);
+    }
+
+    internal static async Task AssertStopsWithAsync(IDistributedApplicationBuilder builder, InvalidOperationException stop)
+    {
+        await using var app = builder.Build();
+
+        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
+
+        await Assert.That(error).IsSameReferenceAs(stop);
     }
 
     private sealed class PreOrchestratorProbe(Func<Task> probe) : IHostedService
@@ -877,15 +561,5 @@ public sealed class AwsIdentitySentinelTests
         public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public Task StoppedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class EndpointGatherer : IExecutionConfigurationGatherer
-    {
-        public ValueTask GatherAsync(IExecutionConfigurationGathererContext context, IResource resource, ILogger resourceLogger,
-            DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken = default)
-        {
-            context.EnvironmentVariables[S3EndpointKey] = RealEndpoint;
-            return ValueTask.CompletedTask;
-        }
     }
 }
