@@ -6,9 +6,9 @@ namespace LocalStack.Tools.RepositoryChecks.Suppressions;
 
 /// <summary>
 /// Reads the suppressions of an MSBuild file: each rule in a warning list, each property that switches analyzers,
-/// their severity or nullable analysis as a whole, and Slopwatch comments. The scope is the condition, so that a wider
+/// their severity, nullable analysis or the check for API breaks as a whole, and Slopwatch comments. The scope is the condition, so that a wider
 /// condition moves the ledger. A warning list on an item or a task, or one that takes its rules from another property,
-/// is refused, and so is an analyzer config that a project names itself.
+/// is refused, and so are an analyzer config that a project names itself and an analyzer or package that it removes.
 /// </summary>
 internal static partial class MSBuildSuppressionReader
 {
@@ -17,13 +17,16 @@ internal static partial class MSBuildSuppressionReader
     private static readonly string[] BuildSwitches =
     [
         "TreatWarningsAsErrors", "MSBuildTreatWarningsAsErrors", "CodeAnalysisTreatWarningsAsErrors", "WarningsAsErrors", "EnableNETAnalyzers",
-        "EnforceCodeStyleInBuild", "WarningLevel", "Nullable", "CodeAnalysisRuleSet",
+        "EnforceCodeStyleInBuild", "WarningLevel", "Nullable", "CodeAnalysisRuleSet", "EnablePackageValidation",
     ];
 
     private static readonly string[] BuildSwitchPrefixes = ["RunAnalyzers", "AnalysisLevel", "AnalysisMode"];
 
     /// <summary>The items that bring an analyzer config with any name into the build, past <see cref="AnalyzerConfigFile"/>.</summary>
     private static readonly string[] ConfigItems = ["GlobalAnalyzerConfigFiles", "EditorConfigFiles"];
+
+    /// <summary>The items that bring an analyzer into the build. Without one, all its rules are silent.</summary>
+    private static readonly string[] AnalyzerItems = ["Analyzer", "PackageReference", "GlobalPackageReference"];
 
     internal static IEnumerable<Suppression> Read(RepositoryFile file)
     {
@@ -47,6 +50,10 @@ internal static partial class MSBuildSuppressionReader
             else if (ConfigItems.Any(item => Is(item, name)))
             {
                 throw new InvalidDataException($"{file.Path}:{line}: Suppression ledger: <{name}> brings in an analyzer config that the ledger does not read. Move its entries to .editorconfig or .globalconfig.");
+            }
+            else if (AnalyzerItems.Any(item => Is(item, name)) && element.Attribute("Remove") is { } removed)
+            {
+                throw new InvalidDataException($"{file.Path}:{line}: Suppression ledger: <{name} Remove=\"{removed.Value}\"> can take an analyzer out of the build. Reference the package only where it belongs, and lower a single rule in .editorconfig.");
             }
         }
 

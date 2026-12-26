@@ -11,13 +11,21 @@ namespace LocalStack.Tools;
 internal sealed class TestRoster(IFileSystem fileSystem)
 {
     private const string RosterFile = "tests/test-roster.json";
+    private static readonly string[] Passes = ["unit", "legacy", "azure-floci", "azure-localstack"];
     private static readonly char[] PathSeparators = ['/', '\\'];
 
     internal async Task<int> VerifyAsync(string root, string pass, string results, CancellationToken cancellationToken)
     {
         var roster = await fileSystem.File.ReadAllTextAsync(Path.Combine(root, RosterFile), cancellationToken).ConfigureAwait(false);
-        var passes = JsonNode.Parse(roster)?["passes"]?.AsObject()
+        var document = JsonNode.Parse(roster)?.AsObject();
+        var passes = document?["passes"]?.AsObject()
             ?? throw new InvalidDataException($"{RosterFile} lists no passes.");
+
+        if (document.Select(static member => member.Key).Where(static name => name != "passes")
+                .Concat(passes.Select(static entry => entry.Key).Except(Passes, StringComparer.Ordinal)).FirstOrDefault() is { } unknown)
+        {
+            throw new InvalidDataException($"{RosterFile}: nothing reads '{unknown}'. Correct the name. The passes are {string.Join(", ", Passes)}.");
+        }
 
         if (passes[pass]?.AsArray() is not { Count: > 0 } entries)
         {
@@ -32,6 +40,8 @@ internal sealed class TestRoster(IFileSystem fileSystem)
             .Select(project => $"{Path.GetRelativePath(root, project)}: no pass lists this project. Add it to {RosterFile} and to the pass that runs it."));
 
         var expected = entries.Select(static module => module!.GetValue<string>()).ToArray();
+        failures.AddRange(expected.CountBy(static module => module, StringComparer.Ordinal).Where(static module => module.Value > 1)
+            .Select(module => $"{module.Key}: the pass '{pass}' lists this module {module.Value} times. Delete the copies, or correct the one that means another module."));
         var runs = await ReadRunsAsync(results, cancellationToken).ConfigureAwait(false);
         foreach (var module in expected.Except(runs.Select(static run => run.Module), StringComparer.Ordinal))
         {

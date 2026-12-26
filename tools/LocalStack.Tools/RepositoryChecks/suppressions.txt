@@ -4,6 +4,7 @@ build-switch Directory.Build.props AnalysisLevel = 11.0
 build-switch Directory.Build.props AnalysisMode = All
 build-switch Directory.Build.props CodeAnalysisTreatWarningsAsErrors = true
 build-switch Directory.Build.props EnableNETAnalyzers = true
+build-switch Directory.Build.props EnablePackageValidation = true
 build-switch Directory.Build.props EnforceCodeStyleInBuild = true
 build-switch Directory.Build.props MSBuildTreatWarningsAsErrors = true
 build-switch Directory.Build.props Nullable = enable

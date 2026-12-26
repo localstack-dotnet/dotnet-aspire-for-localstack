@@ -271,8 +271,11 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
   each file and rule. The numbers only fall. The tests published in 13.6.0 and the helpers that they call stay on it with their text.
 - **Suppression ledger.** `suppressions.txt` lists everything that lowers, silences, or switches off a
   diagnostic, by file and rule: pragmas, attributes, Slopwatch comments and baseline entries, warning lists,
-  build switches, generated-code file names and headers, and severities and rule options of `.editorconfig` and `.globalconfig`. It also lists an
-  `.editorconfig` section that is declared twice or matches no file, and a rule that one file suppresses twice.
+  build switches, generated-code file names and headers, `jscpd:ignore-start`, and severities and rule options of `.editorconfig` and
+  `.globalconfig`. Three things hide a suppression and cannot be listed: an `.editorconfig` section that is declared twice, one that matches
+  no file, and a rule that one file suppresses in two ways. A file that suppresses API breaks and an item that removes a package or an
+  analyzer are refused. The reviewer looks for what the check cannot see: a build file that `.gitignore` leaves out and somebody adds by
+  force, and a copy of code with other names.
 - **Comment residue.** A comment carries no plan, task, question, or finding code and no document path. A link
   to upstream source is allowed. A test name carries no such code.
 - **Feature table.** Each row of the [feature table](../feature-table.md) has a valid state for every backend,

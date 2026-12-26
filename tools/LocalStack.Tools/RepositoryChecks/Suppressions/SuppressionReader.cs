@@ -20,7 +20,8 @@ internal static class SuppressionReader
         _ when file.Path.StartsWith(".github/", StringComparison.Ordinal) && Path.GetExtension(file.Path) is ".yml" or ".yaml" => MSBuildSuppressionReader.CommandLines(file),
         { Path: SlopwatchBaselinePath } => SlopwatchBaseline(file),
         _ when (file.Path.StartsWith(".slopwatch/", StringComparison.Ordinal) && !file.Path.EndsWith(".example", StringComparison.Ordinal))
-            || Path.GetExtension(file.Path).ToUpperInvariant() is ".GLOBALCONFIG" or ".RULESET" =>
+            || Path.GetExtension(file.Path).ToUpperInvariant() is ".GLOBALCONFIG" or ".RULESET"
+            || Path.GetFileName(file.Path).Equals("CompatibilitySuppressions.xml", StringComparison.OrdinalIgnoreCase) =>
             throw new InvalidDataException($"{file.Path}:1: Suppression ledger: this file can suppress diagnostics and the ledger does not read it. Remove it, or teach the ledger to read it."),
         _ => [],
     };
