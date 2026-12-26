@@ -52,7 +52,6 @@ internal static class AwsBridge
             return;
         }
 
-        startEvent.Services.GetRequiredService<AwsProfileCheck>().AnswerLocally();
         CloudEmulators.RequireSequentialHostedStartup(startEvent.Services, emulator, "AWS");
         emulator.ValidateBeforeStart(builder, startEvent);
         CdkBootstrapTemplate.AddIfNeeded(builder, startEvent);

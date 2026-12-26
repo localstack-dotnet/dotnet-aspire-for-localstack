@@ -8,7 +8,8 @@ return args switch
     [CdkBootstrapProvisioningProcess.Command, var directory, var status, var changeSet, var failBootstrap] =>
         await CdkBootstrapProvisioningProcess.RunInChildAsync(directory, status.Length == 0 ? null : status, changeSet, bool.Parse(failBootstrap)),
     [CdkBootstrapProvisioningProcess.WarmJsiiPackageCacheCommand] => CdkBootstrapProvisioningProcess.LoadCdkPackagesInChild(),
-    [CdkBootstrapChildDiagnosticsTests.Command, var exitCode] => await CdkBootstrapChildDiagnosticsTests.EmitUntrustedOutputAsync(int.Parse(exitCode, CultureInfo.InvariantCulture)),
+    [CdkBootstrapChildDiagnosticsTests.Command, var exitCode] =>
+        await CdkBootstrapChildDiagnosticsTests.EmitUntrustedOutputAsync(int.Parse(exitCode, CultureInfo.InvariantCulture)),
     [CdkBootstrapChildEnvironmentTests.Command] => CdkBootstrapChildEnvironmentTests.VerifyProvisioningChildEnvironment(),
     [AwsProfileCheckTests.Command, var emulator] => await AwsProfileCheckTests.StartInChildAsync(emulator),
     [EmulatorAwsFilesTests.Command, var root, var self, var other] => await EmulatorAwsFilesTests.WriteInChildAsync(root, self, other),

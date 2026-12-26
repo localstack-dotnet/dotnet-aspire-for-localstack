@@ -35,7 +35,6 @@ internal sealed class AwsProfileCheck : IDisposable
     {
         if (_isAnswered)
         {
-            _isAnswered = false;
             Interlocked.Decrement(ref appHosts);
         }
     }
@@ -56,24 +55,22 @@ internal sealed class AwsProfileCheck : IDisposable
 
     private sealed class AnswerHandler : PipelineHandler
     {
-        /// <summary>The account of an emulator.</summary>
-        private const string Account = "000000000000";
-
         public override Task<T> InvokeAsync<T>(IExecutionContext executionContext)
         {
             var request = executionContext.RequestContext;
 
-            // The check is a client without credentials of its own. The CDK asset upload brings the credentials of the emulator, and a client
-            // with an address of its own has a purpose of its own.
+            // The check creates its client without credentials. The CDK asset upload gives the credentials of the emulator, and a client that is
+            // created with credentials or an address has a purpose of its own.
             if (Volatile.Read(ref appHosts) == 0
                 || request.OriginalRequest is not GetCallerIdentityRequest
                 || request.ExplicitAWSCredentials is not null
+                || request.ClientConfig.DefaultAWSCredentials is not null
                 || CdkAssetUploadRedirect.HasAssignedServiceUrl(request.ClientConfig))
             {
                 return base.InvokeAsync<T>(executionContext);
             }
 
-            AmazonWebServiceResponse answer = new GetCallerIdentityResponse { Account = Account };
+            AmazonWebServiceResponse answer = new GetCallerIdentityResponse { Account = "000000000000" };
             return Task.FromResult((T)answer);
         }
     }
