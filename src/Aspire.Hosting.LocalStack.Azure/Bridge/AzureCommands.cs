@@ -32,11 +32,14 @@ internal static class AzureCommands
     internal static void AddTo<T>(IResourceBuilder<T> emulator) where T : ContainerResource, IAzureEmulatorBackend
     {
         EmulatorInventory.AddCommand(emulator, "Shows the Azure resources inside the emulator, by service.");
-        AddCreate("create-queue", "Create a queue", "Creates a queue in a storage account.", "MailInboxAdd", CreateQueueAsync);
-        AddCreate("create-container", "Create a container", "Creates a blob container in a storage account.", "FolderAdd", CreateContainerAsync);
+        AddCreate(new EmulatorCommand("create-queue", "Create a queue", "Creates a queue in a storage account.", "MailInboxAdd", CreateQueueAsync));
+        AddCreate(new EmulatorCommand("create-container", "Create a container", "Creates a blob container in a storage account.", "FolderAdd", CreateContainerAsync));
 
-        void AddCreate(string name, string displayName, string description, string icon, Func<EmulatorCall, Task<ExecuteCommandResult>> run) =>
-            EmulatorCommands.AddCreate(emulator, name, displayName, description, icon, MaxNameLength, run, EmulatorCommands.Choice(emulator.Resource, "account", AzureInventory.Resources.Key, AzureInventory.StorageAccount));
+        void AddCreate(EmulatorCommand command)
+        {
+            var account = EmulatorCommands.Choice(emulator.Resource, "account", AzureInventory.Resources.Key, AzureInventory.StorageAccount);
+            EmulatorCommands.AddCreate(emulator, command with { Inputs = [account] }, MaxNameLength);
+        }
     }
 
     private static async Task<ExecuteCommandResult> LookAtMessagesAsync(EmulatorCall call)
@@ -48,8 +51,8 @@ internal static class AzureCommands
             return CommandResults.Success();
         }).ConfigureAwait(false);
         return counted.Success
-            ? await AskAsync(call, HttpMethod.Get, "queue", call.Name, $"/messages?peekonly=true&numofmessages={EmulatorCommands.MaxMessages}", (_, answer) =>
-                EmulatorCommands.ShowMessages(call.Name, count, [.. XDocument.Parse(answer).Descendants("QueueMessage").Select(Read)])).ConfigureAwait(false)
+            ? await AskAsync(call, HttpMethod.Get, "queue", call.Name, $"/messages?peekonly=true&numofmessages={EmulatorAnswers.MaxMessages}", (_, answer) =>
+                EmulatorAnswers.ShowMessages(call.Name, count, [.. XDocument.Parse(answer).Descendants("QueueMessage").Select(Read)])).ConfigureAwait(false)
             : counted;
     }
 
@@ -67,22 +70,22 @@ internal static class AzureCommands
         var text = call.Arguments.GetString("message")!;
         var body = new XElement("QueueMessage", new XElement("MessageText", call.Arguments.GetBoolean("base64") ? Convert.ToBase64String(Encoding.UTF8.GetBytes(text)) : text));
         return AskAsync(call, HttpMethod.Post, "queue", call.Name, "/messages",
-            static (_, answer) => EmulatorCommands.ShowSent(XDocument.Parse(answer).Descendants("MessageId").Single().Value), new StringContent(body.ToString(SaveOptions.DisableFormatting), Encoding.UTF8, "application/xml"));
+            static (_, answer) => EmulatorAnswers.ShowSent(XDocument.Parse(answer).Descendants("MessageId").Single().Value), new StringContent(body.ToString(SaveOptions.DisableFormatting), Encoding.UTF8, "application/xml"));
     }
 
     private static Task<ExecuteCommandResult> ClearQueueAsync(EmulatorCall call) =>
-        AskAsync(call, HttpMethod.Delete, "queue", call.Name, "/messages", (_, _) => EmulatorCommands.Show($"The queue '{call.Name}' is empty."));
+        AskAsync(call, HttpMethod.Delete, "queue", call.Name, "/messages", (_, _) => EmulatorAnswers.Show($"The queue '{call.Name}' is empty."));
 
     private static Task<ExecuteCommandResult> CreateQueueAsync(EmulatorCall call) =>
-        AskAsync(call, HttpMethod.Put, "queue", $"{call.Arguments.GetString("account")}/{call.Name}", string.Empty, (_, _) => EmulatorCommands.Show($"The queue '{call.Name}' is ready."));
+        AskAsync(call, HttpMethod.Put, "queue", $"{call.Arguments.GetString("account")}/{call.Name}", string.Empty, (_, _) => EmulatorAnswers.Show($"The queue '{call.Name}' is ready."));
 
     private static Task<ExecuteCommandResult> CreateContainerAsync(EmulatorCall call) =>
-        AskAsync(call, HttpMethod.Put, "blob", $"{call.Arguments.GetString("account")}/{call.Name}", "?restype=container", (_, _) => EmulatorCommands.Show($"The container '{call.Name}' is ready."));
+        AskAsync(call, HttpMethod.Put, "blob", $"{call.Arguments.GetString("account")}/{call.Name}", "?restype=container", (_, _) => EmulatorAnswers.Show($"The container '{call.Name}' is ready."));
 
     private static Task<ExecuteCommandResult> UploadAsync(EmulatorCall call, string name, HttpContent content)
     {
         content.Headers.Add("x-ms-blob-type", "BlockBlob");
-        return AskAsync(call, HttpMethod.Put, "blob", call.Name, $"/{EmulatorCommands.EscapePath(name)}", (_, _) => EmulatorCommands.Show($"Stored as {call.Name}/{name}"), content);
+        return AskAsync(call, HttpMethod.Put, "blob", call.Name, $"/{EmulatorCommands.EscapePath(name)}", (_, _) => EmulatorAnswers.Show($"Stored as {call.Name}/{name}"), content);
     }
 
     /// <param name="call">The command.</param>
@@ -100,6 +103,6 @@ internal static class AzureCommands
         var request = new HttpRequestMessage(method, $"{address}/{Uri.EscapeDataString(resource[(slash + 1)..])}{rest}") { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Add("x-ms-version", AdoptedStorageChildHealthCheck.StorageApiVersion);
-        return await EmulatorCommands.AnswerAsync(call, request, read).ConfigureAwait(false);
+        return await call.AskAsync(request, read).ConfigureAwait(false);
     }
 }

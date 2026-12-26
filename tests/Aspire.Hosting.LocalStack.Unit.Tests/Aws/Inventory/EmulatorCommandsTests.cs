@@ -22,6 +22,7 @@ public class EmulatorCommandsTests
         await Assert.That(result.Data!.Value).IsEqualTo($"refused {Content}");
         var logs = await AutoWireTestHost.ReadLogsAsync(app, Row(app, "sqs"));
         await Assert.That(logs).Contains(static line => line.Contains("status 400", StringComparison.Ordinal)).And.DoesNotContain(static line => line.Contains(Content, StringComparison.Ordinal));
+        await Assert.That(Visibility(app, "sqs", "send-message")).IsEqualTo(ResourceCommandVisibility.UI | ResourceCommandVisibility.Api);
     }
 
     [Test]
@@ -50,6 +51,8 @@ public class EmulatorCommandsTests
 
         await Assert.That(result.Success).IsEqualTo(!functionFails);
         await Assert.That(result.Data!.Value).IsEqualTo($"{new string('x', 10_000)}\n(cut here: 10000 of 10001 characters)");
+        var logs = await AutoWireTestHost.ReadLogsAsync(app, Row(app, "lambda"));
+        await Assert.That(logs).DoesNotContain(static line => line.Contains("xxx", StringComparison.Ordinal));
     }
 
     [Test]
@@ -77,6 +80,7 @@ public class EmulatorCommandsTests
 
         var result = await RunAsync(app, "sqs", "empty-queue", cancellationToken, ("queue", "orders"));
 
+        await Assert.That(Visibility(app, "sqs", "empty-queue")).IsEqualTo(ResourceCommandVisibility.UI).Because("the command line and agents do not list it");
         await Assert.That(question).Contains("'orders' in 'localstack'");
         await Assert.That(result.Success).IsEqualTo(yes);
         await Assert.That(emptied).IsEqualTo(yes ? 1 : 0);
@@ -84,6 +88,9 @@ public class EmulatorCommandsTests
 
     private static EmulatorServiceRow Row(DistributedApplication app, string service) =>
         app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<EmulatorServiceRow>().Single(row => row.Service.Key == service);
+
+    private static ResourceCommandVisibility Visibility(DistributedApplication app, string service, string name) =>
+        Row(app, service).Annotations.OfType<ResourceCommandAnnotation>().Single(command => command.Name == name).Visibility;
 
     private static Task<ExecuteCommandResult> RunAsync(DistributedApplication app, string service, string command, CancellationToken cancellationToken, params (string Name, string Value)[] arguments) =>
         app.Services.GetRequiredService<ResourceCommandService>().ExecuteCommandAsync(Row(app, service), command,
