@@ -66,7 +66,7 @@ internal static class ProcessRunner
         }
 
         failure?.Throw();
-        return result!;
+        return result!; // Only a failure leaves it empty, and that is thrown above.
     }
 
     internal static async Task<ProcessResult> RunAsync(

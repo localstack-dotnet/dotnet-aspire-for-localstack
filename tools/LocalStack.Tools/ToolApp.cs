@@ -308,6 +308,7 @@ public static class ToolApp
                     "--report-trx", "--report-trx-filename", $"{suite.ReportPrefix}-{framework}.trx", "--results-directory", results,
                     "--", .. suite.Filter, "--timeout", "10m", "--minimum-expected-tests", "1", .. HangArguments("3m"),
                 ]);
+
                 if (secret is not null)
                 {
                     info.Environment["LOCALSTACK_AUTH_TOKEN"] = secret;

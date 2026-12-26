@@ -24,7 +24,8 @@ public class AzureLoginWithoutReferenceTests
             .IsEquivalentTo(["AZURE_TOKEN_CREDENTIALS", "AZURE_CLIENT_ID", InheritedKey]);
         await Assert.That(log).HasSingleItem();
         await Assert.That(log[0]).Contains("'program'").And.Contains("AZURE_TOKEN_CREDENTIALS");
-        await Assert.That((await EvaluateAsync(builder: null, container.Resource)).Variables).IsEmpty();
+        var inContainer = await EvaluateAsync(builder: null, container.Resource);
+        await Assert.That(inContainer.Variables).IsEmpty();
     }
 
     [Test]

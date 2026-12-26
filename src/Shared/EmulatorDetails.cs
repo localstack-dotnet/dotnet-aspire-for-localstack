@@ -37,6 +37,7 @@ internal static partial class EmulatorDetails
             Detail(3, "container-address", "Address for containers",
                 new EndpointReference(emulator, edge, KnownNetworkIdentifiers.DefaultAspireContainerNetwork).Url),
         ];
+
         if (!requiredServices.IsEmpty)
         {
             details.Add(Detail(2, "required-services", "Required services", string.Join(", ", requiredServices)));

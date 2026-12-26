@@ -71,7 +71,14 @@ public class LocalStackAzureSignInTests
             {
                 // The app creates the blob container itself, so its page can fail at first.
                 using var answer = await page.GetAsync(new Uri("/", UriKind.Relative), token);
-                return answer.IsSuccessStatusCode && sent.All((await answer.Content.ReadFromJsonAsync<Dictionary<string, string>>(token))!.ContainsValue);
+
+                if (!answer.IsSuccessStatusCode)
+                {
+                    return false;
+                }
+
+                var stored = await answer.Content.ReadFromJsonAsync<Dictionary<string, string>>(token);
+                return sent.All(stored!.ContainsValue);
             }, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), "the blobs of both apps", ct);
         }
         finally

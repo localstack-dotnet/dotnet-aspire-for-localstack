@@ -126,18 +126,18 @@ public class FlociHealthCheckTests
     {
         using var refusedHandler = new RoutingHandler(() => throw new HttpRequestException("connection refused"));
         using var refusedClient = new HttpClient(refusedHandler);
-        await Assert.That((await CreateCheck(refusedClient).CheckHealthAsync(new HealthCheckContext())).Status)
-            .IsEqualTo(HealthStatus.Unhealthy);
+        var refused = await CreateCheck(refusedClient).CheckHealthAsync(new HealthCheckContext());
+        await Assert.That(refused.Status).IsEqualTo(HealthStatus.Unhealthy);
 
         using var ioHandler = new RoutingHandler(() => throw new IOException("connection reset"));
         using var ioClient = new HttpClient(ioHandler);
-        await Assert.That((await CreateCheck(ioClient).CheckHealthAsync(new HealthCheckContext())).Status)
-            .IsEqualTo(HealthStatus.Unhealthy);
+        var io = await CreateCheck(ioClient).CheckHealthAsync(new HealthCheckContext());
+        await Assert.That(io.Status).IsEqualTo(HealthStatus.Unhealthy);
 
         using var timeoutHandler = new RoutingHandler(() => throw new TaskCanceledException("timeout", new TimeoutException()));
         using var timeoutClient = new HttpClient(timeoutHandler);
-        await Assert.That((await CreateCheck(timeoutClient).CheckHealthAsync(new HealthCheckContext())).Status)
-            .IsEqualTo(HealthStatus.Unhealthy);
+        var timeout = await CreateCheck(timeoutClient).CheckHealthAsync(new HealthCheckContext());
+        await Assert.That(timeout.Status).IsEqualTo(HealthStatus.Unhealthy);
 
         using var cancelHandler = new RoutingHandler(() => throw new OperationCanceledException("cancelled"));
         using var cancelClient = new HttpClient(cancelHandler);

@@ -66,9 +66,10 @@ public class EmulatorInventoryTests
 
     private static async Task UseTheCommandsAsync(DistributedApplication app, HttpClient client, AwsEmulatorIdentity identity, CancellationToken cancellationToken)
     {
-        await Assert.That((await RunAsync(app, "emulator-sqs", "send-message", cancellationToken, ("queue", "orders"), ("message", "<hello>"))).Success).IsTrue();
+        await AssertSucceedsAsync("emulator-sqs", "send-message", ("queue", "orders"), ("message", "<hello>"));
         // Nobody can answer a question here, as in a call from the command line or from an agent.
-        await Assert.That((await RunAsync(app, "emulator-sqs", "empty-queue", cancellationToken, ("queue", "orders"))).Message).IsEqualTo("A queue can be emptied only from the dashboard.");
+        var unanswered = await RunAsync(app, "emulator-sqs", "empty-queue", cancellationToken, ("queue", "orders"));
+        await Assert.That(unanswered.Message).IsEqualTo("A queue can be emptied only from the dashboard.");
         foreach (var _ in Enumerable.Range(0, 2))
         {
             var looked = await RunAsync(app, "emulator-sqs", "look-at-messages", cancellationToken, ("queue", "orders"));
@@ -80,19 +81,25 @@ public class EmulatorInventoryTests
         var received = await SendAsync(client, Sqs("ReceiveMessage", $$"""{"QueueUrl":"{{queueUrl}}","AttributeNames":["All"]}"""), cancellationToken);
         await Assert.That(JsonElement.Parse(received).GetProperty("Messages")[0].GetProperty("Attributes").GetProperty("ApproximateReceiveCount").GetString()).IsEqualTo("1");
 
-        await Assert.That((await RunAsync(app, "emulator", "create-queue", cancellationToken, ("name", "orders.fifo"))).Success).IsTrue();
-        await Assert.That((await RunAsync(app, "emulator-sqs", "send-message", cancellationToken, ("queue", "orders.fifo"), ("message", "hello"))).Success).IsTrue();
+        await AssertSucceedsAsync("emulator", "create-queue", ("name", "orders.fifo"));
+        await AssertSucceedsAsync("emulator-sqs", "send-message", ("queue", "orders.fifo"), ("message", "hello"));
         await AssertRefusedAsync("emulator-sqs", "send-message", ("queue", "ordres"), ("message", "hello"));
 
-        await Assert.That((await RunAsync(app, "emulator-s3", "upload", cancellationToken, ("bucket", "uploads"), ("text", "hello"), ("name", "notes/to do.txt"))).Success).IsTrue();
+        await AssertSucceedsAsync("emulator-s3", "upload", ("bucket", "uploads"), ("text", "hello"), ("name", "notes/to do.txt"));
         var uploaded = await SendAsync(client, EmulatorRequest.Get(identity, "s3", "/uploads/notes/to%20do.txt"), cancellationToken);
         await Assert.That(uploaded).IsEqualTo("hello");
 
         await AssertRefusedAsync("emulator-s3", "upload", ("bucket", "uploads"), ("text", "hello"), ("name", "../elsewhere/file"));
         await AssertRefusedAsync("emulator-s3", "upload", ("bucket", "uploads"), ("text", "hello"), ("name", "note"), ("file", "/etc/hostname"));
 
-        await Assert.That((await RunAsync(app, "emulator", "create-bucket", cancellationToken, ("name", "reports"))).Success).IsTrue();
+        await AssertSucceedsAsync("emulator", "create-bucket", ("name", "reports"));
         await WaitForRowAsync(app, "s3", "2 buckets: reports, uploads", cancellationToken);
+
+        async Task AssertSucceedsAsync(string resource, string command, params (string Name, string Value)[] arguments)
+        {
+            var result = await RunAsync(app, resource, command, cancellationToken, arguments);
+            await Assert.That(result.Success).IsTrue().Because(command);
+        }
 
         // Refused by the package. A refusal of the emulator has another message.
         async Task AssertRefusedAsync(string resource, string command, params (string Name, string Value)[] arguments)

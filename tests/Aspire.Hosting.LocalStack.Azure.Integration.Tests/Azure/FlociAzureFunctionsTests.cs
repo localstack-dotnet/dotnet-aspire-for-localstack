@@ -78,8 +78,14 @@ public class FlociAzureFunctionsTests
         await AzureDockerProcess.WaitUntilAsync(async token =>
         {
             using var response = await page.GetAsync(new Uri("/api/snapshot", UriKind.Relative), token);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
             var answer = await response.Content.ReadAsStringAsync(token);
-            snapshot = response.IsSuccessStatusCode ? JsonSerializer.Deserialize<Snapshot>(answer, JsonSerializerOptions.Web) : null;
+            snapshot = JsonSerializer.Deserialize<Snapshot>(answer, JsonSerializerOptions.Web);
             return snapshot is not null && isExpected(snapshot);
         }, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(2), description, ct);
         return snapshot!;
