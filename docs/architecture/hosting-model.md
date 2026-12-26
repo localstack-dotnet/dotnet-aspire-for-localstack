@@ -272,14 +272,9 @@ settings into an auto-wired workload. One environment callback writes the settin
 chosen once during auto-wiring, from the workload's own annotation, then the backend's
 option, then the workload type.
 
-The LocalStack.Client style carries both setting families: the `LocalStack__*`
-settings and the standard `AWS_ENDPOINT_URL` and `AWS_REGION`. It is still one
-style, because every value names one emulator and one region, and a .NET project
-that mixes LocalStack.Client with plain AWS SDK code needs both families to
-reach the emulator. When the two
-families name different places, requests go astray without a message: the client's service URL can name one address
-while its proxy sends the request to another, and the region settings can
-disagree. Which family wins when values differ is
+The LocalStack.Client style [carries both setting families](../CONFIGURATION.md#one-emulator-in-both-setting-families) and stays one style, because every value
+names one emulator and one region. When the families name different places, requests go astray without a message: the client's service URL can name one address
+while its proxy sends the request to another. Which value wins then is
 [a decision of LocalStack.Client](../adr/0005-one-connection-style-per-workload.md), and this package does not depend on it.
 
 LocalStack.Client 3.0.0 does not read the standard AWS endpoint or region
@@ -318,15 +313,9 @@ SDK receives the emulator's region alongside any explicit endpoint. Two keys are
 needed: the AWS SDK for .NET reads only `AWS_REGION`, and `boto3` only
 `AWS_DEFAULT_REGION`.
 
-Every auto-wired workload gets `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`, also
-one that keeps its own endpoint, unless a `Contained` workload or a local tool chooses for itself. When the variable is `true`, AWS SDKs
-skip `AWS_ENDPOINT_URL` and resolve the real AWS host. A host process inherits the
-variable from the developer's shell. The Python SDK also reads the
-`ignore_configured_endpoint_urls` profile field when the variable is absent, so
-omitting it is not enough. .NET configuration has its own form of the same setting,
-which wins for a client built from `GetAWSOptions`, so an inherited one is set to
-the same value. The AppHost's own CloudFormation client sets its service
-URL in code, which the variable does not affect.
+The guide says [who gets `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`](../CONFIGURATION.md#what-each-style-writes). Leaving the variable out is not enough: the Python SDK
+then reads the field `ignore_configured_endpoint_urls` of the profile. .NET configuration has a form of its own, which wins for a client built from `GetAWSOptions`, so
+an inherited one gets the same value. The AppHost's own CloudFormation client sets its service URL in code, which the variable does not affect.
 
 A host process inherits the AppHost's environment. Without a session token in the
 identity, the callback writes an empty `AWS_SESSION_TOKEN` to host processes, so
@@ -371,30 +360,16 @@ A workload reaches a real cloud only with an identity, so the rules follow what
 can carry one ([ADR 0006](../adr/0006-auto-wire-by-reach-inspect-everything.md)). `AwsWorkloadAutoWire` applies them, and each rule is a class of its own in
 `Aws/AutoWire/`:
 
-- Host processes, every `ProjectResource` and `ExecutableResource`, always get a
-  style. They inherit the developer's ambient identity, so leaving one out would
-  let it reach the real cloud. They get no wait and no dashboard relationship: a
-  wait would couple every process to the emulator's health. A .NET program is
-  recognized by `IDotnetProgramResource`, which covers `AddProject`,
-  `AddCSharpApp` and Aspire 17's `AddDotnetProject`, whose resource is an
-  executable.
-- Containers inherit nothing, so a container gets a style only on a signal: an
-  emulator reference, a style annotation, an AWS SDK configuration reference, or
-  being named as the target of `CloudFormationReferenceAnnotation` on an
-  `ICloudFormationResource` (covering templates, imported stacks, and individual
-  outputs) or `ConstructReferenceAnnotation` on an `IResourceWithConstruct` (CDK
-  constructs). A bare `WaitFor(stack)` adds only a wait relationship and does not
-  auto-wire a container; literal text equal to a resolved output does not either.
-  Because `Aspire.Hosting.AWS` keeps both annotations and their `TargetResource`
-  properties internal, guarded accessors read the target after checking the annotation's
-  full name and assembly. A mismatched assembly or invalid accessor result stops the
-  AppHost before any workload starts ([Upstream Watch](../upstream-watch.md#live-internal-aws-hosting-types-recognized-by-name)).
-  A container that Aspire builds from a Dockerfile is application code and needs
-  no signal.
-- The Lambda test tool and the API Gateway emulator are recognized by type and
-  get credentials and region without an endpoint: their bundled AWS SDK signs
-  custom-endpoint requests for `us-east-1`
-  ([Upstream Watch](../upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1)).
+- **Host processes** are every `ProjectResource` and `ExecutableResource`. They get no wait, because a wait would couple every process to the health of the
+  emulator. A .NET program is recognized by `IDotnetProgramResource`, which covers `AddProject`, `AddCSharpApp` and Aspire 17's `AddDotnetProject`, whose resource is
+  an executable.
+- **Containers** need a signal. A use of a stack is one: the container is the target of `CloudFormationReferenceAnnotation` on an `ICloudFormationResource` (a template,
+  an imported stack or a single output), or of `ConstructReferenceAnnotation` on an `IResourceWithConstruct` (a CDK construct). Text that happens to equal an output is
+  none. `Aspire.Hosting.AWS` keeps both annotations and their `TargetResource` internal, so accessors read the target after a check of the full name and the assembly. When
+  these do not fit, the AppHost stops before any workload starts ([Upstream Watch](../upstream-watch.md#live-internal-aws-hosting-types-recognized-by-name)).
+- **The Lambda test tool and the API Gateway emulator** are recognized by type.
+
+The guide lists [every signal, and what each kind gets](../CONFIGURATION.md#auto-wire-by-reach).
 
 All workload passes skip auto-wiring Aspire's dashboard. The hidden rebuilder executable
 that Aspire adds for a project is a host process and is auto-wired like any other.
@@ -538,19 +513,16 @@ container depends on. Floci listens on port 10000 in the container, because the 
 
 ### Why an app needs Floci's certificate, and who gives it
 
-The app calls Floci over HTTPS, for the login and for the data, and refuses a certificate that it does not know. When the machine trusts Aspire's developer certificate,
-`FlociAzureDeveloperCertificate` lets Floci serve that one. Otherwise Floci makes a new certificate authority each time its container starts. In both cases
-**the package gives the certificate to each app that it wires,** and never changes the certificate stores of the machine or the user:
+The app calls Floci over HTTPS, for the login and for the data, and refuses a certificate that it does not know. The guide says
+[which certificate Floci serves and which apps trust it](../CONFIGURATION-AZURE.md#certificates-on-floci-azure). `FlociAzureDeveloperCertificate` lets Floci serve Aspire's one. In both cases
+**the package gives the certificate to each app that it wires,** through Aspire's `CertificateAuthorityCollection`. Aspire writes the file and sets `SSL_CERT_DIR`. It puts the file into a
+container when it creates it, so a container that exists before Floci has a certificate has none until its next start.
 
-- **A program on the machine and a container** get it through Aspire's `CertificateAuthorityCollection`. Aspire writes the file and sets `SSL_CERT_DIR`. .NET, Go and OpenSSL read this
-  variable; Node and Java do not. Aspire puts the file into a container when it creates it, so a container that exists before Floci has a certificate has none until its next start.
-- **A .NET program on Windows or macOS** is the exception. It trusts only the stores of the system, so the developer certificate works there without any help. Without
-  it, the program gets a warning [in its own log](#a-warning-stands-in-the-log-of-a-resource).
+A .NET program on Windows or macOS trusts only the stores of the system, which the package never changes. When the developer certificate is not in use there, the program gets a warning
+[in its own log](#a-warning-stands-in-the-log-of-a-resource).
 
 A container calls Floci by the name `<resource>.dev.internal`, which Aspire gives every container in its network. The developer certificate has that name and
 not the bare name of the resource.
-
-The [guide](../CONFIGURATION.md#certificates-on-floci-azure) says what this means for certificates of your own.
 
 **When:** before an app starts, the package waits until Floci is healthy and then reads the certificate. It waits itself, because Aspire's own `WaitFor` is not active yet at this
 point. All apps share one download per start of Floci. An app that is canceled does not cancel the download for the others, and a failed download is
@@ -578,7 +550,7 @@ adds later is not checked, and can overwrite the settings of the package.**
 
 It stops the app when it finds a public Azure address, an identity from the `AZURE_*` settings, or a choice of credential that could end at a real login. For a program it also looks at
 `AZURE_TOKEN_CREDENTIALS` in the shell of the AppHost. On Floci, only the address is left to find: the package has already replaced the identity and the choice by then, and
-does not refuse them. The sentinel never waits for a value; the guide lists [what it can read](../CONFIGURATION.md#what-the-azure-identity-sentinel-can-read).
+does not refuse them. The sentinel never waits for a value; the guide lists [what it can read](../CONFIGURATION-AZURE.md#what-the-azure-identity-sentinel-can-read).
 
 ### LocalStack Azure: a forwarder for the sign-in
 

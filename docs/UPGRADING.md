@@ -399,7 +399,7 @@ builder.AddContainer("consumer", "my-image")
 
 Use `WithReference(localStack)` to select the default style for containers and
 wait for the emulator. Remove developer credential mounts as part of the
-migration. See [identity sentinel errors](CONFIGURATION.md#the-identity-sentinel-rejects-aws-settings).
+migration. See [identity sentinel errors](CONFIGURATION.md#what-the-guarantee-covers).
 
 ### Non-.NET workloads get the AWS SDK style
 

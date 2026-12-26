@@ -12,12 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Floci for AWS.** `AddFlociForAws` runs [Floci](docs/CONFIGURATION.md#floci-backend) in place of LocalStack, without a token. The rest of the AppHost stays the same. The URLs that Floci returns [work on your machine only](docs/CONFIGURATION.md#advertised-addresses).
-- **A package for Azure (preview).** `LocalStack.Aspire.Hosting.Azure` has `AddFlociForAzure` and `AddLocalStackForAzure`. They run [Aspire's own Azure resources](docs/CONFIGURATION.md#azure-emulators-preview) on an emulator, without an
+- **A package for Azure (preview).** `LocalStack.Aspire.Hosting.Azure` has `AddFlociForAzure` and `AddLocalStackForAzure`. They run [Aspire's own Azure resources](docs/CONFIGURATION-AZURE.md) on an emulator, without an
   Azure account or login. Storage works on both, Key Vault on LocalStack, and AI Search on Floci.
 - **Automatic wiring.** An enabled emulator serves [every CloudFormation template, imported stack, CDK stack, Lambda event source and app](docs/CONFIGURATION.md#what-auto-wiring-covers), in any order of declaration.
 - **Connection styles.** `WithAwsConnectionStyle` and `WithConnectionStyle` choose [which settings an app gets](docs/CONFIGURATION.md#connection-styles): those of LocalStack.Client, those of the AWS SDK, or no address at all.
 - **A check for real AWS.** While an emulator is on, a workload with [settings that lead to real AWS](docs/CONFIGURATION.md#what-the-guarantee-covers) does not start, and the message names the setting.
-- **The dashboard shows what is inside the emulator:** a row for each [AWS service](docs/CONFIGURATION.md#what-is-inside-the-emulator) that holds something, and the [containers, queues and tables](docs/CONFIGURATION.md#what-is-inside-the-azure-emulator) of
+- **The dashboard shows what is inside the emulator:** a row for each [AWS service](docs/CONFIGURATION.md#what-is-inside-the-emulator) that holds something, and the [containers, queues and tables](docs/CONFIGURATION-AZURE.md#what-is-inside-the-azure-emulator) of
   Azure Storage, also when an app created them. The row of the emulator shows [its version, activation and address](docs/CONFIGURATION.md#in-the-dashboard).
 - **Commands** list resources, create a queue or a bucket, look at messages without taking them, send, upload and invoke. They work [in the dashboard, on the command line and for AI agents](docs/CONFIGURATION.md#work-with-what-is-inside-the-emulator). Only the
   dashboard can empty a queue.

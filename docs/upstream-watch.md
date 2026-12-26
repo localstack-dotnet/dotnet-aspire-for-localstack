@@ -222,7 +222,7 @@ one cloud would go to two places.
 beside the emulator cannot reach. Under its own name the image answers 404. The storage names of the image also point to `127.0.0.1`, which is the wrong place in another container. Signing in with invented values is no way around that: `EnvironmentCredential` in `Azure.Core` 1.63.0 first asks
 `login.microsoftonline.com` for information about the cloud, also when another sign-in address is set, and no environment variable turns that off.
 
-**What a user sees.** Nothing, as long as [our part](CONFIGURATION.md#what-works-on-localstack-azure-today) works. Floci Azure is not affected.
+**What a user sees.** Nothing, as long as [our part](CONFIGURATION-AZURE.md#what-works-on-localstack-azure-today) works. Floci Azure is not affected.
 
 **What we do.** `LocalStackAzureIdentityForwarder` adds a script to LocalStack's container that passes the request on with the right address. An app in a container also gets a host entry for each storage
 name of the deployment.
@@ -236,7 +236,7 @@ another container can use.
 **What is broken.** `floci/floci-az:0.20.0` has two gaps. It cannot deploy a secret of a vault through ARM ([floci-az#1067](https://github.com/floci-io/floci-az/issues/1067)). And it always says that it is
 `vault.azure.net`, so the Key Vault client for .NET refuses every local address ([floci-az#1068](https://github.com/floci-io/floci-az/issues/1068)).
 
-**What a user sees.** The deployment of a vault stops with a message: Floci refuses the declared secret, and the package refuses the address of the vault. The [guide](CONFIGURATION.md#azure-emulators-preview) says that Key Vault
+**What a user sees.** The deployment of a vault stops with a message: Floci refuses the declared secret, and the package refuses the address of the vault. The [guide](CONFIGURATION-AZURE.md) says that Key Vault
 does not work there.
 
 **What we do.** The package has no rule for the address of a vault on Floci, because the client would refuse it. Key Vault works on LocalStack Azure.
