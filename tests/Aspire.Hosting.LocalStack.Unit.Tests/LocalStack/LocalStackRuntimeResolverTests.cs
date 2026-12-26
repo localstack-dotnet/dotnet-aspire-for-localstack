@@ -43,12 +43,10 @@ public sealed class LocalStackRuntimeResolverTests
             SHA256 = new string('b', 64),
         };
 
-        var image = ReadImage(annotation);
+        var reference = await CaptureImageReference(annotation);
 
-        await Assert.That(image.Registry).IsEqualTo("docker.io");
-        await Assert.That(image.Image).IsEqualTo("localstack/localstack");
-        await Assert.That(image.Tag).IsNull();
-        await Assert.That(image.Digest).IsEqualTo(new string('b', 64));
+        // Without a registry in front, the reference means Docker Hub.
+        await Assert.That(reference).IsEqualTo($"localstack/localstack@sha256:{new string('b', 64)}");
     }
 
     [Test]
@@ -206,10 +204,10 @@ public sealed class LocalStackRuntimeResolverTests
             Tag = "test-current",
         };
 
-        var image = ReadImage(annotation);
-
-        await Assert.That(image.Registry).IsEqualTo(expectedRegistry);
         var reference = await CaptureImageReference(annotation);
+
+        await Assert.That(reference).IsEqualTo(string.IsNullOrEmpty(registry) ? "localstack/localstack:test-current" : $"{expectedRegistry}/localstack/localstack:test-current");
+        await Assert.That(LocalStackActivation.RequiresActivationToken(reference, TestCurrentImage with { Registry = expectedRegistry })).IsTrue();
         await Assert.That(LocalStackActivation.RequiresActivationToken(reference, TestCurrentImage)).IsEqualTo(requiresToken);
     }
 
@@ -220,11 +218,12 @@ public sealed class LocalStackRuntimeResolverTests
             .ThrowsExactly<ArgumentNullException>();
     }
 
-    private static LocalStackRuntimeImage ReadEffectiveImage(IResourceBuilder<LocalStackResource> builder) =>
-        ReadImage(builder.Resource.Annotations.OfType<ContainerImageAnnotation>().Single());
-
-    private static LocalStackRuntimeImage ReadImage(ContainerImageAnnotation image) =>
-        new(image.Registry ?? LocalStackContainerImageTags.Registry, image.Image, image.Tag, image.SHA256);
+    /// <summary>The image as the product has written it into the model, without a default of its own.</summary>
+    private static LocalStackRuntimeImage ReadEffectiveImage(IResourceBuilder<LocalStackResource> builder)
+    {
+        var image = builder.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
+        return new LocalStackRuntimeImage(image.Registry ?? "(no registry)", image.Image, image.Tag, image.SHA256);
+    }
 
     private static Task<string?> CaptureImageReference(ContainerImageAnnotation annotation)
     {
