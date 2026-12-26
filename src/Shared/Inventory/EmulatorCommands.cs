@@ -41,14 +41,8 @@ internal static class EmulatorCommands
 
     /// <summary>A command on the row of the emulator, because a service that holds nothing has no row.</summary>
     internal static void AddCreate<T>(IResourceBuilder<T> emulator, EmulatorCommand command, int maxNameLength) where T : ContainerResource, ICloudEmulator =>
-        emulator.WithCommand(command.Name, command.DisplayName, context => RunAsync(emulator.Resource, context, "name", command.Run), new CommandOptions
-        {
-            Description = command.Description,
-            IconName = command.Icon,
-            Arguments = [.. command.Inputs, Text("name", "Name", required: true, maxLength: maxNameLength)],
-            ValidateArguments = CheckChoicesAsync,
-            UpdateState = EmulatorInventory.OnlyWhenHealthy,
-        });
+        emulator.WithCommand(command.Name, command.DisplayName, context => RunAsync(emulator.Resource, context, "name", command.Run),
+            Options(command, command.Description, [.. command.Inputs, Text("name", "Name", required: true, maxLength: maxNameLength)]));
 
     internal static InteractionInput Text(string name, string label, bool required = false, string? placeholder = null, int maxLength = MaxInputLength) =>
         new() { Name = name, Label = label, InputType = InputType.Text, Required = required, Placeholder = placeholder, MaxLength = maxLength };
@@ -58,21 +52,25 @@ internal static class EmulatorCommands
     {
         var service = row.Resource.Service;
         var emulator = (ICloudEmulator)row.Resource.Parent;
-        row.WithCommand(command.Name, command.DisplayName, context => RunAsync(emulator, context, service.Kind, command.Run), new CommandOptions
-        {
-            Visibility = command.Visibility,
-            Description = $"{command.Description} The command {EmulatorInventory.CommandName} of '{emulator.Name}' gives the names.",
-            IconName = command.Icon,
-            IsHighlighted = true,
-            Arguments = [Choice(emulator, service.Kind, service.Key, service.Kind), .. command.Inputs],
-            ValidateArguments = context =>
-            {
-                command.Validate?.Invoke(context);
-                return CheckChoicesAsync(context);
-            },
-            UpdateState = EmulatorInventory.OnlyWhenHealthy,
-        });
+        var description = $"{command.Description} The command {EmulatorInventory.CommandName} of '{emulator.Name}' gives the names.";
+        var options = Options(command, description, [Choice(emulator, service.Kind, service.Key, service.Kind), .. command.Inputs]);
+        options.IsHighlighted = true;
+        row.WithCommand(command.Name, command.DisplayName, context => RunAsync(emulator, context, service.Kind, command.Run), options);
     }
+
+    private static CommandOptions Options(EmulatorCommand command, string description, InteractionInput[] inputs) => new()
+    {
+        Visibility = command.Visibility,
+        Description = description,
+        IconName = command.Icon,
+        Arguments = inputs,
+        ValidateArguments = context =>
+        {
+            command.Validate?.Invoke(context);
+            return CheckChoicesAsync(context);
+        },
+        UpdateState = EmulatorInventory.OnlyWhenHealthy,
+    };
 
     /// <param name="emulator">The emulator that holds the choices.</param>
     /// <param name="name">The name of the input.</param>
