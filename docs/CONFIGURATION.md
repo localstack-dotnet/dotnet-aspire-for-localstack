@@ -493,7 +493,7 @@ Details:
 
 ### An AWS identity in your shell
 
-An AWS SDK can take a real identity from some variables although the keys of the emulator are set. While an emulator is on, a program on your machine gets an empty value for each of them that your shell has. A variable that your shell does not
+An AWS SDK can take a real identity from some variables although the keys of the emulator are set, or take those keys for expired. While an emulator is on, a program on your machine gets an empty value for each of them that your shell has. A variable that your shell does not
 have is not written.
 
 | Variable | Who uses it beside our keys | Who has it |
@@ -503,6 +503,7 @@ have is not written.
 | `AWS_SECURITY_TOKEN`, the old name of the session token | boto3, in every request that is signed with keys | Users of some sign-in tools |
 | `AWS_WEB_IDENTITY_TOKEN_FILE` | The .NET SDK in version 3, before any key. The JavaScript SDK, when a program names a profile that does not exist | Build agents and development containers in EKS |
 | `AWS_CONTAINER_CREDENTIALS_FULL_URI`, `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` | The JavaScript SDK, when a program names a profile that does not exist | The same in ECS and EKS |
+| `AWS_CREDENTIAL_EXPIRATION` | boto3. It brings no identity, but boto3 takes it for the end of our keys. When your own session is over, the program would stop with `the refreshed credentials are still expired` | Users of `aws-vault` and some other sign-in tools |
 
 **With a Bedrock token in the shell, start the AppHost without it when a boto3 or JavaScript program calls Bedrock on the emulator.** These two take the empty value for a token and stop, boto3 with `Bearer authorization requires an HTTPS endpoint` and
 JavaScript with ``request could not be signed with `token` since the `token` is not defined``. The .NET SDK uses the keys of the emulator.
@@ -514,7 +515,7 @@ to real AWS. When it finds one, the workload does not start: it ends in `FailedT
 
 | Where | What is rejected |
 | --- | --- |
-| A container that is not auto-wired | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, [other names that bring an identity](#an-aws-identity-in-your-shell), `AWS_PROFILE`, `AWS__Profile` and `AWS__AWSProfileName`, even with an empty value. Also a mounted `.aws` folder and a volume named `.aws`: these stop the AppHost. |
+| A container that is not auto-wired | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, [other names that bring an identity](#an-aws-identity-in-your-shell), `AWS_PROFILE`, `AWS_DEFAULT_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName`, `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE`, even with an empty value. Also a mounted `.aws` folder and a volume named `.aws`: these stop the AppHost. |
 | Every workload | An address of real AWS (`amazonaws.com`, `amazonaws.com.cn`, `api.aws`) in `AWS_ENDPOINT_URL`, `AWS_ENDPOINT_URL_<SERVICE>` or `AWS__ServiceURL`. |
 | A program on your machine | The same addresses, when it would inherit them from the shell of the AppHost. Unset the variable there. |
 
@@ -523,6 +524,10 @@ not an address of real AWS.
 
 **What to do:** remove the setting. The emulator's address then takes the place of a real one. When a container that is not wired needs AWS, add `WithReference(localStack)`, or `WithAwsConnectionStyle(AwsConnectionStyle.AwsSdk)` when it does
 not have to wait.
+
+**A container with a store of its own,** for example an S3-compatible one that it reaches through an AWS file, takes `WithAwsConnectionStyle(AwsConnectionStyle.Contained)`. It keeps
+`AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE` and its endpoint. Name the profile in the app: the container also gets the keys of the emulator, and they win over a profile from a
+variable. The package removes `AWS_PROFILE`.
 
 If you cannot unset a variable in the shell, overwrite it for the workload:
 

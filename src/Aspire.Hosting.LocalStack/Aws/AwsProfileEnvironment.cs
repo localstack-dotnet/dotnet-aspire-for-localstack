@@ -32,7 +32,8 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
 
         // Written only where there is one: boto3 and the JavaScript SDK take an empty value for a Bedrock token too, so it would break the
         // Bedrock calls of everybody else.
-        foreach (var key in variables.Keys.Concat(inheritedNames).Where(key => AwsSdkSettings.BringsAnIdentity(key, NativeKeyComparison)).ToArray())
+        foreach (var key in variables.Keys.Concat(inheritedNames)
+            .Where(key => AwsSdkSettings.BringsAnIdentity(key, NativeKeyComparison) || IsSameName(key, AwsSdkSettings.CredentialExpiration)).ToArray())
         {
             variables[key] = string.Empty;
         }
