@@ -548,7 +548,7 @@ Aspire's health checks of `AddBlobs` and `AddQueues` and of a container or queue
 marked resource and for everything below it, and a check is refused when one of these is true:
 
 - it has the name `<resource>_check`, which Aspire gives its Azure checks. The user can give a check of their own any other name, and then it stays.
-- a package `Aspire.Hosting.Azure*` creates it in its own code, as the Kusto package does, whatever its name. A user cannot create one.
+- one of Aspire's Azure packages, `Aspire.Hosting.Azure` or `Aspire.Hosting.Azure.*`, creates it in its own code, as the Kusto package does, whatever its name. A user cannot create one.
 
 What Aspire runs on the machine by itself keeps its checks, such as Foundry Local and its models. The refusal comes before any check runs: Aspire asks a resource only when it is running, and it starts the containers and
 the deployment after this guard.

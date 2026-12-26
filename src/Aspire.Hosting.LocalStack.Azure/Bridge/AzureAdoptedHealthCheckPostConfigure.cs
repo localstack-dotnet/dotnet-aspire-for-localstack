@@ -42,7 +42,7 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
         foreach (var check in ChecksOfAdoptedResources(model, options))
         {
             var library = check.Registration.Factory.Method.Module.Assembly.GetName().Name ?? string.Empty;
-            var isFromAzurePackage = library.StartsWith("Aspire.Hosting.Azure", StringComparison.Ordinal);
+            var isFromAzurePackage = library == "Aspire.Hosting.Azure" || library.StartsWith("Aspire.Hosting.Azure.", StringComparison.Ordinal);
             var isReplaced = check.Registration.Factory.Method.Module == typeof(AdoptedStorageChildHealthCheck).Module;
 
             if (isReplaced || !(isFromAzurePackage || HasNameFromAspire(check)))

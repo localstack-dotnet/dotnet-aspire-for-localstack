@@ -391,9 +391,9 @@ Aspire has no setting for another credential there.
 our part, the AppHost would sign in to real Azure while an emulator is on.
 
 **What we do.** `AzureAdoptedHealthCheckPostConfigure` [replaces the checks of Storage](architecture/hosting-model.md#the-health-checks-of-storage). The start stops for every other check that has
-Aspire's name, `<resource>_check`, or that a package `Aspire.Hosting.Azure*` creates in its own code.
+Aspire's name, `<resource>_check`, or that one of Aspire's Azure packages creates in its own code.
 
-**Check with every new Aspire version.** Two kinds of checks would still sign in without a word, when their name is not `<resource>_check`. The first comes from a library outside `Aspire.Hosting.Azure*`. The
+**Check with every new Aspire version.** Two kinds of checks would still sign in without a word, when their name is not `<resource>_check`. The first comes from a library that is none of Aspire's Azure packages (`Aspire.Hosting.Azure` and `Aspire.Hosting.Azure.*`). The
 second is registered by such a package as an object or a type (`AddCheck`): then the library of Microsoft creates it, and we read that name. In 17.0.0 there is neither. Search the `Aspire.Hosting.Azure.*` packages for
 `WithHealthCheck`, and look at the name and at the way it is registered. `AzureHealthCheckTests` holds the rest.
 

@@ -5,6 +5,8 @@ namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
 public sealed class AzureHealthCheckTests
 {
+    private const string NewAzurePackage = "Aspire.Hosting.Azure.NewKind";
+
     [Test]
     [Arguments("blobs", true)]
     [Arguments("container", true)]
@@ -53,25 +55,56 @@ public sealed class AzureHealthCheckTests
     [Arguments("the library", "of_a_new_kind", NewResource.ChildOfDeployed)]
     public async Task A_Check_That_Nobody_Knows_Stops_The_Start(string because, string name, NewResource kind)
     {
-        var check = because == "the library" ? CheckFromAspire(name) : UserCheck(name);
+        var check = because == "the library" ? CheckFrom(NewAzurePackage, name) : UserCheck(name);
         await using var app = CreateBuilder(kind, check).Build();
 
         var error = await Assert.That(() => StartGuardAsync(app)).ThrowsExactly<DistributedApplicationException>();
 
         await Assert.That(error!.Message)
             .Contains("'adopted' runs on the Azure emulator 'floci-az'").And.Contains($"'{name}' comes from ")
-            .And.Contains(because == "the library" ? "'Aspire.Hosting.Azure.NewKind' and could sign in to real Azure. Use a newer version" : $"give it another name than '{name}'");
+            .And.Contains(because == "the library" ? $"'{NewAzurePackage}' and could sign in to real Azure. Use a newer version" : $"give it another name than '{name}'");
+    }
+
+    /// <summary>
+    /// Our check would ask Kusto a question of Storage. The two types have the names of Aspire's own, because its package is only a preview and brings
+    /// a library with a known vulnerability. So this shows what happens to a type with this name, and not that Aspire still has it.
+    /// </summary>
+    [Test]
+    [Arguments("kusto")]
+    [Arguments("kusto-database")]
+    public async Task The_Checks_Of_Kusto_Stop_The_Start(string name)
+    {
+        var builder = AzureTestApplicationBuilder.CreateRunBuilder();
+        var cluster = new AzureKustoClusterResource("kusto");
+        IResource[] resources = [cluster, new AzureKustoReadWriteDatabaseResource("kusto-database", cluster)];
+        foreach (var resource in resources.Select(builder.AddResource))
+        {
+            if (resource.Resource.Name == name)
+            {
+                resource.WithHealthCheck($"{name}_check");
+            }
+        }
+
+        builder.Services.AddHealthChecks().Add(UserCheck($"{name}_check"));
+        builder.AddFlociForAzure("floci-az");
+        await using var app = builder.Build();
+
+        var error = await Assert.That(() => StartGuardAsync(app)).ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message).StartsWith($"'{name}' runs on the Azure emulator 'floci-az', but its health check '{name}_check' ");
     }
 
     /// <summary>Foundry Local is such a program on the machine: only the account is marked, and the model below it has a check too.</summary>
     [Test]
     [Arguments("mine", NewResource.Deployed, true)]
+    [Arguments("mine", NewResource.Deployed, true, "Aspire.Hosting.AzureDemo.AppHost")]
     [Arguments("adopted_check", NewResource.ProgramOnTheMachine, true)]
     [Arguments("adopted_check", NewResource.ChildOfProgramOnTheMachine, true)]
     [Arguments("adopted_check", NewResource.Deployed, false)]
-    public async Task A_Check_Stays_When_The_Name_Is_The_Users_Or_Aspire_Runs_The_Resource_Itself_Or_The_Emulator_Is_Off(string name, NewResource kind, bool isEnabled)
+    public async Task A_Check_Stays_When_The_Name_Is_The_Users_Or_Aspire_Runs_The_Resource_Itself_Or_The_Emulator_Is_Off(string name, NewResource kind, bool isEnabled, string? library = null)
     {
-        var check = kind == NewResource.ProgramOnTheMachine ? CheckFromAspire(name) : UserCheck(name);
+        library ??= kind == NewResource.ProgramOnTheMachine ? NewAzurePackage : null;
+        var check = library is null ? UserCheck(name) : CheckFrom(library, name);
         await using var app = CreateBuilder(kind, check, isEnabled).Build();
 
         await StartGuardAsync(app);
@@ -127,9 +160,9 @@ public sealed class AzureHealthCheckTests
     private static HealthCheckRegistration UserCheck(string name) => new(name, static _ => throw new InvalidOperationException("Not asked"), null, null);
 
     /// <summary>Only Aspire's Kusto package creates a check itself, and it brings a library with a known vulnerability. So this makes such a library.</summary>
-    private static HealthCheckRegistration CheckFromAspire(string name)
+    private static HealthCheckRegistration CheckFrom(string library, string name)
     {
-        var type = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("Aspire.Hosting.Azure.NewKind"), AssemblyBuilderAccess.Run)
+        var type = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(library), AssemblyBuilderAccess.Run)
             .DefineDynamicModule("NewKind").DefineType("Checks");
         var create = type.DefineMethod("Create", MethodAttributes.Public | MethodAttributes.Static, typeof(IHealthCheck), [typeof(IServiceProvider)]);
         create.GetILGenerator().Emit(OpCodes.Ldnull);
@@ -151,6 +184,13 @@ public sealed class AzureHealthCheckTests
         ChildOfDeployed,
         ProgramOnTheMachine,
         ChildOfProgramOnTheMachine,
+    }
+
+    private sealed class AzureKustoClusterResource(string name) : AzureBicepResource(name, templateString: string.Empty);
+
+    private sealed class AzureKustoReadWriteDatabaseResource(string name, AzureBicepResource parent) : Resource(name), IResourceWithParent<AzureBicepResource>
+    {
+        public AzureBicepResource Parent => parent;
     }
 
     private sealed class ChildOfNewResource(string name, AzureBicepResource parent) : Resource(name), IResourceWithParent<AzureBicepResource>
