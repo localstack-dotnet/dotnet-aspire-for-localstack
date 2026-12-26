@@ -147,13 +147,11 @@ internal sealed class AwsWorkloadEnvironment(EnvironmentCallbackContext context,
         RefuseEnabledAsync(LocalStackClientSettings.UseLocalStack, "turns on LocalStack.Client, which resolves endpoints differently from the AWS SDK settings");
 
     /// <summary>
-    /// Whether the workload decides itself about ignoring endpoints. A name without a value is no decision and goes: Aspire drops null, and an
-    /// inherited value would then take its place.
+    /// Takes away each choice about ignoring endpoints that has no value. It is no choice: Aspire drops null, and an inherited value would then
+    /// take its place.
     /// </summary>
-    internal async Task<bool> DecidesAboutEndpointsAsync()
+    internal async Task DropEmptyEndpointChoicesAsync()
     {
-        var decides = false;
-
         foreach (var key in IgnoreEndpointSpellings())
         {
             var value = Variables.TryGetValue(key, out var raw) ? await ResolveAsync(raw).ConfigureAwait(false) : null;
@@ -162,14 +160,11 @@ internal sealed class AwsWorkloadEnvironment(EnvironmentCallbackContext context,
             {
                 Variables.Remove(key);
             }
-            else
-            {
-                decides = true;
-            }
         }
-
-        return decides;
     }
+
+    /// <summary>Whether the workload says itself if an AWS SDK ignores endpoints.</summary>
+    internal bool HasEndpointChoice() => IgnoreEndpointSpellings().Any(Variables.ContainsKey);
 
     private async Task RefuseEnabledAsync(string key, string reason)
     {

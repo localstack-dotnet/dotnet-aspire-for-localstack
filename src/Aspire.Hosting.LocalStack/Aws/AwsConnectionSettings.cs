@@ -138,9 +138,9 @@ internal static class AwsConnectionSettings
         WriteOrRemove(variables, AwsSdkSettings.SessionToken, identity.SessionToken ?? (workload.InheritsFromAppHost ? string.Empty : null));
 
         // A workload without the emulator endpoint may have its own. Its explicit choice to ignore endpoints stays.
-        var decidesItself = await workload.DecidesAboutEndpointsAsync().ConfigureAwait(false);
+        await workload.DropEmptyEndpointChoicesAsync().ConfigureAwait(false);
 
-        if (!decidesItself)
+        if (!workload.HasEndpointChoice())
         {
             KeepEndpointsInForce(variables);
         }
