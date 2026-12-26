@@ -148,6 +148,8 @@ public class AzureOutputMappingTests
     [Arguments("""{ "url": "https://public.invalid/" }""", "unrecognized public or non-local host 'public.invalid' on ARM output 'url'")]
     [Arguments("""["harmless", "https://public.invalid/"]""", "unrecognized public or non-local host 'public.invalid' on ARM output 'settings'")]
     [Arguments("\"myserver.database.windows.net\"", "invalid ARM output URI for 'settings'")]
+    [Arguments("\"DefaultEndpointsProtocol=https;AccountName=account;AccountKey=a2V5\"", "ARM output 'settings' because it names a storage account without an endpoint. A client would go to public Azure. Put the endpoint of every storage service that the app uses into the output, for example BlobEndpoint and QueueEndpoint, and add an output 'name' with the name of the account")]
+    [Arguments("\"AccountName = account;AccountKey=a2V5\"", "ARM output 'settings' because it names a storage account without an endpoint. A client would go to public Azure. Put the endpoint of every storage service that the app uses into the output, for example BlobEndpoint and QueueEndpoint, and add an output 'name' with the name of the account")]
     public async Task LocalArmHandler_Rejects_Public_Addresses_In_Any_Output(string value, string expectedReason)
     {
         var armEndpoint = new Uri("https://127.0.0.1:41555");

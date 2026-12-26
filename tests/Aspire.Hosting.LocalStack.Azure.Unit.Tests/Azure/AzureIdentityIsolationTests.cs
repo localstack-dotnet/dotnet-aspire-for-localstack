@@ -155,6 +155,7 @@ public class AzureIdentityIsolationTests
         var env = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["ConnectionStrings__azurite"] = "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;",
+            ["ConnectionStrings__jobs"] = "storageAccountName=jobs",
             ["AWS_ENDPOINT_URL"] = "http://127.0.0.1:4566",
             ["AWS_ACCESS_KEY_ID"] = "accessKey",
             ["LocalStack__Config__LocalStackHost"] = "127.0.0.1",

@@ -92,6 +92,9 @@ Aspire deploys your Azure resources to the emulator, with its own provisioning. 
 - **When a deployment fails, the AppHost stops** with exit code 1. The log names the resource and the reason. This also happens when the
   package finds an address in an output and cannot show that it ends at the emulator. On LocalStack, an address passes when it is LocalStack's own name with the port of
   the emulator. On Floci, only the addresses of Storage and AI Search pass, because Floci gives out the public names of Azure and the package has to translate them.
+- **An output with a storage connection string needs endpoints.** With only the name and the key of the account, the deployment stops, because the Storage clients would go to public
+  Azure. Name the endpoint of every storage service that your app uses, and add an output `name` with the name of the account. A string with the endpoint of only one service passes, and
+  [a client for another one goes to public Azure](#what-the-azure-identity-sentinel-can-read).
 - **Not every public address is found.** The package checks an output when its name ends in `Endpoint`, `Uri` or `Url`, or when the value looks like a URL or like
   the address of some Azure services. A bare host name in another output can pass, for example `myregistry.azurecr.io` or `myhub.service.signalr.net`, and your app would call it.
 - The health checks of `AddBlobs` and `AddQueues` ask the emulator, not Azure.
