@@ -227,7 +227,7 @@ public class AzureWorkloadAutoWireTests
     public async Task Azure_Path_Workload_Gets_Inherited_Host_Masks_And_Sentinel_Rejects_EnvironmentCredential()
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
-        builder.AddLocalStackForAzure("ls-az");
+        var emulator = builder.AddLocalStackForAzure("ls-az");
         var adoptedStorage = builder.AddAzureStorage("adopted-storage");
         var adoptedBlobs = adoptedStorage.AddBlobs("adopted-blobs");
 
@@ -244,6 +244,8 @@ public class AzureWorkloadAutoWireTests
 
         await using var app = builder.Build();
         await AzureTestApplicationBuilder.PublishBeforeStartAsync(app);
+        // Every AppHost wires more than once. The second time must not bring back the empty client ID, which is checked below.
+        AzureWorkloadAutoWire.WireAndInspectModel(builder, app.Services.GetRequiredService<DistributedApplicationModel>(), emulator.Resource);
 
         // Without a selector, DefaultAzureCredential tries developer tools and the machine's managed identity.
         foreach (var worker in new[] { hostWorker, blankSelectorWorker })

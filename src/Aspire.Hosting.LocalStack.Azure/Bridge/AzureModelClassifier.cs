@@ -42,4 +42,41 @@ internal static class AzureModelClassifier
             yield return current;
         }
     }
+
+    /// <summary>Whether a value of the model takes something from an adopted resource, directly or through other values.</summary>
+    internal static bool ReferencesAdoptedResource(object value)
+    {
+        var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var queue = new Queue<object>();
+        queue.Enqueue(value);
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!visited.Add(current))
+            {
+                continue;
+            }
+
+            if (current is AzureBicepResource bicep && IsAdopted(bicep))
+            {
+                return true;
+            }
+
+            if (current is IResourceWithParent { Parent: { } parent })
+            {
+                queue.Enqueue(parent);
+            }
+
+            if (current is IValueWithReferences withReferences)
+            {
+                foreach (var reference in withReferences.References.Where(static r => r is not null))
+                {
+                    queue.Enqueue(reference);
+                }
+            }
+        }
+
+        return false;
+    }
 }
