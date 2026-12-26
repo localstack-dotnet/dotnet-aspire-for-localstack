@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO.Abstractions;
-using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
@@ -234,7 +233,7 @@ internal sealed class ConsumerVerification(IFileSystem fileSystem)
         var matches = new List<PackedFile>();
         foreach (var path in fileSystem.Directory.EnumerateFiles(directory, "*.nupkg"))
         {
-            var package = await ZipArchive.CreateAsync(fileSystem.File.OpenRead(path), ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: null, cancellationToken).ConfigureAwait(false);
+            var package = await _packageVerification.OpenArchiveAsync(path, cancellationToken).ConfigureAwait(false);
             await using var packageLifetime = package.ConfigureAwait(false);
             var metadata = await PackageVerification.ReadNuspecMetadataAsync(package, cancellationToken).ConfigureAwait(false);
 
@@ -254,7 +253,7 @@ internal sealed class ConsumerVerification(IFileSystem fileSystem)
 
     private async Task<byte[]> ReadEntryAsync(string archive, string name, CancellationToken cancellationToken)
     {
-        var package = await ZipArchive.CreateAsync(fileSystem.File.OpenRead(archive), ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: null, cancellationToken).ConfigureAwait(false);
+        var package = await _packageVerification.OpenArchiveAsync(archive, cancellationToken).ConfigureAwait(false);
         await using var packageLifetime = package.ConfigureAwait(false);
         var entry = package.GetEntry(name) ?? throw new InvalidDataException($"The packed library asset '{name}' is missing.");
         var stream = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);

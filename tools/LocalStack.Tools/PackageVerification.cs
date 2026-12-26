@@ -21,10 +21,25 @@ internal sealed partial class PackageVerification(IFileSystem fileSystem)
 
     private static readonly string[] RequiredAssets = ["README.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "localstack-dotnet-square.png"];
 
+    /// <summary>Opens a package. The archive closes the file, except when it cannot be created: for a broken file and for a stopped run.</summary>
+    internal async Task<ZipArchive> OpenArchiveAsync(string archive, CancellationToken cancellationToken)
+    {
+        var file = fileSystem.File.OpenRead(archive);
+        try
+        {
+            return await ZipArchive.CreateAsync(file, ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: null, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await file.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
     internal async Task VerifyArchiveAsync(
         string archive, PackageContract contract, string packageId, string version, IReadOnlyList<string> frameworks, CancellationToken cancellationToken)
     {
-        var package = await ZipArchive.CreateAsync(fileSystem.File.OpenRead(archive), ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: null, cancellationToken).ConfigureAwait(false);
+        var package = await OpenArchiveAsync(archive, cancellationToken).ConfigureAwait(false);
         await using var packageLifetime = package.ConfigureAwait(false);
         var requiredEntries = frameworks.Select(framework => $"lib/{framework}/{contract.Library}").Concat(RequiredAssets);
 
