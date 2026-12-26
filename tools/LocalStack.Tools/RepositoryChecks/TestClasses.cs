@@ -5,8 +5,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace LocalStack.Tools.RepositoryChecks;
 
 /// <summary>
-/// Finds the classes that run a method of the test framework. A class that inherits tests needs <c>[InheritsTests]</c>, and an
-/// abstract one runs none. A hook or constructor runs for every heir, without an attribute.
+/// Finds the classes that run the tests of a class: itself and its heirs. An heir needs <c>[InheritsTests]</c>, and an abstract class runs none.
 /// </summary>
 internal sealed class TestClasses(IEnumerable<TypeDeclarationSyntax> types)
 {
@@ -14,14 +13,8 @@ internal sealed class TestClasses(IEnumerable<TypeDeclarationSyntax> types)
         types.SelectMany(static type => (type.BaseList?.Types ?? []).Select(parent => (Parent: SimpleNameOf(parent.Type), Heir: type)))
             .ToLookup(static pair => pair.Parent, static pair => pair.Heir, StringComparer.Ordinal);
 
-    internal IEnumerable<TypeDeclarationSyntax> ThatRun(TestMethodRole role, TypeDeclarationSyntax declaring) => role switch
-    {
-        TestMethodRole.Test => WithHeirs(declaring).Where(type => !type.Modifiers.Any(SyntaxKind.AbstractKeyword)
-            && (type == declaring || TestMethodReader.Has(type, "InheritsTests"))),
-        TestMethodRole.Hook => WithHeirs(declaring),
-        TestMethodRole.Helper => [declaring],
-        _ => throw new ArgumentOutOfRangeException(nameof(role)),
-    };
+    internal IEnumerable<TypeDeclarationSyntax> ThatRunTestsOf(TypeDeclarationSyntax declaring) =>
+        WithHeirs(declaring).Where(type => !type.Modifiers.Any(SyntaxKind.AbstractKeyword) && (type == declaring || TestMethodReader.Has(type, "InheritsTests")));
 
     private HashSet<TypeDeclarationSyntax> WithHeirs(TypeDeclarationSyntax declaring)
     {

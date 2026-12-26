@@ -8,8 +8,6 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 public sealed class RepositoryCheckTests
 {
     private const string TestClass = "public class ATests { [Test] public void Works() { } }";
-    private const string PublishedHelper = "private static void CheckAll() { Assert.Fail(\"\"); }";
-    private const string PublishedClass = $"public class ATests {{ [Test] [Arguments(1)] [Arguments(2)] public async Task Works(int a) {{ await Assert.That(a).IsEqualTo(1); CheckAll(); }}\n{PublishedHelper} }}";
 
     [Test]
     [Arguments("src/A.cs", "#pragma warning disable CA1000, 618", 1, "pragma src/A.cs CA1000|pragma src/A.cs CS0618")]
@@ -181,6 +179,19 @@ public sealed class RepositoryCheckTests
     }
 
     [Test]
+    [Arguments("[InheritsTests] public class ATests : Shared { }", true)]
+    [Arguments("public abstract class Middle : Shared { } [InheritsTests] public class ATests : Middle { }", true)]
+    [Arguments("public class ATests : Shared { }", false)]
+    [Arguments("[InheritsTests] public abstract class ATests : Shared { }", false)]
+    public async Task A_Test_In_A_Base_Class_Counts_Only_For_A_Class_That_Runs_It(string heir, bool counts)
+    {
+        var inventory = Inventory($"public abstract class Shared {{ [Test] public void Works() {{ }} }} public class Other {{ [Test] public void Runs() {{ }} }} {heir}");
+
+        await Assert.That(inventory.Contains("ATests.Works")).IsEqualTo(counts);
+        await Assert.That(inventory.Contains("Shared.Works")).IsFalse();
+    }
+
+    [Test]
     public async Task A_Container_Test_Outside_The_Runtime_List_And_A_Listed_Name_Without_A_Test_Are_Reported()
     {
         var inventory = new TestInventory([new RepositoryFile("tests/Aspire.Hosting.LocalStack.Integration.Tests/ATests.cs", TestClass)]);
@@ -191,209 +202,6 @@ public sealed class RepositoryCheckTests
         await Assert.That(findings.Length).IsEqualTo(2);
         await Assert.That(findings[0]).StartsWith("Runtime tests: ATests.Works is missing.");
         await Assert.That(findings[1]).StartsWith("Runtime tests: ATests.Renamed does not exist");
-    }
-
-    [Test]
-    [Arguments("[Test] public void Renamed() { }")]
-    [Arguments("[Test, Skip(\"reason\")] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }")]
-    [Arguments("\n#if NEVER\n[Test] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }\n#endif\n")]
-    [Arguments("// [Test] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }")]
-    public async Task A_Published_Test_That_No_Longer_Runs_Is_Reported(string member)
-    {
-        var today = Inventory($"public class ATests {{ [Test] public void Other() {{ }} {PublishedHelper} {member}\n}}");
-
-        await Assert.That(PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", "")).Single().ToString())
-            .StartsWith("list:1: Published tests: ATests.Works is gone, renamed or switched off.");
-    }
-
-    [Test]
-    [Arguments("[InheritsTests] public class ATests : Shared { }", "")]
-    [Arguments("public abstract class Middle : Shared { } [InheritsTests] public class ATests : Middle { }", "")]
-    [Arguments("public class ATests : Shared { }", "list:1: Published tests: ATests.Works is gone")]
-    [Arguments("[InheritsTests] public abstract class ATests : Shared { }", "list:1: Published tests: ATests.Works is gone")]
-    [Arguments("[InheritsTests] public class BTests : Shared { }", "list:1: Published tests: ATests.Works is gone")]
-    [Arguments("[InheritsTests, Skip(\"reason\")] public class ATests : Shared { }", "list:1: Published tests: ATests.Works is gone")]
-    [Arguments("[InheritsTests, RunOn(OS.Windows)] public class ATests : Shared { }", "tests/ATests.cs:1: Published tests: ATests.Works can now end without its checks: RunOn")]
-    [Arguments("[InheritsTests] public class ATests : Shared { public ATests() { Skip.When(true, \"\"); } }", "tests/ATests.cs:1: Published tests: ATests.Works can now end without its checks: Skip")]
-    [Arguments("public abstract class Hooks { [Before(Test)] public void Prepare() { Skip.When(true, \"\"); } } public class ATests : Hooks { [Test] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); } }", "tests/ATests.cs:1: Published tests: ATests.Works can now end without its checks: Skip")]
-    public async Task A_Published_Test_In_A_Base_Class_Needs_A_Class_Of_Its_Name_That_Runs_It(string heir, string finding)
-    {
-        const string test = "[Test] public async Task Works(int a) { await Assert.That(a).IsEqualTo(1); }";
-        var today = Inventory($"public abstract class Shared {{ {test} }} public class Other {{ [Test] public void Runs() {{ }} }} {heir}");
-
-        var findings = PublishedTestsCheck.Find(Inventory($"public class ATests {{ {test} }}"), today, new CommittedList("list", ""));
-
-        await Assert.That(string.Concat(findings)).StartsWith(finding);
-        await Assert.That(findings.Any()).IsEqualTo(finding.Length > 0);
-    }
-
-    [Test]
-    [Arguments("[Arguments(1)]", "await Assert.That(a).IsEqualTo(1); CheckAll();", "Arguments ( 2 )")]
-    [Arguments("[Arguments(1)] [Arguments(2)]", "await Assert.That(a).IsNotNull(); CheckAll();", "Assert . That ( a ) . IsEqualTo ( 1 )")]
-    [Arguments("[Arguments(1)] [Arguments(2)]", "if (a > 1) { await Assert.That(a).IsEqualTo(1); } CheckAll();", "Assert . That ( a ) . IsEqualTo ( 1 )")]
-    [Arguments("[Arguments(1)] [Arguments(2)]", "await Assert.That(a).IsEqualTo(1);", "CheckAll ( )")]
-    [Arguments("[Arguments(1)] [Arguments(2)]", "await Assert.That(a).IsEqualTo(1); ProductTool.CheckAll();", "CheckAll ( )")]
-    [Arguments("[Arguments(2)] [Arguments(1)] [Arguments(3)]", "CheckAll(); /* why */ await Assert.That(a)\n.IsEqualTo(1); await Assert.That(a).IsPositive();", "")]
-    public async Task A_Published_Test_That_Checks_Less_Is_Reported_With_What_It_Lost(string rows, string body, string lost)
-    {
-        var today = Inventory($"public class ATests {{\n[Test] {rows} public async Task Works(int a) {{ {body} }}\n{PublishedHelper} }}");
-
-        var findings = PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", "")).Select(static finding => finding.ToString()).ToArray();
-
-        await Assert.That(findings.Length).IsEqualTo(lost.Length == 0 ? 0 : 1);
-        await Assert.That(string.Concat(findings)).StartsWith(lost.Length == 0 ? "" : $"tests/ATests.cs:2: Published tests: ATests.Works has lost 1 of its argument rows and assertions, first: {lost}. ");
-    }
-
-    [Test]
-    public async Task One_Of_Two_Equal_Assertions_Counts_As_Lost()
-    {
-        static TestInventory With(string body) => Inventory($"public class ATests {{ [Test] public async Task Works(int a) {{ {body} }} }}");
-        const string assertion = "await Assert.That(a).IsEqualTo(1);";
-
-        await Assert.That(PublishedTestsCheck.Find(With(assertion + assertion), With(assertion), new CommittedList("list", "")).Single().Message).Contains("has lost 1 ");
-    }
-
-    [Test]
-    [Arguments("", "", "if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); }", "if (OperatingSystem . IsLinux ( )) Skip . Test ( \"flaky\" )")]
-    [Arguments("", "", "Skip.When(OperatingSystem.IsLinux(), \"flaky\");", "Skip . When (")]
-    [Arguments("", "", "if (OperatingSystem.IsLinux()) { return; }", "if (OperatingSystem . IsLinux ( )) return ;")]
-    [Arguments("", "[RunOn(OS.Windows)]", "", "RunOn ( OS . Windows )")]
-    [Arguments("[ExcludeOn(OS.Linux)]", "", "", "ExcludeOn ( OS . Linux )")]
-    [Arguments("", "[Before(Test)] public void Prepare() { if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); } }", "", "if (OperatingSystem . IsLinux ( )) Skip . Test (")]
-    [Arguments("", "public ATests() { if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); } }", "", "if (OperatingSystem . IsLinux ( )) Skip . Test (")]
-    [Arguments("", "private static void OnWindows() { if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); } }", "OnWindows();", "if (OperatingSystem . IsLinux ( )) Skip . Test (")]
-    public async Task A_New_Way_Around_The_Checks_Of_A_Published_Test_Is_Reported(string onClass, string beforeTest, string firstStatement, string limit)
-    {
-        var today = Inventory($"{onClass} public class ATests {{ {beforeTest}\n[Test] [Arguments(1)] [Arguments(2)] public async Task Works(int a) {{ {firstStatement} await Assert.That(a).IsEqualTo(1); CheckAll(); }}\n{PublishedHelper} }}");
-
-        await Assert.That(PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", "")).Single().ToString())
-            .StartsWith($"tests/ATests.cs:2: Published tests: ATests.Works can now end without its checks: {limit}");
-    }
-
-    [Test]
-    [Arguments("", "Action b = () => { return; }; void C() { return; }", "")]
-    [Arguments("", "", "if (OperatingSystem.IsLinux()) { return; }")]
-    [Arguments("[Before(Test)] public void Prepare() { if (OperatingSystem.IsLinux()) { return; } Assert.Fail(\"\"); }", "", "")]
-    public async Task A_Return_That_Ends_No_Check_Is_No_Way_Around_Them(string hook, string firstStatement, string lastStatement)
-    {
-        var today = Inventory($"public class ATests {{ {hook}\n[Test] [Arguments(1)] [Arguments(2)] public async Task Works(int a) {{ {firstStatement} await Assert.That(a).IsEqualTo(1); CheckAll(); {lastStatement} }}\n{PublishedHelper} }}");
-
-        await Assert.That(PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", ""))).IsEmpty();
-    }
-
-    [Test]
-    [Arguments("private void Start() { Assert.Fail(\"\"); }", "", 0)]
-    [Arguments("", "private class Fake { public void Start() { Assert.Fail(\"\"); } }", 0)]
-    [Arguments("public void Start() { Assert.Fail(\"\"); }", "", 1)]
-    public async Task A_Call_Reaches_No_Private_Method_Of_Another_Class(string method, string nestedType, int checks)
-    {
-        var inventory = Inventory($"public class ATests {{ [Test] public void Works() {{ app.Start(); }} }} public class BTests {{ {method} {nestedType} }}");
-
-        await Assert.That(inventory.Tests.Single().Checks.Count).IsEqualTo(checks);
-    }
-
-    [Test]
-    public async Task A_Call_To_The_Method_Of_Its_Own_Class_Does_Not_Reach_Another_Helper()
-    {
-        const string helper = "public static class BTests { public static void Run() { Assert.Fail(\"\"); } }";
-        var own = Inventory($"public class ATests {{ [Test] public void Works() {{ Run(); }} private static void Run() {{ }} }} {helper}");
-        var imported = Inventory($"public class ATests {{ [Test] public void Works() {{ Run(); }} }} {helper}");
-
-        await Assert.That(own.Tests.Single().Checks).IsEmpty();
-        await Assert.That(imported.Tests.Single().Checks).IsEquivalentTo(["Run ( )"]);
-    }
-
-    [Test]
-    [Arguments("")]
-    [Arguments("await Assert.That(a).IsPositive(); if (OperatingSystem.IsLinux()) { Skip.Test(\"flaky\"); }")]
-    public async Task A_Helper_That_Checks_Less_Changes_The_Line_Of_The_Test_That_Reaches_It(string body)
-    {
-        static TestInventory Today(string body) =>
-            Inventory($"public class ATests {{ [Test] public async Task Works(int a) {{ await BTests.CheckNew(a); await Assert.That(a).IsEqualTo(3); }}\n{PublishedHelper} }} "
-                + $"public class BTests {{ internal static Task CheckNew(int a) => CheckInner(a); private static async Task CheckInner(int a) {{ {body} }} }}");
-        var release = Inventory(PublishedClass);
-        var before = Today("await Assert.That(a).IsPositive();");
-        var line = PublishedTestsCheck.Find(release, before, new CommittedList("list", "")).Single().Message.Split("this line in list: ")[1].Replace("<reason>", "The rows are gone.", StringComparison.Ordinal);
-        var list = new CommittedList("list", line);
-
-        await Assert.That(PublishedTestsCheck.Find(release, before, list)).IsEmpty();
-        await Assert.That(PublishedTestsCheck.Find(release, Today(body), list).Single().ToString()).StartsWith("list:1: Published tests: what ATests.Works or its helpers check changed");
-    }
-
-    [Test]
-    public async Task A_Changed_Helper_Of_The_Release_Asks_For_Its_Own_Line_Only()
-    {
-        static TestInventory Today(string helper) => Inventory($"public class ATests {{ [Test] public async Task Works(int a) {{ await Assert.That(a).IsEqualTo(3); CheckAll(); }}\n{helper} }}");
-        var release = Inventory(PublishedClass);
-        var line = PublishedTestsCheck.Find(release, Today(PublishedHelper), new CommittedList("list", "")).Single().Message.Split("this line in list: ")[1].Replace("<reason>", "The rows are gone.", StringComparison.Ordinal);
-
-        var findings = PublishedTestsCheck.Find(release, Today("private static void CheckAll() { Assert.Pass(); }"), new CommittedList("list", line));
-
-        await Assert.That(findings.Single().ToString()).StartsWith("tests/ATests.cs:2: Published tests: ATests.CheckAll has lost 1 ");
-    }
-
-    [Test]
-    [Arguments("13.6.0\n17.0.0-preview.1\n9.5.3\nbackup/old", "")]
-    [Arguments("13.6.0\n17.0.0\n9.5.3", "list:1: Published tests: the header names 13.6.0, and 17.0.0 is released.")]
-    [Arguments("v13.6.0\nv13.10.0", "list:1: Published tests: the header names 13.6.0, and v13.10.0 is released.")]
-    public async Task A_Newer_Release_Asks_For_A_New_List(string tags, string finding)
-    {
-        await Assert.That(string.Concat(PublishedTestsCheck.FindNewerRelease(new CommittedList("list", "# Tag: 13.6.0"), tags.Split('\n')))).StartsWith(finding);
-    }
-
-    [Test]
-    public async Task A_Changed_Published_Test_Passes_With_The_Line_That_The_Finding_Names_Until_It_Changes_Again()
-    {
-        static TestInventory Today(string assertion) => Inventory($"public class ATests {{ [Test] public async Task Works(int a) {{ {assertion} }}\n{PublishedHelper} }}");
-        var release = Inventory(PublishedClass);
-        var changed = Today("await Assert.That(a).IsEqualTo(3);");
-        var line = PublishedTestsCheck.Find(release, changed, new CommittedList("list", "")).Single().Message.Split("this line in list: ")[1].Replace("<reason>", "The rows are gone.", StringComparison.Ordinal);
-        var list = new CommittedList("list", line);
-
-        await Assert.That(PublishedTestsCheck.Find(release, changed, list)).IsEmpty();
-        await Assert.That(PublishedTestsCheck.Find(release, Today("await Assert.That(a).IsNotNull();"), list).Single().ToString())
-            .StartsWith("list:1: Published tests: what ATests.Works or its helpers check changed since this line was written.");
-    }
-
-    [Test]
-    [Arguments("ATests.Works\tremoved\t-\tThe API is gone.", "")]
-    [Arguments("ATests.Works\tremoved\t-\tThe API is gone. ATests.Other checks the rest.", "list:1: Published tests: the reason names ATests.Other. Write that name and the fingerprint ")]
-    [Arguments("ATests.Works\tremoved\t-\t", "list:1: Published tests: write the name")]
-    [Arguments("ATests.Works\tremoved\t-\t<reason>", "list:1: Published tests: write the name")]
-    [Arguments("ATests.Works\tATests.Gone\t00000000\tRenamed.", "list:1: Published tests: ATests.Gone is missing or switched off")]
-    [Arguments("ATests.Works\tremoved\t-\tThe API is gone.\nATests.Works\tremoved\t-\tThe API is gone.", "list:2: Published tests: ATests.Works is listed twice")]
-    [Arguments("ATests.Works\tremoved\t-\tThe API is gone.\nATests.Never\tremoved\t-\tThe API is gone.", "list:2: Published tests: the release has no test ATests.Never")]
-    [Arguments("ATests.Works\tremoved\t-\tThe API is gone.\nATests.CheckAll\tremoved\t-\tThe API is gone.", "list:2: Published tests: ATests.CheckAll is as it was")]
-    public async Task A_Line_About_A_Published_Test_Is_Checked(string lines, string finding)
-    {
-        var today = Inventory($"public class ATests {{ [Test] public void Other() {{ }}\n{PublishedHelper} }}");
-
-        await Assert.That(PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", lines)).FirstOrDefault()?.ToString() ?? "").StartsWith(finding);
-    }
-
-    [Test]
-    public async Task A_Test_That_Still_Exists_Is_Not_Removed()
-    {
-        var today = Inventory($"public class ATests {{ [Test] public async Task Works(int a) {{ await Assert.That(a).IsNotNull(); }}\n{PublishedHelper} }}");
-
-        await Assert.That(PublishedTestsCheck.Find(Inventory(PublishedClass), today, new CommittedList("list", "ATests.Works\tremoved\t-\tThe API is gone.")).Single().ToString())
-            .StartsWith("list:1: Published tests: ATests.Works counts as removed.");
-    }
-
-    [Test]
-    [Arguments("# Tag: 13.6.0", "13.6.0")]
-    [Arguments("# Tag: v3.0.0", "v3.0.0")]
-    public async Task The_List_Names_The_Release(string header, string tag)
-    {
-        await Assert.That(PublishedTestsCheck.ReadTag(new CommittedList("list", header))).IsEqualTo(tag);
-    }
-
-    [Test]
-    [Arguments("")]
-    [Arguments("# Tag: 17.0.0-preview.1")]
-    public async Task A_List_Without_A_Stable_Release_Is_Refused(string header)
-    {
-        await Assert.That(() => PublishedTestsCheck.ReadTag(new CommittedList("list", header))).Throws<InvalidDataException>();
     }
 
     [Test]
