@@ -202,11 +202,14 @@ internal static class AzureIdentitySentinel
         return candidate.Replace(',', ':').Split(':').Any(static part => IsForbiddenPublicAzureHost($"account.{part}"));
     }
 
-    /// <summary>The Storage client sends an account without any endpoint setting to public Azure.</summary>
-    internal static bool IsStorageAccountWithoutEndpoint(string text) =>
-        text.Contains("AccountName=", StringComparison.OrdinalIgnoreCase)
-        && !text.Contains("Endpoint=", StringComparison.OrdinalIgnoreCase)
-        && !text.Contains("EndpointSuffix=", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The Storage clients send an account without any endpoint setting to public Azure. The Tables client accepts spaces around a name.</summary>
+    internal static bool IsStorageAccountWithoutEndpoint(string text)
+    {
+        var names = text.Split(';').Select(static part => part.Split('=')[0].Trim()).ToArray();
+        return names.Contains("AccountName", StringComparer.OrdinalIgnoreCase)
+            && !names.Contains("EndpointSuffix", StringComparer.OrdinalIgnoreCase)
+            && !names.Any(static name => name.EndsWith("Endpoint", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static bool IsAzureIdentityKey(string key) =>
         WorkloadIdentity.AmbientAzureCredentialKeys.Any(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));

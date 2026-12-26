@@ -463,7 +463,7 @@ because its base class is shared with the toolkit's AWS and GCP emulators, which
 
 **It does not check every output.** It checks one when the name ends in `Endpoint`, `Uri` or `Url`, or when the text contains `://` or one of the four parts of Azure host
 names in `AzureDeploymentOutputs`. That includes bare host names under `windows.net`, such as the address of a SQL server. A connection string that names a storage account
-without an endpoint is refused too, because the Storage client would go to public Azure with it. A bare host name of another Azure service passes, for example `myregistry.azurecr.io` or
+without an endpoint is refused too, because the Storage clients would go to public Azure with it; with an endpoint, the deployment also needs an output `name` with the name of the account. A bare host name of another Azure service passes, for example `myregistry.azurecr.io` or
 `myhub.service.signalr.net`, and an app that gets it calls that address.
 
 `AzureProvisioningObserver` checks four things before each deployment, in this order: is there a Bicep compiler, is the emulator healthy, can we

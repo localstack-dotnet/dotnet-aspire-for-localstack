@@ -105,7 +105,7 @@ internal sealed class AzureDeploymentOutputs(
         {
             throw new AzureDeploymentRejectedException(
                 $"{emulatorName} rejected ARM output '{outputKey}' because it names a storage account without an endpoint. " +
-                "A client would go to public Azure. Put the endpoint of the account into the output, for example as BlobEndpoint.");
+                "A client would go to public Azure. Put the endpoint of every storage service that the app uses into the output, for example BlobEndpoint and QueueEndpoint.");
         }
 
         if (!IsEndpointOrUriOutput(outputKey: string.Empty, rawValue))
