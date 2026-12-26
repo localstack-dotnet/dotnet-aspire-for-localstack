@@ -10,11 +10,13 @@ namespace Aspire.Hosting.LocalStack.Aws.AutoWire;
 /// <summary>Auto-wires CloudFormation templates, imported CloudFormation stacks and CDK stacks.</summary>
 internal sealed class CloudFormationAutoWireRule : IAwsAutoWireRule
 {
-    public bool Applies(IResource resource, IReadOnlyCollection<IResource> modelResources) => resource is ICloudFormationResource;
-
-    public void AutoWire(IResource resource, AwsAutoWireContext context)
+    public bool TryAutoWire(IResource resource, AwsAutoWireContext context)
     {
-        var cloudFormation = (ICloudFormationResource)resource;
+        if (resource is not ICloudFormationResource cloudFormation)
+        {
+            return false;
+        }
+
         var builder = context.Builder;
         var emulator = context.Emulator;
         builder.CreateResourceBuilder(cloudFormation).WaitFor(builder.CreateResourceBuilder(emulator));
@@ -39,5 +41,6 @@ internal sealed class CloudFormationAutoWireRule : IAwsAutoWireRule
 
             return Task.CompletedTask;
         });
+        return true;
     }
 }

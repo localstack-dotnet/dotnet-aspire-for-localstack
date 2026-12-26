@@ -5,7 +5,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
-public class EventSourcePollerAutoWireRuleTests
+public sealed class EventSourcePollerAutoWireRuleTests
 {
     private static readonly string HostUrl = $"http://{AutoWireTestHost.HostName}:{AutoWireTestHost.HostPort}";
 
@@ -278,7 +278,7 @@ public class EventSourcePollerAutoWireRuleTests
             : builder.AddLocalStack("emulator", options => options.WithRegion(region)).WithLegacyRuntime().Resource;
         var poller = AddPoller(builder, pollerType, "poller");
         var rule = new EventSourcePollerAutoWireRule(new LambdaTestToolWarning(_ => Task.FromResult(installed)));
-        rule.AutoWire(poller, new AwsAutoWireContext(builder, emulator, new AwsProfileEnvironment(static () => [])));
+        rule.TryAutoWire(poller, new AwsAutoWireContext(builder, emulator, new AwsProfileEnvironment(static () => [])));
         await using var app = builder.Build();
 
         await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(poller, app.Services));
@@ -298,7 +298,6 @@ public class EventSourcePollerAutoWireRuleTests
         var variables = await StartAndEvaluateAsync(builder, localStack, worker.Resource);
 
         // The executable is auto-wired as a host process, never with the poller's settings.
-        await Assert.That(new EventSourcePollerAutoWireRule(LambdaTestToolWarning.Default).Applies(worker.Resource, [])).IsFalse();
         await Assert.That(variables).DoesNotContainKey("AWS_ENDPOINT_URL_DYNAMODB");
         await Assert.That(variables["LocalStack__UseLocalStack"]).IsEqualTo("False");
         await Assert.That(worker.Resource.Annotations.OfType<WaitAnnotation>()).IsEmpty();

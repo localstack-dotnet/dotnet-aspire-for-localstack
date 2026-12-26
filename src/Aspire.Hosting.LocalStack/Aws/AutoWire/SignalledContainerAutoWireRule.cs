@@ -16,10 +16,16 @@ internal sealed class SignalledContainerAutoWireRule : IAwsAutoWireRule
     internal const string SdkConfigReason = "AWS SDK configuration reference";
     internal const string DockerfileReason = "Dockerfile build";
 
-    public bool Applies(IResource resource, IReadOnlyCollection<IResource> modelResources) => Signal(resource, modelResources) is not null;
+    public bool TryAutoWire(IResource resource, AwsAutoWireContext context)
+    {
+        if (Signal(resource, context.Builder.Resources) is not { } reason)
+        {
+            return false;
+        }
 
-    public void AutoWire(IResource resource, AwsAutoWireContext context) =>
-        AwsWorkloadAutoWire.ConnectionStyle(resource, context, Signal(resource, context.Builder.Resources)!);
+        AwsWorkloadAutoWire.ConnectionStyle(resource, context, reason);
+        return true;
+    }
 
     private static string? Signal(IResource resource, IEnumerable<IResource> modelResources)
     {

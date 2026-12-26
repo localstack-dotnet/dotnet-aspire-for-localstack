@@ -5,8 +5,7 @@ namespace Aspire.Hosting.LocalStack.Aws.AutoWire;
 /// <summary>Auto-wires one kind of AWS resource to the enabled AWS cloud emulator.</summary>
 internal interface IAwsAutoWireRule
 {
-    public bool Applies(IResource resource, IReadOnlyCollection<IResource> modelResources);
-
     /// <summary>Registers deferred callbacks only; nothing reads the emulator's endpoint here.</summary>
-    public void AutoWire(IResource resource, AwsAutoWireContext context);
+    /// <returns>False when the rule is not for this resource.</returns>
+    public bool TryAutoWire(IResource resource, AwsAutoWireContext context);
 }

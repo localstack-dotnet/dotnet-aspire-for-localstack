@@ -8,16 +8,18 @@ namespace Aspire.Hosting.LocalStack.Aws.AutoWire;
 /// </summary>
 internal sealed class EventSourcePollerAutoWireRule(LambdaTestToolWarning toolWarning) : IAwsAutoWireRule
 {
-    public bool Applies(IResource resource, IReadOnlyCollection<IResource> modelResources) => resource is ExecutableResource
-        && (AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.SqsEventSourceResource)
-            || AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource));
-
-    public void AutoWire(IResource resource, AwsAutoWireContext context)
+    public bool TryAutoWire(IResource resource, AwsAutoWireContext context)
     {
-        var poller = context.Builder.CreateResourceBuilder((ExecutableResource)resource);
+        var dynamoDbStreams = AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource);
+
+        if (resource is not ExecutableResource executable || !(dynamoDbStreams || AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.SqsEventSourceResource)))
+        {
+            return false;
+        }
+
+        var poller = context.Builder.CreateResourceBuilder(executable);
         var emulator = context.Emulator;
         var profiles = context.Profiles;
-        var dynamoDbStreams = AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource);
         toolWarning.Watch(context.Builder, resource, emulator, dynamoDbStreams);
         poller.WaitFor(context.Builder.CreateResourceBuilder(emulator)).WithEnvironment(async environment =>
         {
@@ -48,6 +50,7 @@ internal sealed class EventSourcePollerAutoWireRule(LambdaTestToolWarning toolWa
                 ? AwsUpstreamTypes.DynamoDbStreamsEventSourceConfig
                 : AwsUpstreamTypes.SqsEventSourceConfig);
         });
+        return true;
     }
 
     /// <summary>
