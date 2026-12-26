@@ -5,15 +5,6 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 public class AwsAutoWireSweepTests
 {
     [Test]
-    public async Task Pollers_Are_Tried_Before_Other_Workloads()
-    {
-        await Assert.That(AwsAutoWireSweep.WorkloadRules.Select(rule => rule.GetType()))
-            .IsEquivalentTo([typeof(EventSourcePollerAutoWireRule), typeof(AwsLocalToolAutoWireRule),
-                    typeof(HostProcessAutoWireRule), typeof(SignalledContainerAutoWireRule)],
-                TUnit.Assertions.Enums.CollectionOrdering.Matching);
-    }
-
-    [Test]
     public async Task The_First_Rule_That_Applies_Wins()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();

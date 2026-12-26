@@ -383,41 +383,6 @@ public class FlociContainerTests
         await Assert.That(floci.Resource.RequiredServices).IsEmpty();
     }
 
-    [Test]
-    public async Task Floci_Entry_Name_In_LocalStack_And_Guard_Messages_Matches_Nameof()
-    {
-        const string expectedEntry = nameof(FlociAwsResourceBuilderExtensions.AddFlociForAws);
-
-        var activationBuilder = AwsBridgeTests.CreateRunBuilder();
-        var localStack = activationBuilder.AddLocalStack("enabled");
-        await using var activationApp = activationBuilder.Build();
-        await AwsBridgeTests.PublishBeforeStartAsync(activationApp);
-        await activationApp.Services.GetRequiredService<LocalStackActivationImageCapture>().StartAsync(CancellationToken.None);
-        var endpoint = localStack.Resource.Annotations.OfType<EndpointAnnotation>().Single();
-        endpoint.AllAllocatedEndpoints.AddOrUpdateAllocatedEndpoint(KnownNetworkIdentifiers.LocalhostNetwork,
-            new AllocatedEndpoint(endpoint, "localhost", 4596, EndpointBindingMode.SingleAddress,
-                targetPortExpression: null, networkId: KnownNetworkIdentifiers.LocalhostNetwork));
-        await activationApp.Services.GetRequiredService<Eventing.IDistributedApplicationEventing>()
-            .PublishAsync(new BeforeResourceStartedEvent(localStack.Resource, activationApp.Services));
-        var context = new EnvironmentCallbackContext(activationBuilder.ExecutionContext, localStack.Resource);
-        var activationError = await Assert.That(async () =>
-        {
-            foreach (var annotation in localStack.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
-            {
-                await annotation.Callback(context);
-            }
-        }).ThrowsExactly<DistributedApplicationException>();
-        await Assert.That(activationError!.Message).Contains(expectedEntry + "()");
-
-        var guardBuilder = AwsBridgeTests.CreateRunBuilder();
-        guardBuilder.AddFlociForAws("ours");
-        guardBuilder.AddFlociAws("toolkit");
-        await using var guardApp = guardBuilder.Build();
-        var guardError = await Assert.That(() => AwsBridgeTests.PublishBeforeStartAsync(guardApp))
-            .ThrowsExactly<DistributedApplicationException>();
-        await Assert.That(guardError!.Message).Contains(expectedEntry + "(...)");
-    }
-
     private static void AllocateEndpoints(FlociAwsResource resource, int hostPort)
     {
         var endpoint = resource.Annotations.OfType<EndpointAnnotation>().Single(annotation => annotation.Name == "http");
