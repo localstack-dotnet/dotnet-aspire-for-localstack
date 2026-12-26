@@ -10,8 +10,6 @@ global using System.Text.Json;
 global using Aspire.Hosting.ApplicationModel;
 global using Aspire.Hosting.LocalStack.Azure.Bridge;
 global using Aspire.Hosting.LocalStack.Azure.Floci;
-global using Aspire.Hosting.LocalStack.Azure.LocalStack;
-global using Azure.Core;
 global using Azure.Core.Pipeline;
 global using Azure.Storage.Blobs;
 global using Microsoft.Extensions.DependencyInjection;

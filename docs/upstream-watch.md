@@ -54,7 +54,7 @@ Read the changes in the files that it lists, and then move the links to the new 
 | Floci AWS image | [One address](#live-floci-advertises-one-base-url) | `FlociEndpointContractTests` (i) |
 | Floci Azure image | [Key Vault does not work](#live-key-vault-does-not-work-on-floci-azure) | none; try it as the entry says |
 | Floci Azure image | [No revocation list](#live-floci-azure-per-run-certificates-publish-no-crl-or-ocsp-endpoints) | none; look at the certificate as the entry says |
-| The LocalStack Azure image or `Azure.Core` | [Sign-in needs a forwarder](#live-localstack-azure-gives-out-no-managed-identity-token-under-its-own-name) | `LocalStackAzureSignInTests` (i), `LocalStackAzureDiagnosticProbeTests` (i), by hand, needs a token |
+| The LocalStack Azure image or `Azure.Core` | [Sign-in needs a forwarder](#live-localstack-azure-gives-out-no-managed-identity-token-under-its-own-name) | `LocalStackAzureSignInTests` (i), needs a token |
 | Slopwatch | [Settings are ignored](#live-slopwatch-config-does-not-set-the-failure-threshold-or-scan-exclusions) | `check-source` |
 | The Windows image of our CI | [Frozen runner](#live-an-apphost-start-can-freeze-a-github-windows-runner) | none; the entry says how often to run |
 
@@ -237,8 +237,8 @@ beside the emulator cannot reach. Under its own name the image answers 404. The 
 **What we do.** `LocalStackAzureIdentityForwarder` adds a script to LocalStack's container that passes the request on with the right address. An app in a container also gets a host entry for each storage
 name of the deployment.
 
-**When it can go.** An image gives out a token under its own name. [`LocalStackAzureDiagnosticProbeTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureDiagnosticProbeTests.cs) fails when that happens at `/msi/token`,
-because it expects the 404 there. Then point the app at the emulator itself, delete that part of the script, and run `LocalStackAzureSignInTests`. The host entries can go when the image gives out a storage address that
+**When it can go.** An image gives out a token under its own name. The test `LocalStack_Gives_Out_No_Token_Under_Its_Own_Name` in
+[`LocalStackAzureSignInTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureSignInTests.cs) fails when that happens, because it expects the 404 there. Then point the app at the emulator itself, delete that part of the script, and run the other tests of that class. The host entries can go when the image gives out a storage address that
 another container can use.
 
 ## Live: Key Vault does not work on Floci Azure

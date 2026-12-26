@@ -50,6 +50,27 @@ public sealed class LocalStackAzureSignInTests
         }
     }
 
+    /// <summary>When this fails, the image gives out a token under its own name, and <c>LocalStackAzureIdentityForwarder</c> can go.</summary>
+    [Test]
+    public async Task LocalStack_Gives_Out_No_Token_Under_Its_Own_Name()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var ct = timeout.Token;
+        await using var builder = await FlociAzureGoAppTests.CreateAppHostAsync(ct);
+        IAzureEmulatorBackend emulator = builder.AddLocalStackForAzure("azure").Resource;
+        await using var app = await builder.BuildAsync(ct);
+        await app.StartAsync(ct);
+        await app.ResourceNotifications.WaitForResourceHealthyAsync("azure", ct);
+
+        using var client = new HttpClient(emulator.CreateLocalArmTransportHandler());
+        client.DefaultRequestHeaders.Add("Metadata", "true");
+        foreach (var path in new[] { "/msi/token?api-version=2019-08-01", "/metadata/identity/oauth2/token?api-version=2018-02-01" })
+        {
+            using var answer = await client.GetAsync(new Uri(emulator.GetLocalArmEndpoint(), $"{path}&resource=https://storage.azure.com/"), ct);
+            await Assert.That(answer.StatusCode).IsEqualTo(HttpStatusCode.NotFound).Because(path);
+        }
+    }
+
     /// <summary>Runs the sample in <c>playground/sqs-to-blob</c> beside each AWS emulator. Its page lists the blobs of the app on the machine and of the one in the container.</summary>
     [Test]
     [Arguments("localstack")]
@@ -90,9 +111,15 @@ public sealed class LocalStackAzureSignInTests
 
     private static async Task RemoveStorageContainersAsync(AzureStorageResource storage)
     {
-        if (storage.Outputs.TryGetValue("name", out var account))
+        if (!storage.Outputs.TryGetValue("name", out var account))
         {
-            await LocalStackAzureDiagnosticProbeTests.RemoveSpawnedStorageContainersAsync($"{account}");
+            return;
+        }
+
+        var list = await AzureDockerProcess.RunAsync("docker", ["ps", "-aq", "--filter", $"name={account}"], timeout: TimeSpan.FromSeconds(15));
+        foreach (var id in list.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            await AzureDockerProcess.RemoveContainerQuietlyAsync(id);
         }
     }
 
