@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/security/advisories/new
+    about: Only the maintainers can read it. Please do not open a public issue for a vulnerability.
+  - name: Ask a question
+    url: https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/q-a
+    about: How something works, or how to set it up.
+  - name: Suggest something
+    url: https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/ideas
+    about: A feature that is missing, or something that could be better.
