@@ -86,7 +86,8 @@ internal static class AzureBridge
             ServiceDescriptor.Singleton<IPostConfigureOptions<HealthCheckServiceOptions>, AzureAdoptedHealthCheckPostConfigure>());
 
         // Aspire's own provisioner deploys; the observer checks the Bicep compiler, the emulator's health and the ARM target before it, and its result after.
-        builder.Services.TryAddSingleton(_ => new AzureProvisioningObserver(backend));
+        builder.Services.TryAddSingleton(services =>
+            new AzureProvisioningObserver(backend, new AzureBicepCompilerPreflight(services.GetRequiredService<TimeProvider>())));
         builder.Eventing.Subscribe<BeforeResourceStartedEvent>((startedEvent, cancellationToken) =>
             startedEvent.Services.GetRequiredService<AzureProvisioningObserver>()
                 .OnBeforeResourceStartedAsync(startedEvent, cancellationToken));

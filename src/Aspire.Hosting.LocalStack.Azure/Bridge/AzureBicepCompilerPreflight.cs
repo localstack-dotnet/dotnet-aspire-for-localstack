@@ -14,8 +14,8 @@ internal sealed class AzureBicepCompilerPreflight
     private readonly Func<string, string?> _findExecutable;
     private readonly Func<string, CancellationToken, Task<bool>> _probeAzureCliBicepAsync;
 
-    internal AzureBicepCompilerPreflight()
-        : this(FindExecutableOnPath, ProbeAzureCliBicepWithoutInstallAsync)
+    internal AzureBicepCompilerPreflight(TimeProvider clock)
+        : this(FindExecutableOnPath, (azPath, cancellationToken) => ProbeAzureCliBicepWithoutInstallAsync(azPath, clock, cancellationToken))
     {
     }
 
@@ -113,7 +113,7 @@ internal sealed class AzureBicepCompilerPreflight
         }
     }
 
-    private static async Task<bool> ProbeAzureCliBicepWithoutInstallAsync(string azPath, CancellationToken cancellationToken)
+    private static async Task<bool> ProbeAzureCliBicepWithoutInstallAsync(string azPath, TimeProvider clock, CancellationToken cancellationToken)
     {
         var startInfo = new ProcessStartInfo(azPath)
         {
@@ -134,8 +134,8 @@ internal sealed class AzureBicepCompilerPreflight
             return false;
         }
 
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(ProbeTimeout);
+        using var limit = new CancellationTokenSource(ProbeTimeout, clock);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
         try
         {
             var stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);

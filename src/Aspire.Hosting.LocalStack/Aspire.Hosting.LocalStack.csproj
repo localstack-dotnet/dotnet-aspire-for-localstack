@@ -16,6 +16,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <AdditionalFiles Include="../../BannedSymbols.Clock.txt" Link="Properties/BannedSymbols.Clock.txt"/>
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Aspire.Hosting.LocalStack.Unit.Tests"/>
     <InternalsVisibleTo Include="Aspire.Hosting.LocalStack.Integration.Tests"/>
     <InternalsVisibleTo Include="LocalStack.Tools"/>

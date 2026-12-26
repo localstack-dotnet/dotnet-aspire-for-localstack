@@ -1,0 +1,14 @@
+# The two packages only: every wait and limit runs on a TimeProvider, so that a test can move it.
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan);Use the clock that the class holds: Task.Delay with a TimeProvider
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan,System.Threading.CancellationToken);Use the clock that the class holds: Task.Delay with a TimeProvider
+M:System.Threading.Tasks.Task.Delay(System.Int32);Use the clock that the class holds: Task.Delay with a TimeProvider
+M:System.Threading.Tasks.Task.Delay(System.Int32,System.Threading.CancellationToken);Use the clock that the class holds: Task.Delay with a TimeProvider
+M:System.Threading.CancellationTokenSource.#ctor(System.TimeSpan);Use the clock that the class holds: CancellationTokenSource with a TimeProvider
+M:System.Threading.CancellationTokenSource.#ctor(System.Int32);Use the clock that the class holds: CancellationTokenSource with a TimeProvider
+M:System.Threading.CancellationTokenSource.CancelAfter(System.TimeSpan);Use the clock that the class holds: CancellationTokenSource with a TimeProvider
+M:System.Threading.CancellationTokenSource.CancelAfter(System.Int32);Use the clock that the class holds: CancellationTokenSource with a TimeProvider
+T:System.Diagnostics.Stopwatch;Use the clock that the class holds: GetTimestamp and GetElapsedTime
+P:System.DateTime.UtcNow;Use the clock that the class holds: GetUtcNow
+P:System.DateTimeOffset.UtcNow;Use the clock that the class holds: GetUtcNow
+P:System.Environment.TickCount;Use the clock that the class holds: GetTimestamp
+P:System.Environment.TickCount64;Use the clock that the class holds: GetTimestamp

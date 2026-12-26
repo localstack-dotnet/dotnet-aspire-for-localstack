@@ -153,6 +153,32 @@ public sealed class FlociAzureCaCertificateTests
         }
     }
 
+    /// <summary>Without this limit, an AppHost whose Floci never serves HTTPS would start for ever and say nothing.</summary>
+    [Test]
+    public async Task Floci_That_Never_Serves_Https_Ends_The_Wait_After_Thirty_Seconds()
+    {
+        using var cts = HangGuard.After(TimeSpan.FromSeconds(60));
+        var floci = AzureTestApplicationBuilder.CreateRunBuilder().AddFlociForAzure("floci-silent").Resource;
+        var clock = new SlowMachineClock();
+        floci.Clock = clock;
+        using var serverCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+        using var server = new GateableFlociCaServer(CreateSelfSignedPem());
+        var serverTask = server.RunAsync(serverCts.Token);
+        var endpoint = floci.Annotations.OfType<EndpointAnnotation>().Single(static e => e.Name == FlociAzureResource.PrimaryEndpointName);
+        endpoint.AllocatedEndpoint = new AllocatedEndpoint(endpoint, "127.0.0.1", server.Port);
+        await floci.EnsureCaCertificateAsync(cts.Token);
+
+        // From here on nobody answers at the port.
+        await serverCts.CancelAsync();
+        server.Stop();
+        await serverTask;
+
+        var error = await Assert.ThrowsAsync<DistributedApplicationException>(() => ((IAzureEmulatorBackend)floci).EnsureArmReadyAsync(cts.Token));
+
+        await Assert.That(error!.Message).Contains("did not become ready within 30 seconds");
+        await Assert.That(clock.Passed).IsEqualTo(TimeSpan.FromSeconds(30));
+    }
+
     private static async Task WaitForHealthStatusAsync(
         ResourceNotificationService notifications,
         string resourceName,
@@ -177,6 +203,24 @@ public sealed class FlociAzureCaCertificateTests
         var request = new CertificateRequest("CN=unit-test-ca", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
         return cert.ExportCertificatePem();
+    }
+
+    /// <summary>Each wait of the product is over at once, and ten seconds have passed.</summary>
+    private sealed class SlowMachineClock : TimeProvider
+    {
+        private long _ticks;
+
+        internal TimeSpan Passed => TimeSpan.FromTicks(Interlocked.Read(ref _ticks));
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Interlocked.Add(ref _ticks, TimeSpan.FromSeconds(10).Ticks);
+            return base.CreateTimer(callback, state, TimeSpan.Zero, period);
+        }
     }
 
     private sealed class GateableFlociCaServer : IDisposable
