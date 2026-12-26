@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0)
+status: accepted
 ---
 
 # Cloud emulators are endpoint resources, not connection strings

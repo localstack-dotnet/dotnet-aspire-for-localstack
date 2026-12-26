@@ -1,30 +1,26 @@
-# Startup Initialization Playground
+# Data before the apps start
 
-Demonstrates both native Aspire routes for creating emulator-only AWS resources (SES v1 email identities) at startup without a package seed API:
+Two ways to create something in the emulator before the apps need it, here a verified email address in SES:
 
-1. **Ready-stage init script:** `LocalStack.StartupInit.AppHost` copies `init/ready.d/01-verify-email.sh` into `/etc/localstack/init/ready.d` with `WithContainerFiles` and executable `UnixFileMode` permissions.
-2. **Guarded one-shot seeder:** `ses-seeder` runs `LocalStack.StartupInit.Seeder` after the emulator becomes healthy using auto-wired `AWS_ENDPOINT_URL`, `AWS_REGION`, and credential variables. `ses-consumer` waits with `WaitForCompletion(seeder)` before verifying the identity exists. Both are guarded by `if (isEnabled && builder.ExecutionContext.IsRunMode)` so they stay out of the model when emulation is off and out of published manifests.
+1. **A script in the emulator.** The AppHost copies `init/ready.d/01-verify-email.sh` into the folder from which the emulator runs scripts at its start.
+2. **A program of your own that runs once.** `ses-seeder` starts when the emulator is healthy, creates the address and ends. `ses-consumer` waits for that and checks the address.
 
-## Run
+The program would write to your real AWS account with the emulator off, so the AppHost adds it only when the emulator is on, and never when you publish.
 
-With the token-free legacy image:
+## Run it
 
-```sh
-Playground__LocalStack__UseLegacy=true dotnet run --project playground/aws/startup-init/LocalStack.StartupInit.AppHost/LocalStack.StartupInit.AppHost.csproj
-```
-
-With Floci:
+You need Docker. With Floci, you need no token and no cloud account:
 
 ```sh
-Playground__Emulator=floci dotnet run --project playground/aws/startup-init/LocalStack.StartupInit.AppHost/LocalStack.StartupInit.AppHost.csproj
+Playground__Emulator=floci dotnet run --project playground/aws/startup-init/LocalStack.StartupInit.AppHost
 ```
 
-The sample takes Floci's `-compat` image, because the script calls the AWS CLI and the normal image does not have it.
+The AppHost takes Floci's `-compat` image, because the script calls the AWS CLI and the normal image does not have it.
 
-With the default current LocalStack image, configure `LOCALSTACK_AUTH_TOKEN` through secure AppHost configuration or environment before running:
+| Setting | The emulator is |
+| --- | --- |
+| `Playground__Emulator=floci` | Floci |
+| none | LocalStack, with your [activation token](../../../docs/CONFIGURATION.md#where-to-put-the-activation-token) |
+| `Playground__LocalStack__UseLegacy=true` | The older LocalStack image, without a token |
 
-```sh
-dotnet run --project playground/aws/startup-init/LocalStack.StartupInit.AppHost/LocalStack.StartupInit.AppHost.csproj
-```
-
-`WaitFor` on the emulator waits for the ready stage to complete successfully. A failed script keeps LocalStack unhealthy, and the dashboard names it. Floci stops, and its log names the script. See [Startup Initialization](../../../docs/CONFIGURATION.md#startup-initialization) for the `/_localstack/init/ready` evidence and [Startup initialization callbacks](../../../docs/UPGRADING.md#startup-initialization-callbacks) for migrating from 13.x `OnResourceReady` callbacks.
+The guide says [how both ways work and what happens when a script fails](../../../docs/CONFIGURATION.md#startup-initialization).

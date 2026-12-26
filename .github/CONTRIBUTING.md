@@ -115,6 +115,7 @@ error CA2007: Consider calling ConfigureAwait on the awaited task
 | Rule id | What it asks |
 | --- | --- |
 | `CA2007`, `MA0004`, `VSTHRD111` | Product code awaits with `ConfigureAwait(false)`. Tests are exempt. |
+| `CS1591` | A public type or member in the packages has an XML documentation comment. |
 | `RS0030` | The code calls a banned API. The message names the replacement. In the unit tests, for example, an AppHost builder comes from `TestApplicationBuilder.CreateBuilder`, so that a developer's own settings cannot change a result. |
 | A finding of `dotnet format` | Run the same command without `--verify-no-changes`, then review the diff. |
 

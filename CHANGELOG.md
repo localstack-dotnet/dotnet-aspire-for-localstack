@@ -7,108 +7,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+17.0 changes the API. The [upgrade guide](docs/UPGRADING.md) has every step from 13.6.0 with an example.
+
 ### Added
 
-- `LocalStack.Aspire.Hosting.Azure` (preview) adds `AddFlociForAzure` and `AddLocalStackForAzure` with model classification, composition guards, caller isolation, and stock Aspire 17.0 Azure provisioner reuse against local HTTPS ARM (`ArmTargetGuard`, in-memory `LocalDeploymentState`, synthetic ARM/Graph JWT credential, `AzureBicepCompilerPreflight` preferring standalone `bicep` without silent installation, validated host/container ARM output translation via `AzureEndpointTranslator` and `LocalArmDelegatingHandler`, sanitized rejection shutdown via `AzureProvisioningObserver`, and automatic adopted Storage child health check isolation). See [Azure Emulators (Preview)](docs/CONFIGURATION.md#azure-emulators-preview).
-- `LocalStackResource.IsEnabled` reports whether the emulator was added to the model. `WithReference(awsConfig)` on the LocalStack builder supplies a fallback region.
-- `AddFlociForAws` declares a Floci AWS emulator (`FlociAwsResource`, `FlociAwsHostingOptions`, `FlociAwsHostingOptionsExtensions`) behind the same AWS bridge as `AddLocalStack`, configured under `Aspire:Hosting:Floci:Aws`. It is enabled by default, returns a non-null builder with `IsEnabled` when disabled, reads no activation token, and shares the composition guard (including rejecting two enabled AWS backends or the CommunityToolkit Floci AWS resource). It pins `docker.io/floci/floci:2.5.0`, waits for `/_floci/init` `completed.ready == true` (with no failed hooks), binds `FLOCI_BASE_URL` to the allocated host view, and provides `WithDockerSocket()`, `WithLogLevel(LogLevel)` (`QUARKUS_LOG_LEVEL`), `WithDataVolume(string? name = null)` (`/app/data` with `FLOCI_STORAGE_MODE=persistent`), and `WithEagerServices(params AwsEmulatorService[])` (checking mapped external keys in `/_floci/health` without writing service switches). LocalStack's missing-activation and toolkit-conflict messages now name `AddFlociForAws`. See the [Floci backend section](docs/CONFIGURATION.md#floci-backend).
-- Generated `AwsEmulatorService` enum (189 identities with explicit ordinals) and per-backend service maps from the pinned AWS Service Ledger (`v1.1.0`), verified offline via `check-catalog` and updated via `update-catalog`.
-- Configure the LocalStack resource builder with `WithAuthToken(secretParameter)`, `WithLegacyRuntime()`, `WithEagerServices(params AwsEmulatorService[])`, `WithDockerSocket()`, and `WithLogLevel(...)`. See the [configuration guide](docs/CONFIGURATION.md).
-- TypeScript and Go AppHosts can declare Floci AWS and set its options, Docker socket, log level, data volume and typed eager services (`AwsEmulatorService[]` / `[]AwsEmulatorService`). Both AWS backends expose the standard `LogLevel` enum and `AwsEmulatorService` enum to polyglot AppHosts.
-- TypeScript and Go AppHosts can [deploy a CloudFormation template](docs/CONFIGURATION.md#a-cloudformation-template-in-typescript-or-go) to the emulator or to AWS, set its parameters and give its outputs to an app.
-- TypeScript and Go AppHosts can declare [both Azure emulators](docs/CONFIGURATION.md#apphosts-in-typescript-and-go), with the switch, the reference and the LocalStack token.
-- Floci Azure serves Aspire's [developer certificate](docs/CONFIGURATION.md#certificates-on-floci-azure) when the machine trusts it, so .NET apps on Windows and macOS can use Floci without a container.
-- A container gets [Floci's certificate](docs/CONFIGURATION.md#certificates-on-floci-azure) from Aspire, as a program does: through `SSL_CERT_DIR`. The package no longer sets `SSL_CERT_FILE`, so a value of your own stays.
-- An unchanged app [signs in to LocalStack Azure](docs/CONFIGURATION.md#what-works-on-localstack-azure-today) and uses its Storage, on your machine and in a container. `WaitFor` on a Storage child works there too.
-- Apps can use [Key Vault on LocalStack Azure and AI Search on Floci Azure](docs/CONFIGURATION.md#azure-emulators-preview). Before, the package refused every address other than one of Storage.
-- A LocalStack license without the Azure emulator is [named as the reason](docs/CONFIGURATION.md#azure-emulators-preview) when a deployment stops.
-- With an Azure emulator enabled, a program on your machine without a reference to an Azure resource [no longer uses your real Azure login](docs/CONFIGURATION.md#which-apps-get-settings). One setting on the program gives it back.
-- Declaring an enabled emulator [auto-wires](docs/CONFIGURATION.md#what-auto-wiring-covers) every CloudFormation template, imported CloudFormation stack, CDK stack and Lambda event-source poller, in any declaration order. `WithReference(localStack)` on a workload adds the wait and the dashboard reference.
-- [Connection styles](docs/CONFIGURATION.md#connection-styles): each auto-wired workload gets exactly one of `AwsConnectionStyle.LocalStackClient` (the default for .NET projects), `AwsSdk` (the default for every other workload: `AWS_ENDPOINT_URL`, credentials and `AWS_REGION`) or `Contained` (credentials and region, no endpoint). Select one per workload with `WithAwsConnectionStyle(...)`, or for every workload with `options.WithConnectionStyle(...)` or `Aspire:Hosting:LocalStack:ConnectionStyle`.
-- The [identity sentinel](docs/CONFIGURATION.md#what-the-guarantee-covers) rejects AWS credential keys and `.aws` mounts on containers outside auto-wiring, and real AWS endpoint settings on workloads, while an emulator is enabled.
-- The dashboard names each emulator, for example "LocalStack for AWS" or "Floci for Azure" in place of "Container". Its details show [the version, whether LocalStack is activated, the required services and the address for containers](docs/CONFIGURATION.md#in-the-dashboard).
-- The dashboard shows [what is inside an AWS emulator](docs/CONFIGURATION.md#what-is-inside-the-emulator): a row for each AWS service that holds something, also when an app created it later. **List resources** gives the same list to the dashboard, the command line and AI agents. `ShowResources=false` turns the rows off.
-- The dashboard shows [what is inside an Azure emulator](docs/CONFIGURATION.md#what-is-inside-the-azure-emulator): the containers, queues and tables of each storage account, also when an app created them, and every other Azure resource by name. **List resources** gives the same list.
-- Commands [create a queue or a bucket, look at messages without taking them, send, upload and invoke](docs/CONFIGURATION.md#work-with-what-is-inside-the-emulator), in the dashboard, on the command line and for AI agents. A queue can be emptied in the dashboard, after a question. The Azure emulators have the same for [queues and blob containers](docs/CONFIGURATION.md#work-with-what-is-inside-the-azure-emulator).
-- The [`sqs-to-blob` example](playground/sqs-to-blob/) runs an AWS and an Azure emulator in one AppHost. One app takes messages from SQS and writes them to Azure Blob.
-- The [`functions` example](playground/azure/functions/) runs the URL shortener with QR codes on Azure Functions. It uses blobs, queues and tables on Floci.
-- Outside `us-east-1`, the package [warns](docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1) when the installed Lambda test tool is too old for an SQS or DynamoDB Streams event source.
-
-### Fixed
-
-- An inherited `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` no longer sends host workloads and event-source pollers to real AWS. The package writes `false` to every auto-wired workload that does not choose for itself. A workload on the `LocalStackClient` or `AwsSdk` style that sets `true` itself [fails to start](docs/CONFIGURATION.md#conflicting-settings-stop-the-workload). The .NET configuration form, `AWS__IgnoreConfiguredEndpointUrls`, follows the same rules.
-- The AWS identity sentinel also rejects a literal `AWS__ServiceURL` that names a real AWS host. It wins over `AWS_ENDPOINT_URL` in clients that use `GetAWSOptions`.
-- A CloudFormation or CDK stack added too late to be wired to the emulator now [stops AppHost startup](docs/CONFIGURATION.md#what-auto-wiring-covers) instead of being provisioned in the configured AWS account.
-- Event-source pollers receive `AWS_REGION`, so an inherited region no longer decides where they sign.
-- Event-source pollers no longer use the profile and region of the Lambda function's `WithReference(awsConfig)`. They signed emulator requests with the developer's credentials.
-- Auto-wired containers lose every spelling of the AWS profile configuration keys, not only `AWS__Profile` and `AWS__AWSProfileName`. The identity sentinel also rejects the `:` spellings.
-- The LocalStack.Client style removes an earlier `LocalStack__Session__AwsSessionToken` when the emulator has no session token, and reports an endpoint with an invalid international host name as a conflict.
-- `AddLocalStackForAzure` advertises its host port, so the emulator accepts deployments on a dynamic port. Storage accounts also need the [Docker socket](docs/CONFIGURATION.md#what-works-on-localstack-azure-today).
-- The Azure identity sentinel also checks `Uri` values, parameters, connection strings and expressions, and rejects `BrokerCredential`, `ManagedIdentityCredential` without a local endpoint, and connection strings with a public `EndpointSuffix`. See [what it can read](docs/CONFIGURATION.md#what-the-azure-identity-sentinel-can-read).
-- With an Azure emulator enabled, an app no longer gets the real address of an Azure SQL server. A deployment that returns one [fails](docs/CONFIGURATION.md#deployments-run-on-your-machine), and an app that has one in its connection settings does not start.
-- Floci Azure workloads that start together share one CA bundle write, and a restarted Floci gets a new bundle. Reprovisioning after the restart no longer fails with a TLS error.
-- The [CDK asset upload redirect](docs/upstream-watch.md#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) preserves S3 and STS clients' explicit service URLs and the S3 client's addressing style.
-- Workloads added after the AWS auto-wire sweep receive the same [connection settings](docs/CONFIGURATION.md#auto-wire-by-reach) as workloads declared earlier, before the identity sentinel inspects them.
-- With an Azure emulator enabled, the dashboard [no longer links](docs/CONFIGURATION.md#what-is-inside-the-azure-emulator) your Azure resources to the real Azure portal.
-- An AWS emulator becomes healthy also when the AppHost has read `PrimaryEndpoint.IsAllocated` before the start.
-- With an AWS emulator enabled, the AppHost no longer [asks real AWS who you are](docs/upstream-watch.md#live-the-aws-hosting-integration-validates-a-visible-aws-profile-against-real-sts). `Aspire.Hosting.AWS` did this at the start when it found an AWS profile.
-- A Go app on your machine can sign in to Floci Azure. It stopped at an empty `AZURE_CLIENT_ID` that the package had written.
+- **Floci for AWS.** `AddFlociForAws` runs [Floci](docs/CONFIGURATION.md#floci-backend) in place of LocalStack, without a token. Everything else in the AppHost stays the same.
+- **A package for Azure (preview).** `LocalStack.Aspire.Hosting.Azure` has `AddFlociForAzure` and `AddLocalStackForAzure`. They run [Aspire's own Azure resources](docs/CONFIGURATION.md#azure-emulators-preview) on an emulator, without an
+  Azure account or login. Storage works on both, Key Vault on LocalStack, and AI Search on Floci.
+- **Automatic wiring.** An enabled emulator serves [every CloudFormation template, imported stack, CDK stack, Lambda event source and app](docs/CONFIGURATION.md#what-auto-wiring-covers), in any order of declaration.
+- **Connection styles.** `WithAwsConnectionStyle` and `WithConnectionStyle` choose [which settings an app gets](docs/CONFIGURATION.md#connection-styles): those of LocalStack.Client, those of the AWS SDK, or no address at all.
+- **A check for real AWS.** While an emulator is on, a workload with [settings that lead to real AWS](docs/CONFIGURATION.md#what-the-guarantee-covers) does not start, and the message names the setting.
+- **The dashboard shows what is inside the emulator:** a row for each [AWS service](docs/CONFIGURATION.md#what-is-inside-the-emulator) that holds something, and the [containers, queues and tables](docs/CONFIGURATION.md#what-is-inside-the-azure-emulator) of
+  Azure Storage, also when an app created them. The row of the emulator shows [its version, activation and address](docs/CONFIGURATION.md#in-the-dashboard).
+- **Commands** list resources, create a queue or a bucket, look at messages without taking them, send, upload and invoke. They work [in the dashboard, on the command line and for AI agents](docs/CONFIGURATION.md#work-with-what-is-inside-the-emulator). Only the
+  dashboard can empty a queue.
+- **AppHosts in TypeScript and Go** can declare [all four emulators](docs/CONFIGURATION.md#apphosts-in-typescript-and-go) and [deploy a CloudFormation template](docs/CONFIGURATION.md#a-cloudformation-template-in-typescript-or-go).
+- **Methods on the builder** that `AddLocalStack` returns: `WithReference(awsConfig)`, `WithAuthToken(secretParameter)`, `WithLegacyRuntime()`, `WithEagerServices(...)`, `WithDockerSocket()` and `WithLogLevel(...)`. `Resource.IsEnabled` says whether the emulator is on.
+- **`AwsEmulatorService`** is the typed list of services for [`WithEagerServices`](docs/CONFIGURATION.md#service-loading-strategy).
+- Outside `us-east-1`, the package [warns](docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1) when the installed Lambda test tool is too old for an event source.
+- Two examples: [the URL shortener on Azure Functions](playground/azure/functions/), and [an app that takes messages from SQS and writes them to Azure Blob](playground/sqs-to-blob/).
 
 ### Changed
 
-- The examples have a folder for each cloud: `playground/aws` with `lambda`, `provisioning` and `startup-init`, and `playground/azure` with `functions`. [`playground/README.md`](playground/README.md) lists them.
-- The default current LocalStack image moves to `2026.12.2`, which serves AWS and Azure from one image. It needs about 4 seconds and 120 MiB more at the start than `2026.11.1`.
-- The CDK bootstrap template is the one of `aws-cdk` 2.1152.0 (`BootstrapVersion` `34`). A persistent emulator gets it with the next start.
-- AppHosts now require Aspire 17. The hosting package ships .NET 10 and .NET 11 assets, and the unit and integration suites run on both frameworks. Workloads can target their own frameworks. The 13.x integration no longer receives updates.
-- `LocalStack.Aspire.Hosting` now requires `Aspire.Hosting.AWS` 17.0.0, the release that AWS built for Aspire 17. An AppHost that pins an older `Amazon.CDK.Lib` or older AWS SDK packages [has to raise them](docs/UPGRADING.md#raise-pinned-aws-packages). With `AddAWSCDKEnvironment`, `aspire deploy` now also deploys a project added with `AddDotnetProject` that has no `PublishAs...` call, so [guard a seeder](docs/CONFIGURATION.md#guarding-seeders-when-emulation-is-off-or-publishing) that must stay local.
-- Repository builds use the .NET 11 SDK and C# 15. The packed-consumer compatibility check still uses the .NET 10 SDK and C# 12.
-- `AddLocalStack` is [enabled by default](docs/UPGRADING.md#enabled-by-default) and returns a builder even when disabled. [Check `Resource.IsEnabled`](docs/UPGRADING.md#check-isenabled-instead-of-null) instead of checking for null.
-- Two enabled LocalStack resources are rejected before startup. The same [composition guard](docs/CONFIGURATION.md#supported-combinations) rejects DynamoDB Local, and the CommunityToolkit Floci AWS emulator (`AddFlociAws`), alongside an enabled LocalStack resource, regardless of declaration order.
-- AppHost CloudFormation and CDK provisioning uses a CloudFormation client whose service URL is the emulator's host endpoint, instead of LocalStack.Client's proxy mode. Aspire.Hosting.AWS deploys `CDKBootstrap` before any CDK stack, regardless of declaration order. It reuses a matching template digest on a persistent emulator, and a failed bootstrap stops dependent CDK stacks. See [CDK bootstrap behavior](docs/CONFIGURATION.md#cdk-bootstrap).
-- Workload `LocalStack__*` settings are added during AppHost startup, instead of when the emulator's connection string became available. See [workload callback precedence](docs/CONFIGURATION.md#conflicting-settings-stop-the-workload).
-- Every project and executable is [auto-wired by reach](docs/UPGRADING.md#every-host-process-is-auto-wired) without `WithReference(localStack)` and without a wait on the emulator. A container is auto-wired on a signal: an emulator, AWS resource or AWS SDK configuration reference, a style, or a Dockerfile build. The Lambda test tool and the API Gateway emulator get the emulator's credentials and region and no endpoint.
-- Non-.NET workloads that reference the emulator now get the AWS SDK style instead of the `LocalStack__*` settings. See [workloads keep one style](docs/UPGRADING.md#non-net-workloads-get-the-aws-sdk-style).
-- Plain AWS SDK code in a .NET project now reaches the emulator: the LocalStack.Client style also writes `AWS_ENDPOINT_URL` and `AWS_REGION`, with the same emulator and region as its `LocalStack__*` settings. See [the standard endpoint on .NET projects](docs/UPGRADING.md#net-projects-also-receive-the-standard-aws-endpoint).
-- Auto-wired programs on your machine no longer see your AWS profiles: they get [two AWS files of the emulator](docs/CONFIGURATION.md#your-own-aws-profiles) in place of those in `~/.aws`. A program that names one of your profiles stops. Auto-wired workloads also get `AWS_REGION`, `AWS_DEFAULT_REGION`, `AWS__Region` and `AWS_EC2_METADATA_DISABLED=true`. See [profile keys are removed](docs/UPGRADING.md#profile-keys-are-removed-from-auto-wired-workloads).
-- Credentials, endpoints or a LocalStack.Client proxy setting that conflict with a workload's style now fail that workload's start, naming the setting and never its value. On `AwsSdk`, a [custom global `AWS_ENDPOINT_URL`](docs/UPGRADING.md#keep-a-custom-global-aws-endpoint) requires `Contained` unless it matches the emulator. See [conflicting settings](docs/UPGRADING.md#conflicting-settings-now-fail-the-workload).
-- Auto-wired host processes without a session token receive an empty `AWS_SESSION_TOKEN`, so they do not pair an inherited token with the emulator's keys.
-- An explicit LocalStack region now wins over `WithReference(awsConfig)`. See [region precedence](docs/UPGRADING.md#region-precedence).
-- The AWS session token is optional. With no token, AppHost AWS SDK clients use basic credentials, event-source pollers receive an empty `AWS_SESSION_TOKEN`, and the omitted Client setting lets LocalStack.Client apply its default. See [session token migration](docs/UPGRADING.md#session-token-is-optional).
-- `WithAuthToken` and AppHost configuration now take precedence over a raw `LOCALSTACK_AUTH_TOKEN` set during model construction or `BeforeStart`. Replacing the raw binding logs one warning per resource start, without the value. See [activation token precedence](docs/UPGRADING.md#activation-token-precedence).
-- Persistent lifetime no longer defaults to host port `4566` when no port is specified. Aspire can persist and reuse its dynamically assigned host port. See [port migration](docs/UPGRADING.md#configure-the-container-on-the-resource-builder).
-- The package no longer sets `LOCALSTACK_HOST` to the host's mapped address. SQS queue URLs follow the caller through `SQS_ENDPOINT_STRATEGY=dynamic`, and LocalStack keeps its own container view for other advertised URLs. See [advertised addresses](docs/UPGRADING.md#advertised-addresses).
+- **AppHosts need Aspire 17 and .NET 10 or .NET 11,** and `Aspire.Hosting.AWS` 17.0.0. An AppHost that pins older AWS packages [has to raise them](docs/UPGRADING.md#raise-pinned-aws-packages). Your apps can target any framework. The 13.x versions get no updates any more.
+- With `AddAWSCDKEnvironment`, `Aspire.Hosting.AWS` 17 also deploys a project from `AddDotnetProject` that has no `PublishAs...` call. [Guard a seeder](docs/CONFIGURATION.md#guarding-seeders-when-emulation-is-off-or-publishing) that must stay on your machine.
+- **`AddLocalStack` is [on by default](docs/UPGRADING.md#enabled-by-default)** and always returns a builder. [Check `Resource.IsEnabled`](docs/UPGRADING.md#check-isenabled-instead-of-null) instead of null.
+- **Every project and program [is wired](docs/UPGRADING.md#every-host-process-is-auto-wired),** also without `WithReference(localStack)`. A container needs a sign that it uses AWS.
+- **A program on your machine no longer sees your AWS profiles.** It gets [two files of the emulator](docs/CONFIGURATION.md#your-own-aws-profiles) in place of those in `~/.aws`, and [profile settings are removed](docs/UPGRADING.md#profile-keys-are-removed-from-auto-wired-workloads).
+- **Settings that contradict the emulator [stop the workload](docs/UPGRADING.md#conflicting-settings-now-fail-the-workload).** In 13.6.0 there was at most a warning. The same holds for a [custom `AWS_ENDPOINT_URL`](docs/UPGRADING.md#keep-a-custom-global-aws-endpoint).
+- Plain AWS SDK code in a .NET project [reaches the emulator](docs/UPGRADING.md#net-projects-also-receive-the-standard-aws-endpoint). Apps in other languages get [the AWS SDK settings](docs/UPGRADING.md#non-net-workloads-get-the-aws-sdk-style) instead of the `LocalStack__*` ones.
+- The package adds its settings [during the start of the AppHost](docs/UPGRADING.md#workload-settings-are-written-at-startup).
+- [Two enabled AWS emulators](docs/CONFIGURATION.md#supported-combinations) in one AppHost are refused, also the Floci of the Community Toolkit. DynamoDB Local beside an emulator is refused in any order.
+- An explicit region [wins over `WithReference(awsConfig)`](docs/UPGRADING.md#region-precedence).
+- The AWS session token [is optional](docs/UPGRADING.md#session-token-is-optional).
+- The activation token from `WithAuthToken` or the configuration [wins over `WithEnvironment`](docs/UPGRADING.md#activation-token-precedence).
+- The CDK bootstrap is deployed before every CDK stack, in any order of declaration, and a failed one [stops the stacks that need it](docs/CONFIGURATION.md#cdk-bootstrap). The template is the one of `aws-cdk` 2.1152.0 (version `34`).
+- A persistent container [no longer takes host port `4566`](docs/UPGRADING.md#configure-the-container-on-the-resource-builder) by itself. Aspire keeps the port that it chose.
+- The LocalStack image is `2026.12.2`. It needs about 4 seconds and 120 MiB more at the start than `2026.11.1`.
+- The examples have a folder for each cloud, [`playground/aws` and `playground/azure`](playground/README.md).
 
 ### Removed
 
-- The `AddLocalStack` overloads, including the Client-shaped overload, are replaced by [one entry](docs/UPGRADING.md#one-addlocalstack-entry). Configure container behavior on the returned builder.
-- The legacy AppHost `LocalStack:*` section and its `UseSsl` and `UseLegacyPorts` flags are no longer read. See [configuration migration](docs/UPGRADING.md#move-to-the-canonical-apphost-section).
-- `LocalStackContainerOptions` and its extensions (including `WithLegacy` and literal `WithAuthToken`) are removed. Use [native Aspire container configuration and the LocalStack builder methods](docs/UPGRADING.md#configure-the-container-on-the-resource-builder). `WithEagerServices` takes the generated [`AwsEmulatorService`](docs/UPGRADING.md#migrate-eager-services-to-awsemulatorservice) enum instead of the Client's `AwsService` enum or the provisional `LocalStackServices` string catalog (which is removed).
-- `LocalStackLogLevel` and `WithLogLevel(LocalStackLogLevel)` are removed. Rebuild existing AppHosts with [the `LogLevel` overload and native settings](docs/UPGRADING.md#migrate-localstack-log-levels).
-- **Client-shaped hosting APIs.** Migrate these entries to the package-owned configuration and resource model:
-  - `AddLocalStackOptions()`: configure `Aspire:Hosting:LocalStack` and call `AddLocalStack`.
-  - `ILocalStackResource.Options` and `LocalStackResource.Options`: retain the configuration in the AppHost rather than reading Client options back from the resource.
-  - `LocalStackResource(string, ILocalStackOptions)`: create the resource through `AddLocalStack`.
-  - `LocalStackConfigurationExtensions.WithUseLocalStack`: use `LocalStackHostingOptions.WithEnabled`.
-  - `LocalStackConfigurationExtensions.WithRegion`: use `LocalStackHostingOptions.WithRegion`.
-  - `LocalStackConfigurationExtensions.WithSessionOptions`: use `WithRegion` and `WithCredentials` on `LocalStackHostingOptions`.
-  - `LocalStackConfigurationExtensions.WithConfigOptions`, `WithEdgePort`, `WithLocalStackHost`, and `WithUseSsl`: endpoints are discovered through Aspire. Use `WithEndpoint` to set a fixed host port when needed.
+- The old `AddLocalStack` overloads. There is [one entry](docs/UPGRADING.md#one-addlocalstack-entry).
+- `UseLocalStack`. [Declaring the emulator](docs/UPGRADING.md#declaring-the-emulator-auto-wires-aws-resources) is enough.
+- `WithReference(localStack)` on CloudFormation and CDK resources, and `AddAWSCDKBootstrapCloudFormationTemplateForLocalStack`. [Delete the calls](docs/UPGRADING.md#cloudformation-and-cdk-resources-no-longer-reference-the-emulator).
+- `LocalStackContainerOptions` with its extensions. Use [the methods of the builder](docs/UPGRADING.md#configure-the-container-on-the-resource-builder).
+- `LocalStackLogLevel`. Use [`LogLevel`](docs/UPGRADING.md#migrate-localstack-log-levels).
+- `ILocalStackResource`. Use [`IResourceBuilder<LocalStackResource>`](docs/UPGRADING.md#use-iresourcebuilderlocalstackresource).
+- The AppHost section `LocalStack:*`. The package reads [`Aspire:Hosting:LocalStack`](docs/UPGRADING.md#move-to-the-canonical-apphost-section).
+- The connection string of the emulator, `ConnectionStrings__<emulator>` ([#12](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/12)). [Read its endpoint](docs/UPGRADING.md#the-emulator-has-no-connection-string).
+- The dependency on `LocalStack.Client`. [Add it yourself](docs/UPGRADING.md#reference-localstackclient-yourself) where you use its types.
+- Everything that took or returned the options of LocalStack.Client:
 
-  Recompile and migrate callers of removed methods, constructors, or property getters; already-compiled callers cannot bind to them. The 13.x line is unsupported.
-- `UseLocalStack` is removed: an enabled emulator [auto-wires its AWS resources](docs/UPGRADING.md#declaring-the-emulator-auto-wires-aws-resources).
-- `ILocalStackResource` is removed. Use [`IResourceBuilder<LocalStackResource>`](docs/UPGRADING.md#use-iresourcebuilderlocalstackresource).
-- [#12](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/12): The emulator no longer implements `IResourceWithConnectionString`, and referencing workloads no longer receive `ConnectionStrings__<emulator>`. See [the emulator has no connection string](docs/UPGRADING.md#the-emulator-has-no-connection-string).
-- `WithReference(localStack)` on CloudFormation and CDK resources and `AddAWSCDKBootstrapCloudFormationTemplateForLocalStack` are removed. See [CloudFormation and CDK resources](docs/UPGRADING.md#cloudformation-and-cdk-resources-no-longer-reference-the-emulator).
-- The package no longer depends on `LocalStack.Client`. [Reference it yourself](docs/UPGRADING.md#reference-localstackclient-yourself) where you use its types.
-- The read-only endpoint-conflict warning is removed; the conflicts it reported now fail the workload's start.
-- The package no longer writes `LocalStack__Config__UseLegacyPorts`. LocalStack.Client applies its own default, and `LocalStack__Config__EdgePort` carries the allocated port.
+  | Removed | Use |
+  | --- | --- |
+  | `AddLocalStackOptions()` | `Aspire:Hosting:LocalStack` and `AddLocalStack` |
+  | `ILocalStackResource.Options`, `LocalStackResource.Options` | The configuration of your AppHost |
+  | `LocalStackResource(string, ILocalStackOptions)` | `AddLocalStack` |
+  | `WithUseLocalStack` | `LocalStackHostingOptions.WithEnabled` |
+  | `WithRegion` and `WithSessionOptions` of `LocalStackConfigurationExtensions` | `WithRegion` and `WithCredentials` of `LocalStackHostingOptions` |
+  | `WithConfigOptions`, `WithEdgePort`, `WithLocalStackHost`, `WithUseSsl` | Nothing. For a fixed host port, `WithEndpoint` |
+
+- The setting `LocalStack__Config__UseLegacyPorts` in your apps. LocalStack.Client uses its own default.
 
 ### Fixed
 
-- Activation follows the image selected by a later `BeforeStart` handler, including on explicit-start resources.
-- [#24](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/24): SQS `QueueUrl` follows the requesting workload's address instead of a single shared host address.
-- [#34](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/34): Resource-specific health checks share one named HTTP client registration per AppHost.
-- [#35](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/35): The package sets `DOCKER_HOST` only when mounting the Docker socket with `WithDockerSocket()`.
-- CloudFormation resources provisioned in the emulator no longer show a dashboard link to the real AWS CloudFormation console.
+- **Requests that could reach real AWS while the emulator is on:**
+  - The AppHost no longer [asks real AWS who you are](docs/CONFIGURATION.md#your-own-aws-profiles) at the start. `Aspire.Hosting.AWS` did that when it found a profile.
+  - `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` in your shell no longer [sends programs to real AWS](docs/CONFIGURATION.md#what-each-style-writes).
+  - A CloudFormation or CDK stack that is added too late [stops the AppHost](docs/CONFIGURATION.md#what-auto-wiring-covers) instead of being deployed to your AWS account.
+  - Lambda event sources no longer use the profile and region of the function's `WithReference(awsConfig)`, or a region from your shell.
+- [#24](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/24): The `QueueUrl` of SQS [works for the caller](docs/CONFIGURATION.md#advertised-addresses), on your machine and in a container.
+- [#34](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/34): The health checks of an AppHost share one HTTP client.
+- [#35](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/35): The package sets `DOCKER_HOST` only together with `WithDockerSocket()`.
+- The dashboard no longer links a local stack to the console of real AWS.
+- S3 and STS clients of the AppHost keep an address of their own while the package redirects the uploads of a CDK stack.
+- The emulator becomes healthy also when the AppHost has read `PrimaryEndpoint.IsAllocated` before the start.
 
 ## [13.6.0] - 2026-11-15
 

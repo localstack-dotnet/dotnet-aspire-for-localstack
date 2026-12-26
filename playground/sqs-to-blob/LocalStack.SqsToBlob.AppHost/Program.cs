@@ -6,27 +6,35 @@ var builder = DistributedApplication.CreateBuilder(args);
 var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.USWest2);
 
 // The declarations of the two emulators are the only lines that depend on a vendor.
-if (string.Equals(builder.Configuration["Playground:Emulator"], "floci", StringComparison.OrdinalIgnoreCase))
+switch (builder.Configuration["Playground:Emulator"]?.ToLowerInvariant())
 {
-    builder.AddFlociForAws("floci").WithReference(awsConfig);
-}
-else
-{
-    var localstack = builder.AddLocalStack("localstack").WithReference(awsConfig);
-    if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
-    {
-        localstack.WithLegacyRuntime();
-    }
+    case null or "localstack":
+        var localstack = builder.AddLocalStack("localstack").WithReference(awsConfig);
+
+        if (builder.Configuration.GetValue<bool>("Playground:LocalStack:UseLegacy"))
+        {
+            localstack.WithLegacyRuntime();
+        }
+
+        break;
+    case "floci":
+        builder.AddFlociForAws("floci").WithReference(awsConfig);
+        break;
+    case var unknown:
+        throw new InvalidOperationException($"Playground:Emulator is '{unknown}'. Use 'localstack' or 'floci'.");
 }
 
-if (string.Equals(builder.Configuration["Playground:AzureEmulator"], "localstack", StringComparison.OrdinalIgnoreCase))
+switch (builder.Configuration["Playground:AzureEmulator"]?.ToLowerInvariant())
 {
-    // LocalStack starts a container of its own for each Storage account.
-    builder.AddLocalStackForAzure("localstack-azure").WithBindMount("/var/run/docker.sock", "/var/run/docker.sock");
-}
-else
-{
-    builder.AddFlociForAzure("floci-azure");
+    case null or "floci":
+        builder.AddFlociForAzure("floci-azure");
+        break;
+    case "localstack":
+        // LocalStack starts a container of its own for each Storage account.
+        builder.AddLocalStackForAzure("localstack-azure").WithBindMount("/var/run/docker.sock", "/var/run/docker.sock");
+        break;
+    case var unknown:
+        throw new InvalidOperationException($"Playground:AzureEmulator is '{unknown}'. Use 'floci' or 'localstack'.");
 }
 
 // From here on, everything is the same with real AWS and real Azure.

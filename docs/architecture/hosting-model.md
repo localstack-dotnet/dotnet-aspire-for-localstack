@@ -1,8 +1,8 @@
 # Hosting Model
 
-Date: 2026-12-23
+Date: 2026-12-26
 
-How this package attaches itself to an Aspire application, and why its runtime and API boundaries are shaped the way they are. Everything here describes current behavior. It records constraints whose reasoning would otherwise require pull-request comments or commit archaeology; the changelog's API inventory and the XML documentation remain separate.
+How this package attaches itself to an Aspire application, and why it is built the way it is. For the reader who is about to change it.
 
 ## Auto-wire rules register deferred callbacks once
 
@@ -138,13 +138,14 @@ orchestrator. A change during the allocation of endpoints or before a restart ch
 
 ## The CDK asset uploader is redirected through AWS SDK hooks, not process environment
 
-In `Aspire.Hosting.AWS`, CDK file-asset upload runs before CloudFormation and constructs its own STS and S3 clients, separate from the CloudFormation client this package already routes. Without our code, those clients take real AWS credentials, or an expired SSO profile that breaks the deployment.
+`Aspire.Hosting.AWS` uploads the files of a CDK stack before it deploys the stack, with STS and S3 clients that it builds itself. Without our code, these clients take real AWS credentials, or stop at an expired login.
+In version 17.0.0 the upload [finds no files](../upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack), so the redirect has nothing to do until that is fixed.
 
-In `Aspire.Hosting.AWS` 17.0.0 the upload [finds no files](../upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack), so the redirect has nothing to do until that is fixed.
+The package sets `AWSConfigs.AWSCredentialsGenerators`, which gives these clients the keys of the emulator, and adds a customizer to the pipeline of the SDK, which replaces their address (`CdkCredentialsOverride` and
+`CdkAssetUploadRedirect` in `Aws/Cdk/`). A client with an [address of its own](../upstream-watch.md#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) keeps it. Both hooks belong to the process, and the
+customizer stays registered after its AppHost has ended.
 
-The fix sets `AWSConfigs.AWSCredentialsGenerators` so those clients receive the emulator's credentials, and pairs it with a runtime-pipeline customizer for their endpoints (`CdkCredentialsOverride` and `CdkAssetUploadRedirect` in `Aws/Cdk/`). The [redirect preserves a non-empty service URL that differs from the SDK's ambient endpoint](../upstream-watch.md#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks). Both hooks are process-global, and the customizer stays in `RuntimePipelineCustomizerRegistry.Instance` for the life of the process, beyond the AppHost that registered it. The rejected alternative, written down in [issue #29](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/29)'s own proposed direction, was to set `AWS_*` process environment variables for the duration of the upload. That would have worked and was discarded deliberately: process-wide environment mutation from inside a hosting integration leaks into every other client in the AppHost, including ones the user configured on purpose, and it cannot be scoped to the two clients that need it.
-
-Origin: `8fd8c99`, closing issues #29 and #30.
+**`AWS_*` variables in the process of the AppHost are not an alternative.** They would change every other AWS client in the AppHost, also one that the user has configured on purpose.
 
 ## Healthy means the edge responds and the ready stage succeeded
 
@@ -162,7 +163,7 @@ neither in the list nor needed by one of them. Floci gets nothing, because its s
 
 [`LocalStackHealthCheckTests`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackHealthCheckTests.cs), [`FlociHealthCheckTests`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Floci/FlociHealthCheckTests.cs), [`FlociReadinessTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/Floci/FlociReadinessTests.cs), and [`StartupInitScriptTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitScriptTests.cs) pin each outcome.
 
-One check with a list of services was chosen over a second check for them, Aspire's `WithHttpHealthCheck` and an `HttpClient` of our own, so that one resource has one health contract ([PR #8](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pull/8), original work by Stuart Lang).
+There is one check with a list of services, and no second one for them, so that one resource has one answer to "is it healthy?" ([PR #8](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/pull/8), original work by Stuart Lang).
 
 Each resource has its own check, `localstack_health_{resourceName}`. The named HTTP client
 and its log filters are shared per AppHost builder.
@@ -275,12 +276,11 @@ The LocalStack.Client style carries both setting families: the `LocalStack__*`
 settings and the standard `AWS_ENDPOINT_URL` and `AWS_REGION`. It is still one
 style, because every value names one emulator and one region, and a .NET project
 that mixes LocalStack.Client with plain AWS SDK code needs both families to
-reach the emulator. What misrouted silently in 13.x was a workload whose two
-families named different places: the client's service URL could name one address
-while its proxy sent the request to another, and the region settings could
-disagree. Which family wins when values differ is LocalStack.Client's contract
-([localstack-dotnet-client#27](https://github.com/localstack-dotnet/localstack-dotnet-client/issues/27));
-this package does not depend on that precedence.
+reach the emulator. When the two
+families name different places, requests go astray without a message: the client's service URL can name one address
+while its proxy sends the request to another, and the region settings can
+disagree. Which family wins when values differ is
+[a decision of LocalStack.Client](../adr/0005-one-connection-style-per-workload.md), and this package does not depend on it.
 
 LocalStack.Client 3.0.0 does not read the standard AWS endpoint or region
 settings itself. Its
@@ -292,10 +292,7 @@ from the client, in `AWSSDK.Core` 4.0.100.5 and later. Older versions
 [can differ](../CONFIGURATION.md#aws-sdk-style-notes). Identical settings keep the proxy, URL,
 signing region and bucket location in agreement.
 
-On the LocalStack.Client 3.1 release branch, if the SDK resolves
-`AWS_ENDPOINT_URL`, the client goes directly to that endpoint without the
-emulator proxy and signs with `RegionName`. The identical endpoint settings
-still send requests to the same emulator.
+A client that goes to `AWS_ENDPOINT_URL` directly, without the proxy, reaches the same emulator, because the addresses are the same.
 
 [Upstream Watch](../upstream-watch.md#live-localstackclient-identical-value-contract)
 says what happened in our measurements when the values differed.
@@ -306,8 +303,8 @@ style, or a foreign global endpoint or a LocalStack.Client proxy on the AWS SDK
 style. Both styles also reject a setting that makes AWS SDKs ignore configured
 endpoints. A throw from an
 environment callback fails only that resource's start, before its process or
-container exists. It replaces the 13.6 read-only warning: a warning that changed
-nothing left the misrouting in place. The values are resolved in the consumer's
+container exists. A warning would leave the wrong setting
+in place. The values are resolved in the consumer's
 own network, the same view Aspire uses for the value that the workload receives.
 The callback sees every value set before it, and a callback appended later can
 still overwrite its settings; that blind spot is pinned by a test.

@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0)
+status: accepted
 ---
 
 # Declaring an enabled cloud emulator auto-wires its cloud

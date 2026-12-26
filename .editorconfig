@@ -669,3 +669,7 @@ dotnet_diagnostic.CA2007.severity = error
 dotnet_diagnostic.MA0004.severity = error
 MA0004.report = always
 dotnet_diagnostic.VSTHRD111.severity = error
+
+# Users of the packages read the XML comments in their editor. Tests, tools and samples have no such readers.
+[src/**.cs]
+dotnet_diagnostic.CS1591.severity = error

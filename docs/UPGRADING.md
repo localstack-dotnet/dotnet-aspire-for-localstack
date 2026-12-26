@@ -1,6 +1,6 @@
 # Upgrading an AppHost
 
-Date: 2026-12-23
+Date: 2026-12-26
 
 ## 13.x to 17.0
 
@@ -29,10 +29,7 @@ When the restore fails on an AWS package, [raise its pin](#raise-pinned-aws-pack
    `AddLocalStack()`. [Check enablement](#check-isenabled-instead-of-null) only for
    code that needs a running emulator. For Floci AWS, use
    [`AddFlociForAws()`](CONFIGURATION.md#floci-backend); enable only one AWS backend.
-4. Keep the CloudFormation stack, output and CDK construct references that supply
-   application values. Remove manual bootstrap wiring. Check Lambda event-source
-   pollers separately from application clients. See [existing AWS wiring](#existing-aws-wiring)
-   for what 13.x already did.
+4. Keep the references to CloudFormation stacks, outputs and CDK constructs that give your apps values. [Remove the bootstrap wiring](#cloudformation-and-cdk-resources-no-longer-reference-the-emulator).
 5. Replace reads of `ConnectionStrings__localstack` with the workload's
    [AWS connection style](adr/0005-one-connection-style-per-workload.md). Keep
    `WithReference(localStack)` when the workload must wait for readiness or a
@@ -143,12 +140,9 @@ either to `WithLogLevel` on an enabled LocalStack resource throws
 
 ### Migrate eager services to `AwsEmulatorService`
 
-`WithEagerServices` now accepts `params AwsEmulatorService[]` on both
-`IResourceBuilder<LocalStackResource>` and `IResourceBuilder<FlociAwsResource>`.
-The Client's `AwsService` enum is no longer referenced by the hosting package, and
-the provisional `LocalStackServices` string catalog and string overload were removed.
+`WithEagerServices` takes the package's own `AwsEmulatorService` instead of the `AwsService` of LocalStack.Client, on LocalStack and on Floci. The names are the same.
 
-Before, in 13.6.0:
+Before:
 
 <!-- snippet: 13.x -->
 ```csharp
@@ -158,14 +152,6 @@ var localStack = builder.AddLocalStack(configureContainer: container =>
 });
 ```
 
-Before, in an early 17.0 preview:
-
-<!-- snippet: 13.x -->
-```csharp
-var localStack = builder.AddLocalStack()
-    .WithEagerServices(LocalStackServices.Sqs, LocalStackServices.DynamoDb, LocalStackServices.S3);
-```
-
 After:
 
 ```csharp
@@ -173,27 +159,12 @@ var localStack = builder.AddLocalStack()
     .WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3);
 ```
 
-- `AwsEmulatorService` is generated from the pinned AWS Service Ledger with explicit ordinals matching `LocalStack.Client`.
-- Undefined enum values throw `ArgumentOutOfRangeException` at the call site on an enabled resource.
-- Services not mapped for the selected runtime and services hidden from Floci's `/_floci/health` status (such as `AwsEmulatorService.Sts`, `AwsEmulatorService.Signin`, and `AwsEmulatorService.Ec2InstanceConnect`) fail before startup instead of hanging at runtime.
-- Explicit requirements fail closed unless the container uses a cataloged official image (registry omitted, `docker.io`, or `index.docker.io`; exact image name and cataloged tag; no SHA-256 digest): a registry mirror (`WithImageRegistry`), a digest-pinned reference (`WithImageSHA256`), another tag, or a custom image fails before startup. Without `WithEagerServices`, all of those image overrides keep working with default health.
-- On Floci, `WithEagerServices` writes no service-loading switches and verifies that the mapped external keys report `running` after `/_floci/init` completes. Ordinary SDK calls to hidden services such as STS remain unaffected.
+A service that the emulator does not have, or an image that the package does not know, now stops the start. See [service loading](CONFIGURATION.md#service-loading-strategy).
 
 ### Activation token precedence
 
-Before, the package selected a token from `WithAuthToken` on the container
-options, then `AdditionalEnvironmentVariables`, then AppHost configuration.
-A raw `WithEnvironment("LOCALSTACK_AUTH_TOKEN", …)` added after `AddLocalStack`
-during model construction overrode the package binding, even if the raw value
-was blank. On the current image, a blank override failed the activation check
-instead of falling back.
-
-After, `WithAuthToken(secretParameter)` takes precedence over nonblank
-`LOCALSTACK_AUTH_TOKEN` in AppHost configuration, which takes precedence over
-a raw `WithEnvironment` value set during model construction or `BeforeStart`.
-When the package replaces a raw value, it logs one warning per resource start
-and never logs the value. An event handler that adds
-a raw value later can be [too late](CONFIGURATION.md#where-to-put-the-activation-token).
+In 13.x, a value from `WithEnvironment("LOCALSTACK_AUTH_TOKEN", …)` won over the token of the package, also when it was empty. In 17.0 the order is `WithAuthToken`, then the
+configuration of the AppHost, then `WithEnvironment`. When the package replaces a value from `WithEnvironment`, it writes one warning, without the value.
 
 Before:
 
@@ -213,24 +184,12 @@ var localStack = builder.AddLocalStack().WithAuthToken(activation);
 Delete the old `WithEnvironment` line when moving the token to a secret
 parameter or AppHost configuration.
 
-A missing token on the current image still fails the same way as in 13.x: the
-LocalStack resource reaches `FailedToStart`, no container is created, the
-resource log names the resource and `LOCALSTACK_AUTH_TOKEN`, and `StartAsync`
-does not throw.
+Without a token, the emulator ends in `FailedToStart` as before. See [where to put the token](CONFIGURATION.md#where-to-put-the-activation-token).
 
 ### Advertised addresses
 
-Before, the package set `LOCALSTACK_HOST` on the emulator to the host's mapped
-address, so LocalStack advertised that one address to every caller, including
-workloads on the container network.
-
-After, the package sets `SQS_ENDPOINT_STRATEGY=dynamic` and does not set
-`LOCALSTACK_HOST`. An SQS `QueueUrl` follows the address its caller used.
-LocalStack keeps its own container view for other advertised URLs, such as S3
-virtual-host URLs, and those are not guaranteed to work from host workloads.
-No code change is required. To set either variable yourself, call
-`WithEnvironment` on the builder that `AddLocalStack` returns; see
-[advertised addresses](CONFIGURATION.md#advertised-addresses).
+The package no longer sets `LOCALSTACK_HOST`. In 13.x, LocalStack gave every caller the address on your machine, which did not work in a container. Now a `QueueUrl` of SQS follows the caller. You have to
+change nothing, unless your code used the old address. See [advertised addresses](CONFIGURATION.md#advertised-addresses).
 
 ### Check IsEnabled instead of null
 
@@ -284,11 +243,7 @@ declared in. See [what auto-wiring covers](CONFIGURATION.md#what-auto-wiring-cov
 
 ### CloudFormation and CDK resources no longer reference the emulator
 
-In 13.6.0, `UseLocalStack(localStack)` wired the CloudFormation and CDK
-resources already declared. When the model held a CDK stack, it added the
-bootstrap immediately after LocalStack and made the CDK stacks wait for it.
-An AppHost that did not call `UseLocalStack` wired the resources and the
-bootstrap manually:
+Without `UseLocalStack`, an AppHost of 13.x wired these resources and the CDK bootstrap by hand:
 
 <!-- snippet: 13.x -->
 ```csharp
@@ -300,20 +255,14 @@ var stack = builder.AddAWSCDKStack("stack", scope => new AppStack(scope, "stack"
     .WaitFor(cdkBootstrap!);
 ```
 
-After, with either path, delete the `UseLocalStack` line (see above), the
-bootstrap helper, the `WithReference(localStack)` calls on CloudFormation and
-CDK resources, and the `WaitFor(cdkBootstrap)` calls:
+After, delete the bootstrap, its waits, and the references to the emulator on these resources:
 
 ```csharp
 var template = builder.AddAWSCloudFormationTemplate("resources", "app.template");
 var stack = builder.AddAWSCDKStack("stack", scope => new AppStack(scope, "stack"));
 ```
 
-The package adds `CDKBootstrap` and makes every CDK stack wait for it.
-Aspire.Hosting.AWS deploys the bootstrap, as in 13.6.0. On restart, upstream
-checks the template digest, not `BootstrapVersion`; an existing stack with a
-missing or different digest can be updated to the bundled template.
-See [bootstrap behavior](CONFIGURATION.md#cdk-bootstrap).
+The package adds the bootstrap itself, and every CDK stack waits for it. See [CDK bootstrap](CONFIGURATION.md#cdk-bootstrap).
 
 ### Workload settings are written at startup
 
@@ -330,10 +279,8 @@ builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
 });
 ```
 
-After, the package adds its settings during startup. If the workload is already
-in the model when the package's builder-phase `BeforeStart` handler runs, a later
-handler can append a setting that goes unchecked and wins. See
-[workload callback precedence](CONFIGURATION.md#conflicting-settings-stop-the-workload).
+After, the package adds its settings during the start. A handler that comes later can overwrite them, and nothing checks its value. Call `WithEnvironment` while you build the AppHost. See
+[conflicting settings](CONFIGURATION.md#conflicting-settings-stop-the-workload).
 
 ### The emulator has no connection string
 
@@ -387,9 +334,10 @@ var localStack = builder.AddLocalStack()
     });
 ```
 
-In 17.0, both `resource.Options` and `GetConnectionStringAsync` are removed. On [`LocalStackResource`](../src/Aspire.Hosting.LocalStack/LocalStackResource.cs), only `IsEnabled` and `PrimaryEndpoint` are public; the resolved region and local credentials live on the internal `Identity` property. An AppHost callback can read `await resource.PrimaryEndpoint.GetValueAsync(ct)`, but it cannot obtain the resolved region (including any `.WithReference(awsConfig)` fallback) or credentials from public API alone without duplicating them.
+Both `resource.Options` and `GetConnectionStringAsync` are gone. A callback can still read the address with `await resource.PrimaryEndpoint.GetValueAsync(ct)`, but not the region and the keys of the emulator, because
+they are not public.
 
-After, move initialization to a user-owned one-shot workload with `WaitForCompletion` (or an init script under `/etc/localstack/init/ready.d`):
+After, use a small program of your own that runs once, or a script in the emulator:
 
 ```csharp
 if (localStack.Resource.IsEnabled && builder.ExecutionContext.IsRunMode)
@@ -404,7 +352,7 @@ if (localStack.Resource.IsEnabled && builder.ExecutionContext.IsRunMode)
 }
 ```
 
-The one-shot workload uses ordinary auto-wired `AWS_ENDPOINT_URL`, `AWS_REGION`, and credential variables with no manual callback wiring. In 17.0, LocalStack health includes successful ready-stage completion reported by `/_localstack/init/ready`; `WaitFor(localstack)` waits for it, and a failed script keeps the resource unhealthy and is named in the dashboard. See [Startup Initialization](CONFIGURATION.md#startup-initialization) for both routes and the [startup-init playground](../playground/aws/startup-init/). Tests: [`StartupInitScriptTests.cs`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitScriptTests.cs), [`StartupSeederTests.cs`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupSeederTests.cs), and [`StartupInitDisabledTests.cs`](../tests/Aspire.Hosting.LocalStack.Integration.Tests/LocalStack/StartupInitDisabledTests.cs).
+The program gets the settings of the emulator like every other one. See [startup initialization](CONFIGURATION.md#startup-initialization) for both ways, and the [example](../playground/aws/startup-init/).
 
 ### Every host process is auto-wired
 
@@ -634,10 +582,7 @@ rejects multiple enabled LocalStack resources before startup.
 
 ### DynamoDB Local and LocalStack cannot both be enabled
 
-Before, the check only ran when the AppHost called `UseLocalStack` with an
-enabled LocalStack resource. If DynamoDB Local already existed, `UseLocalStack`
-threw immediately; if it was declared later, the guard threw before startup.
-An AppHost that did not call `UseLocalStack` could declare both resources:
+In 13.x, only `UseLocalStack` refused this pair. An AppHost without that call could have both:
 
 <!-- snippet: 13.x -->
 ```csharp
@@ -652,10 +597,7 @@ builder.AddLocalStack("localstack", options => options.WithEnabled(false));
 builder.AddAWSDynamoDBLocal("dynamodb-local");
 ```
 
-To keep LocalStack instead, remove `AddAWSDynamoDBLocal` and declare your
-tables in a CloudFormation or CDK stack served by LocalStack. Only removing or
-disabling LocalStack prevents startup rejection. See
-[supported combinations](CONFIGURATION.md#supported-combinations).
+To keep LocalStack, remove `AddAWSDynamoDBLocal` and declare your tables in a CloudFormation or CDK stack. See [supported combinations](CONFIGURATION.md#supported-combinations).
 
 ### Enabled by default
 
@@ -728,9 +670,7 @@ Set `Region` in the callback to override both configuration and the reference.
 
 ### Session token is optional
 
-Before, enabled LocalStack required a nonblank resolved session token. The
-package supplied a default, but `WithCredentials` required a third argument
-when setting local placeholder credentials explicitly:
+In 13.x, `WithCredentials` needed a third argument:
 
 <!-- snippet: 13.x -->
 ```csharp
@@ -745,37 +685,4 @@ var localStack = builder.AddLocalStack(configure: options =>
     options.WithCredentials("accessKey", "secretKey"));
 ```
 
-Keep the third argument if you need a session token. If omitted, event-source
-pollers and auto-wired host processes receive an empty `AWS_SESSION_TOKEN`,
-containers receive none, and the Client setting is omitted so LocalStack.Client
-can apply its own default. Neither
-behavior changes container activation. See [Host Configuration](CONFIGURATION.md#host-configuration).
-
-### Existing AWS wiring
-
-In 13.x, `UseLocalStack(localStack)` referenced the CloudFormation templates
-and CDK stacks already declared, as well as their related projects and
-executables when the template or stack had a CloudFormation reference. The
-sweep also referenced the SQS and DynamoDB Streams event-source pollers
-already declared. Those resources did not need a second, explicit
-`WithReference(localStack)`. Imported CloudFormation stacks were outside the
-template sweep and needed an explicit reference.
-
-See [the CloudFormation and CDK migration example](#cloudformation-and-cdk-resources-no-longer-reference-the-emulator)
-for how the automatic and manual bootstrap wiring worked in 13.6.0.
-
-Ordinary referenced workloads received the `LocalStack__*` settings and
-`ConnectionStrings__localstack` (the suffix followed the resource name);
-they did not get a native AWS SDK endpoint from the package. The two pollers
-received a named connection too, but used native `AWS_*` settings for their
-endpoints, credentials (including the resolved session token), and region.
-With `UseLocalStack`, the package warned when it observed both LocalStack.Client
-proxy configuration and a native `AWS_ENDPOINT_URL*` setting on a
-LocalStack-wired workload.
-If the Floci toolkit supplied that endpoint, the same warning applied. The
-check did not detect Floci itself, select a winner, or reject the workload.
-
-For current workload wiring, see
-[configuration integration](../README.md#configuration-integration) for
-workloads and [session tokens](CONFIGURATION.md#host-configuration) for the
-new behavior when no session token is configured.
+Keep the third argument if you need a session token. The guide says [what the apps get without one](CONFIGURATION.md#c-callback-configuration).

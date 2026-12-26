@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0, implemented by workload auto-wiring and the identity sentinel)
+status: accepted
 ---
 
 # Auto-wire by reach and inspect every workload
