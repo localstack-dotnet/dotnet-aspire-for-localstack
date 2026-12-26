@@ -59,14 +59,14 @@ Every hand-written document under `docs/` carries a `Date:` line.
 
 A sentence that must change when a task completes belongs in the roadmap or a temporary handoff, not in
 evergreen architecture or engineering canon. Keep affected documentation current in the same change as
-code; documentation is not follow-up work. A change that starts, lands, or defers work updates the roadmap
-in a companion pull request, in the same working session.
+code; documentation is not follow-up work. A change that makes the roadmap untrue corrects it there, in the same
+working session.
 
 ## Companion repositories
 
 - **`localstack-dotnet/localstack-internal`** (private) holds dated research, plans, handoffs, and roadmap
-  snapshots under `products/aspire-hosting/`, with an `inventory.md`. Add new evidence there, under that
-  repository's ingestion policy, in the same working session as the change it supports. Name it
+  snapshots, with an inventory; [`AGENTS.md`](../../AGENTS.md#task-routing) says where. Add new evidence there, under
+  that repository's ingestion policy, in the same working session as the change it supports. Name it
   `YYYY-MM-DD-<topic>.md`. Archived text is evidence: it is never current policy, open work, or approval.
 - **`localstack-dotnet/.github`** holds the Aspire Hosting roadmap and the organization roadmap.
 
@@ -107,8 +107,12 @@ packages.
   request. A released section is the delta from the previous published package: it states the
   status quo a consumer upgrading from that package meets, never the order of intermediate commits
   or previews. A break stands under the breaking changes and nowhere else.
+- The README shows the project's status through BadgeSmith (`api.localstackfor.net`): one test-result badge per CI
+  operating system, and one nuget.org badge and one GitHub Packages badge per package a consumer installs, each with
+  `?prerelease=true` while its feed carries only prereleases. A failed post of a test count never fails CI. Each badge
+  URL is checked live before it is committed.
 - A merged change is not a published package. Check the actual package feed before claiming that a version
-  is published, and check a badge's address live before it is committed.
+  is published.
 - Consumer documentation names Aspire or an emulator where its behavior matters, but never sends
   a reader to upstream's code, issues, or documentation to learn how this package behaves; what a
   consumer needs is stated here.

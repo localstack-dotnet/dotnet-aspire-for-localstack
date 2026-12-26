@@ -8,10 +8,11 @@ review your changes yourself before you submit them, and be ready to explain the
 
 ## A small pull request
 
-1. **Branch, or edit on GitHub.** Fork the repository and create a branch:
+1. **Branch, or edit on GitHub.** Fork the repository. Clear the box "Copy the `master` branch only", because your
+   fork needs `release/17.0` too. In your clone, start from that branch:
 
    ```bash
-   git checkout -b fix/short-description
+   git checkout -b fix/short-description origin/release/17.0
    ```
 
    For a documentation fix, you can also edit the file on GitHub, which creates the fork and the
@@ -56,8 +57,9 @@ You need:
 - the .NET SDK that [`global.json`](../global.json) pins, and the SDK that
   [`tests/compatibility/LocalStack.Consumer/global.json`](../tests/compatibility/LocalStack.Consumer/global.json)
   pins, for the `net10.0` tests and the consumer check;
-- for the integration tests only: [Docker](https://docs.docker.com/get-docker/),
-  [Node.js](https://nodejs.org/), and the pinned AWS CDK CLI ([CDK tooling](#cdk-tooling-and-bootstrap-template));
+- [Node.js](https://nodejs.org/), for the clone detector of the local check;
+- for the integration tests only: [Docker](https://docs.docker.com/get-docker/) and the pinned AWS CDK CLI
+  ([CDK tooling](#cdk-tooling-and-bootstrap-template));
 - Git.
 
 In your clone:
@@ -69,8 +71,7 @@ dotnet tool restore
 npm ci --prefix tools/jscpd --ignore-scripts
 ```
 
-`dotnet tool restore` installs the repository's local tools, and the last line the clone detector, which needs
-Node.js. The package brings its matching Aspire CLI; you need no separate installation to build.
+`dotnet tool restore` installs the repository's local tools, and the last line the clone detector. The package brings its matching Aspire CLI; you need no separate installation to build.
 
 Text files have LF line endings on every operating system. In a clone from before `.gitattributes` existed,
 commit or stash your work, then run `git rm --cached -r . -q && git reset --hard` once.
@@ -114,7 +115,6 @@ error CA2007: Consider calling ConfigureAwait on the awaited task
 | Rule id | What it asks |
 | --- | --- |
 | `CA2007`, `MA0004`, `VSTHRD111` | Product code awaits with `ConfigureAwait(false)`. Tests are exempt. |
-| `CS1591` | A public member has an XML comment that says what it is for. |
 | `RS0030` | The code calls a banned API. The message names the replacement. In the unit tests, for example, an AppHost builder comes from `TestApplicationBuilder.CreateBuilder`, so that a developer's own settings cannot change a result. |
 | A finding of `dotnet format` | Run the same command without `--verify-no-changes`, then review the diff. |
 
@@ -131,7 +131,9 @@ When a rule fires:
    `[SuppressMessage]`, `<NoWarn>`) needs the maintainer's approval and is named in the pull request
    description. `check-repository` counts them.
 
-A change of the public API is recorded, and the pack compares both packages with the last published release.
+A change of the public API is recorded: a test compares both packages with a text in the repository. The pack
+checks that the two target frameworks of a package fit together. It compares nothing with an earlier release until
+17.0.0 is stable.
 [Package evidence](../docs/engineering/quality-gates.md#package-and-runtime-evidence) says how to record a
 deliberate change; an accidental one fails the check.
 

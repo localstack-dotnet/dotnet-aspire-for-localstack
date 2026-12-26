@@ -105,8 +105,7 @@ full completion gate:
    minimums that a consumer gets do not move with a refresh; raising one is a decision of the maintainer,
    and the changelog then names it and the security fixes it carries. Every entry of
    [Upstream Watch](../upstream-watch.md) for that dependency is read again: one may close now.
-2. **Generator and tooling**: the generated output stays byte-identical, or its difference is the subject
-   of the commit.
+2. **Generator and tooling**: the generated output stays byte-identical.
 3. **Analyzers**: every new diagnostic is decided per rule under the
    [analyzer policy](quality-gates.md#analyzer-policy), never by a blanket suppression.
 4. **Test stack**: last, so a test-host regression is the last commit.
@@ -143,9 +142,10 @@ and single-owner rules.
 - A pull request may be merged into the integration branch once the "CI result" check of its own head is
   green and an independent reviewer has read the complete diff and found nothing blocking. A green check
   run is not acceptance. The push publishes a preview to GitHub Packages. After the merge, the work is done
-  when the CI the merge commit triggers is green: a green result from an older base is not enough. A merge
+  when the CI the merge commit triggers is green: a green result from an older base is not enough. There is no merge
+  queue, so only that run tests the code as it was merged. A red one is fixed or reverted before the next merge. A merge
   of only Markdown and `LICENSE` triggers no run, and its pull request result stands.
-- CI runs on every pull request. A change whose paths are all Markdown or `LICENSE` skips the build and
+- CI runs on every pull request to `master` or `release/**`. A change whose paths are all Markdown or `LICENSE` skips the build and
   test jobs. A push that starts CI is never classified: only a full run covers the code it holds. Never put
   `[skip ci]` in a pull request's commits: the "CI result" check would not report. Do not treat a job that
   a path filter left out as executed.

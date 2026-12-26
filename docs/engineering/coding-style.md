@@ -98,8 +98,8 @@ Some code breaks these rules today. It is open work, decided class by class, and
   named record. Tuples are tolerated only inside a method body.
 - **No concrete collection parameters** (`List<T>`, `Dictionary<K,V>`) on non-private
   members: accept `IReadOnlyList<T>` / `IReadOnlyDictionary<K,V>` /
-  `IEnumerable<T>` or a domain type. A shipped signature, an interface, an override, or a callback of
-  Aspire can impose another shape. Collaborators that own mutable private state return a snapshot or a
+  `IEnumerable<T>` or a domain type. Another shape is right only where Aspire or a published release imposes
+  it. Collaborators that own mutable private state return a snapshot or a
   read-only view appropriate to that ownership boundary.
 - **A parameter cluster traveling together is a record asking to exist**: the same
   three values on four signatures means the domain grew a concept the code has not

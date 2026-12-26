@@ -86,7 +86,8 @@ and its expected outcome visible in the test.
 
 - A test mirrors its subject's source path with every `Internal` segment dropped:
   `Aws/Cdk/X.cs` is tested in `Aws/Cdk/XTests.cs`. Test namespaces follow test folders, so a test folder
-  named like a BCL type shadows it there. A published test stays where it is.
+  named like a BCL type shadows it there. Two source files never lead to the same test path. A published test
+  stays where it is.
 - A helper or fixture used by one slice lives in that slice's `Support/` or `Fixtures/`. Helpers and
   fixtures used by several slices stay in the test project's `TestUtilities/` or `TestInfrastructure/`. A
   file that another test project uses is compiled through an explicit link.
@@ -164,8 +165,9 @@ rather than projecting completeness onto it.
   `[Before(Test)]`; no state carried between tests, no shared mutable fields. Await every assertion.
 - Assertions state intent in the test body. The recorded public API and exports are the only snapshots;
   behavior tests never snapshot.
-- Parallel keys and `[NotInParallel]` order tests inside one host only, while the hosts of one
-  run, one per target framework, can run at the same time. Prefer independent resources over a shared key.
+- Parallel keys and `[NotInParallel]` order tests inside one host only. The test hosts of two projects or
+  target frameworks can run at the same time. A resource that two of them must not use at once takes a lock that
+  works between processes and that the operating system releases with a dead process. Prefer independent resources.
   A test whose load a runner cannot carry beside another host's timed tests runs in a pass of its own.
 - A test releases every thread, handle, process, and container it starts, directly or through a fixture.
 - A test does not block a thread-pool thread on a release that another pool item must perform; it
@@ -183,9 +185,10 @@ fixture did not put there. No request of a test may reach a real cloud. No test,
 `dotnet test`, exports anything to make that true; the only exception is the LocalStack token, which
 activates the current image.
 
-- **One environment policy.** Each test host points `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE` at
-  empty files of its own before the first test
-  ([how](quality-gates.md#keep-integration-tests-off-real-aws)). A variable that can steer a client at the
+- **One environment policy.** The host of the AWS integration tests points `AWS_CONFIG_FILE` and
+  `AWS_SHARED_CREDENTIALS_FILE` at empty files of its own before the first test
+  ([how](quality-gates.md#keep-integration-tests-off-real-aws)). No other test host does. A test there that starts a
+  process with an AWS client gives that process files of its own. A variable that can steer a client at the
   developer's account belongs there. A test that changes the environment of its process does so for its own
   duration, prevents conflicting tests from overlapping, and restores it.
 - **The host's own environment is scrubbed first.** A child process inherits whatever is not set, so a
@@ -197,14 +200,15 @@ activates the current image.
 - **Bind to local, dynamically allocated ports.** A fixed port is right only when it is the subject.
 - **Activation tokens stay in the authorized runtime route.** A test can inject a competing sentinel where
   precedence is the subject.
-- **A cleanup that can fail is seen.** It stands in a fixture, in `DisposeAsync`, or in a `using`, and its
-  exception fails the run. It runs also when startup, an assertion, or cancellation fails.
+- **A cleanup that can fail stands in a fixture, an `[After]` hook, or a `using`,** not in `Dispose` or
+  `DisposeAsync` of the test class: TUnit drops an exception from there without a word, and the run stays green. The
+  cleanup runs also when startup, an assertion, or cancellation fails.
 - **An owned container or process never outlives its fixture.** Teardown ends every one that its test
   started and waits until it is finished. Its owner knows its name before the start, so that a start that
   fails halfway leaves nothing behind.
 - **The event decides a verdict, never the clock.** A test whose verdict rests on a product bound passing,
   or not passing, runs that bound on a controlled time provider and moves it only after the event the
-  verdict rests on. Every other upper bound in a test is a hang guard: it decides no verdict, and only a
+  verdict rests on. A test that needs the bound running first waits for the timer to be created. Every other upper bound in a test is a hang guard: it decides no verdict, and only a
   hang reaches it.
 - **A wrapper's deadline stays above the bound it wraps.** When a test helper wraps an operation
   that has its own named bound, the wrapper's deadline stays above that bound, so the named failure

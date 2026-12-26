@@ -274,11 +274,11 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
 - **Feature table.** Each row of the [feature table](../feature-table.md) has a valid state for every backend,
   each note is defined and used, a `Proven` backend names its proof, and each named test exists.
 - **Switched-off tests.** No test and no row carries `[Skip]`, `[Explicit]`, or `Skip = "..."`, and no method under
-  `tests/` calls `Skip.Test` without a condition. A test that can run on one platform only calls it with the reason inside an `if`.
+  `tests/` calls `Skip.Test` without a condition. The check accepts `Skip.Test` inside an `if`. That is only what the check can see: the rule in [testing style](testing-style.md#7-anti-patterns-never) stands, and both branches assert.
 - **Runtime tests.** `common_runtime_tests.json` names every test of the AWS integration project and no other. Its rows and
   its scenario groups are checked by a complete run only.
 - **Documentation examples.** Every `csharp` fence compiles against the packages as they are now, except in the
-  changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out.
+  changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out; use it only where no complete form exists.
   `<!-- snippet: 13.x -->` does the same for an old example, in the upgrade guide only.
 
 ### Move a committed list

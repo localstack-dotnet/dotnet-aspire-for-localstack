@@ -147,7 +147,8 @@ catches. Each item is pass, fail, or not applicable, and a fail names its reason
   is either stored and observed by its owner, or its comment states what owns it and where its
   faults go, and the code backs that claim.
 - **R14. A multi-target fork earns its place.** Each `#if` names the API gap that no shared helper
-  covers, or the analyzer rule that forces it.
+  covers, or the analyzer rule that forces it. A gap that stays open is recorded in
+  [Upstream Watch](../upstream-watch.md), with what was tried.
 - **R15. Every process, handle, and disposable has a named owner.** No disposable is captured by a
   discarded task.
 - **R16. Isolation holds.** With an emulator on, the change opens no silent way to the real cloud, and
@@ -197,7 +198,8 @@ A suppression silences a gate, so it is rare and visible:
   - `slopwatch-ignore`;
   - `#pragma warning disable`;
   - `[SuppressMessage]`;
-  - `<NoWarn>` in a project file, or `#:property NoWarn` in a file-based app.
+  - `<NoWarn>` in a project file or a shared build file, or `#:property NoWarn` in a file-based app;
+  - `.editorconfig` severities and `.globalconfig`.
 - **A best-effort swallow** is a failure the caller cannot act on, such as cleanup after the
   outcome is already decided. It uses a reason-bearing `slopwatch-ignore: SW003` comment that
   says where the failure is observed. A discarded `Try…` result is not a substitute.

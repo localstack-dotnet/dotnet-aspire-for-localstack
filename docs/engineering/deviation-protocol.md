@@ -69,7 +69,7 @@ conditions:
 
 1. Cite the pinned upstream code that owns the behavior and show why its public API cannot express it, with
    the result of [each place to check](workflow.md#claims-about-aspire-its-integrations-and-the-emulators).
-2. Track the missing extension point under W9 in the
+2. Track the missing extension point among the upstream work in the
    [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) with an
    upstream issue or pull request. Until the owner authorizes filing, retain the draft there or link to its
    owner; do not describe a draft as filed.
