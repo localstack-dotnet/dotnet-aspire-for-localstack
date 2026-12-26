@@ -78,6 +78,7 @@ public sealed class RepositoryCheckTests
     [Arguments("Rules.RuleSet", "<RuleSet/>")]
     [Arguments("src/CompatibilitySuppressions.xml", "<Suppressions/>")]
     [Arguments("a.csproj", "<Project><ItemGroup><PackageReference Remove=\"Meziantou.Analyzer\"/></ItemGroup></Project>")]
+    [Arguments("a.csproj", "<Project><ItemGroup><PackageReference Include=\"Meziantou.Analyzer\"><ExcludeAssets>build;analyzers</ExcludeAssets></PackageReference></ItemGroup></Project>")]
     [Arguments("a.targets", "<Project><Target Name=\"A\"><ItemGroup><Analyzer Remove=\"@(Analyzer)\"/></ItemGroup></Target></Project>")]
     [Arguments("src/.globalconfig", "dotnet_diagnostic.CA1000.severity = none")]
     [Arguments(".editorconfig", "is_global = true")]

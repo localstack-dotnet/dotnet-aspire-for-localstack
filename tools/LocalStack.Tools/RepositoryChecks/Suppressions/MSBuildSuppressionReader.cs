@@ -51,9 +51,9 @@ internal static partial class MSBuildSuppressionReader
             {
                 throw new InvalidDataException($"{file.Path}:{line}: Suppression ledger: <{name}> brings in an analyzer config that the ledger does not read. Move its entries to .editorconfig or .globalconfig.");
             }
-            else if (AnalyzerItems.Any(item => Is(item, name)) && element.Attribute("Remove") is { } removed)
+            else if (AnalyzerItems.Any(item => Is(item, name)) && (element.Attribute("Remove") is not null || ExcludesAnalyzers(element)))
             {
-                throw new InvalidDataException($"{file.Path}:{line}: Suppression ledger: <{name} Remove=\"{removed.Value}\"> can take an analyzer out of the build. Reference the package only where it belongs, and lower a single rule in .editorconfig.");
+                throw new InvalidDataException($"{file.Path}:{line}: Suppression ledger: this <{name}> can take an analyzer out of the build. Reference the package only where it belongs, and lower a single rule in .editorconfig.");
             }
         }
 
@@ -88,6 +88,11 @@ internal static partial class MSBuildSuppressionReader
     private static string Condition(XElement element) =>
         string.Join(" and ", element.AncestorsAndSelf().Select(static ancestor => (string?)ancestor.Attribute("Condition")).OfType<string>()
             .Select(static condition => string.Join(' ', condition.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).Reverse());
+
+    /// <summary><c>ExcludeAssets</c> as an attribute or as an element of its own.</summary>
+    private static bool ExcludesAnalyzers(XElement reference) =>
+        ((string?)reference.Attribute("ExcludeAssets") ?? reference.Elements().FirstOrDefault(static child => Is(child.Name.LocalName, "ExcludeAssets"))?.Value ?? string.Empty)
+        .Contains("analyzers", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsWarningList(string name) => WarningLists.Any(list => Is(list, name));
 

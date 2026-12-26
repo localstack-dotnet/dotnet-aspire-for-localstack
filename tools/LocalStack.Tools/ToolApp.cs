@@ -45,9 +45,10 @@ public static class ToolApp
     public static async Task<int> RunAsync(string[] args)
     {
         using var cancellation = new CancellationTokenSource();
-        // Ctrl+C, and what `timeout` and a container that stops send. Without the second, a run that is ended leaves its programs and folders.
+        // Ctrl+C, what `timeout` and a container that stops send, and Ctrl+Break on Windows. Without them, a run that is ended leaves its programs and folders.
         using var interrupted = PosixSignalRegistration.Create(PosixSignal.SIGINT, Cancel);
         using var terminated = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Cancel);
+        using var broken = PosixSignalRegistration.Create(PosixSignal.SIGQUIT, Cancel);
         try
         {
             var root = FindRoot();
