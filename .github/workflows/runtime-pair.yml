@@ -2,11 +2,15 @@ name: "Trusted current and legacy runtime evidence"
 
 on:
   workflow_call:
+    inputs:
+      publish-azure:
+        type: boolean
+        required: true
     secrets:
       LOCALSTACK_CI_AUTH_TOKEN:
         required: true
       LOCALSTACK_CI_AZURE_AUTH_TOKEN:
-        required: true
+        required: false
 
 env:
   RUNTIME_RESULTS_DIR: artifacts/runtime
@@ -55,11 +59,11 @@ jobs:
         run: dotnet tools/localstack-tool.cs -- run-runtime current "$RUNTIME_RESULTS_DIR/current/${{ matrix.framework }}" "${{ matrix.framework }}"
       # The suite runs every framework itself, so one job of the matrix is enough. The build gets no token, because it needs none.
       - name: "Build the Azure integration tests"
-        if: (success() || failure()) && strategy.job-index == 0
+        if: inputs.publish-azure && (success() || failure()) && strategy.job-index == 0
         run: dotnet build tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests --configuration Release
       # The reports stay on the runner, and the test host gets no summary file, because nothing here removes the token from them.
       - name: "Run LocalStack Azure integration suite"
-        if: (success() || failure()) && strategy.job-index == 0
+        if: inputs.publish-azure && (success() || failure()) && strategy.job-index == 0
         env:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_CI_AZURE_AUTH_TOKEN }}
         run: |

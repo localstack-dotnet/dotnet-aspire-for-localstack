@@ -4,7 +4,7 @@ Date: 2026-12-23
 
 **The same AppHost and the same application code run on a local emulator or on real AWS and Azure by changing one setting, and with the emulator on, nothing silently reaches the real cloud.** ([Vision](VISION.md))
 
-This table is the definition of done for 17.0. It says what a developer can do, on which backend it works and what proves it. The [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) says what happens next.
+This table is the definition of done for 17.0. It says what a developer can do, on which backend it works and what proves it. `check-repository` checks that a named test exists, not that it proves the row. The [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) says what happens next.
 
 ## Rules
 

@@ -152,7 +152,7 @@ Before, in 13.6.0:
 ```csharp
 var localStack = builder.AddLocalStack(configureContainer: container =>
 {
-    container.EagerLoadedServices = [AwsService.Sqs, AwsService.DynamoDB, AwsService.S3];
+    container.EagerLoadedServices = [AwsService.Sqs, AwsService.DynamoDb, AwsService.S3];
 });
 ```
 

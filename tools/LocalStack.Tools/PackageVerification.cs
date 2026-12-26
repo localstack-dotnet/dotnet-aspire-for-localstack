@@ -10,17 +10,18 @@ namespace LocalStack.Tools;
 /// <param name="Library">The assembly that every target framework folder holds.</param>
 /// <param name="Dependencies">The complete set of package IDs that every dependency group declares.</param>
 /// <param name="Tags">Search tags that must be present.</param>
-internal sealed record PackageContract(string Name, string Project, string Library, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Tags);
+/// <param name="IsPreview">The package has no stable version yet, so <c>pack</c> refuses one.</param>
+internal sealed record PackageContract(string Name, string Project, string Library, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Tags, bool IsPreview);
 
 internal static class PackageVerification
 {
     internal static readonly PackageContract Aws = new(
         "aws", "src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj",
-        "Aspire.Hosting.LocalStack.dll", ["Aspire.Hosting", "Aspire.Hosting.AWS"], ["aspire", "localstack", "aws"]);
+        "Aspire.Hosting.LocalStack.dll", ["Aspire.Hosting", "Aspire.Hosting.AWS"], ["aspire", "localstack", "aws"], IsPreview: false);
 
     internal static readonly PackageContract Azure = new(
         "azure", "src/Aspire.Hosting.LocalStack.Azure/Aspire.Hosting.LocalStack.Azure.csproj",
-        "Aspire.Hosting.LocalStack.Azure.dll", ["Aspire.Hosting", "Aspire.Hosting.Azure"], ["aspire", "localstack", "floci", "azure"]);
+        "Aspire.Hosting.LocalStack.Azure.dll", ["Aspire.Hosting", "Aspire.Hosting.Azure"], ["aspire", "localstack", "floci", "azure"], IsPreview: true);
 
     /// <summary>Every package that this repository publishes. The checks, the version and the publication read this list.</summary>
     internal static readonly PackageContract[] All = [Aws, Azure];
@@ -129,6 +130,13 @@ internal static class PackageVerification
         if (selected.Length == 0)
         {
             throw new ArgumentException($"Unknown package '{selection}'. Use all, {string.Join(" or ", All.Select(static package => package.Name))}.", nameof(selection));
+        }
+
+        var preview = selected.FirstOrDefault(static package => package.IsPreview);
+
+        if (preview is not null && !version.Contains('-', StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"The package '{preview.Name}' is a preview, so it needs a version of the form 1.2.3-label.1.", nameof(version));
         }
 
         var directory = ToolApp.NewOutput(output);
