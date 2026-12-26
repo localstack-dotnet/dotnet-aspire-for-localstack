@@ -1282,8 +1282,7 @@ public sealed class RuntimeToolingTests : IDisposable
             _scratch.Add(Path.GetDirectoryName(info.Environment["GITHUB_STEP_SUMMARY"]!)!);
             var (exitCode, output) = await execute(info, token);
             return new ProcessResult(exitCode, output, string.Empty);
-        }, git ?? (args => Task.FromResult(args[0] == "rev-parse" ? "revision" : "")),
-            stepLimit ?? RuntimeRunner.StepLimit, startInfo, cancellationToken);
+        }, git ?? (args => Task.FromResult(args[0] == "rev-parse" ? "revision" : "")), stepLimit ?? RuntimeRunner.StepLimit, startInfo, cancellationToken);
     }
 
     private static async Task EmitReportsAsync(ProcessStartInfo info)

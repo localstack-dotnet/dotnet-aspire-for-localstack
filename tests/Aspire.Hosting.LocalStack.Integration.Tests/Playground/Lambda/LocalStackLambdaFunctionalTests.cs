@@ -1,4 +1,3 @@
-using Amazon.DynamoDBv2.Model;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda;
 
@@ -283,8 +282,8 @@ public abstract class LambdaFunctionalTests(LambdaPlaygroundFixture fixture)
 
     private IAmazonDynamoDB CreateDynamoDbClient() => LocalStackTestHelpers.CreateDynamoDbClient(fixture.EmulatorEndpoint, fixture.RegionName);
 
-    private static async Task<ScanResponse> WaitForAnalyticsAsync(
-        IAmazonDynamoDB client, ScanRequest request, int expectedCount,
+    private static async Task<Amazon.DynamoDBv2.Model.ScanResponse> WaitForAnalyticsAsync(
+        IAmazonDynamoDB client, Amazon.DynamoDBv2.Model.ScanRequest request, int expectedCount,
         CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
