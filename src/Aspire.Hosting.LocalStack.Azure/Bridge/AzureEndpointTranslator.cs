@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Aspire.Hosting.LocalStack.Azure.Bridge;
@@ -69,7 +70,7 @@ internal static class AzureEndpointTranslator
     internal static void ValidateRedirectTarget(Uri currentUri, Uri redirectLocation, string backendName)
     {
         var resolved = redirectLocation.IsAbsoluteUri ? redirectLocation : new Uri(currentUri, redirectLocation);
-        if (!string.IsNullOrEmpty(resolved.UserInfo) || !string.IsNullOrEmpty(resolved.Query) || !string.IsNullOrEmpty(resolved.Fragment))
+        if (HasUserInfoQueryOrFragment(resolved))
         {
             throw new AzureDeploymentRejectedException(
                 $"{backendName} rejected unsafe redirect containing userinfo, query, or fragment on '{resolved.GetLeftPart(UriPartial.Path)}'.");
@@ -89,6 +90,15 @@ internal static class AzureEndpointTranslator
         }
     }
 
+    internal static bool TryParseHttpAddress(string value, [NotNullWhen(true)] out Uri? address) =>
+        Uri.TryCreate(value, UriKind.Absolute, out address)
+        && (string.Equals(address.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(address.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>None of these belongs into the address of an emulator, and each can carry a secret or lead elsewhere.</summary>
+    internal static bool HasUserInfoQueryOrFragment(Uri uri) =>
+        !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment);
+
     internal static bool IsValidStorageAccountName(string name)
     {
         if (name.Length is < 3 or > 24)
@@ -101,14 +111,12 @@ internal static class AzureEndpointTranslator
 
     private static Uri ParseAndValidateBaseUri(string value, string backendName)
     {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
-            || (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+        if (!TryParseHttpAddress(value, out var uri))
         {
             throw new AzureDeploymentRejectedException($"{backendName} rejected invalid Azure service URI '{value}'.");
         }
 
-        if (!string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        if (HasUserInfoQueryOrFragment(uri))
         {
             throw new AzureDeploymentRejectedException(
                 $"{backendName} rejected Azure service URI '{uri.GetLeftPart(UriPartial.Path)}' containing userinfo, query, or fragment.");

@@ -455,14 +455,14 @@ because its base class is shared with the toolkit's AWS and GCP emulators, which
    with the emulator, again before every deployment. If a new Aspire version has no such field, there is no deployment.
 3. **Every request.** `LocalArmDelegatingHandler` sits in the transport. It lets a request pass only to the host and port of the emulator, and no redirect to anywhere else.
    **What must stay true:** the transport below it does not follow redirects itself (`AllowAutoRedirect = false`). Otherwise the handler sees only the last answer.
-4. **The results.** The outputs of a deployment become the connection strings of your apps. The same handler reads them before Aspire publishes them, also inside objects
+4. **The results.** The outputs of a deployment become the connection strings of your apps. `AzureDeploymentOutputs` reads them before Aspire publishes them, also inside objects
    and lists, and every address inside a connection string. **An address passes only when we can say why it ends at the emulator.** LocalStack gives out names under its own one, and the port
    has to be the one of this emulator. No service is named there, so a service on another port is refused. Floci gives out the public names of Azure. `AzureEndpointTranslator` turns those
    of Storage and of each service in its table into Floci's address, and the name has to be the one of the deployed resource. A service gets into the table together with a container test
    that uses it. Every other address ends the deployment.
 
 **It does not check every output.** It checks one when the name ends in `Endpoint`, `Uri` or `Url`, or when the text contains `://` or one of the four parts of Azure host
-names in `LocalArmDelegatingHandler`. That includes bare host names under `windows.net`, such as the address of a SQL server. A bare host name of another Azure service passes, for example `myregistry.azurecr.io` or
+names in `AzureDeploymentOutputs`. That includes bare host names under `windows.net`, such as the address of a SQL server. A bare host name of another Azure service passes, for example `myregistry.azurecr.io` or
 `myhub.service.signalr.net`, and an app that gets it calls that address.
 
 `AzureProvisioningObserver` checks four things before each deployment, in this order: is there a Bicep compiler, is the emulator healthy, can we
