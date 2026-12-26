@@ -48,7 +48,7 @@ internal sealed class CatalogTool(IFileSystem fileSystem)
             if (!actualBytes.AsSpan().SequenceEqual(expectedBytes))
             {
                 throw new InvalidDataException(
-                    $"Generated catalog file '{file.RelativePath}' differs from fresh offline generation.");
+                    $"Generated catalog file '{file.RelativePath}' differs from fresh offline generation. Write it again with the tag of {LockRelativePath}: dotnet tools/localstack-tool.cs -- update-catalog <tag>");
             }
         }
 

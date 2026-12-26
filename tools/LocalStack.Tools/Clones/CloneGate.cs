@@ -22,8 +22,8 @@ internal sealed class CloneGate(IFileSystem fileSystem)
     private static readonly CloneScope[] Scopes = [new("src", Ceiling: null), new("tools", 0.5m), new("tests", 5.0m)];
 
     /// <summary>
-    /// The generated file holds one list for each LocalStack image. The lists look alike because the images do, and every new image changes both,
-    /// so an accepted clone would have to be accepted again each time.
+    /// The generated file holds one list for each LocalStack image. The lists look alike because the images do. A new image with other services
+    /// changes them, and then the accepted clones would have to be accepted again.
     /// </summary>
     private const string TwoLikeLists = "**/LocalStackServiceCatalog.cs";
 
