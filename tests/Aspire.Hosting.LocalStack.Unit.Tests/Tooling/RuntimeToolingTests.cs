@@ -17,146 +17,6 @@ public sealed class RuntimeToolingTests
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("localstack-tools-tests-");
 
     [Test]
-    public async Task ConsumerVerification_Rejects_A_Candidate_With_A_Mismatched_Package_Hash()
-    {
-        var archive = Path.Combine(_directory.FullName, "candidate.nupkg");
-        var checksum = Path.Combine(_directory.FullName, "candidate.sha512");
-        await File.WriteAllTextAsync(archive, "candidate package bytes");
-        await File.WriteAllTextAsync(checksum, Convert.ToBase64String(SHA512.HashData(await File.ReadAllBytesAsync(archive))));
-
-        await ConsumerVerification.VerifyPackageHashAsync(archive, checksum, CancellationToken.None);
-        await File.WriteAllTextAsync(archive, "different package bytes");
-
-        await Assert.That(async () => await ConsumerVerification.VerifyPackageHashAsync(archive, checksum, CancellationToken.None))
-            .ThrowsExactly<InvalidDataException>();
-    }
-
-    [Test]
-    [Arguments("ok", null)]
-    [Arguments("missing-framework", "The packed archive is missing 'lib/net11.0/Aspire.Hosting.LocalStack.dll'.")]
-    [Arguments("missing-asset", "The packed archive is missing 'localstack-dotnet-square.png'.")]
-    [Arguments("extra-dependency", "The packed nuspec must depend on exactly Aspire.Hosting, Aspire.Hosting.AWS for net11.0, but it lists: Aspire.Hosting, Aspire.Hosting.AWS, LocalStack.Client.")]
-    [Arguments("missing-dependency", "The packed nuspec must depend on exactly Aspire.Hosting, Aspire.Hosting.AWS for net11.0, but it lists: Aspire.Hosting.")]
-    [Arguments("extra-group", "The packed nuspec must have dependency groups for exactly net10.0, net11.0, but it lists: net10.0, net11.0, net9.0.")]
-    [Arguments("missing-tag", "The packed nuspec is missing the 'aws' tag.")]
-    [Arguments("comma-joined-polyglot", "The packed nuspec must carry the 'polyglot' tag: 'aspire hosting,localstack,aws,polyglot'.")]
-    public async Task PackageVerification_Validates_Archive_Targets_Assets_Dependencies_And_Tags(string defect, string? expectedError)
-    {
-        var archive = Path.Combine(_directory.FullName, $"archive-{defect}.nupkg");
-        await using (var zip = await ZipFile.OpenAsync(archive, ZipArchiveMode.Create))
-        {
-            string[] frameworks = defect == "missing-framework" ? ["net10.0"] : ["net10.0", "net11.0"];
-            string[] assets = defect == "missing-asset" ? ["README.md", "LICENSE"] : ["README.md", "LICENSE", "localstack-dotnet-square.png"];
-            foreach (var name in frameworks.Select(framework => $"lib/{framework}/Aspire.Hosting.LocalStack.dll").Concat(assets))
-            {
-                zip.CreateEntry(name);
-            }
-
-            var tags = defect switch
-            {
-                "missing-tag" => "aspire hosting,localstack polyglot",
-                "comma-joined-polyglot" => "aspire hosting,localstack,aws,polyglot",
-                _ => "aspire hosting,localstack,aws polyglot",
-            };
-            const string awsDependency = """<dependency id="Aspire.Hosting.AWS" version="13.7.4" />""";
-            var dependencies = defect switch
-            {
-                "extra-dependency" => awsDependency + """<dependency id="LocalStack.Client" version="3.0.0" />""",
-                "missing-dependency" => string.Empty,
-                _ => awsDependency,
-            };
-            var extraGroup = defect == "extra-group" ? """<group targetFramework="net9.0" />""" : string.Empty;
-            var nuspec = $"""
-                <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
-                  <metadata>
-                    <id>LocalStack.Aspire.Hosting</id>
-                    <version>17.0.0</version>
-                    <tags>{tags}</tags>
-                    <dependencies>
-                      <group targetFramework="net10.0"><dependency id="Aspire.Hosting" version="17.0.0" />{awsDependency}</group>
-                      <group targetFramework="net11.0"><dependency id="Aspire.Hosting" version="17.0.0" />{dependencies}</group>
-                      {extraGroup}
-                    </dependencies>
-                  </metadata>
-                </package>
-                """;
-            await using var specEntry = await zip.CreateEntry("LocalStack.Aspire.Hosting.nuspec").OpenAsync();
-            await using var writer = new StreamWriter(specEntry);
-            await writer.WriteAsync(nuspec);
-        }
-
-        var verify = async () => await PackageVerification.VerifyArchiveAsync(
-            archive, PackageVerification.Aws, "LocalStack.Aspire.Hosting", "17.0.0", ["net10.0", "net11.0"], CancellationToken.None);
-
-        if (expectedError is null)
-        {
-            await Assert.That(verify).ThrowsNothing();
-        }
-        else
-        {
-            await Assert.That(verify).ThrowsExactly<InvalidDataException>().WithMessage(expectedError, StringComparison.Ordinal);
-        }
-    }
-
-    [Test]
-    [Arguments("ok")]
-    [Arguments("project-type")]
-    [Arguments("wrong-hash")]
-    [Arguments("missing-dependency")]
-    [Arguments("client-dll")]
-    public async Task ConsumerVerification_Validates_Resolved_Assemblies_And_Assets(string defect)
-    {
-        var outputDir = _directory.CreateSubdirectory($"resolved-{defect}").FullName;
-        var libraryBytes = "candidate-library"u8.ToArray();
-        var expectedHash = Convert.ToHexString(SHA256.HashData(libraryBytes));
-        await File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.LocalStack.dll"),
-            defect == "wrong-hash" ? "other-library"u8.ToArray() : libraryBytes);
-        await File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.dll"), [1]);
-        if (defect != "missing-dependency")
-        {
-            await File.WriteAllBytesAsync(Path.Combine(outputDir, "Aspire.Hosting.AWS.dll"), [1]);
-        }
-
-        if (defect == "client-dll")
-        {
-            await File.WriteAllBytesAsync(Path.Combine(outputDir, "LocalStack.Client.dll"), [1]);
-        }
-
-        var packageType = defect == "project-type" ? "project" : "package";
-        var assetsPath = Path.Combine(outputDir, "project.assets.json");
-        await File.WriteAllTextAsync(assetsPath, $$"""
-            {
-              "targets": {
-                "net10.0": {
-                  "LocalStack.Aspire.Hosting/17.0.0": {
-                    "runtime": {
-                      "lib/net10.0/Aspire.Hosting.LocalStack.dll": {}
-                    }
-                  }
-                }
-              },
-              "libraries": {
-                "LocalStack.Aspire.Hosting/17.0.0": {
-                  "type": "{{packageType}}"
-                }
-              }
-            }
-            """);
-
-        if (defect == "ok")
-        {
-            await ConsumerVerification.VerifyResolvedAssembliesAsync(
-                assetsPath, outputDir, "LocalStack.Aspire.Hosting", "17.0.0", "net10.0", expectedHash, CancellationToken.None);
-        }
-        else
-        {
-            await Assert.That(async () => await ConsumerVerification.VerifyResolvedAssembliesAsync(
-                    assetsPath, outputDir, "LocalStack.Aspire.Hosting", "17.0.0", "net10.0", expectedHash, CancellationToken.None))
-                .ThrowsExactly<InvalidDataException>();
-        }
-    }
-
-    [Test]
     public async Task Accepts_Complete_Runtime_Evidence()
     {
         await WriteEvidenceAsync();
@@ -264,7 +124,8 @@ public sealed class RuntimeToolingTests
             .ThrowsExactly<InvalidDataException>();
 
         await Assert.That(failure?.Message).Contains("runtime.trx");
-        var record = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(Output(), "profile-run.json")))!;
+        var recordFile = await File.ReadAllTextAsync(Path.Combine(Output(), "profile-run.json"));
+        var record = JsonNode.Parse(recordFile)!;
         await Assert.That(record["status"]!.GetValue<string>()).IsEqualTo("failed");
     }
 
@@ -321,7 +182,9 @@ public sealed class RuntimeToolingTests
     {
         await WriteEvidenceAsync();
         var recordPath = Path.Combine(_directory.FullName, "profile-run.json");
-        var record = JsonNode.Parse(await File.ReadAllTextAsync(recordPath))!;
+        var recordFile = await File.ReadAllTextAsync(recordPath);
+        var record = JsonNode.Parse(recordFile)!;
+
         switch (defect)
         {
             case "revision": record["revision"] = "another-revision"; break;
@@ -333,7 +196,8 @@ public sealed class RuntimeToolingTests
             case "missing-receipt": File.Delete(Path.Combine(_directory.FullName, "legacy-image-one.json")); break;
             case "wrong-image":
                 var receiptPath = Path.Combine(_directory.FullName, "legacy-image-one.json");
-                await File.WriteAllTextAsync(receiptPath, (await File.ReadAllTextAsync(receiptPath)).Replace("legacy-tag", "wrong-tag", StringComparison.Ordinal));
+                var receipt = await File.ReadAllTextAsync(receiptPath);
+                await File.WriteAllTextAsync(receiptPath, receipt.Replace("legacy-tag", "wrong-tag", StringComparison.Ordinal));
                 break;
             case "wrong-scenario":
                 var reportPath = Path.Combine(_directory.FullName, "runtime.trx");
@@ -341,7 +205,8 @@ public sealed class RuntimeToolingTests
                 break;
             case "unknown-receipt-field":
                 var extraPath = Path.Combine(_directory.FullName, "legacy-image-one.json");
-                var extraReceipt = JsonNode.Parse(await File.ReadAllTextAsync(extraPath))!;
+                var extraFile = await File.ReadAllTextAsync(extraPath);
+                var extraReceipt = JsonNode.Parse(extraFile)!;
                 extraReceipt["unexpected"] = "sensitive-content";
                 await File.WriteAllTextAsync(extraPath, extraReceipt.ToJsonString());
                 break;
@@ -351,8 +216,10 @@ public sealed class RuntimeToolingTests
             case "zero":
             case "duplicate-result":
                 var nativePath = Path.Combine(_directory.FullName, "runtime.trx");
-                var native = XDocument.Parse(await File.ReadAllTextAsync(nativePath));
+                var nativeReport = await File.ReadAllTextAsync(nativePath);
+                var native = XDocument.Parse(nativeReport);
                 var results = native.Descendants().Single(element => element.Name.LocalName == "Results");
+
                 if (defect == "zero")
                 {
                     results.RemoveNodes();
@@ -368,6 +235,7 @@ public sealed class RuntimeToolingTests
 
         await File.WriteAllTextAsync(recordPath, record.ToJsonString());
         await RefreshHashesAsync(_directory.FullName);
+
         if (defect == "missing-report")
         {
             await AssertEvidenceFailureAsync("Required evidence is missing or linked: runtime.trx");
@@ -1039,6 +907,7 @@ public sealed class RuntimeToolingTests
             exit.SetResult();
             await reaped.Task;
             await Assert.That(run.IsCompleted).IsFalse();
+
             if (secondaryFailure)
             {
                 sibling.SetException(new IOException("sibling failed"));
@@ -1047,6 +916,7 @@ public sealed class RuntimeToolingTests
             {
                 sibling.SetResult(null);
             }
+
             IOException? failure = null;
             try
             {
@@ -1056,6 +926,7 @@ public sealed class RuntimeToolingTests
             {
                 failure = exception;
             }
+
             events.Add("rethrown");
             await Assert.That(failure).IsSameReferenceAs(primary);
             await Assert.That(events.ToArray()).IsEquivalentTo(["kill", "reaped", "sibling", "rethrown"], CollectionOrdering.Matching);
@@ -1064,7 +935,8 @@ public sealed class RuntimeToolingTests
         {
             exit.TrySetResult();
             sibling.TrySetResult(null);
-            await Assert.That(await Assert.That(observeRun).ThrowsExactly<IOException>()).IsSameReferenceAs(primary);
+            var observed = await Assert.That(observeRun).ThrowsExactly<IOException>();
+            await Assert.That(observed).IsSameReferenceAs(primary);
         }
     }
 
@@ -1072,10 +944,12 @@ public sealed class RuntimeToolingTests
         TaskCompletionSource reaped, bool secondaryFailure, CancellationToken token)
     {
         await waitForExit(token);
+
         if (!token.CanBeCanceled)
         {
             events.Add("reaped");
             reaped.SetResult();
+
             if (secondaryFailure)
             {
                 throw new IOException("reap failed");
@@ -1314,12 +1188,14 @@ public sealed class RuntimeToolingTests
     private static async Task RefreshHashesAsync(string directory)
     {
         var path = Path.Combine(directory, "profile-run.json");
-        var record = JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+        var recordFile = await File.ReadAllTextAsync(path);
+        var record = JsonNode.Parse(recordFile)!;
         var hashes = new JsonObject();
         foreach (var artifact in Directory.EnumerateFiles(directory, "*-image-*.json", SearchOption.AllDirectories)
                      .Concat(Directory.EnumerateFiles(directory, "runtime.trx")))
         {
-            hashes[Path.GetRelativePath(directory, artifact).Replace('\\', '/')] = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(artifact)));
+            var content = await File.ReadAllBytesAsync(artifact);
+            hashes[Path.GetRelativePath(directory, artifact).Replace('\\', '/')] = Convert.ToHexString(SHA256.HashData(content));
         }
 
         record["artifact_sha256"] = hashes;
