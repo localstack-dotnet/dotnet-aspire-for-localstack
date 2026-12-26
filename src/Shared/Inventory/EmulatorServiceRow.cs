@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 
 namespace Aspire.Hosting.LocalStack.Shared;
@@ -12,13 +13,17 @@ internal sealed class EmulatorServiceRow(string name, EmulatorService service, I
     /// <summary>The name must not be the one of a resource of the AppHost.</summary>
     internal static EmulatorServiceRow Create(EmulatorService service, IEmulatorWithInventory emulator, IEnumerable<IResource> others)
     {
-        var suffix = $"-{service.Key}";
-        if (others.Any(other => string.Equals(other.Name, emulator.Name + suffix, StringComparison.OrdinalIgnoreCase)))
+        var taken = others.Select(static other => other.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var name = ResourceNames.WithSuffix(emulator.Name, $"-{service.Key}");
+        var number = 1;
+
+        while (taken.Contains(name))
         {
-            suffix += "-resources";
+            number++;
+            name = ResourceNames.WithSuffix(emulator.Name, string.Create(CultureInfo.InvariantCulture, $"-{service.Key}-{number}"));
         }
 
-        return new EmulatorServiceRow(ResourceNames.WithSuffix(emulator.Name, suffix), service, emulator)
+        return new EmulatorServiceRow(name, service, emulator)
         {
             Annotations =
             {

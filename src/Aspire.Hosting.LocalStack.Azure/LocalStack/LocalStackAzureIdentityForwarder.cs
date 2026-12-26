@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack.Azure.Bridge;
 
@@ -9,7 +10,7 @@ namespace Aspire.Hosting.LocalStack.Azure.LocalStack;
 /// A script in its container passes the request of the app on with that address. The token is LocalStack's own. The script also says which
 /// address the container has, because an app in another container needs it for the storage names.
 /// </summary>
-internal static class LocalStackAzureIdentityForwarder
+internal static partial class LocalStackAzureIdentityForwarder
 {
     internal const string EndpointName = "identity";
     private const int Port = 4580;
@@ -74,9 +75,7 @@ internal static class LocalStackAzureIdentityForwarder
         foreach (var deployed in AzureWorkloadAutoWire.FindReferencedDeployments(app))
         {
             await deployed.ProvisioningTaskCompletionSource!.Task.WaitAsync(context.CancellationToken).ConfigureAwait(false);
-            names.UnionWith(deployed.Outputs.Values
-                .Select(static output => Uri.TryCreate(output?.ToString(), UriKind.Absolute, out var address) ? address.Host : string.Empty)
-                .Where(static name => name.EndsWith(".localhost.localstack.cloud", StringComparison.Ordinal)));
+            names.UnionWith(deployed.Outputs.Values.SelectMany(static output => HostNames().Matches(output?.ToString() ?? string.Empty)).Select(static name => name.Value));
         }
 
         if (names.Count == 0)
@@ -96,4 +95,8 @@ internal static class LocalStackAzureIdentityForwarder
             context.Args.Add($"{name}:{address}");
         }
     }
+
+    /// <summary>An output is an address, a connection string or JSON, so a name can stand anywhere in it.</summary>
+    [GeneratedRegex(@"(?<=://)[a-z0-9.-]+\.localhost\.localstack\.cloud", RegexOptions.None, matchTimeoutMilliseconds: Timeout.Infinite)]
+    private static partial Regex HostNames();
 }

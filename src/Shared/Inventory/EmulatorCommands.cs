@@ -130,7 +130,9 @@ internal static class EmulatorCommands
     {
         var inventory = await EmulatorInventory.ReadAsync(emulator, context.Services.GetRequiredService<IHttpClientFactory>(), context.CancellationToken).ConfigureAwait(false);
         var found = inventory.FirstOrDefault(entry => entry.Service.Key == service);
-        if (found?.Failure is { } failure)
+
+        // Without a failure, or with only a part of the list, the user can go on with what there is. The row says what is missing.
+        if (found is { Failure: { } failure, Items.IsEmpty: true })
         {
             throw new InvalidOperationException($"{found.Service.Title} could not be listed: {failure}");
         }

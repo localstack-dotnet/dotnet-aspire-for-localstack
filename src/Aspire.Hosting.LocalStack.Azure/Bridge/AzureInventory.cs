@@ -14,6 +14,7 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 internal static class AzureInventory
 {
     internal const string StorageAccount = "Microsoft.Storage/storageAccounts";
+    internal const int MaxAccountsAtOnce = 8;
 
     internal static readonly EmulatorService Resources = new("resources", "Azure resources", "resource", "Cube", IsRegional: false);
 
@@ -32,10 +33,17 @@ internal static class AzureInventory
     internal static async Task<ImmutableArray<ServiceInventory>> ReadAsync(HttpClient client, IAzureEmulatorBackend emulator, CancellationToken cancellationToken)
     {
         var resources = await ReadResourcesAsync(client, emulator, cancellationToken).ConfigureAwait(false);
-        // Both are awaited in the loop below, so that a failure stands in each row that needs them.
-        var accounts = resources.Where(static resource => string.Equals(resource.Kind, StorageAccount, StringComparison.OrdinalIgnoreCase))
-            .Select(account => (account.Name, Endpoints: ReadEndpointsAsync(client, emulator, account, cancellationToken))).ToArray();
-        var storageToken = accounts.Length == 0 ? null : AdoptedStorageChildHealthCheck.AcquireTokenAsync(emulator, client, cancellationToken);
+        // The results are read in the loop below, so that a failure stands in each row that needs them.
+        List<(string Name, Task<JsonElement> Endpoints)> accounts = [];
+        foreach (var some in resources.Where(static resource => string.Equals(resource.Kind, StorageAccount, StringComparison.OrdinalIgnoreCase)).Chunk(MaxAccountsAtOnce))
+        {
+            var reads = Array.ConvertAll(some, account => ReadEndpointsAsync(client, emulator, account, cancellationToken));
+            accounts.AddRange(some.Zip(reads, static (account, read) => (account.Name, read)));
+            Task answered = Task.WhenAll(reads);
+            await answered.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+
+        var storageToken = accounts.Count == 0 ? null : AdoptedStorageChildHealthCheck.AcquireTokenAsync(emulator, client, cancellationToken);
 
         List<ServiceInventory> inventory = [new(Resources, resources)];
         foreach (var listing in Listings)
