@@ -131,7 +131,8 @@ internal static class ProfileOverrideCheck
         try
         {
             await child.WaitForExitAsync(cancellationToken);
-            var exceptions = (await errors).Split('\n').Where(static line => line.StartsWith("Unhandled exception", StringComparison.Ordinal)
+            var written = await errors;
+            var exceptions = written.Split('\n').Where(static line => line.StartsWith("Unhandled exception", StringComparison.Ordinal)
                 || line.StartsWith(" ---> ", StringComparison.Ordinal));
             return child.ExitCode is 0 ? string.Empty : $"exit code {child.ExitCode}: {string.Join('\n', exceptions)}";
         }

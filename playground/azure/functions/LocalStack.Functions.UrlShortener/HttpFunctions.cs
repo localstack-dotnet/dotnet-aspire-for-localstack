@@ -21,7 +21,8 @@ public sealed class HttpFunctions(BlobServiceClient blobs, QueueServiceClient qu
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "shorten")] HttpRequest request)
     {
         var cancellationToken = request.HttpContext.RequestAborted;
-        var url = (await request.ReadFromJsonAsync<ShortenRequest>(cancellationToken).ConfigureAwait(false))?.Url;
+        var body = await request.ReadFromJsonAsync<ShortenRequest>(cancellationToken).ConfigureAwait(false);
+        var url = body?.Url;
 
         if (!Uri.TryCreate(url, UriKind.Absolute, out _))
         {

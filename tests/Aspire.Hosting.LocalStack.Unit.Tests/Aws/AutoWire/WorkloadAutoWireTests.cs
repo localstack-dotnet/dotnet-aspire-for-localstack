@@ -381,7 +381,8 @@ public sealed class WorkloadAutoWireTests
 
         foreach (var (resource, expected) in workloads)
         {
-            var lines = (await AutoWireTestHost.ReadLogsAsync(app, resource)).Where(line => line.Contains("Auto-wired", StringComparison.Ordinal)).ToArray();
+            var log = await AutoWireTestHost.ReadLogsAsync(app, resource);
+            var lines = log.Where(line => line.Contains("Auto-wired", StringComparison.Ordinal)).ToArray();
             await Assert.That(lines).HasSingleItem().Because($"'{resource.Name}' should log once.");
             await Assert.That(lines[0]).Contains("'localstack'").And.Contains(expected);
         }

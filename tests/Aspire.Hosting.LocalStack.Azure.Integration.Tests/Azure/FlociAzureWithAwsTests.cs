@@ -131,7 +131,10 @@ public sealed class FlociAzureWithAwsTests
         }, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), $"{count} blobs", ct);
 
         return await Task.WhenAll(names.Select(async name =>
-            (await container.GetBlobClient(name).DownloadContentAsync(ct)).Value.Content.ToString()));
+        {
+            var blob = await container.GetBlobClient(name).DownloadContentAsync(ct);
+            return blob.Value.Content.ToString();
+        }));
     }
 
     private static string Metadata(string key) => typeof(FlociAzureWithAwsTests).Assembly

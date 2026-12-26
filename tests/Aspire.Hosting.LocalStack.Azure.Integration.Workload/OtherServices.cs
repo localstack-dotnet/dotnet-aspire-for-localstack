@@ -4,6 +4,7 @@ using Azure.Search.Documents.Indexes.Models;
 using Azure.Search.Documents.Models;
 using Azure.Security.KeyVault.Secrets;
 using Azure.Storage.Queues;
+using Azure.Storage.Queues.Models;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Workload;
 
@@ -14,24 +15,27 @@ internal static class OtherServices
     [
         ("queues", static builder => builder.AddAzureQueueServiceClient("queues"), static async (services, text) =>
         {
-            var queue = (await services.GetRequiredService<QueueServiceClient>().CreateQueueAsync(text).ConfigureAwait(false)).Value;
+            QueueClient queue = await services.GetRequiredService<QueueServiceClient>().CreateQueueAsync(text).ConfigureAwait(false);
             await queue.SendMessageAsync(text).ConfigureAwait(false);
-            return (await queue.ReceiveMessageAsync().ConfigureAwait(false)).Value.MessageText;
+            QueueMessage message = await queue.ReceiveMessageAsync().ConfigureAwait(false);
+            return message.MessageText;
         }),
         ("tables", static builder => builder.AddAzureTableServiceClient("tables"), static async (services, text) =>
         {
             var table = services.GetRequiredService<TableServiceClient>().GetTableClient(text);
             await table.CreateAsync().ConfigureAwait(false);
             await table.AddEntityAsync(new TableEntity("partition", "row") { ["Text"] = text }).ConfigureAwait(false);
-            return (await table.GetEntityAsync<TableEntity>("partition", "row").ConfigureAwait(false)).Value.GetString("Text");
+            TableEntity stored = await table.GetEntityAsync<TableEntity>("partition", "row").ConfigureAwait(false);
+            return stored.GetString("Text");
         }),
         ("vault", static builder => builder.AddAzureKeyVaultClient("vault"), static async (services, text) =>
         {
             // The AppHost declares the secret "greeting". Without it, this ends the app.
             var vault = services.GetRequiredService<SecretClient>();
-            var greeting = (await vault.GetSecretAsync("greeting").ConfigureAwait(false)).Value.Value;
-            await vault.SetSecretAsync(text, greeting + text).ConfigureAwait(false);
-            return (await vault.GetSecretAsync(text).ConfigureAwait(false)).Value.Value[greeting.Length..];
+            KeyVaultSecret greeting = await vault.GetSecretAsync("greeting").ConfigureAwait(false);
+            await vault.SetSecretAsync(text, greeting.Value + text).ConfigureAwait(false);
+            KeyVaultSecret stored = await vault.GetSecretAsync(text).ConfigureAwait(false);
+            return stored.Value[greeting.Value.Length..];
         }),
         ("search", static builder => builder.AddAzureSearchClient("search"), static async (services, text) =>
         {
@@ -39,7 +43,8 @@ internal static class OtherServices
             await search.CreateIndexAsync(new SearchIndex(text, [new SimpleField("id", SearchFieldDataType.String) { IsKey = true }, new SearchableField("text")])).ConfigureAwait(false);
             var documents = search.GetSearchClient(text);
             await documents.UploadDocumentsAsync([new SearchDocument { ["id"] = "1", ["text"] = text }]).ConfigureAwait(false);
-            return (await documents.GetDocumentAsync<SearchDocument>("1").ConfigureAwait(false)).Value.GetString("text");
+            SearchDocument stored = await documents.GetDocumentAsync<SearchDocument>("1").ConfigureAwait(false);
+            return stored.GetString("text");
         }),
     ];
 
