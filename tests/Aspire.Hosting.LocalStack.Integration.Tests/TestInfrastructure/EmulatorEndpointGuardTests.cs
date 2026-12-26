@@ -10,7 +10,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 /// The probe's guard is the only thing between a client that does not reach the emulator and the real cloud, so its
 /// decisions are pinned offline. Nothing here sends a request.
 /// </summary>
-public class EmulatorEndpointGuardTests
+public sealed class EmulatorEndpointGuardTests
 {
     private const int EmulatorPort = 45123;
     private const string RegionalHost = "s3.eu-central-1.amazonaws.com";

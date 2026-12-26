@@ -3,7 +3,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Floci;
 
-public class FlociHealthCheckTests
+public sealed class FlociHealthCheckTests
 {
     private static readonly Uri InitUri = new("http://localhost:4566/_floci/init");
 

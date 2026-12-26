@@ -14,7 +14,7 @@ using InvalidOperationException = System.InvalidOperationException;
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
 [NotInParallel("IntegrationTests")]
-public class PersistentLifetimeTests
+public sealed class PersistentLifetimeTests
 {
     [Test]
     [Timeout(120_000)]

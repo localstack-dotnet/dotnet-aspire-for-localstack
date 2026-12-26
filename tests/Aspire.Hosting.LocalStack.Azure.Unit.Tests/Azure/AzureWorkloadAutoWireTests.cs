@@ -4,7 +4,7 @@ namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 /// Verifies that <c>AddFlociForAzure</c> and <c>AddLocalStackForAzure</c> wire Azure-path workload identity,
 /// caller-scoped CA trust, inherited host masks, random MSI header secrets, and narrowed sentinel inspection.
 /// </summary>
-public class AzureWorkloadAutoWireTests
+public sealed class AzureWorkloadAutoWireTests
 {
     private const string InheritedKey = "AZURE_USERNAME";
 

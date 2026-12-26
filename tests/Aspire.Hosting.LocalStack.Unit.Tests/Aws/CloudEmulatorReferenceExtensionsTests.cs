@@ -2,7 +2,7 @@ using Aspire.Hosting.Dotnet;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
-public class CloudEmulatorReferenceExtensionsTests
+public sealed class CloudEmulatorReferenceExtensionsTests
 {
     private const string ProjectName = "test-project";
 

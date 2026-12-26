@@ -3,7 +3,7 @@ using Aspire.Hosting.AWS;
 namespace Aspire.Hosting.LocalStack.Integration.Tests.EagerServices;
 
 [NotInParallel("IntegrationTests")]
-public class EagerServicesTests
+public sealed class EagerServicesTests
 {
     [Test]
     public async Task LocalStack_Should_Lazy_Load_Services_By_Default_Async(CancellationToken cancellationToken)

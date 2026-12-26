@@ -6,7 +6,7 @@ using Aspire.Hosting.Testing;
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
 /// <summary>Runs the sample in <c>playground/azure/functions</c>. Its functions host has a fixed port, so run one target framework at a time (<c>--framework</c>).</summary>
-public class FlociAzureFunctionsTests
+public sealed class FlociAzureFunctionsTests
 {
     private const string Target = "https://example.com/ğüşİ?q=1";
 

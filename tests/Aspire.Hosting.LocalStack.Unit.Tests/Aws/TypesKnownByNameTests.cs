@@ -1,7 +1,7 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 /// <summary>Pins the CommunityToolkit Floci type that the composition guard recognizes by name.</summary>
-public class TypesKnownByNameTests
+public sealed class TypesKnownByNameTests
 {
     private const string ToolkitAssembly = "CommunityToolkit.Aspire.Hosting.Floci";
     private const string SharedFlociBase = "Aspire.Hosting.ApplicationModel.FlociContainerResource";

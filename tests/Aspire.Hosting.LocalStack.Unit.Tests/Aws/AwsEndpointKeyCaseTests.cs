@@ -3,7 +3,7 @@ using Amazon.S3;
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 /// <summary>An endpoint setting under a name in lower case, which a program on Windows reads like the usual one.</summary>
-public class AwsEndpointKeyCaseTests
+public sealed class AwsEndpointKeyCaseTests
 {
     private const string LowerCaseKey = "aws_endpoint_url_s3";
     private const string UserEndpoint = "http://localhost:4566";

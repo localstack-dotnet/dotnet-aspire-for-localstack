@@ -1,7 +1,7 @@
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
 /// <summary>An AWS and an Azure emulator in one AppHost. Neither changes what the other one does to an app.</summary>
-public class AwsAndAzureEmulatorTests
+public sealed class AwsAndAzureEmulatorTests
 {
     private const string RandomPerRun = "IDENTITY_HEADER";
 

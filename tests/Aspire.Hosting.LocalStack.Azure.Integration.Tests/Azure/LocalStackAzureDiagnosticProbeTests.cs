@@ -9,7 +9,7 @@ namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 /// diagnostic probe only — not qualification of an unchanged <c>AddAzureBlobServiceClient</c> product path.
 /// Excluded from secret-free CI (<c>run-azure-floci</c>).
 /// </summary>
-public class LocalStackAzureDiagnosticProbeTests
+public sealed class LocalStackAzureDiagnosticProbeTests
 {
     private const string SubscriptionId = "00000000-0000-0000-0000-000000000000";
     private const string ResourceGroupName = "rg-ls-az-test";

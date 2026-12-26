@@ -5,7 +5,7 @@ using Aspire.Hosting.LocalStack.Azure.LocalStack;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
-public class LocalStackAzureHostEntriesTests
+public sealed class LocalStackAzureHostEntriesTests
 {
     private const string Blob = "account.blob.core.azure.localhost.localstack.cloud";
     private const string Queue = "account.queue.core.azure.localhost.localstack.cloud";

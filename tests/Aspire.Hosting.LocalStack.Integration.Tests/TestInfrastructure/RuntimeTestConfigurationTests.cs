@@ -3,7 +3,7 @@ using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
-public class RuntimeTestConfigurationTests
+public sealed class RuntimeTestConfigurationTests
 {
     [Test]
     public async Task Selector_Defaults_To_Current_And_Rejects_Unknown()

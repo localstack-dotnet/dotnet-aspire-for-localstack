@@ -10,7 +10,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 /// Shares the ambient-identity constraint, because that scenario group replaces both variables for its own duration.
 /// </remarks>
 [NotInParallel("ambient-identity")]
-public class AwsProfileIsolationTests
+public sealed class AwsProfileIsolationTests
 {
     [Test]
     [Arguments(AwsProfileIsolation.CredentialsFileVariable)]

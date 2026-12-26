@@ -8,7 +8,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles;
 /// settings, so code that uses LocalStack.Client and code that uses the plain AWS SDK reach the same emulator.
 /// </summary>
 [NotInParallel(["IntegrationTests", "ambient-identity"])]
-public class ClientStyleStandardSettingsTests
+public sealed class ClientStyleStandardSettingsTests
 {
     private const int ClosedPort = 1;
     private const int OtherClosedPort = 2;

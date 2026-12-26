@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
-public class AwsCompositionGuardTests
+public sealed class AwsCompositionGuardTests
 {
     [Test]
     public async Task Two_Enabled_Emulators_Are_Rejected_Naming_Both()

@@ -8,7 +8,7 @@ using Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
 [NotInParallel(["AwsSdkPipelineCustomizer", "AwsSdkCredentialsGenerators"])]
-public class CloudFormationAutoWireRuleTests
+public sealed class CloudFormationAutoWireRuleTests
 {
     [Test]
     public async Task Every_Template_Stack_And_Imported_Stack_Is_AutoWired_Without_A_Call()

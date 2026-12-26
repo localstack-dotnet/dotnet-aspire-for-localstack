@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
-public class AwsIdentitySentinelTests
+public sealed class AwsIdentitySentinelTests
 {
     internal const string WorkloadName = "worker";
     internal const string TestImage = "unused-test-image";

@@ -6,7 +6,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 /// The probe workload runs in a process of its own, where the test assembly's guard does not reach. This runs the built probe in
 /// its one-shot mode, which sends a request to a host that is neither loopback nor an emulator, and needs no AppHost or Docker.
 /// </summary>
-public class ProbeEgressGuardTests
+public sealed class ProbeEgressGuardTests
 {
     [Test]
     [Timeout(60_000)]

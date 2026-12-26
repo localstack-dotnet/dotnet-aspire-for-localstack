@@ -4,7 +4,7 @@ using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
-public class AzureInventoryTests
+public sealed class AzureInventoryTests
 {
     [Test]
     public async Task An_Account_That_Does_Not_Answer_Hides_Neither_The_Others_Nor_Itself(CancellationToken cancellationToken)

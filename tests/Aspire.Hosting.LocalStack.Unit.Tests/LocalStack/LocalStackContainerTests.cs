@@ -4,7 +4,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
-public class LocalStackContainerTests
+public sealed class LocalStackContainerTests
 {
     [Test]
     [Arguments(false)]

@@ -10,7 +10,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
-public class AwsBridgeTests
+public sealed class AwsBridgeTests
 {
     private static readonly ConditionalWeakTable<DistributedApplication, Task> BeforeStartSubscriptions = [];
 

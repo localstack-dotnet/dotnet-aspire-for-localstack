@@ -9,7 +9,7 @@ using Azure.ResourceManager;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
-public class AzureProvisioningTests
+public sealed class AzureProvisioningTests
 {
     [Test]
     public async Task Upstream_Aspire_ArmClientProvider_Seam_Contract_Matches_Pinned_Assembly()

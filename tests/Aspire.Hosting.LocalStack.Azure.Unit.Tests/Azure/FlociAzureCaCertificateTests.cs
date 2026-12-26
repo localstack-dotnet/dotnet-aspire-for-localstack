@@ -7,7 +7,7 @@ using System.Text;
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
 /// <summary>When Floci's per-run CA is fetched, shared and renewed for workloads.</summary>
-public class FlociAzureCaCertificateTests
+public sealed class FlociAzureCaCertificateTests
 {
     [Test]
     public async Task Floci_BeforeResourceStarted_Stops_Waiting_Before_Ca_Fetch_When_Floci_Fails_To_Start()

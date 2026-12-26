@@ -7,7 +7,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Floci;
 
-public class FlociContainerTests
+public sealed class FlociContainerTests
 {
     [Test]
     public async Task Default_Image_Is_The_Pinned_Floci_Tag()

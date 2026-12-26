@@ -2,7 +2,7 @@ using Aspire.Hosting.AWS.Lambda;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
-public class AwsProfileEnvironmentTests
+public sealed class AwsProfileEnvironmentTests
 {
     private const string OwnConfig = "[default]\nregion = eu-central-1\n";
 

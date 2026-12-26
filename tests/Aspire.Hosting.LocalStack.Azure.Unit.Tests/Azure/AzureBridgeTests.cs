@@ -5,7 +5,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
-public class AzureBridgeTests
+public sealed class AzureBridgeTests
 {
     [Test]
     [Arguments("The Azure emulator is not part of your LocalStack license.",

@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
-public class LocalStackHostingOptionsTests
+public sealed class LocalStackHostingOptionsTests
 {
     [Test]
     public async Task Defaults_Enable_LocalStack_And_Leave_Region_And_Session_Token_Unset()

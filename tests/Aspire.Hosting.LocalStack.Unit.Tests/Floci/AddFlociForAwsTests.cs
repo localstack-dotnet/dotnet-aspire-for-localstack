@@ -10,7 +10,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Floci;
 
-public class AddFlociForAwsTests
+public sealed class AddFlociForAwsTests
 {
     [Test]
     public async Task AddFlociForAws_Is_Enabled_By_Default()

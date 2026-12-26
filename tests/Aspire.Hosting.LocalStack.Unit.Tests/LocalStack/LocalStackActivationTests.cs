@@ -6,7 +6,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
-public class LocalStackActivationTests
+public sealed class LocalStackActivationTests
 {
     private const string OrchestratorHostService = "Aspire.Hosting.Orchestrator.OrchestratorHostService";
 

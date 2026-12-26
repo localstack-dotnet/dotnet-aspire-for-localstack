@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Container;
 
-public class LocalStackLogLevelTests
+public sealed class LocalStackLogLevelTests
 {
     private static readonly HashSet<string> LocalStack414LogLevels =
     [

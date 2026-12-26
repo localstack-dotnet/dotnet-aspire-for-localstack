@@ -15,7 +15,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 /// integration constraint, because its tests change the process-wide proxy settings.
 /// </summary>
 [NotInParallel("IntegrationTests")]
-public class EmulatorEgressGuardTests
+public sealed class EmulatorEgressGuardTests
 {
     private const string AccessKeyId = "AKIAEGRESSGUARD0001";
     private const string SecretAccessKey = "synthetic-egress-guard-secret";

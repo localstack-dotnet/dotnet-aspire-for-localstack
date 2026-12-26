@@ -11,7 +11,7 @@ using Azure.Storage;
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
 /// <summary>Runs the sample in <c>playground/sqs-to-blob</c>, and its app a second time in a container.</summary>
-public class FlociAzureWithAwsTests
+public sealed class FlociAzureWithAwsTests
 {
     private const string ContainerQueue = "container-queue";
 

@@ -2,7 +2,7 @@ using Aspire.Hosting.AWS.Lambda;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
-public class LambdaWrappersTests
+public sealed class LambdaWrappersTests
 {
     [Test]
     public async Task Deletes_Only_Wrappers_Reported_By_This_AppHost()

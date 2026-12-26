@@ -3,7 +3,7 @@ using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
 [NotInParallel("IntegrationTests")]
-public class FlociAzureLoginWithoutReferenceTests
+public sealed class FlociAzureLoginWithoutReferenceTests
 {
     /// <summary>The program uses DefaultAzureCredential and finds an <c>az</c> command. Without our settings it starts that command for a real token.</summary>
     [Test]

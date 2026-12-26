@@ -5,7 +5,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
-public class AwsUpstreamTypesTests
+public sealed class AwsUpstreamTypesTests
 {
     [Test]
     [Arguments(AwsUpstreamTypes.CloudFormationReferenceAnnotation, "CloudFormationReferenceAnnotation")]

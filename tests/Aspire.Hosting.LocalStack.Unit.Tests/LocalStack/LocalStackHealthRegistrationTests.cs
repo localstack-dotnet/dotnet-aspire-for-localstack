@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
-public class LocalStackHealthRegistrationTests
+public sealed class LocalStackHealthRegistrationTests
 {
     [Test]
     [Arguments(false)]

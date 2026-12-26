@@ -13,7 +13,7 @@ namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 /// wired health check isolation, the identity of the current provisioning task, rejection and restart, and
 /// host and container output translation without <c>EmulatorResourceAnnotation</c> or manual provisioning stubs.
 /// </summary>
-public class FlociAzureProvisioningTests
+public sealed class FlociAzureProvisioningTests
 {
     [Test]
     public async Task Current_Provisioning_Task_Releases_Both_Workloads()

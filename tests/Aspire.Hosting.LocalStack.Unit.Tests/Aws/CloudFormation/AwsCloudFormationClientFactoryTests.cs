@@ -3,7 +3,7 @@ using Aspire.Hosting.LocalStack.Aws.CloudFormation;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.CloudFormation;
 
-public class AwsCloudFormationClientFactoryTests
+public sealed class AwsCloudFormationClientFactoryTests
 {
     [Test]
     public async Task Client_Uses_ServiceUrl_And_AuthenticationRegion_With_Static_Credentials()

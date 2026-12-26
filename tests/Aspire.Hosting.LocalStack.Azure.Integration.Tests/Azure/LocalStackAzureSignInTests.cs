@@ -6,7 +6,7 @@ namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
 /// <summary>Needs <c>LOCALSTACK_AUTH_TOKEN</c>, and <c>/var/run/docker.sock</c> because the emulator starts a container for each storage account.</summary>
 [NotInParallel("IntegrationTests")]
-public class LocalStackAzureSignInTests
+public sealed class LocalStackAzureSignInTests
 {
     private const string ClosedProxy = "http://127.0.0.1:1";
 

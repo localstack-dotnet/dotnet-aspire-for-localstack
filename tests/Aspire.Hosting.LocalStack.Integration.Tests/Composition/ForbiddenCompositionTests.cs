@@ -6,7 +6,7 @@ using InvalidOperationException = System.InvalidOperationException;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Composition;
 
-public class ForbiddenCompositionTests
+public sealed class ForbiddenCompositionTests
 {
     [Test]
     [Timeout(120_000)]

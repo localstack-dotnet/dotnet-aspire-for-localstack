@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Inventory;
 
-public class EmulatorCommandsTests
+public sealed class EmulatorCommandsTests
 {
     private const string Content = "never-in-a-log-7f3a";
 

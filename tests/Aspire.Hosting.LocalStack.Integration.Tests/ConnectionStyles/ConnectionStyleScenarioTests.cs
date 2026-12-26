@@ -10,7 +10,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles;
 /// real STS once AWS provisioning is registered.
 /// </summary>
 [NotInParallel(["IntegrationTests", "ambient-identity"])]
-public class ConnectionStyleScenarioTests
+public sealed class ConnectionStyleScenarioTests
 {
     /// <summary>Lists buckets only through the emulator's container-network endpoint; exits 64 before any request otherwise.</summary>
     private const string ContainerListBuckets = """

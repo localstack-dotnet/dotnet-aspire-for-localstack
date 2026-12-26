@@ -6,7 +6,7 @@ using Amazon.SimpleEmail.Model;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
-public class StartupInitDisabledTests
+public sealed class StartupInitDisabledTests
 {
     private const string OrdinaryAccessKeyId = "ordinary-synthetic-id";
     private const string OrdinarySecretAccessKey = "ordinary-synthetic-secret";

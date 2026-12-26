@@ -12,7 +12,7 @@ using CdkStack = Amazon.CDK.Stack;
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
 /// <summary>Which workloads the sweep auto-wires, with which connection style, and that it does so once.</summary>
-public class WorkloadAutoWireTests
+public sealed class WorkloadAutoWireTests
 {
     private static readonly string HostUrl = $"http://{AutoWireTestHost.HostName}:{AutoWireTestHost.HostPort}";
     private static readonly string ContainerUrl = $"http://{AutoWireTestHost.ContainerAlias}:{AutoWireTestHost.ContainerPort}";

@@ -4,7 +4,7 @@ using static Aspire.Hosting.LocalStack.Unit.Tests.Aws.AwsIdentitySentinelTests;
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 /// <summary>What a container that is not wired must not bring along: credentials, a profile, or the folder with both.</summary>
-public class AwsUnwiredContainerTests
+public sealed class AwsUnwiredContainerTests
 {
     [Test]
     [Arguments("AWS_ACCESS_KEY_ID", false)]

@@ -5,7 +5,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
-public class FlociAzureIdentityAndAddressTests
+public sealed class FlociAzureIdentityAndAddressTests
 {
     private const string SubscriptionId = "00000000-0000-0000-0000-000000000001";
     private const string ResourceGroupName = "rg-floci-az-test";
