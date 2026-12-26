@@ -5,7 +5,7 @@ using LocalStack.Tools.Clones;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
-public sealed class CloneGateTests : IDisposable
+public sealed class CloneGateTests
 {
     private const string Detector = "tools/jscpd/node_modules/jscpd/run-jscpd.js";
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("localstack-clone-gate-tests-");
@@ -49,7 +49,8 @@ public sealed class CloneGateTests : IDisposable
         }
     }
 
-    public void Dispose() => _root.Delete(recursive: true);
+    [After(Test)]
+    public void DeleteFiles() => _root.Delete(recursive: true);
 
     /// <summary>Behaves like jscpd for the arguments it receives: without the gate arguments it reports no clone as new and exits with 0.</summary>
     private static async Task<ProcessResult> DetectAsync(ProcessStartInfo info, string defect)

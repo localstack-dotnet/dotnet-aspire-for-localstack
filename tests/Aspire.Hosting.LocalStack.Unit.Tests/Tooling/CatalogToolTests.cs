@@ -6,7 +6,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
-public sealed class CatalogToolTests : IDisposable
+public sealed class CatalogToolTests
 {
     private const string PinnedCommit = "906cd0efe967ac5fe632c6d456e256e88bcede0e";
     private const string NextTag = "v1.2.0";
@@ -15,7 +15,8 @@ public sealed class CatalogToolTests : IDisposable
     private readonly DirectoryInfo _workspace = Directory.CreateTempSubdirectory("localstack-catalog-tests-");
     private readonly string _repoRoot = ToolApp.FindRoot();
 
-    public void Dispose() => _workspace.Delete(recursive: true);
+    [After(Test)]
+    public void DeleteFiles() => _workspace.Delete(recursive: true);
 
     [Test]
     public async Task Offline_Check_Accepts_The_Checked_In_Catalog_And_Generated_Files()

@@ -8,7 +8,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
-public sealed class RuntimeToolingTests : IDisposable
+public sealed class RuntimeToolingTests
 {
     private const string Secret = "synthetic-report-secret";
     private const string FixtureFramework = "net42.0";
@@ -1338,14 +1338,13 @@ public sealed class RuntimeToolingTests : IDisposable
             + Convert.ToBase64String(compressed.ToArray()) + "</script></html>";
     }
 
-    public void Dispose()
+    [After(Test)]
+    public void DeleteFiles()
     {
-        foreach (var path in _scratch.Where(Directory.Exists))
+        foreach (var path in _scratch.Where(Directory.Exists).Append(_directory.FullName))
         {
             Directory.Delete(path, recursive: true);
         }
-
-        _directory.Delete(recursive: true);
     }
 
     private async Task WriteEvidenceAsync()

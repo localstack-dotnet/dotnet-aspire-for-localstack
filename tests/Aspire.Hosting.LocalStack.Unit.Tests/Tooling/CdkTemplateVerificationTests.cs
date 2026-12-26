@@ -2,7 +2,7 @@ using LocalStack.Tools;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
-public sealed class CdkTemplateVerificationTests : IDisposable
+public sealed class CdkTemplateVerificationTests
 {
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("cdk-template-tests-");
 
@@ -54,7 +54,8 @@ public sealed class CdkTemplateVerificationTests : IDisposable
         await Assert.That(error!.Message).Contains("npm ci --prefix tools/cdk");
     }
 
-    public void Dispose() => _directory.Delete(recursive: true);
+    [After(Test)]
+    public void DeleteFiles() => _directory.Delete(recursive: true);
 
     private async Task CreateFixtureAsync()
     {
