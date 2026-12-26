@@ -3,6 +3,10 @@ M:System.Threading.Tasks.Task.Delay(System.TimeSpan);Use the clock that the clas
 M:System.Threading.Tasks.Task.Delay(System.TimeSpan,System.Threading.CancellationToken);Use the clock that the class holds: Task.Delay with a TimeProvider
 M:System.Threading.Tasks.Task.Delay(System.Int32);Use the clock that the class holds: Task.Delay with a TimeProvider
 M:System.Threading.Tasks.Task.Delay(System.Int32,System.Threading.CancellationToken);Use the clock that the class holds: Task.Delay with a TimeProvider
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan);Use the clock that the class holds: Task.WaitAsync with a TimeProvider
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan,System.Threading.CancellationToken);Use the clock that the class holds: Task.WaitAsync with a TimeProvider
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan);Use the clock that the class holds: Task.WaitAsync with a TimeProvider
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan,System.Threading.CancellationToken);Use the clock that the class holds: Task.WaitAsync with a TimeProvider
 M:System.Threading.CancellationTokenSource.#ctor(System.TimeSpan);Use the clock that the class holds: CancellationTokenSource with a TimeProvider
 M:System.Threading.CancellationTokenSource.#ctor(System.Int32);Use the clock that the class holds: CancellationTokenSource with a TimeProvider
 M:System.Threading.CancellationTokenSource.CancelAfter(System.TimeSpan);Use the clock that the class holds: CancellationTokenSource with a TimeProvider
