@@ -124,7 +124,7 @@ public class AwsIdentitySentinelTests
         IResourceWithEnvironment resource = useProject
             ? builder.AddResource(new ProjectResource(WorkloadName)).WithEnvironment(AwsSdkSettings.EndpointUrl, LocalEndpoint).Resource
             : builder.AddExecutable(WorkloadName, "unused-command", ".").Resource;
-        var sentinel = new AwsIdentitySentinel(() => [new(key, PointsToRealAws: true)]);
+        var sentinel = new AwsIdentitySentinel(() => [new("AWS_ENDPOINT_URL_SNS", PointsToRealAws: false), new(key, PointsToRealAws: true)]);
         sentinel.Attach(resource);
         await using var app = builder.Build();
         await sentinel.StartAsync(CancellationToken.None);
@@ -141,7 +141,7 @@ public class AwsIdentitySentinelTests
         var builder = AwsBridgeTests.CreateRunBuilder();
         var isRealAwsHost = false;
         var reads = 0;
-        ImmutableArray<AwsIdentitySentinel.AppHostEndpoint> ReadEndpoints()
+        ImmutableArray<AwsWorkloadInspection.AppHostEndpoint> ReadEndpoints()
         {
             reads++;
             return [new(S3EndpointKey, isRealAwsHost)];
@@ -708,24 +708,6 @@ public class AwsIdentitySentinelTests
     }
 
     [Test]
-    public async Task Container_With_An_Aws_Mount_Added_By_Later_BeforeStart_Subscriber_Stops_AppHost_Start()
-    {
-        // This builder points at a nonexistent DCP binary, so a missed rejection cannot launch anything.
-        var builder = CreateEnabledBuilder();
-        AwsBridgeTests.AddBeforeStartSubscriber(builder, (_, _) =>
-        {
-            builder.AddContainer(WorkloadName, TestImage)
-                .WithAnnotation(new ContainerMountAnnotation(null, "/root/.aws", ContainerMountType.Volume, isReadOnly: false));
-            return Task.CompletedTask;
-        });
-        await using var app = builder.Build();
-
-        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<DistributedApplicationException>();
-
-        await Assert.That(error!.Message).Contains($"Container '{WorkloadName}' mounts a '.aws' path without an AWS connection style");
-    }
-
-    [Test]
     [Arguments(false)]
     [Arguments(true)]
     public async Task StartAsync_Preserves_The_Swept_Container_Callback_Order(bool appendAfterSweep)
@@ -887,7 +869,7 @@ public class AwsIdentitySentinelTests
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class StartupProbe(Func<Task> probe) : IHostedLifecycleService
+    internal sealed class StartupProbe(Func<Task> probe) : IHostedLifecycleService
     {
         public Task StartingAsync(CancellationToken cancellationToken) => probe();
         public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
