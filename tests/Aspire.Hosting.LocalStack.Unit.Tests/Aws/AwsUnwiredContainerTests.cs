@@ -82,6 +82,41 @@ public class AwsUnwiredContainerTests
         await Assert.That(error!.Message).Contains(WorkloadName).And.Contains(".aws");
     }
 
+    /// <summary>Another package can add the mount late, together with its container or to one that was inspected already.</summary>
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Container_With_An_Aws_Mount_Added_Late_Stops_AppHost_Start(bool wasInspected)
+    {
+        // This builder points at a nonexistent DCP binary, so a missed rejection cannot launch anything.
+        var builder = CreateEnabledBuilder();
+        var mount = new ContainerMountAnnotation(null, "/root/.aws", ContainerMountType.Volume, isReadOnly: false);
+
+        if (wasInspected)
+        {
+            var container = builder.AddContainer(WorkloadName, TestImage);
+            builder.Services.AddHostedService(_ => new StartupProbe(() =>
+            {
+                container.WithAnnotation(mount);
+                return Task.CompletedTask;
+            }));
+        }
+        else
+        {
+            AwsBridgeTests.AddBeforeStartSubscriber(builder, (_, _) =>
+            {
+                builder.AddContainer(WorkloadName, TestImage).WithAnnotation(mount);
+                return Task.CompletedTask;
+            });
+        }
+
+        await using var app = builder.Build();
+
+        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<DistributedApplicationException>();
+
+        await Assert.That(error!.Message).Contains($"Container '{WorkloadName}' mounts a '.aws' path without an AWS connection style");
+    }
+
     [Test]
     public async Task Mount_Without_An_Aws_Path_Segment_Does_Not_Fail()
     {
