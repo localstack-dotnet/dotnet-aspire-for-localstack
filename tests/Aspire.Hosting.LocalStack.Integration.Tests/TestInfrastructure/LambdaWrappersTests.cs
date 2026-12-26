@@ -30,9 +30,12 @@ public class LambdaWrappersTests
             wrappers.Delete();
 
             await Assert.That(Directory.Exists(wrapper.FullName)).IsFalse();
-            await Assert.That(await File.ReadAllTextAsync(originalProject)).IsEqualTo("source");
-            await Assert.That(await File.ReadAllTextAsync(otherProject)).IsEqualTo("another app's wrapper");
-            await Assert.That(await File.ReadAllTextAsync(Path.Combine(dcp.FullName, "kubeconfig"))).IsEqualTo("owned by DCP");
+            var original = await File.ReadAllTextAsync(originalProject);
+            var other = await File.ReadAllTextAsync(otherProject);
+            var kubeconfig = await File.ReadAllTextAsync(Path.Combine(dcp.FullName, "kubeconfig"));
+            await Assert.That(original).IsEqualTo("source");
+            await Assert.That(other).IsEqualTo("another app's wrapper");
+            await Assert.That(kubeconfig).IsEqualTo("owned by DCP");
         }
         finally
         {
@@ -56,7 +59,8 @@ public class LambdaWrappersTests
             metadata.ProjectPath = Path.Combine(projectDirectory.FullName, "WrapperFunction.csproj");
 
             await Assert.That(wrappers.Delete).ThrowsExactly<InvalidOperationException>();
-            await Assert.That(await File.ReadAllTextAsync(originalProject)).IsEqualTo("source");
+            var original = await File.ReadAllTextAsync(originalProject);
+            await Assert.That(original).IsEqualTo("source");
         }
         finally
         {

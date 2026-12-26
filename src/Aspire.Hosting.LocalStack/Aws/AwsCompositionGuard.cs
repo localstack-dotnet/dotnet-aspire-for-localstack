@@ -10,12 +10,14 @@ internal static class AwsCompositionGuard
     {
         var emulator = CloudEmulators.SingleEnabledOrThrow<IAwsEmulatorBackend>(model, "AWS", TypesKnownByName.FlociAwsContainerResource,
             static name => $"remove one of them, disable '{name}', or replace AddFlociAws(...) with AddFlociForAws(...) to use Floci with auto-wiring");
+
         if (emulator is null)
         {
             return null;
         }
 
         var dynamoDbLocals = model.Resources.OfType<IDynamoDBLocalResource>();
+
         if (dynamoDbLocals.Any())
         {
             throw new DistributedApplicationException(

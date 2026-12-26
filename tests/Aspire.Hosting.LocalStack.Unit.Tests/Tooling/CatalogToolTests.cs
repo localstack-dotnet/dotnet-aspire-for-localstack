@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Aspire.Hosting.LocalStack.Floci;
 using LocalStack.Tools;
 using LocalStack.Tools.Catalog;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
@@ -30,7 +31,7 @@ public sealed class CatalogToolTests : IDisposable
         var values = Enum.GetValues<AwsEmulatorService>();
         await Assert.That(values.Length).IsEqualTo(189);
         await Assert.That(values.Cast<int>())
-            .IsEquivalentTo(Enumerable.Range(0, 189), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo(Enumerable.Range(0, 189), CollectionOrdering.Matching);
 
         // Spot-check frozen bootstrap and appended ordinals via runtime enum metadata.
         var ordinalsByName = values.ToDictionary(static v => v.ToString(), static v => (int)v, StringComparer.Ordinal);
@@ -51,7 +52,7 @@ public sealed class CatalogToolTests : IDisposable
             .ToArray();
         await Assert.That(hiddenServices).IsEquivalentTo(
             [AwsEmulatorService.Sts, AwsEmulatorService.Ec2InstanceConnect, AwsEmulatorService.Signin],
-            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            CollectionOrdering.Matching);
 
         var eligibleServices = FlociServiceCatalog.ExternalKeys
             .Where(static kvp => kvp.Value.All(static key => !FlociServiceCatalog.HiddenStatusKeys.Contains(key)))
@@ -101,7 +102,8 @@ public sealed class CatalogToolTests : IDisposable
         var exitCode = await CatalogTool.UpdateAsync(root, NextTag, client, CancellationToken.None, NextCommit);
 
         await Assert.That(exitCode).IsEqualTo(0);
-        await Assert.That(await CatalogTool.CheckAsync(root, CancellationToken.None)).IsEqualTo(0);
+        var checkedAfterUpdate = await CatalogTool.CheckAsync(root, CancellationToken.None);
+        await Assert.That(checkedAfterUpdate).IsEqualTo(0);
         var lockJson = await File.ReadAllTextAsync(Path.Combine(root, CatalogTool.LockRelativePath));
         await Assert.That(lockJson).Contains("\"tag\": \"v1.2.0\"")
             .And.Contains($"\"commit\": \"{NextCommit}\"")
@@ -119,7 +121,8 @@ public sealed class CatalogToolTests : IDisposable
         // Also test missing checksum offline in catalog.lock.json.
         var offlineRoot = await CopyCurrentPinAsync();
         var lockPath = Path.Combine(offlineRoot, CatalogTool.LockRelativePath);
-        var lockNode = JsonNode.Parse(await File.ReadAllTextAsync(lockPath))!.AsObject();
+        var lockText = await File.ReadAllTextAsync(lockPath);
+        var lockNode = JsonNode.Parse(lockText)!.AsObject();
         lockNode["files"]!.AsObject().Remove("ledger.json");
         await File.WriteAllTextAsync(lockPath, lockNode.ToJsonString());
 
@@ -191,7 +194,8 @@ public sealed class CatalogToolTests : IDisposable
     {
         var lockRoot = await CopyCurrentPinAsync();
         var lockPath = Path.Combine(lockRoot, CatalogTool.LockRelativePath);
-        var lockNode = JsonNode.Parse(await File.ReadAllTextAsync(lockPath))!.AsObject();
+        var lockText = await File.ReadAllTextAsync(lockPath);
+        var lockNode = JsonNode.Parse(lockText)!.AsObject();
         lockNode["unexpectedField"] = true;
         await File.WriteAllTextAsync(lockPath, lockNode.ToJsonString());
 
@@ -259,7 +263,8 @@ public sealed class CatalogToolTests : IDisposable
 
         var revRoot = await CopyCurrentPinAsync();
         var bindingPath = Path.Combine(revRoot, CatalogTool.CurrentBindingRelativePath);
-        var bindingNode = JsonNode.Parse(await File.ReadAllTextAsync(bindingPath))!.AsObject();
+        var binding = await File.ReadAllTextAsync(bindingPath);
+        var bindingNode = JsonNode.Parse(binding)!.AsObject();
         bindingNode["coverageRevision"] = "0000000000000000000000000000000000000000";
         await File.WriteAllTextAsync(bindingPath, bindingNode.ToJsonString());
         var revError = await Assert.ThrowsAsync<InvalidDataException>(
@@ -268,7 +273,8 @@ public sealed class CatalogToolTests : IDisposable
 
         var fieldRoot = await CopyCurrentPinAsync();
         var fieldBindingPath = Path.Combine(fieldRoot, CatalogTool.CurrentBindingRelativePath);
-        var fieldBindingNode = JsonNode.Parse(await File.ReadAllTextAsync(fieldBindingPath))!.AsObject();
+        var fieldBinding = await File.ReadAllTextAsync(fieldBindingPath);
+        var fieldBindingNode = JsonNode.Parse(fieldBinding)!.AsObject();
         fieldBindingNode["extra"] = "unexpected";
         await File.WriteAllTextAsync(fieldBindingPath, fieldBindingNode.ToJsonString());
         var fieldError = await Assert.ThrowsAsync<InvalidDataException>(
@@ -345,7 +351,8 @@ public sealed class CatalogToolTests : IDisposable
         var validRoot = await CopyCurrentPinAsync();
         await WriteCaptureAndUpdateBindingHashAsync(validRoot,
             """{"services":{"sqs":"available","pinpoint":"available","Microsoft.Storage":"available","gcp-something":"available","slack-app-emulator":"available"}}""");
-        await Assert.That(await CatalogTool.CheckAsync(validRoot, CancellationToken.None)).IsEqualTo(0);
+        var exitCode = await CatalogTool.CheckAsync(validRoot, CancellationToken.None);
+        await Assert.That(exitCode).IsEqualTo(0);
     }
 
     private static async Task WriteCaptureAndUpdateBindingHashAsync(string root, string captureJson)
@@ -353,6 +360,7 @@ public sealed class CatalogToolTests : IDisposable
         var binding = await ReadCurrentBindingAsync(root);
         var capturePath = Path.Combine(root, CaptureRelativePath(binding));
         var capture = JsonNode.Parse(captureJson)!.AsObject();
+
         if (!capture.ContainsKey("version"))
         {
             capture["version"] = binding["imageTag"]!.GetValue<string>();
@@ -365,8 +373,11 @@ public sealed class CatalogToolTests : IDisposable
         await File.WriteAllTextAsync(bindingPath, binding.ToJsonString());
     }
 
-    private static async Task<JsonObject> ReadCurrentBindingAsync(string root) =>
-        JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root, CatalogTool.CurrentBindingRelativePath)))!.AsObject();
+    private static async Task<JsonObject> ReadCurrentBindingAsync(string root)
+    {
+        var text = await File.ReadAllTextAsync(Path.Combine(root, CatalogTool.CurrentBindingRelativePath));
+        return JsonNode.Parse(text)!.AsObject();
+    }
 
     private static string CaptureRelativePath(JsonObject binding) => "catalog/" + binding["captureFile"]!.GetValue<string>();
 
@@ -411,7 +422,8 @@ public sealed class CatalogToolTests : IDisposable
 
     private async Task AssertPreviousPinIntactAsync(string root)
     {
-        await Assert.That(await CatalogTool.CheckAsync(root, CancellationToken.None)).IsEqualTo(0);
+        var exitCode = await CatalogTool.CheckAsync(root, CancellationToken.None);
+        await Assert.That(exitCode).IsEqualTo(0);
         var actualLock = await File.ReadAllBytesAsync(Path.Combine(root, CatalogTool.LockRelativePath));
         var expectedLock = await File.ReadAllBytesAsync(Path.Combine(_repoRoot, CatalogTool.LockRelativePath));
         await Assert.That(actualLock.SequenceEqual(expectedLock)).IsTrue();
@@ -420,23 +432,25 @@ public sealed class CatalogToolTests : IDisposable
         await Assert.That(actualLedger.SequenceEqual(expectedLedger)).IsTrue();
     }
 
-    private async Task<(byte[] LedgerBytes, byte[] SourcesLockBytes, byte[] FlociBytes)> BuildCandidateBundleAsync(
+    private async Task<CandidateBundle> BuildCandidateBundleAsync(
         string nextRelease,
         string schemaVersion = "1.0",
         Action<JsonObject>? mutateLedger = null)
     {
         var flociBytes = await File.ReadAllBytesAsync(Path.Combine(_repoRoot, CatalogTool.FlociSnapshotRelativePath));
-        var sourcesLockNode = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_repoRoot, CatalogTool.SourcesLockRelativePath)))!.AsObject();
+        var sourcesLock = await File.ReadAllTextAsync(Path.Combine(_repoRoot, CatalogTool.SourcesLockRelativePath));
+        var sourcesLockNode = JsonNode.Parse(sourcesLock)!.AsObject();
         sourcesLockNode["ledgerRelease"] = nextRelease;
         var sourcesLockBytes = Encoding.UTF8.GetBytes(sourcesLockNode.ToJsonString());
 
-        var ledgerNode = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(_repoRoot, CatalogTool.LedgerRelativePath)))!.AsObject();
+        var ledger = await File.ReadAllTextAsync(Path.Combine(_repoRoot, CatalogTool.LedgerRelativePath));
+        var ledgerNode = JsonNode.Parse(ledger)!.AsObject();
         ledgerNode["schemaVersion"] = schemaVersion;
         ledgerNode["sourcesLockSha256"] = CatalogValidator.ComputeSha256Hex(sourcesLockBytes);
         mutateLedger?.Invoke(ledgerNode);
         var ledgerBytes = Encoding.UTF8.GetBytes(ledgerNode.ToJsonString());
 
-        return (ledgerBytes, sourcesLockBytes, flociBytes);
+        return new CandidateBundle(ledgerBytes, sourcesLockBytes, flociBytes);
     }
 
     private static FakeGitHubHandler CreateReleaseHandler(
@@ -486,4 +500,6 @@ public sealed class CatalogToolTests : IDisposable
             return Task.FromResult(response);
         }
     }
+
+    private sealed record CandidateBundle(byte[] LedgerBytes, byte[] SourcesLockBytes, byte[] FlociBytes);
 }

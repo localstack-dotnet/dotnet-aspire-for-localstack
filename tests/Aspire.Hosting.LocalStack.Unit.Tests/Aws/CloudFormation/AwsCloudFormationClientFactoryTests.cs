@@ -29,7 +29,8 @@ public class AwsCloudFormationClientFactoryTests
         using var client = AwsCloudFormationClientFactory.Create(new Uri("http://localhost:4566"), identity);
 
         await Assert.That(ExplicitCredentials(client)).IsTypeOf<BasicAWSCredentials>();
-        await Assert.That((await ExplicitCredentials(client).GetCredentialsAsync()).UseToken).IsFalse();
+        var credentials = await ExplicitCredentials(client).GetCredentialsAsync();
+        await Assert.That(credentials.UseToken).IsFalse();
     }
 
     /// <summary>Reads the credentials the client was constructed with.</summary>

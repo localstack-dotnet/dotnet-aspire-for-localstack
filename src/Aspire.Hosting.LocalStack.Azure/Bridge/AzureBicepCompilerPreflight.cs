@@ -68,6 +68,7 @@ internal sealed class AzureBicepCompilerPreflight
         foreach (var rawDir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var dir = rawDir.Trim('"');
+
             if (string.IsNullOrEmpty(dir))
             {
                 continue;
@@ -76,6 +77,7 @@ internal sealed class AzureBicepCompilerPreflight
             foreach (var extension in extensions)
             {
                 var candidate = Path.Combine(dir, commandName + extension);
+
                 if (FileExistsAndIsExecutable(candidate))
                 {
                     return candidate;
@@ -125,6 +127,7 @@ internal sealed class AzureBicepCompilerPreflight
         startInfo.Environment["AZURE_CORE_COLLECT_TELEMETRY"] = "no";
 
         using var process = Process.Start(startInfo);
+
         if (process is null)
         {
             return false;

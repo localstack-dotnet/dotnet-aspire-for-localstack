@@ -98,6 +98,7 @@ internal sealed class LocalStackHealthCheck(IHttpClientFactory httpClientFactory
     private async Task<HealthCheckResult?> CheckReadyStageInitAsync(HttpClient httpClient, CancellationToken cancellationToken)
     {
         using var initResponse = await httpClient.GetAsync(_readyInitUri, cancellationToken).ConfigureAwait(false);
+
         if (!initResponse.IsSuccessStatusCode)
         {
             return HealthCheckResult.Unhealthy(
@@ -132,6 +133,7 @@ internal sealed class LocalStackHealthCheck(IHttpClientFactory httpClientFactory
         foreach (var entry in scripts)
         {
             var script = entry as JsonObject;
+
             if (script?["state"] is JsonValue state && state.TryGetValue<string>(out var value) && value == "SUCCESSFUL")
             {
                 continue;

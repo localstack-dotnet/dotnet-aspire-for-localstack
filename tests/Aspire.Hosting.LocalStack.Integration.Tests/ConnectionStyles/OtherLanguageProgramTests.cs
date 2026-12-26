@@ -146,6 +146,7 @@ public sealed class OtherLanguageProgramTests
             {
                 var ended = await app.ResourceNotifications.WaitForResourceAsync(program.Name,
                     static update => KnownResourceStates.TerminalStates.Contains(update.Snapshot.State?.Text, StringComparer.Ordinal), cancellationToken);
+
                 if (expectedError is not null)
                 {
                     await AssertStoppedAsync(app, program, ended.Snapshot.ExitCode, expectedError, cancellationToken);
@@ -174,8 +175,8 @@ public sealed class OtherLanguageProgramTests
     {
         await Assert.That(exitCode).IsNotNull().And.IsNotEqualTo(0);
         var log = app.Services.GetRequiredService<ResourceLoggerService>().GetAllAsync(program);
-        await Assert.That(await log.AnyAsync(batch => batch.Any(line => line.Content.Contains(expectedError, StringComparison.Ordinal)), cancellationToken))
-            .IsTrue().Because($"'{program.Name}' has to stop with \"{expectedError}\"");
+        var printed = await log.AnyAsync(batch => batch.Any(line => line.Content.Contains(expectedError, StringComparison.Ordinal)), cancellationToken);
+        await Assert.That(printed).IsTrue().Because($"'{program.Name}' has to stop with \"{expectedError}\"");
     }
 
     /// <summary>Aspire creates the virtual environment and installs requirements.txt itself.</summary>

@@ -48,8 +48,7 @@ public class FlociAzureWithAwsTests
     }
 
     /// <summary>The AppHost of the sample, with its app a second time in a container.</summary>
-    internal static async Task<(IDistributedApplicationTestingBuilder Builder, IResourceBuilder<DotnetProjectResource> Project, IResourceBuilder<AzureBlobStorageResource> Blobs)>
-        CreateSampleAsync(string awsEmulator, string setting, CancellationToken ct)
+    internal static async Task<SqsToBlobSample> CreateSampleAsync(string awsEmulator, string setting, CancellationToken ct)
     {
         var builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.LocalStack_SqsToBlob_AppHost>(
             new DistributedApplicationTestingBuilderOptions { EnableDashboard = false },
@@ -64,7 +63,8 @@ public class FlociAzureWithAwsTests
             .WithArgs("dotnet", "/app/LocalStack.SqsToBlob.Archiver.dll")
             .WithReference(containerQueue)
             .WithReference(blobs);
-        return (builder, KeepAwayFromRealClouds(builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single())), blobs);
+        var project = KeepAwayFromRealClouds(builder.CreateResourceBuilder(builder.Resources.OfType<DotnetProjectResource>().Single()));
+        return new SqsToBlobSample(builder, project, blobs);
     }
 
     internal static async Task<string[]> SendToBothAppsAsync(DistributedApplication app, string awsEmulator, CancellationToken ct)
@@ -75,8 +75,10 @@ public class FlociAzureWithAwsTests
             AuthenticationRegion = "us-west-2",
         });
         string[] sent = [$"for the project: ğüşİ {Guid.NewGuid()}", $"for the container: ğüşİ {Guid.NewGuid()}"];
-        await sqs.SendMessageAsync(await QueueUrlAsync(app, "queue", ct), sent[0], ct);
-        await sqs.SendMessageAsync(await QueueUrlAsync(app, ContainerQueue, ct), sent[1], ct);
+        var projectQueue = await QueueUrlAsync(app, "queue", ct);
+        await sqs.SendMessageAsync(projectQueue, sent[0], ct);
+        var containerQueue = await QueueUrlAsync(app, ContainerQueue, ct);
+        await sqs.SendMessageAsync(containerQueue, sent[1], ct);
         return sent;
     }
 
@@ -134,4 +136,8 @@ public class FlociAzureWithAwsTests
 
     private static string Metadata(string key) => typeof(FlociAzureWithAwsTests).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>().Single(attribute => string.Equals(attribute.Key, key, StringComparison.Ordinal)).Value!;
+
+    /// <summary>The AppHost of the sample before it is built, its app, and the blobs that the app writes.</summary>
+    internal sealed record SqsToBlobSample(
+        IDistributedApplicationTestingBuilder Builder, IResourceBuilder<DotnetProjectResource> Project, IResourceBuilder<AzureBlobStorageResource> Blobs);
 }

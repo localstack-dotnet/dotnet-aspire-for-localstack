@@ -13,6 +13,7 @@ public class LocalStackContainerTests
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var localStack = builder.AddLocalStack();
+
         if (mountSocket)
         {
             localStack.WithDockerSocket();
@@ -20,6 +21,7 @@ public class LocalStackContainerTests
 
         var variables = await EvaluateEnvironment(localStack);
         var mounts = localStack.Resource.Annotations.OfType<ContainerMountAnnotation>();
+
         if (mountSocket)
         {
             var mount = mounts.Single();
@@ -60,6 +62,7 @@ public class LocalStackContainerTests
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var localStack = builder.AddLocalStack();
+
         if (userStrategy is not null)
         {
             localStack.WithEnvironment("SQS_ENDPOINT_STRATEGY", userStrategy);
@@ -96,6 +99,7 @@ public class LocalStackContainerTests
     {
         var builder = CreateRunBuilder();
         var localStack = builder.AddLocalStack().WithLegacyRuntime().WithLifetime(lifetime);
+
         if (port is not null)
         {
             localStack.WithEndpoint("http", endpoint => endpoint.Port = port);
@@ -118,11 +122,13 @@ public class LocalStackContainerTests
     {
         var builder = CreateRunBuilder();
         var localStack = builder.AddLocalStack().WithLegacyRuntime();
+
         if (environmentFirst)
         {
             localStack.WithEnvironment(key, value);
         }
         localStack.WithEagerServices(AwsEmulatorService.Sqs);
+
         if (!environmentFirst)
         {
             localStack.WithEnvironment(key, value);
@@ -236,6 +242,7 @@ public class LocalStackContainerTests
     {
         var builder = CreateRunBuilder();
         var localStack = builder.AddLocalStack("ls-unmapped").WithEagerServices(unmappedService);
+
         if (legacy)
         {
             localStack.WithLegacyRuntime();

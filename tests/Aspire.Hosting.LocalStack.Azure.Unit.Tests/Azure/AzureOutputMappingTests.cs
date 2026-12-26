@@ -183,7 +183,8 @@ public class AzureOutputMappingTests
     [Arguments("https://127.0.0.1:41555", "Endpoint=https://res-1.search.windows.net;Key=a=b", "Endpoint=https://127.0.0.1:41555/res-1-search;Key=a=b")]
     public async Task An_Address_Of_Another_Service_Passes_When_It_Ends_At_The_Emulator(string emulator, string advertised, string expected)
     {
-        await Assert.That(await DeployAsync(emulator, advertised)).IsEqualTo(expected);
+        var published = await DeployAsync(emulator, advertised);
+        await Assert.That(published).IsEqualTo(expected);
     }
 
     [Test]

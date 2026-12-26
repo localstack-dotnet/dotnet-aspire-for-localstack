@@ -132,6 +132,7 @@ public class LocalStackAzureDiagnosticProbeTests
             "docker",
             ["ps", "-aq", "--filter", $"name={accountName}"],
             timeout: TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+
         if (list.ExitCode != 0)
         {
             return;
@@ -243,6 +244,7 @@ public class LocalStackAzureDiagnosticProbeTests
                 using var poll = await client.GetAsync(
                     new Uri($"https://azure.localhost.localstack.cloud:{port}/subscriptions/{SubscriptionId}/resourceGroups/{ResourceGroupName}/providers/Microsoft.Storage/storageAccounts/{accountName}?api-version=2023-05-01"),
                     ct).ConfigureAwait(false);
+
                 if (!poll.IsSuccessStatusCode)
                 {
                     return false;
@@ -251,6 +253,7 @@ public class LocalStackAzureDiagnosticProbeTests
                 var json = await poll.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 using var doc = JsonDocument.Parse(json);
                 var props = doc.RootElement.GetProperty("properties");
+
                 if (!string.Equals(props.GetProperty("provisioningState").GetString(), "Succeeded", StringComparison.Ordinal))
                 {
                     return false;

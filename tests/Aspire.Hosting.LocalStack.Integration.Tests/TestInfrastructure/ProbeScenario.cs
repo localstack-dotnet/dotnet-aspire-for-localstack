@@ -13,33 +13,33 @@ internal static class ProbeScenario
     internal const string LocalStackName = "localstack";
     internal const string FlociName = "floci";
 
-    internal static async Task<(IDistributedApplicationTestingBuilder Builder, IResourceBuilder<LocalStackResource> LocalStack)> CreateAppHostAsync(
+    internal static async Task<LocalStackScenario> CreateAppHostAsync(
         CancellationToken cancellationToken)
     {
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
         var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
         var localStack = runtime.ConfigureContainer(builder.AddLocalStack("localstack",
             options => options.WithEnabled(true).WithRegion(Region).WithCredentials(EmulatorAccessKeyId, EmulatorSecretAccessKey)));
-        return (builder, localStack);
+        return new LocalStackScenario(builder, localStack);
     }
 
     /// <summary>
     /// An AppHost with one emulator, for a scenario that every AWS backend has to pass. Floci is declared the way a user
     /// starts with it: one call without an option.
     /// </summary>
-    internal static async Task<(IDistributedApplicationTestingBuilder Builder, ScenarioEmulator Emulator)> CreateAppHostAsync(
+    internal static async Task<BackendScenario> CreateAppHostAsync(
         string emulatorName, CancellationToken cancellationToken)
     {
         if (string.Equals(emulatorName, LocalStackName, StringComparison.Ordinal))
         {
             var (localStackBuilder, _) = await CreateAppHostAsync(cancellationToken);
-            return (localStackBuilder, new ScenarioEmulator(EmulatorAccessKeyId, Region));
+            return new BackendScenario(localStackBuilder, new ScenarioEmulator(EmulatorAccessKeyId, Region));
         }
 
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
         var builder = await runtime.CreateTestAppHostAsync(cancellationToken);
         builder.AddFlociForAws();
-        return (builder, new ScenarioEmulator(new FlociAwsHostingOptions().AccessKeyId, RegionEndpoint.USEast1.SystemName));
+        return new BackendScenario(builder, new ScenarioEmulator(new FlociAwsHostingOptions().AccessKeyId, RegionEndpoint.USEast1.SystemName));
     }
 
     /// <summary>The address that the AppHost allocated for its emulator on this machine.</summary>
@@ -50,6 +50,7 @@ internal static class ProbeScenario
     {
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
         await app.StartAsync(cancellationToken);
+
         if (GetEmulator(app) is LocalStackResource localStack)
         {
             await runtime.WriteStartedImageReceiptAsync(app, localStack.Name, scenarioGroup, cancellationToken);

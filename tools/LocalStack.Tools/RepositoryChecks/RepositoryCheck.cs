@@ -1,5 +1,7 @@
+using System.Globalization;
 using LocalStack.Tools.RepositoryChecks.Snippets;
 using LocalStack.Tools.RepositoryChecks.Suppressions;
+using Microsoft.CodeAnalysis;
 
 namespace LocalStack.Tools.RepositoryChecks;
 
@@ -14,6 +16,7 @@ internal static class RepositoryCheck
         var inventory = new TestInventory(files);
         CommittedList List(string name) => new(Folder + name, Single(files, Folder + name).Text);
 
+        var inSnippets = await FindInSnippetsAsync(root, files, cancellationToken).ConfigureAwait(false);
         Finding[] findings =
         [
             .. Unparsed(files),
@@ -24,7 +27,7 @@ internal static class RepositoryCheck
             .. FeatureTableCheck.Find(Single(files, FeatureTableCheck.Path), inventory),
             .. SwitchedOffTestsCheck.Find(inventory),
             .. RuntimeTestsCheck.Find(Single(files, RuntimeTestsCheck.Path), inventory),
-            .. await FindInSnippetsAsync(root, files, cancellationToken).ConfigureAwait(false),
+            .. inSnippets,
         ];
         foreach (var finding in findings)
         {
@@ -40,6 +43,7 @@ internal static class RepositoryCheck
     {
         var findings = new List<Finding>();
         var pages = files.Where(SnippetReader.Reads).Select(page => SnippetReader.Read(page, findings)).Where(static page => page.Count > 0).ToArray();
+
         if (pages.Length == 0)
         {
             throw new InvalidDataException("No C# example was found in the documentation; the snippet check would pass without compiling anything.");
@@ -55,9 +59,9 @@ internal static class RepositoryCheck
         from file in files
         where file.IsCSharp
         from error in file.Regions[0].Root.GetDiagnostics()
-        where error.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error
+        where error.Severity == DiagnosticSeverity.Error
         select new Finding(file.Path, error.Location.GetLineSpan().StartLinePosition.Line + 1,
-            $"Parse: {error.GetMessage(System.Globalization.CultureInfo.InvariantCulture)} Fix the code, or update Microsoft.CodeAnalysis.CSharp when the SDK accepts it.");
+            $"Parse: {error.GetMessage(CultureInfo.InvariantCulture)} Fix the code, or update Microsoft.CodeAnalysis.CSharp when the SDK accepts it.");
 
     /// <summary>The tracked files and the new ones that are not ignored, as they are on disk.</summary>
     private static async Task<IReadOnlyList<RepositoryFile>> ReadFilesAsync(string root, CancellationToken cancellationToken)
@@ -67,9 +71,11 @@ internal static class RepositoryCheck
         foreach (var path in listing.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             var fullPath = Path.Combine(root, path);
+
             if (File.Exists(fullPath))
             {
-                files.Add(new RepositoryFile(path, await File.ReadAllTextAsync(fullPath, cancellationToken).ConfigureAwait(false)));
+                var text = await File.ReadAllTextAsync(fullPath, cancellationToken).ConfigureAwait(false);
+                files.Add(new RepositoryFile(path, text));
             }
         }
 

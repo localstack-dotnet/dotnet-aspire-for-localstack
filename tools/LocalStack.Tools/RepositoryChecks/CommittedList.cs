@@ -20,8 +20,10 @@ internal sealed class CommittedList(string path, string text)
             ? number
             : throw new InvalidDataException($"{Path}:{entry.Line}: field {field + 1} is no number. Separate the fields with TAB and write the number.");
 
-    private static IEnumerable<(int Number, string Text)> Lines(string text) =>
-        text.Split('\n').Select(static (line, index) => (index + 1, line.TrimEnd('\r')));
+    private static IEnumerable<Line> Lines(string text) =>
+        text.Split('\n').Select(static (line, index) => new Line(index + 1, line.TrimEnd('\r')));
+
+    private sealed record Line(int Number, string Text);
 }
 
 /// <summary>One entry of a <see cref="CommittedList"/> with its 1-based line.</summary>

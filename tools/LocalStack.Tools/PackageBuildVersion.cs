@@ -14,6 +14,7 @@ internal static class PackageBuildVersion
 
         var prefixes = await Task.WhenAll(PackageVerification.All.Select(package =>
             ToolApp.ReadProjectPropertyAsync(Path.Combine(root, package.Project), "VersionPrefix", cancellationToken))).ConfigureAwait(false);
+
         if (prefixes.Distinct(StringComparer.Ordinal).ToArray() is not [var prefix])
         {
             throw new InvalidDataException($"The packages get one version, but their projects have different values of VersionPrefix: {string.Join(", ", prefixes)}.");
@@ -29,6 +30,7 @@ internal static class PackageBuildVersion
     {
         const string heads = "refs/heads/";
         const string tags = "refs/tags/";
+
         if (gitRef.StartsWith(heads + "release/", StringComparison.Ordinal))
         {
             return "preview";

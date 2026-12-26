@@ -65,10 +65,7 @@ public class CdkBootstrapProvisioningTests
         await Assert.That(options.DefaultWaitBehavior).IsEqualTo(WaitBehavior.WaitOnResourceUnavailable);
         var eventing = services.GetRequiredService<IDistributedApplicationEventing>();
         using var provisioning = new CancellationTokenSource();
-        foreach (var subscriber in services.GetServices<IDistributedApplicationEventingSubscriber>())
-        {
-            await subscriber.SubscribeAsync(eventing, builder.ExecutionContext, provisioning.Token);
-        }
+        await SubscribeAllAsync(services, eventing, builder.ExecutionContext, provisioning.Token);
 
         // Start only Aspire's health observer; don't start DCP or containers.
         var healthObserver = services.GetServices<IHostedService>()
@@ -93,6 +90,7 @@ public class CdkBootstrapProvisioningTests
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             await notifications.PublishUpdateAsync(localStack, snapshot => snapshot with { State = KnownResourceStates.Running });
             var actual = bootstrap ?? throw new InvalidOperationException("The startup sweep did not create a bootstrap template.");
+
             if (failBootstrap)
             {
                 await AssertFailedDependentsAsync(actual, stacks, operations, notifications, deadline.Token);
@@ -106,6 +104,7 @@ public class CdkBootstrapProvisioningTests
         {
             services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
             await provisioning.CancelAsync();
+
             if (beforeStart is not null)
             {
                 await beforeStart.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -114,6 +113,15 @@ public class CdkBootstrapProvisioningTests
             await Task.WhenAll(stacks.Select(stack => stack.ProvisioningTaskCompletionSource?.Task).OfType<Task>())
                 .WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             await healthObserver.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private static async Task SubscribeAllAsync(IServiceProvider services, IDistributedApplicationEventing eventing,
+        DistributedApplicationExecutionContext executionContext, CancellationToken cancellationToken)
+    {
+        foreach (var subscriber in services.GetServices<IDistributedApplicationEventingSubscriber>())
+        {
+            await subscriber.SubscribeAsync(eventing, executionContext, cancellationToken);
         }
     }
 
@@ -180,6 +188,7 @@ public class CdkBootstrapProvisioningTests
         await Task.WhenAll(stacks.Select(CompletionOf)).WaitAsync(cancellationToken);
 
         List<string> expected = [$"{expectedChangeSet}:CDKBootstrap", "EXECUTE:CDKBootstrap", "CREATE:first", "EXECUTE:first", "CREATE:second", "EXECUTE:second"];
+
         if (existingStatus == "ROLLBACK_COMPLETE")
         {
             expected.Insert(0, "DELETE:CDKBootstrap");

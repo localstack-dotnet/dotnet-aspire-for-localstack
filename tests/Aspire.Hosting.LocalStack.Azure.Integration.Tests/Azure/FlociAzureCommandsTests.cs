@@ -29,29 +29,40 @@ public class FlociAzureCommandsTests
         var account = storage.Outputs["name"]!.ToString()!;
         var (queue, container) = ($"{account}/orders", $"{account}/uploads");
 
-        await Assert.That((await RunAsync("azure", "create-queue", ("account", account), ("name", "orders"))).Success).IsTrue();
-        await Assert.That((await RunAsync("azure-queues", "send-message", ("queue", queue), ("message", "<for Functions> ğüşİ"))).Success).IsTrue();
-        await Assert.That((await RunAsync("azure-queues", "send-message", ("queue", queue), ("message", "<as it is> ğüşİ"), ("base64", "false"))).Success).IsTrue();
+        await AssertSucceedsAsync("azure", "create-queue", ("account", account), ("name", "orders"));
+        await AssertSucceedsAsync("azure-queues", "send-message", ("queue", queue), ("message", "<for Functions> ğüşİ"));
+        await AssertSucceedsAsync("azure-queues", "send-message", ("queue", queue), ("message", "<as it is> ğüşİ"), ("base64", "false"));
         await AssertHoldsBothAsync();
         await AssertHoldsBothAsync();
 
-        await Assert.That((await RunAsync("azure-queues", "empty-queue", ("queue", queue))).Canceled).IsTrue();
+        var declined = await RunAsync("azure-queues", "empty-queue", ("queue", queue));
+        await Assert.That(declined.Canceled).IsTrue();
         await AssertHoldsBothAsync();
-        await Assert.That((await RunAsync("azure-queues", "empty-queue", ("queue", queue))).Success).IsTrue();
+        await AssertSucceedsAsync("azure-queues", "empty-queue", ("queue", queue));
 
         // An unescaped name would end at the '#', and the request would delete the queue 'orders'.
-        await Assert.That((await RunAsync("azure", "create-queue", ("account", account), ("name", "orders#1"))).Success).IsEqualTo(takesAnyName);
-        await Assert.That((await RunAsync("azure-queues", "empty-queue", ("queue", $"{queue}#1"))).Success).IsEqualTo(takesAnyName);
-        await Assert.That((await RunAsync("azure-queues", "look-at-messages", ("queue", queue))).Data?.Value).StartsWith($"{queue} holds 0 messages.");
+        var created = await RunAsync("azure", "create-queue", ("account", account), ("name", "orders#1"));
+        await Assert.That(created.Success).IsEqualTo(takesAnyName);
+        var emptied = await RunAsync("azure-queues", "empty-queue", ("queue", $"{queue}#1"));
+        await Assert.That(emptied.Success).IsEqualTo(takesAnyName);
+        var left = await RunAsync("azure-queues", "look-at-messages", ("queue", queue));
+        await Assert.That(left.Data?.Value).StartsWith($"{queue} holds 0 messages.");
 
-        await Assert.That((await RunAsync("azure", "create-container", ("account", account), ("name", "uploads"))).Success).IsTrue();
-        await Assert.That((await RunAsync("azure-blobs", "upload", ("container", container), ("text", "hello"), ("name", "notes/to do.txt"))).Success).IsTrue();
-        await Assert.That(await ReadBlobAsync("uploads/notes/to%20do.txt")).IsEqualTo("hello");
+        await AssertSucceedsAsync("azure", "create-container", ("account", account), ("name", "uploads"));
+        await AssertSucceedsAsync("azure-blobs", "upload", ("container", container), ("text", "hello"), ("name", "notes/to do.txt"));
+        var uploaded = await ReadBlobAsync("uploads/notes/to%20do.txt");
+        await Assert.That(uploaded).IsEqualTo("hello");
 
         // Refused by the package. A refusal of the emulator has another message.
         var refused = await RunAsync("azure", "create-queue", ("account", "another"), ("name", "orders"));
         await Assert.That(refused.Success).IsFalse();
         await Assert.That(refused.Message).DoesNotContain("The emulator");
+
+        async Task AssertSucceedsAsync(string resource, string command, params (string Name, string Value)[] arguments)
+        {
+            var result = await RunAsync(resource, command, arguments);
+            await Assert.That(result.Success).IsTrue().Because(command);
+        }
 
         async Task AssertHoldsBothAsync()
         {

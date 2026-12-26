@@ -49,12 +49,14 @@ public class AwsBridgeTests
     public async Task Stack_Added_After_The_Sweep_Stops_Startup_Before_Aws_Can_Provision_It(bool awsDeclaredFirst)
     {
         var builder = CreateRunBuilder();
+
         if (awsDeclaredFirst)
         {
             builder.AddAWSCloudFormationTemplate("declared", "unused-template.json");
         }
 
         builder.AddLocalStack("emulator").WithLegacyRuntime();
+
         if (!awsDeclaredFirst)
         {
             builder.AddAWSCloudFormationTemplate("declared", "unused-template.json");
@@ -169,12 +171,14 @@ public class AwsBridgeTests
     public async Task Call_Order_Does_Not_Matter(bool dynamoDbFirst)
     {
         var builder = CreateRunBuilder();
+
         if (dynamoDbFirst)
         {
             builder.AddAWSDynamoDBLocal("ddb-local");
         }
 
         builder.AddLocalStack("emulator");
+
         if (!dynamoDbFirst)
         {
             builder.AddAWSDynamoDBLocal("ddb-local");
@@ -273,6 +277,7 @@ public class AwsBridgeTests
     {
         var builder = TestApplicationBuilder.CreateBuilder(["--AppHost:Operation=publish"]);
         var logger = CaptureAppHostLogs(builder);
+
         if (addEnabledEmulators)
         {
             builder.AddLocalStack("emulator-one");

@@ -22,6 +22,7 @@ public sealed class HttpFunctions(BlobServiceClient blobs, QueueServiceClient qu
     {
         var cancellationToken = request.HttpContext.RequestAborted;
         var url = (await request.ReadFromJsonAsync<ShortenRequest>(cancellationToken).ConfigureAwait(false))?.Url;
+
         if (!Uri.TryCreate(url, UriKind.Absolute, out _))
         {
             return new BadRequestObjectResult(new { error = "The 'url' property is missing or not a complete address" });
@@ -48,6 +49,7 @@ public sealed class HttpFunctions(BlobServiceClient blobs, QueueServiceClient qu
         var cancellationToken = request.HttpContext.RequestAborted;
         var link = await tables.GetTableClient(StorageNames.Links)
             .GetEntityIfExistsAsync<TableEntity>(StorageNames.LinksPartition, slug, cancellationToken: cancellationToken).ConfigureAwait(false);
+
         if (!link.HasValue)
         {
             return new NotFoundResult();
@@ -65,6 +67,7 @@ public sealed class HttpFunctions(BlobServiceClient blobs, QueueServiceClient qu
         var cancellationToken = request.HttpContext.RequestAborted;
         var link = await tables.GetTableClient(StorageNames.Links)
             .GetEntityIfExistsAsync<TableEntity>(StorageNames.LinksPartition, slug, cancellationToken: cancellationToken).ConfigureAwait(false);
+
         if (!link.HasValue)
         {
             return new NotFoundResult();
@@ -76,7 +79,8 @@ public sealed class HttpFunctions(BlobServiceClient blobs, QueueServiceClient qu
         }
 
         var image = blobs.GetBlobContainerClient(StorageNames.QrImages).GetBlobClient(key);
-        return new FileStreamResult(await image.OpenReadAsync(cancellationToken: cancellationToken).ConfigureAwait(false), "image/png");
+        var content = await image.OpenReadAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        return new FileStreamResult(content, "image/png");
     }
 
     private async Task SendAnalyticsAsync(string eventType, string slug, string url, HttpRequest request, CancellationToken cancellationToken)

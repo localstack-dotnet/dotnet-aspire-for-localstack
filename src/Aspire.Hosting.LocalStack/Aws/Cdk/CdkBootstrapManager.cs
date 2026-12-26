@@ -78,6 +78,7 @@ internal static class CdkBootstrapManager
             try
             {
                 lockTaken = mutex.WaitOne(TimeSpan.FromSeconds(10));
+
                 if (!lockTaken)
                 {
                     throw new TimeoutException($"Could not acquire mutex '{mutexName}' after 10 seconds.");

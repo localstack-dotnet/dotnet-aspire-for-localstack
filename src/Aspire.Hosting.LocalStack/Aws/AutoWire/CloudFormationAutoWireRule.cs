@@ -25,6 +25,7 @@ internal sealed class CloudFormationAutoWireRule : IAwsAutoWireRule
             var hostUrl = new Uri(emulator.Edge.Url);
             var identity = emulator.Identity;
             cloudFormation.CloudFormationClient = AwsCloudFormationClientFactory.Create(hostUrl, identity);
+
             if (cloudFormation is IStackResource stack)
             {
                 // The CDK asset uploader builds its own STS and S3 clients from this region and the process hooks. It has no profile on

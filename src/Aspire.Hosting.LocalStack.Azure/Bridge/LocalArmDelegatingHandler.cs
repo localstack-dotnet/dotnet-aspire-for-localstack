@@ -91,6 +91,7 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
         var path = requestUri.AbsolutePath;
         const string marker = "/providers/Microsoft.Resources/deployments/";
         var markerIndex = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+
         if (markerIndex < 0)
         {
             return false;

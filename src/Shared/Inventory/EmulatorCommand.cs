@@ -10,7 +10,9 @@ internal sealed record EmulatorCommand(string Name, string DisplayName, string D
 {
     internal InteractionInput[] Inputs { get; init; } = [];
 
-    /// <summary>Checks the inputs while the dialog is open, so that nobody has to choose a file again.</summary>
+    /// <summary>
+    /// Checks the inputs before the command runs. In the dashboard that is while the dialog is still open, so that nobody has to choose a file again.
+    /// </summary>
     internal Action<InputsDialogValidationContext>? Validate { get; init; }
 
     internal ResourceCommandVisibility Visibility { get; init; } = ResourceCommandVisibility.UI | ResourceCommandVisibility.Api;

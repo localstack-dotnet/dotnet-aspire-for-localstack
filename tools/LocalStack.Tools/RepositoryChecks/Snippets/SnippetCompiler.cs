@@ -69,6 +69,7 @@ internal sealed class SnippetCompiler(IReadOnlyList<MetadataReference> reference
         var info = ProcessRunner.Create("dotnet", root,
             ["build", ReferenceProject, "--configuration", ToolApp.Configuration, "-target:ResolveReferences", "-getItem:ReferencePath"]);
         var result = await ProcessRunner.RunAsync(info, null, null, echo: false, cancellationToken).ConfigureAwait(false);
+
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"{ReferenceProject}: the packages do not build.{Environment.NewLine}{result.Output}");

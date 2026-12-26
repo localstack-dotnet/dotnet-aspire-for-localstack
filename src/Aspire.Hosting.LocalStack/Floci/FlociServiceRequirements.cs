@@ -29,6 +29,7 @@ internal static class FlociServiceRequirements
             }
 
             var hiddenKey = mappedKeys.FirstOrDefault(FlociServiceCatalog.HiddenStatusKeys.Contains);
+
             if (hiddenKey is not null)
             {
                 hidden.Add($"{service} (key '{hiddenKey}')");
@@ -44,6 +45,7 @@ internal static class FlociServiceRequirements
         if (missing.Count > 0 || hidden.Count > 0)
         {
             var reasons = new List<string>();
+
             if (missing.Count > 0)
             {
                 reasons.Add($"not listed by Floci {FlociServiceCatalog.VendorVersion}: {string.Join(", ", missing)}");

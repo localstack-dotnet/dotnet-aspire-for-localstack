@@ -65,6 +65,7 @@ internal static class AppHostVerification
         var info = ProcessRunner.Create("dotnet", root,
             ["build", $"tests/{BlobApp}", "--configuration", ToolApp.Configuration, "--output", Path.Combine(scratch, BlobApp), "-nodeReuse:false"]);
         var result = await ProcessRunner.RunAsync(info, null, Path.Combine(output, "blob-app.log"), echo: true, cancellationToken).ConfigureAwait(false);
+
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException("Building the app that writes a blob failed; see blob-app.log.");
@@ -80,6 +81,7 @@ internal static class AppHostVerification
             {
                 await aspire.ExecuteAsync(["wait", app, "--status", "down", "--timeout", "180"], cancellationToken).ConfigureAwait(false);
                 var state = await aspire.ExecuteAsync(["describe", app, "--format", "json"], cancellationToken).ConfigureAwait(false);
+
                 if (JsonNode.Parse(state)?["resources"]?[0]?["exitCode"]?.GetValue<int>() != 0)
                 {
                     var log = await aspire.ExecuteAsync(["logs", app], cancellationToken).ConfigureAwait(false);
@@ -106,7 +108,7 @@ internal static class AppHostVerification
             info.Environment["EMULATOR"] = Emulator;
             info.Environment["BLOB_APP"] = Path.Combine(Scratch, BlobApp, $"{BlobApp}.dll");
             var log = Path.Combine(Output, $"{Path.GetFileName(AppHost)}-{Emulator}-{arguments[0]}.log");
-            var result = await ProcessRunner.RunWithStreamsAsync(info, null, log, echo: false, timeout.Token).ConfigureAwait(false);
+            var result = await ProcessRunner.RunAsync(info, null, log, echo: false, timeout.Token).ConfigureAwait(false);
             return result.ExitCode == 0
                 ? result.StandardOutput
                 : throw new InvalidOperationException($"aspire {string.Join(' ', arguments)} exited with code {result.ExitCode}.{Environment.NewLine}{result.StandardOutput}{result.StandardError}");

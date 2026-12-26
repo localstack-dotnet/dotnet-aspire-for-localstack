@@ -15,6 +15,7 @@ using LocalStack.Client.Extensions;
 // session token.
 // Its own process gets the egress guard first, so even a client built before anything else cannot reach past the emulator.
 EmulatorEgressGuard.Install();
+
 if (args is [EgressGuardCheck.Argument])
 {
     Environment.ExitCode = await EgressGuardCheck.RunAsync().ConfigureAwait(false);
@@ -79,11 +80,13 @@ static async Task<IResult> GuardedRoundTripAsync(IAmazonS3 client, string? emula
         client.Config,
         new ServiceOperationEndpointParameters(new PutBucketRequest { BucketName = bucket }),
         endpoint);
+
     if (problem is not null || endpoint is null)
     {
         return Results.Conflict(problem);
     }
 
     using var registration = EmulatorEgressGuard.Allow(endpoint);
-    return Results.Json(await S3RoundTrip.RunAsync(client, bucket, cancellationToken).ConfigureAwait(false));
+    var roundTrip = await S3RoundTrip.RunAsync(client, bucket, cancellationToken).ConfigureAwait(false);
+    return Results.Json(roundTrip);
 }

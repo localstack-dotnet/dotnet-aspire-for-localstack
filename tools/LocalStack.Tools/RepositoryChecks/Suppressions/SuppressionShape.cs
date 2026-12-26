@@ -69,6 +69,7 @@ internal static class SuppressionShape
             foreach (var rule in reaching)
             {
                 var channels = rule.Select(static suppression => suppression.Channel).ToHashSet(StringComparer.Ordinal);
+
                 if (severities.TryGetValue(rule.Key, out var severity) && severity is ReportDiagnostic.Suppress or ReportDiagnostic.Hidden or ReportDiagnostic.Info)
                 {
                     channels.Add(SuppressionChannels.EditorConfig);

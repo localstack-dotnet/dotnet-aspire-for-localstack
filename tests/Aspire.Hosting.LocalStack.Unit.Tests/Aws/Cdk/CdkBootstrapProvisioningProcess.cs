@@ -72,6 +72,7 @@ internal static class CdkBootstrapProvisioningProcess
             IsolateUserFolders(start, directory);
             // This limit only stops a hung setup.
             var exitCode = await RunToExitAsync(start, TimeSpan.FromMinutes(5));
+
             if (exitCode != 0)
             {
                 throw new InvalidOperationException($"Loading the CDK packages into the jsii package cache failed with exit code {exitCode}.");

@@ -17,6 +17,7 @@ internal static class AzureBridge
     internal static void EnsureRegistered(IDistributedApplicationBuilder builder, IAzureEmulatorBackend backend)
     {
         var registration = CloudEmulators.Register(builder, backend, (startEvent, registered) => BeforeStart(builder, startEvent, registered));
+
         if (builder.ExecutionContext.IsRunMode && backend.IsEnabled && !registration.ServicesRegistered)
         {
             RegisterEnabledRunModeServices(builder, backend);
@@ -40,6 +41,7 @@ internal static class AzureBridge
         foreach (var resource in AzureModelClassifier.GetEligibleResources(model).Where(static resource => !AzureModelClassifier.IsAdopted(resource)))
         {
             var owner = resource is AzureRoleAssignmentResource roles ? roles.TargetAzureResource : resource;
+
             if (AzureModelClassifier.SelfAndParents(owner).Any(AzureModelClassifier.IsAdopted))
             {
                 resource.Annotations.Add(new AzureAdoptedResourceAnnotation());
@@ -65,6 +67,7 @@ internal static class AzureBridge
         builder.Configuration["Azure:SubscriptionId"] = backend.DefaultSubscriptionId;
         builder.Configuration["Azure:TenantId"] = backend.DefaultTenantId;
         builder.Configuration["Azure:AllowResourceGroupCreation"] = "true";
+
         if (string.IsNullOrWhiteSpace(builder.Configuration["Azure:Location"]))
         {
             builder.Configuration["Azure:Location"] = "eastus";
@@ -92,6 +95,7 @@ internal static class AzureBridge
     {
         var emulator = AzureCompositionGuard.SingleEnabledEmulatorOrThrow(startEvent.Model);
         CloudEmulators.SwitchOffDisabled(startEvent, registration, emulator, "Azure");
+
         if (emulator is null)
         {
             return;
@@ -99,6 +103,7 @@ internal static class AzureBridge
 
         CloudEmulators.RequireSequentialHostedStartup(startEvent.Services, emulator, "Azure");
         emulator.ValidateBeforeStart(builder, startEvent);
+
         if (emulator.ShowResources)
         {
             EmulatorInventoryRows.AddTo(builder, startEvent.Model, emulator, AzureCommands.AddTo);

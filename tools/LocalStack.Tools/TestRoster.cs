@@ -14,8 +14,10 @@ internal static class TestRoster
 
     internal static async Task<int> VerifyAsync(string root, string pass, string results, CancellationToken cancellationToken)
     {
-        var passes = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(root, RosterFile), cancellationToken).ConfigureAwait(false))?["passes"]?.AsObject()
+        var roster = await File.ReadAllTextAsync(Path.Combine(root, RosterFile), cancellationToken).ConfigureAwait(false);
+        var passes = JsonNode.Parse(roster)?["passes"]?.AsObject()
             ?? throw new InvalidDataException($"{RosterFile} lists no passes.");
+
         if (passes[pass]?.AsArray() is not { Count: > 0 } entries)
         {
             throw new InvalidDataException($"{RosterFile} lists no modules for the pass '{pass}'.");
@@ -39,6 +41,7 @@ internal static class TestRoster
             .Select(run => $"{run.Module}: {run.Report} is not expected in the pass '{pass}'. Add the module to {RosterFile}."));
         failures.AddRange(runs.GroupBy(static run => run.Module, StringComparer.Ordinal).Where(static group => group.Skip(1).Any())
             .Select(static group => $"{group.Key}: more than one report: {string.Join(", ", group.Select(static run => run.Report))}. Use a new results directory."));
+
         if (failures.Count > 0)
         {
             throw new InvalidDataException($"The '{pass}' reports do not match {RosterFile}:{Environment.NewLine}- {string.Join(Environment.NewLine + "- ", failures)}");
@@ -49,25 +52,29 @@ internal static class TestRoster
         return 0;
     }
 
-    private static async Task<List<(string Module, string Report, int Executed)>> ReadRunsAsync(string results, CancellationToken cancellationToken)
+    private static async Task<List<ModuleRun>> ReadRunsAsync(string results, CancellationToken cancellationToken)
     {
-        var runs = new List<(string Module, string Report, int Executed)>();
+        var runs = new List<ModuleRun>();
         foreach (var path in Directory.EnumerateFiles(results, "*.trx", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
-            var document = XDocument.Parse(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+            var content = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+            var document = XDocument.Parse(content);
             var trx = document.Root!.Name.Namespace;
             // The test platform writes the assembly as .../<framework>/<assembly>.dll with the separators of its own system.
             var assembly = document.Descendants(trx + "TestMethod").FirstOrDefault()?.Attribute("codeBase")?.Value.Split(PathSeparators);
             var executed = (int?)document.Descendants(trx + "Counters").SingleOrDefault()?.Attribute("executed") ?? 0;
             var report = Path.GetRelativePath(results, path);
+
             if (executed == 0 || assembly is not [.., var framework, var file])
             {
                 throw new InvalidDataException($"{report} executed no test. Fix the test discovery or the filter of the pass.");
             }
 
-            runs.Add(($"{Path.GetFileNameWithoutExtension(file)}/{framework}", report, executed));
+            runs.Add(new ModuleRun($"{Path.GetFileNameWithoutExtension(file)}/{framework}", report, executed));
         }
 
         return runs;
     }
+
+    private sealed record ModuleRun(string Module, string Report, int Executed);
 }

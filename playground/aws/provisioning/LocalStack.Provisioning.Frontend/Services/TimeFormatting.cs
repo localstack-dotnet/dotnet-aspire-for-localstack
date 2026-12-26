@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace LocalStack.Provisioning.Frontend.Services;
 
 internal static class TimeFormatting
@@ -18,12 +20,13 @@ internal static class TimeFormatting
         }
 
         var minutes = Math.Round(seconds / 60);
+
         if (minutes < 60)
         {
             return $"{minutes:0}m ago";
         }
 
         var hours = Math.Round(minutes / 60);
-        return hours < 24 ? $"{hours:0}h ago" : timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        return hours < 24 ? $"{hours:0}h ago" : timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
     }
 }

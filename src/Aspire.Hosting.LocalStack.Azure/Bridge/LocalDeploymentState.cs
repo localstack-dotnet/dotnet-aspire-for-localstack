@@ -73,6 +73,7 @@ internal sealed class LocalDeploymentState(IDeploymentStateManager inner) : IDep
         lock (_sync)
         {
             var currentVersion = _sections.GetValueOrDefault(section.SectionName)?.Version ?? 0;
+
             if (section.Version != currentVersion)
             {
                 throw new InvalidOperationException(

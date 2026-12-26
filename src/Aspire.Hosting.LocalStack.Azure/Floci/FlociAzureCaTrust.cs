@@ -19,6 +19,7 @@ internal static class FlociAzureCaTrust
 
         var pem = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         using var parsed = X509Certificate2.CreateFromPem(pem);
+
         if (string.IsNullOrWhiteSpace(parsed.Subject))
         {
             throw new InvalidOperationException("Floci Azure returned an empty CA certificate.");
@@ -76,6 +77,7 @@ internal static class FlociAzureCaTrust
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
+
             if (disposing)
             {
                 _inner.Dispose();

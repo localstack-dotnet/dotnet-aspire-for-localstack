@@ -29,6 +29,7 @@ internal static partial class MSBuildSuppressionReader
         {
             var name = element.Name.LocalName;
             var line = ((IXmlLineInfo)element).LineNumber;
+
             if (element.Parent is { } parent && Is(parent.Name.LocalName, "PropertyGroup"))
             {
                 foreach (var suppression in Property(file, line, name, element.Value, Condition(element)))

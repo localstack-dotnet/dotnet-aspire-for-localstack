@@ -1,4 +1,5 @@
 using LocalStack.Tools;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
@@ -19,8 +20,9 @@ public sealed class ToolCommandTests : IDisposable
         var result = await ToolApp.RunAsync(["package-version", gitRef, "main-line", "42", output]);
 
         await Assert.That(result).IsEqualTo(0);
-        await Assert.That(await File.ReadAllLinesAsync(output)).IsEquivalentTo(
-            [$"version={packageVersion}-{channel}.42", $"artifact_suffix={channel}-42"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        var lines = await File.ReadAllLinesAsync(output);
+        await Assert.That(lines).IsEquivalentTo(
+            [$"version={packageVersion}-{channel}.42", $"artifact_suffix={channel}-42"], CollectionOrdering.Matching);
     }
 
     [Test]

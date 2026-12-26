@@ -1,4 +1,5 @@
 using Aspire.Hosting.AWS.Lambda;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using static Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure.ProbeScenario;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles;
@@ -116,7 +117,7 @@ public class ConnectionStyleScenarioTests
         var (builder, localStack) = await CreateAppHostAsync(cancellationToken);
         // The emulator is never healthy: an attached health check keeps it unhealthy.
         builder.Services.AddHealthChecks().AddCheck("always-unhealthy",
-            () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Unhealthy("forced unhealthy for test"));
+            () => HealthCheckResult.Unhealthy("forced unhealthy for test"));
         localStack.WithHealthCheck("always-unhealthy");
         var probe = builder.AddProbeProject("probe");
         await using var app = await builder.BuildAsync(cancellationToken);
@@ -126,7 +127,7 @@ public class ConnectionStyleScenarioTests
         var emulator = app.ResourceNotifications.TryGetCurrentState(localStack.Resource.Name, out var state) ? state : null;
 
         await Assert.That(identity.AccessKeyId).IsEqualTo(EmulatorAccessKeyId);
-        await Assert.That(emulator?.Snapshot.HealthStatus).IsNotEqualTo(Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy);
+        await Assert.That(emulator?.Snapshot.HealthStatus).IsNotEqualTo(HealthStatus.Healthy);
     }
 
     [Test]

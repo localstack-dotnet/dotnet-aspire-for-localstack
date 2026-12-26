@@ -124,6 +124,7 @@ internal sealed class WireTlsObserver : IDisposable
     private static string? ReadServerName(ReadOnlySpan<byte> record)
     {
         const byte clientHello = 0x01;
+
         if (record[RecordHeaderLength] != clientHello)
         {
             throw new InvalidDataException("The connection does not start with a TLS ClientHello.");
@@ -139,6 +140,7 @@ internal sealed class WireTlsObserver : IDisposable
         {
             var type = BinaryPrimitives.ReadUInt16BigEndian(extensions);
             var content = extensions.Slice(4, BinaryPrimitives.ReadUInt16BigEndian(extensions[2..]));
+
             if (type == 0)
             {
                 // The length of the list, the type of the name, and the length of the name.

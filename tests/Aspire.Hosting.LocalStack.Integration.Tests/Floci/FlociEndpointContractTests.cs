@@ -178,6 +178,7 @@ public class FlociEndpointContractTests
     {
         var nodePath = FindExecutable("node");
         var npmPath = FindExecutable(OperatingSystem.IsWindows() ? "npm.cmd" : "npm");
+
         if (nodePath is null || npmPath is null)
         {
             if (string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
@@ -207,6 +208,7 @@ public class FlociEndpointContractTests
                 ["npm_config_cache"] = Path.Combine(directory.FullName, "npm-cache"),
             };
             string[] installArguments = ["ci", "--ignore-scripts", "--no-audit", "--no-fund"];
+
             if (OperatingSystem.IsWindows())
             {
                 var systemDirectory = Environment.SystemDirectory;
@@ -250,6 +252,7 @@ public class FlociEndpointContractTests
     private static string? FindExecutable(string name)
     {
         var pathEnv = Environment.GetEnvironmentVariable("PATH");
+
         if (string.IsNullOrEmpty(pathEnv))
         {
             return null;
@@ -258,6 +261,7 @@ public class FlociEndpointContractTests
         foreach (var entry in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             var candidate = Path.Combine(entry, name);
+
             if (File.Exists(candidate))
             {
                 return candidate;
@@ -300,6 +304,7 @@ public class FlociEndpointContractTests
         try
         {
             await process.WaitForExitAsync(cancellationToken);
+
             if (process.ExitCode != 0)
             {
                 throw new InvalidOperationException(
@@ -320,7 +325,7 @@ public class FlociEndpointContractTests
         }
     }
 
-    private static async Task<(Uri Endpoint, string InfoEndpoint, string QueueUrl)> RunSingleQueueCheckAsync(
+    private static async Task<QueueCheck> RunSingleQueueCheckAsync(
         int? reservedPort, CancellationToken cancellationToken)
     {
         await using var builder = await CreateFlociAppHostAsync(cancellationToken);
@@ -330,6 +335,7 @@ public class FlociEndpointContractTests
         await app.ResourceNotifications.WaitForResourceHealthyAsync(floci.Resource.Name, cancellationToken);
 
         var endpoint = app.GetEndpoint(floci.Resource.Name, "http");
+
         if (reservedPort is int blocked)
         {
             await Assert.That(endpoint.Port).IsNotEqualTo(blocked);
@@ -343,7 +349,7 @@ public class FlociEndpointContractTests
         using var egress = EmulatorEgressGuard.Allow(endpoint);
         using var sqs = DataVolumePersistenceCheck.CreateSqsClient(endpoint);
         var created = await sqs.CreateQueueAsync(new CreateQueueRequest { QueueName = "restart-q-" + Guid.NewGuid().ToString("N")[..12] }, cancellationToken);
-        return (endpoint, infoEndpoint, created.QueueUrl);
+        return new QueueCheck(endpoint, infoEndpoint, created.QueueUrl);
     }
 
     private static async Task<IDistributedApplicationTestingBuilder> CreateFlociAppHostAsync(CancellationToken cancellationToken)
@@ -376,4 +382,6 @@ public class FlociEndpointContractTests
 
         throw new InvalidOperationException($"Probe '{probe.Name}' exited 0 without reporting '{sentinel}'.");
     }
+
+    private sealed record QueueCheck(Uri Endpoint, string InfoEndpoint, string QueueUrl);
 }

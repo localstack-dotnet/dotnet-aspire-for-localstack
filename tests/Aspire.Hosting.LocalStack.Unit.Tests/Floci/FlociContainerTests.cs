@@ -1,6 +1,9 @@
+using Amazon;
 using Aspire.Hosting.LocalStack.Floci;
 using Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Floci;
 
@@ -70,7 +73,7 @@ public class FlociContainerTests
     public async Task Default_Region_Follows_Late_AwsSdkConfig_Reference()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.APNortheast1);
+        var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.APNortheast1);
         var floci = builder.AddFlociForAws("floci").WithReference(awsConfig);
         AllocateEndpoints(floci.Resource, hostPort: 4592);
 
@@ -113,6 +116,7 @@ public class FlociContainerTests
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
         var floci = builder.AddFlociForAws().WithLifetime(lifetime);
+
         if (port is not null)
         {
             floci.WithEndpoint("http", endpoint => endpoint.Port = port);
@@ -135,6 +139,7 @@ public class FlociContainerTests
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var floci = builder.AddFlociForAws();
         AllocateEndpoints(floci.Resource, hostPort: 4593);
+
         if (mountSocket)
         {
             floci.WithDockerSocket();
@@ -145,6 +150,7 @@ public class FlociContainerTests
         var mounts = floci.Resource.Annotations.OfType<ContainerMountAnnotation>().ToArray();
         await Assert.That(variables).DoesNotContainKey("DOCKER_HOST");
         await Assert.That(floci.Resource.Annotations.OfType<ContainerRuntimeArgsCallbackAnnotation>()).IsEmpty();
+
         if (mountSocket)
         {
             var mount = mounts.Single();
@@ -206,6 +212,7 @@ public class FlociContainerTests
 
         await Assert.That(mount.Type).IsEqualTo(ContainerMountType.Volume);
         await Assert.That(mount.Target).IsEqualTo("/app/data");
+
         if (customName is not null)
         {
             await Assert.That(mount.Source).IsEqualTo(customName);
@@ -328,7 +335,7 @@ public class FlociContainerTests
 
         // DynamoDb and DynamoDbStreams share 'dynamodb'; StepFunctions maps to external status key 'states' (not configKey 'stepfunctions').
         await Assert.That(resolvedKeys)
-            .IsEquivalentTo(["sqs", "dynamodb", "states"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo(["sqs", "dynamodb", "states"], CollectionOrdering.Matching);
         // No LocalStack switches or Floci service-disabling env vars are emitted; unrelated services stay enabled.
         await Assert.That(variables).DoesNotContainKey("SERVICES").And.DoesNotContainKey("EAGER_SERVICE_LOADING");
         await Assert.That(variables.Keys.Where(static k => k.StartsWith("FLOCI_SERVICES_", StringComparison.Ordinal))).IsEmpty();
@@ -346,7 +353,7 @@ public class FlociContainerTests
         await AwsBridgeTests.PublishBeforeStartAsync(app);
 
         await Assert.That(floci.Resource.ResolveRequiredServiceKeys())
-            .IsEquivalentTo(["s3"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo(["s3"], CollectionOrdering.Matching);
 
         var disabledBuilder = AwsBridgeTests.CreateRunBuilder();
         var disabled = disabledBuilder.AddFlociForAws("floci-disabled", options => options.WithEnabled(false))
@@ -356,7 +363,7 @@ public class FlociContainerTests
         await AwsBridgeTests.PublishBeforeStartAsync(disabledApp);
 
         await Assert.That(disabled.Resource.RequiredServices).IsEmpty();
-        var healthOptions = disabledApp.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<HealthCheckServiceOptions>>().Value;
+        var healthOptions = disabledApp.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
         await Assert.That(healthOptions.Registrations.Any(r => r.Name == FlociHealthCheck.RegistrationName("floci-disabled"))).IsFalse();
     }
 

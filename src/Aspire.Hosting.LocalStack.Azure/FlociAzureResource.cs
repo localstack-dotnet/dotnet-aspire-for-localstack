@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Aspire.Hosting.LocalStack.Azure;
@@ -90,7 +91,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     }
 
     Uri IAzureEmulatorBackend.GetLocalArmEndpoint() =>
-        new(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"https://127.0.0.1:{PrimaryEndpoint.Port}"));
+        new(string.Create(CultureInfo.InvariantCulture, $"https://127.0.0.1:{PrimaryEndpoint.Port}"));
 
     async Task IAzureEmulatorBackend.EnsureArmReadyAsync(CancellationToken cancellationToken)
     {
@@ -114,7 +115,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         AzureEndpointTranslator.TranslateFlociService(advertised, resourceName, PrimaryEndpoint.Port);
 
     HttpRequestMessage IAzureEmulatorBackend.CreateTokenRequest(string audience) => new(HttpMethod.Get, new Uri(string.Create(
-        System.Globalization.CultureInfo.InvariantCulture,
+        CultureInfo.InvariantCulture,
         $"https://127.0.0.1:{PrimaryEndpoint.Port}{FlociAzureConfigurationKeys.ManagedIdentityTokenPath}?api-version=2019-08-01&resource={Uri.EscapeDataString(audience)}")))
     {
         Headers = { { "X-IDENTITY-HEADER", ManagedIdentityHeaderSecret } },
@@ -174,7 +175,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
     {
         using var handler = FlociAzureCaTrust.CreateScopedTlsHandler(caPem);
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(3) };
-        var healthUri = new Uri(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"https://127.0.0.1:{allocatedHostPort}/_floci/health"));
+        var healthUri = new Uri(string.Create(CultureInfo.InvariantCulture, $"https://127.0.0.1:{allocatedHostPort}/_floci/health"));
         var started = TimeProvider.System.GetTimestamp();
         Exception? lastFailure = null;
 
@@ -184,6 +185,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
             try
             {
                 using var response = await client.GetAsync(healthUri, cancellationToken).ConfigureAwait(false);
+
                 if (response.IsSuccessStatusCode)
                 {
                     return;

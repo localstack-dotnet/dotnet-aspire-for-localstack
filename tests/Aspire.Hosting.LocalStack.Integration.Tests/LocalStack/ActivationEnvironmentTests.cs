@@ -1,6 +1,5 @@
 using Aspire.Hosting.LocalStack.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
@@ -28,11 +27,8 @@ public class ActivationEnvironmentTests
         await using var app = await builder.BuildAsync(cancellationToken);
 
         await app.StartAsync(cancellationToken);
-        var started = await app.ResourceNotifications.WaitForResourceAsync(localStack.Resource.Name,
-            update => update.Snapshot.HealthStatus == HealthStatus.Healthy
-                || update.Snapshot.State?.Text == KnownResourceStates.FailedToStart, cancellationToken);
+        var started = await PersistentLifetimeTests.WaitUntilRunningAsync(app, localStack.Resource.Name, cancellationToken);
 
-        await Assert.That(started.Snapshot.State?.Text).IsEqualTo(KnownResourceStates.Running);
         await Assert.That(started.Snapshot.Properties.Single(property => property.Name == DcpContainerSnapshotProperties.Id).Value)
             .IsNotNull();
         var settingMatches = started.Snapshot.EnvironmentVariables.Count(variable =>

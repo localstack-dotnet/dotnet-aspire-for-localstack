@@ -24,6 +24,7 @@ internal sealed class TestInventory
         Tests = [.. methods.Where(static method => method is { IsTest: true, IsSwitchedOff: false })];
         SwitchedOff = [.. methods.Where(static method => method.IsSwitchedOff).DistinctBy(static method => (method.File, method.Line))];
         _names = Tests.Select(static test => test.Name).ToHashSet(StringComparer.Ordinal);
+
         if (_names.Count == 0)
         {
             throw new InvalidDataException("No [Test] method was found under tests/; the repository checks would pass without checking anything.");

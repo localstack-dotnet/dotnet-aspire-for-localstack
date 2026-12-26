@@ -204,6 +204,7 @@ public class CdkAssetUploadRedirectTests
             Environment.SetEnvironmentVariable(stsEndpointKey, null);
 
             ClientConfig config = s3 ? new AmazonS3Config() : new Amazon.SecurityToken.AmazonSecurityTokenServiceConfig();
+
             if (fromProfile)
             {
                 var profileFile = Path.Combine(directory.FullName, "config");
@@ -229,6 +230,7 @@ public class CdkAssetUploadRedirectTests
             await Assert.That(client.Config.ServiceURL).IsEqualTo(serviceUrl);
             var executionContext = CreateRequestContext(client, new Uri(serviceUrl));
             var next = Substitute.For<IPipelineHandler>();
+
             if (config is AmazonS3Config s3Settings)
             {
                 new CdkAssetUploadForcePathStyleHandler { InnerHandler = next }.InvokeSync(executionContext);

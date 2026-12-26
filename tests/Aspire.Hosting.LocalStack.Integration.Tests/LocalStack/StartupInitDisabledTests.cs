@@ -82,6 +82,7 @@ public class StartupInitDisabledTests
                 ["Aspire:Hosting:LocalStack:Enabled=false"], cancellationToken);
 
         var localStack = builder.AddLocalStack("localstack");
+
         if (localStack.Resource.IsEnabled)
         {
             builder.AddProbeSeederProject("seeder-project", EmailIdentity)
@@ -119,6 +120,7 @@ public class StartupInitDisabledTests
             builder.AddParameter("visible-input", "non-sensitive-control", publishValueAsDefault: true);
 
             var localStack = builder.AddLocalStack("localstack", options => options.WithEnabled(enabled));
+
             if (localStack.Resource.IsEnabled && builder.ExecutionContext.IsRunMode)
             {
                 builder.AddExecutable("seeder-run-only", "dotnet", directory.FullName, "--info")
@@ -251,6 +253,7 @@ public class StartupInitDisabledTests
             while (true)
             {
                 var read = await stream.ReadAsync(chunk, cancellationToken);
+
                 if (read == 0)
                 {
                     break;
@@ -258,13 +261,16 @@ public class StartupInitDisabledTests
 
                 await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
                 var text = Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+
                 if (headerEnd < 0)
                 {
                     headerEnd = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+
                     if (headerEnd >= 0)
                     {
                         var lengthLine = text[..headerEnd].Split("\r\n")
                             .FirstOrDefault(static line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
+
                         if (lengthLine is not null && int.TryParse(lengthLine["Content-Length:".Length..].Trim(), CultureInfo.InvariantCulture, out var parsed))
                         {
                             contentLength = parsed;

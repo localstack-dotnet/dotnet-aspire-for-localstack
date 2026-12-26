@@ -35,6 +35,7 @@ internal static class CatalogTool
         foreach (var file in generated)
         {
             var fullPath = Path.Combine(root, file.RelativePath);
+
             if (!File.Exists(fullPath))
             {
                 throw new InvalidDataException($"Generated catalog file '{file.RelativePath}' is missing.");
@@ -42,6 +43,7 @@ internal static class CatalogTool
 
             var actualBytes = await File.ReadAllBytesAsync(fullPath, cancellationToken).ConfigureAwait(false);
             var expectedBytes = Utf8NoBom.GetBytes(file.Content);
+
             if (!actualBytes.AsSpan().SequenceEqual(expectedBytes))
             {
                 throw new InvalidDataException(
@@ -70,6 +72,7 @@ internal static class CatalogTool
         }
 
         var commit = await ResolveTagToCommitAsync(httpClient, CatalogValidator.ExpectedRepository, tag, cancellationToken).ConfigureAwait(false);
+
         if (expectedCommit is not null && !string.Equals(commit, expectedCommit, StringComparison.Ordinal))
         {
             throw new InvalidDataException(
@@ -86,6 +89,7 @@ internal static class CatalogTool
         var flociSnapshotBytes = await DownloadBytesAsync(httpClient, new Uri(rawBase + "snapshots/floci.json"), cancellationToken).ConfigureAwait(false);
 
         var actualLedgerSha = CatalogValidator.ComputeSha256Hex(ledgerBytes);
+
         if (!string.Equals(actualLedgerSha, expectedLedgerSha, StringComparison.Ordinal))
         {
             throw new InvalidDataException(
@@ -127,6 +131,7 @@ internal static class CatalogTool
         CancellationToken cancellationToken)
     {
         var existingLedgerPath = Path.Combine(root, LedgerRelativePath);
+
         if (!File.Exists(existingLedgerPath))
         {
             return;
@@ -199,6 +204,7 @@ internal static class CatalogTool
         var root = releaseDoc.RootElement;
 
         var releaseTag = root.TryGetProperty("tag_name", out var tagProp) ? tagProp.GetString() : null;
+
         if (!string.Equals(releaseTag, tag, StringComparison.Ordinal))
         {
             throw new InvalidDataException($"Release tag_name '{releaseTag}' does not match requested tag '{tag}'.");
@@ -211,6 +217,7 @@ internal static class CatalogTool
         }
 
         var targetCommitish = root.TryGetProperty("target_commitish", out var commitishProp) ? commitishProp.GetString() : null;
+
         if (targetCommitish is not null
             && CatalogValidator.IsValidCommitSha(targetCommitish)
             && !string.Equals(targetCommitish, peeledCommit, StringComparison.Ordinal))
@@ -227,12 +234,14 @@ internal static class CatalogTool
         foreach (var asset in assets.EnumerateArray())
         {
             var name = asset.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : null;
+
             if (!string.Equals(name, "SHA256SUMS", StringComparison.Ordinal))
             {
                 continue;
             }
 
             var downloadUrl = asset.TryGetProperty("browser_download_url", out var urlProp) ? urlProp.GetString() : null;
+
             if (Uri.TryCreate(downloadUrl, UriKind.Absolute, out var uri) && IsTrustedUri(uri))
             {
                 return uri;
@@ -249,12 +258,14 @@ internal static class CatalogTool
         foreach (var rawLine in sha256SumsContent.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             var line = rawLine.Trim();
+
             if (line.Length == 0)
             {
                 continue;
             }
 
             var parts = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+
             if (parts.Length == 2
                 && string.Equals(parts[1].TrimStart('*'), "ledger.json", StringComparison.Ordinal)
                 && CatalogValidator.IsValidSha256(parts[0]))
@@ -277,6 +288,7 @@ internal static class CatalogTool
             }
 
             using var response = await httpClient.GetAsync(current, cancellationToken).ConfigureAwait(false);
+
             if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found
                 or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect
                 && response.Headers.Location is { } location)
@@ -304,6 +316,7 @@ internal static class CatalogTool
     private static async Task<byte[]> ReadRequiredBytesAsync(string root, string relativePath, CancellationToken cancellationToken)
     {
         var fullPath = Path.Combine(root, relativePath);
+
         if (!File.Exists(fullPath))
         {
             throw new InvalidDataException($"Required catalog file '{relativePath}' is missing.");

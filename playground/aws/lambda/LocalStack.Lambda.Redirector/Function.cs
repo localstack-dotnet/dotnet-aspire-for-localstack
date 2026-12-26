@@ -5,6 +5,7 @@ using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using Amazon.Lambda.APIGatewayEvents;
 using Amazon.Lambda.Core;
+using Amazon.Lambda.Serialization.SystemTextJson;
 using Amazon.S3;
 using Amazon.SQS;
 using Amazon.SQS.Model;
@@ -17,7 +18,7 @@ using OpenTelemetry.Instrumentation.AWSLambda;
 using OpenTelemetry.Trace;
 
 // Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class.
-[assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
+[assembly: LambdaSerializer(typeof(DefaultLambdaJsonSerializer))]
 
 namespace LocalStack.Lambda.Redirector;
 
@@ -70,6 +71,7 @@ public class Function
             using var activity = RedirectorActivitySource.ActivitySource.StartActivity(nameof(FunctionHandler));
 
             var slug = request.PathParameters?["slug"] ?? request.PathParameters?.Values.FirstOrDefault();
+
             if (string.IsNullOrWhiteSpace(slug))
             {
                 activity?.SetStatus(ActivityStatusCode.Error);
@@ -82,6 +84,7 @@ public class Function
             }
 
             var item = await GetUrlItemAsync(slug).ConfigureAwait(false);
+
             if (item is null)
             {
                 activity?.SetStatus(ActivityStatusCode.Error);
@@ -127,6 +130,7 @@ public class Function
         activity?.AddTag("slug", slug);
 
         var item = await GetUrlItemAsync(slug).ConfigureAwait(false);
+
         if (item is null)
         {
             activity?.SetStatus(ActivityStatusCode.Error);

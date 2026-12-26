@@ -18,6 +18,7 @@ internal sealed class LambdaWrappers(IEnumerable<IResource> resources, string te
         foreach (var (metadata, original) in _projects)
         {
             var wrapper = metadata.ProjectPath;
+
             if (string.Equals(wrapper, original, StringComparison.Ordinal))
             {
                 continue;

@@ -17,13 +17,14 @@ internal static class FlociInventory
         {
             var body = next is null ? "{}" : JsonSerializer.Serialize(new { NextToken = next });
             var request = EmulatorRequest.Post(identity, "resource-explorer-2", "/ListResources", body, "application/json");
-            using var page = JsonDocument.Parse(await EmulatorRequest.SendAsync(client, request, cancellationToken).ConfigureAwait(false));
+            var answer = await EmulatorRequest.SendAsync(client, request, cancellationToken).ConfigureAwait(false);
+            using var page = JsonDocument.Parse(answer);
             found.AddRange(page.RootElement.GetProperty("Resources").EnumerateArray()
                 .Select(static resource => (Arn: Arn.Parse(resource.GetProperty("Arn").GetString()), Type: resource.GetProperty("ResourceType").GetString()!))
                 .Where(resource => resource.Arn.Region.Length == 0 || string.Equals(resource.Arn.Region, identity.Region, StringComparison.Ordinal))
-                .Select(static resource => (AwsServices.Find(resource.Arn.Service, resource.Arn.Region.Length > 0),
-                    new InventoryItem(resource.Type[(resource.Type.IndexOf(':', StringComparison.Ordinal) + 1)..], resource.Arn.Name, resource.Arn.Value)))
-                .Where(resource => !IsMadeByFloci(resource.Item2, identity.Region)));
+                .Select(static resource => (Service: AwsServices.Find(resource.Arn.Service, resource.Arn.Region.Length > 0),
+                    Item: new InventoryItem(resource.Type[(resource.Type.IndexOf(':', StringComparison.Ordinal) + 1)..], resource.Arn.Name, resource.Arn.Value)))
+                .Where(resource => !IsMadeByFloci(resource.Item, identity.Region)));
             next = page.RootElement.TryGetProperty("NextToken", out var token) ? token.GetString() : null;
         }
         while (!string.IsNullOrEmpty(next));

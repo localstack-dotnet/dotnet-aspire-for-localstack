@@ -83,6 +83,7 @@ public class AzureIdentityIsolationTests
         string? endpoint, string? header, bool rejected)
     {
         var env = new Dictionary<string, object>(StringComparer.Ordinal) { ["AZURE_TOKEN_CREDENTIALS"] = "ManagedIdentityCredential" };
+
         if (endpoint is not null)
         {
             env["IDENTITY_ENDPOINT"] = endpoint;
@@ -104,6 +105,7 @@ public class AzureIdentityIsolationTests
         }
 
         await Assert.That(message is not null).IsEqualTo(rejected);
+
         if (rejected)
         {
             await Assert.That(message!).Contains("worker").And.Contains("IDENTITY_ENDPOINT").And.Contains("IDENTITY_HEADER");

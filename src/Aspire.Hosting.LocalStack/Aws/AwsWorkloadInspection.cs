@@ -38,6 +38,7 @@ internal sealed class AwsWorkloadInspection(Func<ImmutableArray<AwsWorkloadInspe
             resource is not IAwsEmulatorBackend && IsContainerWithoutAutoWire(resource)
             && resource.Annotations.OfType<ContainerMountAnnotation>()
                 .Any(mount => MountsCredentialsDirectory(mount, platform)));
+
         if (resource is not null)
         {
             throw new DistributedApplicationException(

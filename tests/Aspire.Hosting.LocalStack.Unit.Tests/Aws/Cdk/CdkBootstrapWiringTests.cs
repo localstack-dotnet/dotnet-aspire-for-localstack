@@ -14,6 +14,7 @@ public class CdkBootstrapWiringTests
         bool emulatorLast, bool secondStack, bool ordinaryTemplateFirst)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
+
         if (ordinaryTemplateFirst)
         {
             builder.AddAWSCloudFormationTemplate("template", "not-read.template");
@@ -25,6 +26,7 @@ public class CdkBootstrapWiringTests
         }
 
         var stacks = new List<IStackResource> { builder.AddAWSCDKStack("first").Resource };
+
         if (secondStack)
         {
             stacks.Add(builder.AddAWSCDKStack("second", scope => new Amazon.CDK.Stack(scope, "second")).Resource);
@@ -43,7 +45,8 @@ public class CdkBootstrapWiringTests
         await Assert.That(firstAwsResource.Name).IsEqualTo("CDKBootstrap");
         var bootstrap = (ICloudFormationTemplateResource)firstAwsResource;
         await Assert.That(bootstrap.StackName).IsEqualTo("CDKBootstrap");
-        await Assert.That(await DetachedResourceBuilderTests.RenderCallbackAsync(builder, bootstrap))
+        var rendered = await DetachedResourceBuilderTests.RenderCallbackAsync(builder, bootstrap);
+        await Assert.That(rendered)
             .Contains("aws.cloudformation.template.v0");
         await Assert.That(bootstrap.Annotations.OfType<ManifestPublishingCallbackAnnotation>().Last())
             .IsSameReferenceAs(ManifestPublishingCallbackAnnotation.Ignore);
@@ -131,6 +134,7 @@ public class CdkBootstrapWiringTests
         resources.Remove(other);
         await AwsBridgeTests.PublishBeforeStartAsync(app);
         resources.Add(other);
+
         if (removeCdkStack)
         {
             resources.Remove(stack);
@@ -163,6 +167,7 @@ public class CdkBootstrapWiringTests
     public async Task No_Cdk_Does_Not_Add_A_Bootstrap_Or_An_Aws_Subscriber(bool ordinaryTemplate)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
+
         if (ordinaryTemplate)
         {
             builder.AddAWSCloudFormationTemplate("template", "not-read.template");

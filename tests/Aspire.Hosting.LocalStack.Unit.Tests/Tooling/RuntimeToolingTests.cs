@@ -1277,12 +1277,12 @@ public sealed class RuntimeToolingTests : IDisposable
         var root = _directory.CreateSubdirectory("root").FullName;
         Directory.CreateDirectory(Path.Combine(root, ".github/scripts"));
         await File.WriteAllTextAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json"), Manifest().ToJsonString(), cancellationToken);
-        return await RuntimeRunner.RunAsync(root, "legacy", Output(), framework, Secret, destination, (info, token) =>
+        return await RuntimeRunner.RunAsync(root, "legacy", Output(), framework, Secret, destination, async (info, token) =>
         {
             _scratch.Add(Path.GetDirectoryName(info.Environment["GITHUB_STEP_SUMMARY"]!)!);
-            return execute(info, token);
-        }, git ?? (args => Task.FromResult(args[0] == "rev-parse" ? "revision" : "")),
-            stepLimit ?? RuntimeRunner.StepLimit, startInfo, cancellationToken);
+            var (exitCode, output) = await execute(info, token);
+            return new ProcessResult(exitCode, output, string.Empty);
+        }, git ?? (args => Task.FromResult(args[0] == "rev-parse" ? "revision" : "")), stepLimit ?? RuntimeRunner.StepLimit, startInfo, cancellationToken);
     }
 
     private static async Task EmitReportsAsync(ProcessStartInfo info)

@@ -87,7 +87,8 @@ public sealed class AllowedCompositionTests
         using var http = app.CreateHttpClient("Frontend", "http");
         using var response = await http.GetAsync(new Uri("/", UriKind.Relative), cancellationToken);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await Assert.That(await response.Content.ReadAsStringAsync(cancellationToken)).Contains("Provisioning");
+        var page = await response.Content.ReadAsStringAsync(cancellationToken);
+        await Assert.That(page).Contains("Provisioning");
 
         // The app answers OK only when its own client finds the table that the template created.
         using var table = await http.GetAsync(new Uri("/healthcheck/dynamodb", UriKind.Relative), cancellationToken);
@@ -376,6 +377,7 @@ public sealed class AllowedCompositionTests
             await Assert.That(environment["AWS_ENDPOINT_URL"].TrimEnd('/')).IsEqualTo(endpointUrl);
             await Assert.That(environment["AWS_DEFAULT_REGION"]).IsEqualTo(region);
             await Assert.That(environment["AWS_ACCESS_KEY_ID"]).IsEqualTo(accessKeyId);
+
             if (AwsUpstreamTypes.Is(poller, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource))
             {
                 await Assert.That(environment["AWS_ENDPOINT_URL_DYNAMODB"].TrimEnd('/')).IsEqualTo(endpointUrl);

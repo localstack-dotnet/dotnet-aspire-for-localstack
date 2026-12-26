@@ -66,6 +66,7 @@ public static class FlociAwsHostingOptionsExtensions
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(accessKeyId);
         ArgumentException.ThrowIfNullOrWhiteSpace(secretAccessKey);
+
         if (sessionToken is not null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(sessionToken);
@@ -88,6 +89,7 @@ public static class FlociAwsHostingOptionsExtensions
     public static FlociAwsHostingOptions WithConnectionStyle(this FlociAwsHostingOptions options, AwsConnectionStyle style)
     {
         ArgumentNullException.ThrowIfNull(options);
+
         if (!Enum.IsDefined(style))
         {
             throw new ArgumentOutOfRangeException(nameof(style), style, "The connection style is not a defined value.");

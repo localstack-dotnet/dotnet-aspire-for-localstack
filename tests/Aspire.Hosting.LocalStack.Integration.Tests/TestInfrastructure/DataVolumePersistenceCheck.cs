@@ -54,6 +54,7 @@ internal static class DataVolumePersistenceCheck
             RedirectStandardError = true,
             UseShellExecute = false,
         });
+
         if (process is not null)
         {
             await process.WaitForExitAsync();
@@ -132,7 +133,8 @@ internal static class DataVolumePersistenceCheck
 
         using var obj = await s3.GetObjectAsync(marker.Bucket, marker.Key, cancellationToken);
         using var reader = new StreamReader(obj.ResponseStream);
-        await Assert.That(await reader.ReadToEndAsync(cancellationToken)).IsEqualTo(marker.Body);
+        var content = await reader.ReadToEndAsync(cancellationToken);
+        await Assert.That(content).IsEqualTo(marker.Body);
         var queues = await sqs.ListQueuesAsync(new ListQueuesRequest { QueueNamePrefix = marker.QueueName }, cancellationToken);
         var queueNames = queues.QueueUrls.Select(url => new Uri(url).Segments[^1]);
         await Assert.That(queueNames).Contains(marker.QueueName);

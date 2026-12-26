@@ -21,8 +21,10 @@ public class ProbeEgressGuardTests
         var error = probe.StandardError.ReadToEndAsync(cancellationToken);
         await probe.WaitForExitAsync(cancellationToken);
 
-        await Assert.That(await output).StartsWith("Blocked: Egress guard:");
-        await Assert.That(await error).IsEmpty();
+        var printed = await output;
+        await Assert.That(printed).StartsWith("Blocked: Egress guard:");
+        var errors = await error;
+        await Assert.That(errors).IsEmpty();
         await Assert.That(probe.ExitCode).IsEqualTo(0);
     }
 }

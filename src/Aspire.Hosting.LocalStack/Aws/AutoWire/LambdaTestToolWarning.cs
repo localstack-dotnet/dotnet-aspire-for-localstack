@@ -31,9 +31,15 @@ internal sealed partial class LambdaTestToolWarning(Func<CancellationToken, Task
         builder.Eventing.Subscribe<BeforeResourceStartedEvent>(poller, async (started, cancellationToken) =>
         {
             var region = emulator.Identity.Region;
-            if (region == RegionOfOlderTools
-                || !Version.TryParse((await readInstalledVersion(cancellationToken).ConfigureAwait(false))?.Split('-')[0], out var installed)
-                || installed >= FirstCorrectVersion)
+
+            if (region == RegionOfOlderTools)
+            {
+                return;
+            }
+
+            var version = await readInstalledVersion(cancellationToken).ConfigureAwait(false);
+
+            if (!Version.TryParse(version?.Split('-')[0], out var installed) || installed >= FirstCorrectVersion)
             {
                 return;
             }
@@ -50,6 +56,7 @@ internal sealed partial class LambdaTestToolWarning(Func<CancellationToken, Task
         var fileName = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
         var dotnet = Environment.GetEnvironmentVariable("PATH")?.Split(Path.PathSeparator)
             .Select(folder => Path.Combine(folder, fileName)).FirstOrDefault(File.Exists);
+
         if (dotnet is null)
         {
             return null;

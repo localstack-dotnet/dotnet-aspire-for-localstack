@@ -24,6 +24,7 @@ internal static partial class DockerHubReleaseDrift
                 var url = new Uri(string.Create(CultureInfo.InvariantCulture,
                     $"https://hub.docker.com/v2/repositories/{current.Image}/tags/?page_size=100&page={page}"));
                 using var response = await client.GetAsync(url, cancellationToken).ConfigureAwait(false);
+
                 if (response.StatusCode != HttpStatusCode.OK)
                 {
                     throw new HttpRequestException("Docker Hub did not return HTTP 200.", null, response.StatusCode);
@@ -47,6 +48,7 @@ internal static partial class DockerHubReleaseDrift
 
         var latest = SelectNewestRelease(tags)
             ?? throw new InvalidDataException("Docker Hub returned no date-based LocalStack releases.");
+
         if (ParseRelease(latest) > pinned)
         {
             await output.WriteLineAsync($"::error::LocalStack {latest} is newer than the pinned release {current.Tag}.".AsMemory(), cancellationToken).ConfigureAwait(false);

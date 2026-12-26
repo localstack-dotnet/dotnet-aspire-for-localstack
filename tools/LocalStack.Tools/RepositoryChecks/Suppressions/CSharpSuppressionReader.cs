@@ -24,6 +24,7 @@ internal static partial class CSharpSuppressionReader
     private static IEnumerable<Suppression> Generated(RepositoryFile file)
     {
         var header = file.Regions[0].Root.GetLeadingTrivia().ToString();
+
         if (GeneratedHeaders.Any(marker => header.Contains(marker, StringComparison.OrdinalIgnoreCase))
             || GeneratedNames.Any(ending => file.Path.EndsWith(ending, StringComparison.OrdinalIgnoreCase)))
         {
@@ -55,6 +56,7 @@ internal static partial class CSharpSuppressionReader
                 case AttributeSyntax attribute:
                     var name = SimpleName(attribute.Name);
                     name = aliases[name].FirstOrDefault(name);
+
                     if (Channel(name) is { } channel)
                     {
                         yield return At(attribute, channel, channel == SuppressionChannels.GeneratedCode ? EveryRule : Rule(file, region, attribute, channel));
@@ -80,6 +82,7 @@ internal static partial class CSharpSuppressionReader
         var arguments = attribute.ArgumentList?.Arguments ?? default;
         var argument = arguments.FirstOrDefault(argument => argument.NameColon?.Name.Identifier.ValueText == parameter)
             ?? arguments.Where(static argument => argument is { NameEquals: null, NameColon: null }).ElementAtOrDefault(position);
+
         if (attribute.Parent is AttributeListSyntax { Target.Identifier.RawKind: (int)SyntaxKind.AssemblyKeyword or (int)SyntaxKind.ModuleKeyword }
             || argument?.Expression is not LiteralExpressionSyntax { RawKind: (int)SyntaxKind.StringLiteralExpression } literal)
         {

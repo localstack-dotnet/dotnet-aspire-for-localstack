@@ -53,6 +53,7 @@ internal static class AzureModelClassifier
         while (queue.Count > 0)
         {
             var current = queue.Dequeue();
+
             if (!visited.Add(current))
             {
                 continue;

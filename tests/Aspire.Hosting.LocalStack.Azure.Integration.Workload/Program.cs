@@ -12,6 +12,7 @@ OtherServices.AddClients(builder);
 
 using var host = builder.Build();
 await OtherServices.UseAsync(builder, host.Services).ConfigureAwait(false);
+
 if (OtherServices.IsGiven(builder, "search"))
 {
     return 0;
@@ -38,6 +39,7 @@ var downloadedHash = Convert.ToHexStringLower(SHA256.HashData(downloaded.Value.C
 
 string? crossReadHash = null;
 int? crossReadLength = null;
+
 if (!string.IsNullOrWhiteSpace(crossReadBlobName))
 {
     var peerBlob = container.GetBlobClient(crossReadBlobName);

@@ -26,6 +26,7 @@ internal static class EmulatorRequest
         {
             Content = new StringContent(body) { Headers = { ContentType = new MediaTypeHeaderValue(contentType) } },
         };
+
         if (target is not null)
         {
             request.Headers.Add("X-Amz-Target", target);

@@ -29,6 +29,7 @@ public class CdkCredentialsOverrideTests
             await Assert.That(immutable.AccessKey).IsEqualTo(state.AccessKeyId);
             await Assert.That(immutable.SecretKey).IsEqualTo(state.SecretAccessKey);
             await Assert.That(immutable.UseToken).IsEqualTo(token is not null);
+
             if (token is not null)
             {
                 await Assert.That(immutable.Token).IsEqualTo(token);

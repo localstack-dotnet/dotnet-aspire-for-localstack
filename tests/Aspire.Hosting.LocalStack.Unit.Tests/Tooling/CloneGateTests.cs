@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using LocalStack.Tools;
 using LocalStack.Tools.Clones;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
@@ -22,6 +23,7 @@ public sealed class CloneGateTests : IDisposable
     public async Task Passes_Only_When_Every_Scope_Was_Checked_And_Is_Clean(string defect, bool passes)
     {
         Directory.CreateDirectory(Path.Combine(_root.FullName, Path.GetDirectoryName(Detector)!));
+
         if (defect != "no detector")
         {
             await File.WriteAllTextAsync(Path.Combine(_root.FullName, Detector), string.Empty);
@@ -42,23 +44,26 @@ public sealed class CloneGateTests : IDisposable
         }
         else
         {
-            await Assert.That(await gate()).IsEqualTo(passes ? 0 : 1);
+            var exitCode = await gate();
+            await Assert.That(exitCode).IsEqualTo(passes ? 0 : 1);
         }
     }
 
     public void Dispose() => _root.Delete(recursive: true);
 
     /// <summary>Behaves like jscpd for the arguments it receives: without the gate arguments it reports no clone as new and exits with 0.</summary>
-    private static async Task<(int ExitCode, string Output)> DetectAsync(ProcessStartInfo info, string defect)
+    private static async Task<ProcessResult> DetectAsync(ProcessStartInfo info, string defect)
     {
         var arguments = info.ArgumentList;
         // Only the last scope carries the defect, so a gate that stops early or drops a scope passes and fails this test.
         var active = arguments[1] == "tests" ? defect : "nothing";
-        var config = JsonNode.Parse(await File.ReadAllTextAsync(arguments[arguments.IndexOf("--config") + 1]))!;
+        var configFile = await File.ReadAllTextAsync(arguments[arguments.IndexOf("--config") + 1]);
+        var config = JsonNode.Parse(configFile)!;
         var output = Directory.CreateDirectory(config["output"]!.GetValue<string>()).FullName;
+
         if (active == "no report")
         {
-            return (0, string.Empty);
+            return new ProcessResult(0, string.Empty, string.Empty);
         }
 
         var isNew = active == "a new clone" && arguments.Contains("--fail-on-new-clones")
@@ -89,6 +94,6 @@ public sealed class CloneGateTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(output, "jscpd-report.json"), report.ToJsonString());
         await File.WriteAllTextAsync(Path.Combine(output, "jscpd-report.sarif"),
             $$$"""{"runs":[{"results":[{"partialFingerprints":{"jscpdCloneHash/v1":"{{{fingerprint}}}"}}]}]}""");
-        return (isNew || active == "a detector failure" ? 1 : 0, string.Empty);
+        return new ProcessResult(isNew || active == "a detector failure" ? 1 : 0, string.Empty, string.Empty);
     }
 }

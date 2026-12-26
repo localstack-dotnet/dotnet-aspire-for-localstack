@@ -49,6 +49,7 @@ public static partial class FlociAwsResourceBuilderExtensions
         configure?.Invoke(options);
 
         var resource = new FlociAwsResource(name, options);
+
         if (resource.IsEnabled)
         {
             AwsEmulatorIdentityBinding.ValidateOptions(
@@ -56,6 +57,7 @@ public static partial class FlociAwsResourceBuilderExtensions
         }
 
         AwsBridge.EnsureRegistered(builder, resource);
+
         if (!resource.IsEnabled)
         {
             return builder.CreateResourceBuilder(resource);

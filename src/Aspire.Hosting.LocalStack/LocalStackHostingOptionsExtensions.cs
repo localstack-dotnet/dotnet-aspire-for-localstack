@@ -66,6 +66,7 @@ public static class LocalStackHostingOptionsExtensions
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(accessKeyId);
         ArgumentException.ThrowIfNullOrWhiteSpace(secretAccessKey);
+
         if (sessionToken is not null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(sessionToken);
@@ -88,6 +89,7 @@ public static class LocalStackHostingOptionsExtensions
     public static LocalStackHostingOptions WithConnectionStyle(this LocalStackHostingOptions options, AwsConnectionStyle style)
     {
         ArgumentNullException.ThrowIfNull(options);
+
         if (!Enum.IsDefined(style))
         {
             throw new ArgumentOutOfRangeException(nameof(style), style, "The connection style is not a defined value.");

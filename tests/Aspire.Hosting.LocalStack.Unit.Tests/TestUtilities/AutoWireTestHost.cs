@@ -42,6 +42,14 @@ internal static class AutoWireTestHost
         return readable;
     }
 
+    /// <summary>The variables of a program on this machine and of a container.</summary>
+    internal static async Task<WorkloadEnvironments> EvaluateBothAsync(IDistributedApplicationBuilder builder, IResource host, IResource container)
+    {
+        var hostSettings = await EvaluateAsync(builder, host, KnownNetworkIdentifiers.LocalhostNetwork);
+        var containerSettings = await EvaluateAsync(builder, container, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        return new WorkloadEnvironments(hostSettings, containerSettings);
+    }
+
     /// <summary>The identity settings of every host process beside an emulator with these values.</summary>
     internal static Dictionary<string, string> HostIdentity(string sessionToken) => new(StringComparer.Ordinal)
     {
@@ -70,6 +78,7 @@ internal static class AutoWireTestHost
         {
             // The first batch is the backlog of everything logged before the watch started.
             await using var lines = loggerService.WatchAsync(resource).WithCancellation(timeout.Token).GetAsyncEnumerator();
+
             if (await lines.MoveNextAsync())
             {
                 return [.. lines.Current.Select(static line => line.Content)];

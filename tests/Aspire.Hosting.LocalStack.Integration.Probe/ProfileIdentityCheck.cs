@@ -16,6 +16,7 @@ internal static class ProfileIdentityCheck
         var areFilesOfTheCheck = configPath == Path.Combine(home, "config") && credentialsPath == Path.Combine(home, "credentials");
         var areFilesOfTheEmulator = Path.GetFileName(configPath)?.StartsWith("aws-config.", StringComparison.Ordinal) == true
             && Path.GetFileName(credentialsPath)?.StartsWith("aws-credentials.", StringComparison.Ordinal) == true;
+
         if ((!areFilesOfTheCheck && !areFilesOfTheEmulator)
             || Environment.GetEnvironmentVariable("AWS_EC2_METADATA_DISABLED") != "true"
             || !File.Exists(configPath) || !File.Exists(credentialsPath))

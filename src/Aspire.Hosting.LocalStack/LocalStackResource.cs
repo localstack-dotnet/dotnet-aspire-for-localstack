@@ -91,6 +91,7 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
     internal void SetRequiredServices(ImmutableArray<AwsEmulatorService> services)
     {
         RequiredServices = services;
+
         if (HealthCheckRegistration is { } healthCheck)
         {
             healthCheck.Tags.Remove("lazy");

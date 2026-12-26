@@ -51,7 +51,8 @@ public class EmulatorInventoryRowsTests
         await rows.RefreshAsync(Emulator(app), cancellationToken);
 
         await Assert.That(Shown(app)).IsEquivalentTo(["localstack-sns: 1 topic in us-east-1: order-events"]);
-        await Assert.That((await AutoWireTestHost.ReadLogsAsync(app, Emulator(app))).Count(static line => line.Contains("does not show what is inside", StringComparison.Ordinal))).IsEqualTo(1);
+        var log = await AutoWireTestHost.ReadLogsAsync(app, Emulator(app));
+        await Assert.That(log.Count(static line => line.Contains("does not show what is inside", StringComparison.Ordinal))).IsEqualTo(1);
     }
 
     [Test]
@@ -144,6 +145,7 @@ public class EmulatorInventoryRowsTests
     internal static async Task<DistributedApplication> StartAsync(Func<string, string, CancellationToken, Task<HttpResponseMessage>> answer, CancellationToken cancellationToken, IInteractionService? person = null)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
+
         if (person is not null)
         {
             builder.Services.AddSingleton(person);

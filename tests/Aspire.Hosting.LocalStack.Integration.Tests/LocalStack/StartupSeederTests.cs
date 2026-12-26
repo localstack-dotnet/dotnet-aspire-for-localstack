@@ -199,6 +199,7 @@ public class StartupSeederTests
                 var name = update.Resource.Name;
                 var state = update.Snapshot.State?.Text;
                 var now = DateTimeOffset.UtcNow;
+
                 if (KnownResourceStates.TerminalStates.Contains(state ?? string.Empty, StringComparer.Ordinal))
                 {
                     completedAt.TryAdd(name, now);

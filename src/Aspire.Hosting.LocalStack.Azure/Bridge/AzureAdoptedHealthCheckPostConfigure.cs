@@ -15,6 +15,7 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
     public void PostConfigure(string? name, HealthCheckServiceOptions options)
     {
         var enabledEmulators = model.Resources.OfType<IAzureEmulatorBackend>().Where(static b => b.IsEnabled).ToArray();
+
         if (enabledEmulators is not [var emulator])
         {
             return;
@@ -30,6 +31,7 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
             var expectedCheckKey = $"{resource.Name}_check";
             var hasStockCheck = resource.Annotations.OfType<HealthCheckAnnotation>()
                 .Any(annotation => string.Equals(annotation.Key, expectedCheckKey, StringComparison.Ordinal));
+
             if (!hasStockCheck)
             {
                 continue;
@@ -37,6 +39,7 @@ internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicatio
 
             var existing = options.Registrations.FirstOrDefault(
                 registration => string.Equals(registration.Name, expectedCheckKey, StringComparison.Ordinal));
+
             if (existing is null || !(AlwaysHasCheckFromAspire(resource) || (resource is not AzureBicepResource && IsFromAspire(existing))))
             {
                 continue;

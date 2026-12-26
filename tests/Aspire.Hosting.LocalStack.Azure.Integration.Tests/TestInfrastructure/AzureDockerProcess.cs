@@ -86,6 +86,7 @@ internal static class AzureDockerProcess
         CancellationToken cancellationToken = default)
     {
         var result = await RunAsync("docker", arguments, environmentVariables, timeout, cancellationToken).ConfigureAwait(false);
+
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException(
@@ -121,6 +122,7 @@ internal static class AzureDockerProcess
         var azPath = Path.Combine(binDir, "az");
         var script = $"#!/usr/bin/env sh\necho invoked >> \"{markerFilePath}\"\nexit 99\n";
         await File.WriteAllTextAsync(azPath, script, cancellationToken).ConfigureAwait(false);
+
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(

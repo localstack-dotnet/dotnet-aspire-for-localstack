@@ -213,8 +213,9 @@ public class FlociAzureIdentityAndAddressTests
         var accountName2 = $"flociaz2{Guid.NewGuid():N}"[..16];
         var advertisedBlob2 = await ProvisionStorageAccountAsync(port2, caPem2, accountName2, ct);
         var resolved2 = await ResolveWiredEnvironmentsAsync(wired2, port2, advertisedBlob2, accountName2, ct);
+        var caFile2 = await WriteCaAsync(azMarker, caPem2, ct);
         await RunHostWorkloadAndAssertAsync(
-            workloadDll, resolved2.HostEnv, await WriteCaAsync(azMarker, caPem2, ct), accountName2, "box-p2", "from-host-p2.bin", "host-seed-p2", decoyBin, azMarker, ct);
+            workloadDll, resolved2.HostEnv, caFile2, accountName2, "box-p2", "from-host-p2.bin", "host-seed-p2", decoyBin, azMarker, ct);
 
         var logs2 = await AzureDockerProcess.DockerAsync(["logs", container], cancellationToken: ct);
         var authority2 = $"127.0.0.1:{port2}";
@@ -408,12 +409,14 @@ public class FlociAzureIdentityAndAddressTests
         {
             var tokens = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var markerIndex = Array.IndexOf(tokens, "ACCESS");
+
             if (markerIndex < 0)
             {
                 continue;
             }
 
             var fields = tokens[(markerIndex + 1)..];
+
             if (fields.Length != 4
                 || !TryExtractField(fields[0], "host=", out var host)
                 || !TryExtractField(fields[1], "method=", out var method)

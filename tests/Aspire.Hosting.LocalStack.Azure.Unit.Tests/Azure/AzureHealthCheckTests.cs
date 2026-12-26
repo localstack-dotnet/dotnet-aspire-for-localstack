@@ -29,6 +29,7 @@ public class AzureHealthCheckTests
             .AddCheck("kusto-database_check", static () => HealthCheckResult.Healthy());
         storage.AddTables("tables").WithHealthCheck("tables_check");
         builder.AddFlociForAzure("floci-az");
+
         if (isFromUnknownLibrary)
         {
             builder.Services.Configure<HealthCheckServiceOptions>(static options =>

@@ -150,6 +150,7 @@ public class AwsCompositionGuardTests
             }
 
             builder.AddLocalStack("localstack");
+
             if (!flociFirst)
             {
                 builder.AddFlociForAws("floci");

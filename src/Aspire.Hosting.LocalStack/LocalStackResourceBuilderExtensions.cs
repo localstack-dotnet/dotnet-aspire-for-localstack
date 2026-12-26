@@ -63,6 +63,7 @@ public static partial class LocalStackResourceBuilderExtensions
         }
 
         var resource = new LocalStackResource(name, options);
+
         if (resource.IsEnabled)
         {
             AwsEmulatorIdentityBinding.ValidateOptions(
@@ -70,6 +71,7 @@ public static partial class LocalStackResourceBuilderExtensions
         }
 
         AwsBridge.EnsureRegistered(builder, resource);
+
         if (!resource.IsEnabled)
         {
             return builder.CreateResourceBuilder(resource);

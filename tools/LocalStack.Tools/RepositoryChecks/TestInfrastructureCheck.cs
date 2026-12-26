@@ -19,6 +19,7 @@ internal static class TestInfrastructureCheck
             .Sum(static file => file.LineCount);
         var entry = ceiling.Entries.Single();
         var limit = ceiling.Number(entry, 0);
+
         if (lines > limit)
         {
             yield return new Finding(ceiling.Path, entry.Line,

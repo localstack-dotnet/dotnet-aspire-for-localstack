@@ -33,6 +33,7 @@ internal static class CommentReader
 
         // Every other reader counts line feeds only.
         var text = file.Text.ReplaceLineEndings("\n");
+
         if (Has(file, XmlExtensions))
         {
             return XDocument.Parse(text, LoadOptions.SetLineInfo).DescendantNodes().OfType<XComment>()
@@ -74,6 +75,7 @@ internal static class CommentReader
             {
                 var character = line.Text[position];
                 var previous = position == 0 ? ' ' : line.Text[position - 1];
+
                 if (quote is not null)
                 {
                     quote = character == quote ? null : quote;

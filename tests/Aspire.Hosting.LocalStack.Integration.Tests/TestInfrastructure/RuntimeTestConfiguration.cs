@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Aspire.Hosting.LocalStack.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
 
@@ -17,7 +18,7 @@ internal sealed class RuntimeTestConfiguration
         Environment.GetEnvironmentVariable("LOCALSTACK_TEST_RESULTS_DIRECTORY"),
         executionId: Environment.GetEnvironmentVariable("LOCALSTACK_TEST_EXECUTION_ID")));
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _recordedGroups = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _recordedGroups = new(StringComparer.Ordinal);
 
     private RuntimeTestConfiguration(RuntimeTestProfile profile, LocalStackRuntimeImage expectedImage, string outputDirectory, string? executionId)
     {
@@ -83,6 +84,7 @@ internal sealed class RuntimeTestConfiguration
         var update = await app.ResourceNotifications.WaitForResourceAsync(resourceName,
             update => HasContainerId(update.Snapshot) || KnownResourceStates.TerminalStates.Contains(update.Snapshot.State?.Text, StringComparer.Ordinal),
             cancellationToken);
+
         if (!HasContainerId(update.Snapshot))
         {
             throw new InvalidOperationException($"Resource '{resourceName}' reached '{update.Snapshot.State?.Text}' without a DCP container.");
@@ -90,6 +92,7 @@ internal sealed class RuntimeTestConfiguration
 
         var reference = update.Snapshot.Properties.SingleOrDefault(property => property.Name == DcpContainerSnapshotProperties.Image)?.Value as string;
         var expectedReference = $"{ExpectedImage.Registry}/{ExpectedImage.Image}:{ExpectedImage.Tag}";
+
         if (reference != expectedReference)
         {
             throw new InvalidOperationException($"Expected Aspire to resolve '{expectedReference}' for '{resourceName}', but DCP reported '{reference}'.");
@@ -114,6 +117,7 @@ internal sealed class RuntimeTestConfiguration
         IResource resource, string scenarioGroup, string outputDirectory, CancellationToken cancellationToken = default)
     {
         var image = ReadEffectiveImage(resource);
+
         if (image != ExpectedImage)
         {
             throw new InvalidOperationException("Selected runtime image differs from the repository's qualified preset.");
@@ -151,6 +155,7 @@ internal sealed class RuntimeTestConfiguration
         };
         var id = profile == RuntimeTestProfile.Legacy ? "legacy" : "current";
         var image = profile == RuntimeTestProfile.Legacy ? catalog.Legacy : catalog.Current;
+
         if (string.IsNullOrWhiteSpace(image.Registry) || string.IsNullOrWhiteSpace(image.Image)
             || string.IsNullOrWhiteSpace(image.Tag) || image.Digest is not null)
         {

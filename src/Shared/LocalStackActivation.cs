@@ -40,6 +40,7 @@ internal sealed partial class LocalStackActivation(ContainerResource resource, s
 
         // The configured parameter must be in the model before start, so the source is chosen here.
         var parameter = Parameter?.Resource ?? CreateConfiguredParameter(builder, startEvent);
+
         if (parameter is not null)
         {
             builder.CreateResourceBuilder(resource).WithReferenceRelationship(parameter);
@@ -114,6 +115,7 @@ internal sealed partial class LocalStackActivation(ContainerResource resource, s
         }
 
         var name = ParameterName(resource.Name);
+
         if (startEvent.Model.Resources.Any(existing => string.Equals(existing.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
             throw new DistributedApplicationException(
@@ -129,6 +131,7 @@ internal sealed partial class LocalStackActivation(ContainerResource resource, s
         // The first evaluation of a start is Aspire's dependency discovery, whose context has no logger, and its
         // result is cached. The resource's own log is the one place the warning reliably reaches.
         var variables = context.EnvironmentVariables;
+
         if (variables.ContainsKey(AuthToken) && Interlocked.Exchange(ref _overrideWarned, 1) == 0)
         {
             LogRawTokenReplaced(logs.GetLogger(resource), displayName, resource.Name, AuthToken);

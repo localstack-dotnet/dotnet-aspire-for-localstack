@@ -142,6 +142,7 @@ internal static class EmulatorCommands
     private static async Task<ExecuteCommandResult> EmptyQueueAsync(EmulatorCall call, Func<EmulatorCall, Task<ExecuteCommandResult>> empty)
     {
         var person = call.Context.Services.GetRequiredService<IInteractionService>();
+
         if (!person.IsAvailable)
         {
             return CommandResults.Failure("A queue can be emptied only from the dashboard.");
@@ -156,6 +157,7 @@ internal static class EmulatorCommands
     {
         var (file, text, name) = (context.Inputs["file"], context.Inputs["text"], context.Inputs["name"]);
         var hasFile = file.GetFiles().Count > 0;
+
         if (!hasFile && !string.IsNullOrEmpty(file.Value))
         {
             context.AddValidationError(file, "A file can be chosen only in the dashboard. Give the content as text.");
@@ -180,6 +182,7 @@ internal static class EmulatorCommands
     {
         using var files = call.Arguments["file"].GetFiles();
         var name = call.Arguments.GetString("name");
+
         if (string.IsNullOrEmpty(name))
         {
             name = files[0].Name;

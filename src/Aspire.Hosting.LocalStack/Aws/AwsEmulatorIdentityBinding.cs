@@ -30,6 +30,7 @@ internal static class AwsEmulatorIdentityBinding
         AwsConnectionStyle? connectionStyle)
     {
         List<string> invalid = [];
+
         if (region is not null && string.IsNullOrWhiteSpace(region))
         {
             invalid.Add("Region");

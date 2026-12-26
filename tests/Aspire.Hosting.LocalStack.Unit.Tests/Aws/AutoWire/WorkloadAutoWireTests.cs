@@ -1,9 +1,11 @@
 using System.Globalization;
+using Amazon;
 using Amazon.CDK.AWS.SQS;
 using Amazon.CloudFormation.Model;
 using Aspire.Hosting.AWS.Lambda;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Constructs;
+using TUnit.Assertions.Enums;
 using static Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities.AutoWiredAppHost;
 using CdkStack = Amazon.CDK.Stack;
 
@@ -237,7 +239,7 @@ public class WorkloadAutoWireTests
     public async Task Container_Referencing_AwsSdkConfig_Is_AutoWired()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
-        var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.EUCentral1);
+        var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.EUCentral1);
         var localStack = builder.AddLocalStack("localstack").WithLegacyRuntime();
         var container = builder.AddContainer("consumer", "unused-test-image").WithReference(awsConfig);
         await using var app = await StartAsync(builder, localStack);
@@ -273,6 +275,7 @@ public class WorkloadAutoWireTests
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = builder.AddLocalStack("localstack", options => options.ConnectionStyle = global).WithLegacyRuntime();
         var project = builder.AddResource(new ProjectResource("api"));
+
         if (workload is { } style)
         {
             project.WithAwsConnectionStyle(style);
@@ -347,7 +350,7 @@ public class WorkloadAutoWireTests
         await AwsBridgeTests.PublishBeforeStartAsync(app);
 
         await Assert.That(workloads.Select(workload => workload.Annotations.OfType<EnvironmentCallbackAnnotation>().Count()))
-            .IsEquivalentTo(callbacks, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo(callbacks, CollectionOrdering.Matching);
         foreach (var (workload, count) in workloads.Zip(callbacks))
         {
             await Assert.That(count).IsGreaterThanOrEqualTo(1).Because($"'{workload.Name}' must have at least one environment callback.");

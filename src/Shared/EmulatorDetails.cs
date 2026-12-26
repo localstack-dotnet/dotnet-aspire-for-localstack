@@ -37,6 +37,7 @@ internal static partial class EmulatorDetails
             Detail(3, "container-address", "Address for containers",
                 new EndpointReference(emulator, edge, KnownNetworkIdentifiers.DefaultAspireContainerNetwork).Url),
         ];
+
         if (!requiredServices.IsEmpty)
         {
             details.Add(Detail(2, "required-services", "Required services", string.Join(", ", requiredServices)));
@@ -46,8 +47,10 @@ internal static partial class EmulatorDetails
         {
             using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient(httpClientName);
             var hostUrl = new EndpointReference(emulator, edge, KnownNetworkIdentifiers.LocalhostNetwork).Url;
-            using var info = JsonDocument.Parse(await client.GetStringAsync(new Uri(new Uri(hostUrl), infoPath), cancellationToken).ConfigureAwait(false));
+            var answer = await client.GetStringAsync(new Uri(new Uri(hostUrl), infoPath), cancellationToken).ConfigureAwait(false);
+            using var info = JsonDocument.Parse(answer);
             details.Add(Detail(0, "version", "Version", info.RootElement.GetProperty("version").GetString()));
+
             if (info.RootElement.TryGetProperty("is_license_activated", out var activated))
             {
                 details.Add(Detail(1, "activated", "Activated", activated.GetBoolean() ? "Yes" : "No"));
