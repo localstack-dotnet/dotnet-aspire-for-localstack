@@ -21,7 +21,9 @@ internal sealed class EventSourcePollerAutoWireRule(LambdaTestToolWarning toolWa
         toolWarning.Watch(context.Builder, resource, emulator, dynamoDbStreams);
         poller.WaitFor(context.Builder.CreateResourceBuilder(emulator)).WithEnvironment(async environment =>
         {
-            await AwsConnectionSettings.RejectForeignFilesAsync(environment, emulator, style: null, profiles).ConfigureAwait(false);
+            var workload = new AwsWorkloadEnvironment(environment, emulator, profiles, style: null);
+            var files = await workload.PrepareFilesAsync().ConfigureAwait(false);
+            await workload.RefuseForeignFilesAsync(files).ConfigureAwait(false);
             var variables = environment.EnvironmentVariables;
             var identity = emulator.Identity;
             variables[AwsSdkSettings.EndpointUrl] = emulator.Edge;
@@ -41,7 +43,7 @@ internal sealed class EventSourcePollerAutoWireRule(LambdaTestToolWarning toolWa
             // The poller's AWS SDK reads AWS_REGION and not AWS_DEFAULT_REGION, so an inherited value would select the signing region.
             variables[AwsSdkSettings.Region] = identity.Region;
             variables[AwsSdkSettings.DefaultRegion] = identity.Region;
-            profiles.Replace(variables, await EmulatorAwsFiles.WriteAsync(environment, identity).ConfigureAwait(false));
+            profiles.Use(variables, files);
             RemoveFunctionIdentity(variables, dynamoDbStreams
                 ? AwsUpstreamTypes.DynamoDbStreamsEventSourceConfig
                 : AwsUpstreamTypes.SqsEventSourceConfig);
