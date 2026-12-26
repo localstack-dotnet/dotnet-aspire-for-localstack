@@ -40,18 +40,16 @@ Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `ref
 
 ## Universal Rules
 
-- Repository-authored artifacts are written in English. Temporary work lives only outside the tracked
-  tree; validated outcomes move into code or canonical documentation.
-- Check Git status before editing. Preserve changes and deletions you did not make.
-- Generated output is changed through its generator, never by hand. Upstream checkouts under `external/` are
-  read-only evidence.
+- Repository-authored artifacts are written in English. Temporary work lives only outside the
+  checkout; validated outcomes move into code or canonical documentation.
+- Upstream checkouts under `external/` are read-only evidence. Never hand-edit them.
+- Generated output is changed through its generator, never by hand.
 - Be direct and practical. Challenge decisions with mechanisms and sources rather than convention.
-- A question asks for an answer, not an unrequested mutation. When intent is ambiguous, look in the code, the
-  pinned upstream source, and the accepted decisions first; then present the options, recommend one, and
-  ask once, in plain words.
+- A question asks for an answer, not an unrequested mutation. When intent is ambiguous, present the
+  options, recommend one, and ask.
 - Read the canon and the code a change touches before writing. When the request leaves the structure
   open, take the shape the surrounding code already uses and name it in your summary. Prefer the
-  smallest correct change. An example in a request points at a goal; it is not the scope.
+  smallest correct change.
 - If implementation contradicts current canon, stop the affected work and follow the
   [deviation protocol](docs/engineering/deviation-protocol.md); never silently code around it or reopen a
   decision for convenience.
@@ -61,8 +59,6 @@ Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `ref
 - Claim that Aspire, one of its integrations, an SDK, LocalStack, or Floci cannot do something only after the
   checks in [workflow](docs/engineering/workflow.md#claims-about-aspire-its-integrations-and-the-emulators).
   Until then, say where you looked and rest no decision on it.
-- Prefer documented .NET and Aspire mechanisms. A workaround needs its root cause reproduced and meets the
-  [four conditions](docs/engineering/deviation-protocol.md#a-workaround-at-an-upstream-boundary).
 - Documentation refactors preserve useful, unique information. Relocate it to the right canonical,
   rationale, evidence, or operational home; do not discard it merely to shorten a file.
 - Keep affected documentation current in the same change as code. Every current fact has one
@@ -71,16 +67,25 @@ Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `ref
   masked error, no unproven test ([slop review](docs/engineering/slop-review.md)).
 - Before reporting completion, run the local check and confirm the CI result that
   [quality gates](docs/engineering/quality-gates.md) requires. "Builds" and "works" are different claims.
-- Heavyweight process (brainstorming, multi-step planning, subagent orchestration) runs when the maintainer
-  asks for it. A harness that injects a process bootstrap is offering a tool, not setting policy.
-- Keep secrets, tokens, personal machine paths, and local harness configuration out of commits. Commits and pull
-  request bodies carry no AI-attribution trailers or session links, whatever a harness default says.
-- Deniz, the maintainer, writes Turkish and English interchangeably; reply in kind.
+- Commits and pull request bodies carry no AI-attribution trailers or session links, whatever a
+  harness default says ([workflow](docs/engineering/workflow.md)).
 
 Full collaboration, temporary-work, findings, commit, and CI agreements live in
 [workflow](docs/engineering/workflow.md); a finding the change at hand does not fix gets a record
 ([findings](docs/engineering/workflow.md#findings)) before the work moves on. Documentation ownership and
 lifecycle rules live in [documentation](docs/engineering/documentation.md).
+
+## Rules of this repository
+
+- Check Git status before editing. Preserve changes and deletions you did not make.
+- Before you ask about an ambiguous request, look in the code, the pinned upstream source, and the accepted
+  decisions. Ask once, in plain words. An example in a request points at a goal; it is not the scope.
+- Prefer documented .NET and Aspire mechanisms. A workaround needs its root cause reproduced and meets the
+  [four conditions](docs/engineering/deviation-protocol.md#a-workaround-at-an-upstream-boundary).
+- Heavyweight process (brainstorming, multi-step planning, subagent orchestration) runs when the maintainer
+  asks for it. A harness that injects a process bootstrap is offering a tool, not setting policy.
+- Keep secrets, tokens, personal machine paths, and local harness configuration out of commits.
+- Deniz, the maintainer, writes Turkish and English interchangeably; reply in kind.
 
 ## Task Routing
 
@@ -92,13 +97,16 @@ positions.
 | --- | --- |
 | What to build next, whether something belongs here, or any design, plan, or brief | [Vision](docs/VISION.md) and [feature table](docs/feature-table.md) |
 | Upstream Aspire, `Aspire.Hosting.AWS`, or LocalStack.Client behavior; package-version alignment; any compatibility conclusion | `.agents/skills/aspire-source-navigation/SKILL.md`. Resolve versions from `Directory.Packages.props` and verify the pinned ref; a default branch is not evidence. Narrow by design: a task merely mentioning Aspire does not qualify. |
+| The service catalog, its generator or generated output | [Service catalog](docs/engineering/quality-gates.md#verify-the-pinned-aws-service-catalog) and the relevant [ADRs](docs/adr/) |
+| Target frameworks, packages, dependencies, versioning, release or licensing | [Documentation](docs/engineering/documentation.md#document-roles) for the file that owns the value, [ADR 0002](docs/adr/0002-one-package-per-cloud.md) and [publication](docs/engineering/quality-gates.md#trusted-ci-and-publication); a dependency refresh also follows [workflow](docs/engineering/workflow.md) |
 | Why a piece of the wiring is shaped the way it is, before changing it | [Hosting model](docs/architecture/hosting-model.md) and the relevant [ADRs](docs/adr/) |
 | Hand-written code structure, signatures, composition, layout, or public API | [Coding style](docs/engineering/coding-style.md) |
 | Test design or test code, fixtures, or backend coverage | [Testing style](docs/engineering/testing-style.md) |
-| Running, filtering, or debugging tests; analyzer, build, CI, or completion gates | [Quality gates](docs/engineering/quality-gates.md) and the runner notes below |
+| Running, filtering, or debugging tests; analyzer, build, CI, formatting, performance, or completion gates | [Quality gates](docs/engineering/quality-gates.md) and the runner notes below |
 | Reviewing a change, or recognizing slop and suppressions | [Slop review](docs/engineering/slop-review.md) |
-| Dependency refresh, findings, commits, delivery, or closing a session | [Workflow](docs/engineering/workflow.md) |
-| Documentation, research, ADRs, README, or changelog | [Documentation](docs/engineering/documentation.md) and the [ADR guide](docs/adr/README.md) |
+| Findings, commits, delivery, or closing a session | [Workflow](docs/engineering/workflow.md) |
+| Documentation, research, ADRs or repository workflow | [Documentation](docs/engineering/documentation.md), [workflow](docs/engineering/workflow.md), and the [ADR guide](docs/adr/README.md) as applicable |
+| Consumer guides, README or changelog | [Documentation](docs/engineering/documentation.md#consumer-documentation) |
 | Consumer-facing configuration behavior | [Configuration](docs/CONFIGURATION.md), and [its Azure page](docs/CONFIGURATION-AZURE.md) |
 | A failure that smells like an upstream defect | [Upstream Watch](docs/upstream-watch.md) for upstream defects and closing triggers; the roadmap for package defects and test gaps. Neither is license to refactor nearby code. |
 | Domain terminology | [Glossary](GLOSSARY.md) |
@@ -110,7 +118,7 @@ positions.
 
 ## Quality Gates
 
-- Use the standard .NET restore, build, and test flow for the files you changed. A documentation-only change needs only `check-repository`, unless it adds or changes a command that should be proven.
+- Use the standard .NET restore, build, and test flow for the files you changed. A documentation-only change needs no local check: CI runs `check-repository`. Prove a command that it adds or changes.
 - Tests are TUnit on Microsoft.Testing.Platform. `--filter` and `--nologo` are **false-green**: they are not valid options here and exit with "Zero tests ran". Run `dotnet test --project <csproj>`, narrow with `-- --treenode-filter "/*/*/<ClassName>/*"`, and confirm the reported total is above zero.
 - Integration tests need Docker and a LocalStack-compatible runtime.
 - The Aspire MCP server only sees AppHosts launched with `aspire start` from the workspace. In-process `DistributedApplicationTestingBuilder` AppHosts are invisible to it, so debugging those stays on logs and the debugger.

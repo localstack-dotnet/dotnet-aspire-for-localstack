@@ -1,4 +1,4 @@
-# Deviation protocol
+# Deviation Protocol
 
 Date: 2026-12-26
 
@@ -6,68 +6,84 @@ Date: 2026-12-26
 
 What to do when implementation reality contradicts current canon, an approved plan, or a sealed
 decision.
-This is the process rendering of the repository's engineering default: fail loudly rather than
+This is the process rendering of the repo's engineering default — fail loudly rather than
 guess; silent fallbacks only as explicitly recorded tolerances in current canon. An executing
 agent never silently codes around a contradiction, and never silently "fixes" a sealed
 design back toward convention.
 
 ## The ladder
 
-Classify the deviation before acting. When in doubt between two levels, take the higher. No level grants
-approval that [`AGENTS.md`](../../AGENTS.md#autonomy-and-approval) reserves for the maintainer.
+Classify the deviation before acting. When in doubt between two levels, take the higher.
 
-### Level 0: implementation detail
+### Level 0 — Implementation detail
 
 Current canon and the approved plan are silent, or the question sits below their resolution (a
 private helper's name, test internals, a local refactor). **Decide and move on.** Note it in the
-pull request description only if a reviewer might wonder.
+PR description only if a reviewer might wonder.
 
-A departure from what Aspire's own integration does at the pinned version is never level 0, even where
-canon is silent: whether to diverge is the maintainer's decision. Bring it as level 2 with the evidence, the
-options, and a recommendation, and wait.
+A departure from the behaviour of Aspire's own integration at the pinned version is never level 0, even where
+canon is silent, except for the endpoint, region and credentials that the emulator needs: whether to diverge is
+the maintainer's decision ([`AGENTS.md`](../../AGENTS.md#universal-rules)). Bring it
+as level 2 with the evidence, the options, and a recommendation, and wait.
 
-### Level 1: recorded fallback
+### Level 1 — Recorded fallback
 
 The chosen mechanism fails, but current architecture or an ADR records a fallback or reversal
 trigger for exactly this case.
-**Execute the recorded fallback.** Pre-authorized, so no stop is needed, but the pull request must
+**Execute the recorded fallback.** Pre-authorized — no stop needed, but the slice PR must
 state that the trigger fired, and the documents the fallback touches are corrected in the
 same change. Add a research-log entry when the evidence is worth keeping.
 
-### Level 2: canonical correction
+### Level 2 — Canonical correction
 
-Reality contradicts a current non-decision claim (operational state, the [glossary](../../GLOSSARY.md), an
-active plan's binding constraint, or a verified research fact) and no fallback is recorded:
+Reality contradicts a current non-decision claim — operational state, [`GLOSSARY.md`](../../GLOSSARY.md), an active
+plan's binding constraint, or a verified research fact — and no fallback is recorded:
 upstream behaves differently, an API does not exist, a count is wrong, a detail cannot be
 built as written. **Stop the affected task** (neighboring tasks may continue if
-untouched). Capture the evidence: commands, output, source references. Propose the
+untouched). Capture the evidence — commands, output, source references. Propose the
 correction to the maintainer; on approval, the document is corrected in place and the
 task resumes. Evidence worth keeping goes to the research log; a correction that does not land in
-this change gets a record under the [findings rule](workflow.md#findings).
+this change gets a record under the findings rule in [`workflow.md`](workflow.md).
 
-Reference documents in the private companion repository (design explorations and
-specs that no approved plan binds) are not protocol subjects: contradicting one is a level 0 note
-in the pull request, and the document is corrected opportunistically. A binding constraint of the plan the
+Vision and reference documents in the private companion repository (design explorations and
+specs that no approved plan binds) are not protocol subjects: contradicting one is a level-0 note
+in the PR, and the document is corrected opportunistically. A binding constraint of the plan the
 maintainer approved for the current work (a named mechanism, order, or scope) is not reference
 material: contradicting it is level 2, and the mechanism is never swapped without the maintainer.
 
-### Level 3: locked-decision challenge
+### Level 3 — Locked-decision challenge
 
-New evidence contradicts the [vision](../VISION.md), a normative architecture or engineering decision, or an
-ADR. A design, plan, or brief that silently leaves out a row of the [feature table](../feature-table.md) is
-this level too. One that names what it leaves for later is not.
+New evidence contradicts the [vision](../VISION.md), a normative architecture or engineering decision, or an ADR.
+A design, plan or brief that silently leaves out a resource, an operation or an upstream behaviour
+that the vision covers is this level too. One that names what it leaves for later is not.
 **Stop the slice.**
-Bring the evidence to the maintainer; the decision is reopened in a research pass, from mechanisms and
-sources, per the working agreements. The outcome is either a superseding or amended ADR or a recorded
-confirmation. Locked decisions are reopened by evidence, never by convenience.
+Bring the evidence to the maintainer; the decision is re-litigated in a research/grill
+pass — from mechanisms and sources, per the working agreements. The outcome is either a
+superseding/amended ADR or a recorded confirmation. Locked decisions are reopened by
+evidence, never by convenience.
 
-## A workaround at an upstream boundary
+## Rules that apply at every level
 
-Sometimes a required behavior has no supported public extension point. Reproduce the root cause and prefer
+- **Escalation path:** a subagent reports the contradiction to its orchestrating session;
+  the session classifies the level and, at level 2+, stops and involves the maintainer.
+  Subagents never self-resolve level 2+.
+- **A deviation without a trace is a defect**, even when the deviation itself was right.
+- **The docs pass is part of the deviation, not follow-up work:** whichever document
+  carried the contradicted claim is corrected in the same change
+  ([`documentation.md`](documentation.md)).
+
+## Rules of this repository
+
+No level grants an approval that [`AGENTS.md`](../../AGENTS.md#autonomy-and-approval) reserves for the
+maintainer. A plan that silently leaves out a row of the [feature table](../feature-table.md) is level 3.
+
+### A workaround at an upstream boundary
+
+Sometimes a required behaviour has no supported public extension point. Reproduce the root cause and prefer
 the supported .NET or Aspire path. A workaround is allowed only when it is narrow and meets **all four**
 conditions:
 
-1. Cite the pinned upstream code that owns the behavior and show why its public API cannot express it, with
+1. Cite the pinned upstream code that owns the behaviour and show why its public API cannot express it, with
    the result of [each place to check](workflow.md#claims-about-aspire-its-integrations-and-the-emulators).
 2. Track the missing extension point among the upstream work in the
    [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) with an
@@ -79,13 +95,3 @@ conditions:
    resolves the internal AWS types this package recognizes and checks the shapes it needs.
 4. Record the specific removal condition in [Upstream Watch](../upstream-watch.md), such as a released
    public extension point that passes the same contract test.
-
-## Rules that apply at every level
-
-- **Escalation path:** a subagent reports the contradiction to its orchestrating session;
-  the session classifies the level and, at level 2 and above, stops and involves the maintainer.
-  Subagents never resolve level 2 and above themselves.
-- **A deviation without a trace is a defect**, even when the deviation itself was right.
-- **The docs pass is part of the deviation, not follow-up work:** whichever document
-  carried the contradicted claim is corrected in the same change
-  ([documentation](documentation.md)).
