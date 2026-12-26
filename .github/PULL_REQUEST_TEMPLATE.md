@@ -24,28 +24,28 @@ Provide a clear and concise description of the changes.
 - [ ] ⚡ Performance improvement
 - [ ] 🧪 Test improvements
 
-## 🎯 Aspire Compatibility
+## 🎯 Product
 
-- [ ] Compatible with .NET Aspire 13.x
-- [ ] Supports .NET 8.0, .NET 9.0 and .NET 10.0
-- [ ] Follows Aspire.Hosting.AWS patterns
-- [ ] Works with existing AWS integrations
+- Row of the [feature table](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/blob/master/docs/feature-table.md) this serves, or "none" and why:
+- [ ] The public API is unchanged, or the change is deliberate and described below
+- [ ] With the emulator on, no caller can silently reach the real cloud
 
 ## 🧪 Testing
 
 **How has this been tested?**
 
-- [ ] Unit tests added/updated
-- [ ] Integration tests added/updated
-- [ ] Manual testing with playground examples
-- [ ] Tested with LocalStack container
-- [ ] Tested across multiple .NET versions
-- [ ] Tested auto-configure (`UseLocalStack()`)
-- [ ] Tested manual configuration (`WithReference()`)
+Say what you ran and what you did not run.
+
+**New tests:**
+Name each new test and the defect that only it catches, or write "none" and how the change was proven.
+See [testing style](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/blob/master/docs/engineering/testing-style.md#1-a-test-protects-the-product).
+
+**Removed, shortened or skipped tests:**
+Write "none", or name each test, the defect it caught, and what catches that defect now. A test from a published release also needs the maintainer's approval.
 
 **Test Environment:**
 
-- LocalStack Version:
+- Emulator and version (LocalStack or Floci):
 - .NET Aspire Version:
 - .NET Versions Tested:
 - Operating Systems:
@@ -62,7 +62,7 @@ Provide a clear and concise description of the changes.
 
 - [ ] Code follows project coding standards
 - [ ] No new analyzer warnings introduced
-- [ ] All tests pass locally
+- [ ] The tests of the changed code pass, and "Testing" above says which ones I ran and which I could not run
 - [ ] No merge conflicts
 - [ ] Branch is up to date with target branch
 - [ ] Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)

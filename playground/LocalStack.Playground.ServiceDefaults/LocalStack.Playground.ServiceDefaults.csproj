@@ -10,14 +10,9 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
 
-    <PackageReference Include="AWS.Messaging.Telemetry.OpenTelemetry"/>
-    <PackageReference Include="Amazon.Lambda.APIGatewayEvents"/>
-
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol"/>
     <PackageReference Include="OpenTelemetry.Extensions.Hosting"/>
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore"/>
-    <PackageReference Include="OpenTelemetry.Instrumentation.AWS"/>
-    <PackageReference Include="OpenTelemetry.Instrumentation.AWSLambda"/>
     <PackageReference Include="OpenTelemetry.Instrumentation.Http"/>
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime"/>
 

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>$(DefaultTargetFramework)</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.Core"/>
+    <PackageReference Include="AWSSDK.Extensions.NETCore.Setup"/>
+    <PackageReference Include="AWSSDK.S3"/>
+    <PackageReference Include="AWSSDK.SimpleEmail"/>
+    <PackageReference Include="LocalStack.Client"/>
+    <PackageReference Include="LocalStack.Client.Extensions"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The probe runs in a process of its own, so it links the egress guard that the integration tests install in theirs. -->
+    <Compile Include="../Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/EmulatorEgressGuard.cs" Link="EmulatorEgressGuard.cs"/>
+    <Compile Include="../Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/EgressBlockedException.cs" Link="EgressBlockedException.cs"/>
+    <!-- The linked guard relies on these global usings of the integration tests. -->
+    <Using Include="System.Globalization"/>
+    <Using Include="System.Net"/>
+  </ItemGroup>
+
+</Project>

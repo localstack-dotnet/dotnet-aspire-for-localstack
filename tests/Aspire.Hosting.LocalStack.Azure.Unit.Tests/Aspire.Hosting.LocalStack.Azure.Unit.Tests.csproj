@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>$(AllTargetFrameworks)</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <ContinuousIntegrationBuild>false</ContinuousIntegrationBuild>
+    <IsTestProject>true</IsTestProject>
+    <GenerateTestingPlatformEntryPoint>false</GenerateTestingPlatformEntryPoint>
+    <GenerateTestingPlatformApplicationHelper>true</GenerateTestingPlatformApplicationHelper>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Azure"/>
+    <PackageReference Include="Aspire.Hosting.Azure.Storage"/>
+    <PackageReference Include="CommunityToolkit.Aspire.Hosting.Floci"/>
+    <PackageReference Include="PublicApiGenerator"/>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Aspire.Hosting.LocalStack\Aspire.Hosting.LocalStack.csproj"/>
+    <ProjectReference Include="..\..\src\Aspire.Hosting.LocalStack.Azure\Aspire.Hosting.LocalStack.Azure.csproj"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Core/PublicApi.approved.txt" CopyToOutputDirectory="PreserveNewest" Link="PublicApi.approved.txt"/>
+    <Compile Include="../Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/PublicApiBaseline.cs" Link="TestUtilities/PublicApiBaseline.cs"/>
+  </ItemGroup>
+
+</Project>

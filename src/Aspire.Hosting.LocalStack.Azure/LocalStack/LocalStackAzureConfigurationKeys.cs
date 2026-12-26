@@ -1,0 +1,9 @@
+namespace Aspire.Hosting.LocalStack.Azure.LocalStack;
+
+internal static class LocalStackAzureConfigurationKeys
+{
+    internal const string Section = "Aspire:Hosting:LocalStack:Azure";
+    internal const string Enabled = Section + ":" + nameof(LocalStackAzureHostingOptions.Enabled);
+    internal const string LocalStackHost = "LOCALSTACK_HOST";
+    internal const string GatewayListen = "GATEWAY_LISTEN";
+}

@@ -16,6 +16,7 @@ internal static class TestApplicationBuilder
 #pragma warning disable RS0030 // The one sanctioned call; every other unit test goes through this method.
         var builder = DistributedApplication.CreateBuilder(args);
 #pragma warning restore RS0030
+        builder.Services.AddSingleton(new AwsProfileEnvironment(static () => []));
         var sources = builder.Configuration.Sources;
         for (var index = sources.Count - 1; index >= 0; index--)
         {
@@ -35,14 +36,6 @@ internal static class TestApplicationBuilder
         var builder = CreateBuilder([]);
         configure(builder);
         return builder.Build(); // Build but never Run()
-    }
-
-    public static (DistributedApplication app, T resource) CreateWithResource<T>(string resourceName, Action<IDistributedApplicationBuilder> configure)
-        where T : IResource
-    {
-        var app = Create(configure);
-        var resource = app.GetResource<T>(resourceName);
-        return (app, resource);
     }
 
     public static T GetResource<T>(this DistributedApplication app, string resourceName)

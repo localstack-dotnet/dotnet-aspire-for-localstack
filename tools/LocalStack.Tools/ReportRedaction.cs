@@ -10,7 +10,7 @@ namespace LocalStack.Tools;
 internal static partial class ReportRedaction
 {
     /// <summary>
-    /// Matches TUnit 1.75's gzip/base64 report JSON, which visible-text masking cannot protect.
+    /// Matches TUnit's gzip/base64 report JSON, which visible-text masking cannot protect.
     /// </summary>
     [GeneratedRegex("""<script id="report-data" type="application/octet-stream">(?<payload>[A-Za-z0-9+/=\r\n]+)</script>""",
         RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, 2000)]
@@ -46,6 +46,7 @@ internal static partial class ReportRedaction
         foreach (var path in Directory.EnumerateFileSystemEntries(directory, "*", SearchOption.AllDirectories))
         {
             var failure = await RedactFileAsync(directory, path, secret).ConfigureAwait(false);
+
             if (failure is not null)
             {
                 throw new InvalidDataException(failure);
@@ -58,6 +59,7 @@ internal static partial class ReportRedaction
         try
         {
             Check(Path.GetRelativePath(directory, path), secret);
+
             if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
             {
                 throw new InvalidDataException();
@@ -112,9 +114,11 @@ internal static partial class ReportRedaction
                 return null;
             }
 
-            var text = Mask(await File.ReadAllTextAsync(source, CancellationToken.None).ConfigureAwait(false), secret);
+            var summary = await File.ReadAllTextAsync(source, CancellationToken.None).ConfigureAwait(false);
+            var text = Mask(summary, secret);
             Check(text, secret);
             await File.WriteAllTextAsync(source, text, CancellationToken.None).ConfigureAwait(false);
+
             if (!string.IsNullOrEmpty(destination))
             {
                 await File.AppendAllTextAsync(destination, text, CancellationToken.None).ConfigureAwait(false);
@@ -141,6 +145,7 @@ internal static partial class ReportRedaction
     private static async Task<string> RedactHtmlAsync(string html, string? secret)
     {
         var matches = HtmlPayload().Matches(html);
+
         if (matches.Count != 1 || HtmlPayloadIds().Count(html) != 1 || HtmlPayloadScripts().Count(html) != 1)
         {
             throw new InvalidDataException("The TUnit HTML payload format changed; no unsanitized report can be published.");
@@ -176,6 +181,7 @@ internal static partial class ReportRedaction
                 {
                     Check(item.Key, secret);
                     var replacement = RedactJson(item.Value, secret);
+
                     if (!ReferenceEquals(replacement, item.Value))
                     {
                         obj[item.Key] = replacement;
@@ -187,6 +193,7 @@ internal static partial class ReportRedaction
                 for (var index = 0; index < array.Count; index++)
                 {
                     var replacement = RedactJson(array[index], secret);
+
                     if (!ReferenceEquals(replacement, array[index]))
                     {
                         array[index] = replacement;

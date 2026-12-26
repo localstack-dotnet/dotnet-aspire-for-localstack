@@ -3,6 +3,14 @@
 on:
   workflow_dispatch:
     inputs:
+      package:
+        type: choice
+        description: "Package; all publishes both under the same version"
+        required: true
+        options:
+        - aws
+        - azure
+        - all
       package-version:
         description: "Package Version"
         required: true
@@ -24,8 +32,48 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   DOTNET_NOLOGO: true
 
+# What a job without a list of its own gets.
+permissions:
+  contents: read
+
 jobs:
+  verify-ci:
+    name: "Verify CI for this revision"
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      # "Run workflow" offers every branch, and NuGet.org only unlists a wrong package, it never deletes one.
+      - name: "Refuse NuGet.org for another branch than master"
+        env:
+          SOURCE: ${{ inputs.package-source }}
+        # In Bash, because an expression of GitHub does not tell "Master" from "master".
+        run: |
+          if [ "$SOURCE" = nuget ] && [ "$GITHUB_REF" != refs/heads/master ]; then
+            echo "::error::A package goes to NuGet.org only from master, and this run is on $GITHUB_REF."
+            exit 1
+          fi
+
+      # The result of the run itself does not count: it is a failure when GitHub had no macOS runner. A run for a change of Markdown has a
+      # passing CI result too, but it did not build the packages, so the lint job has to pass as well.
+      - name: "Require a passing CI result"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci-cd.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | max_by(.run_number).id // empty')
+          jobs=
+          if [ -n "$run" ]; then
+            jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "CI result" or .name == "Lint" or .name == "Build & Test (macOS)") | [.name, .conclusion // "pending"] | @tsv')
+            printf 'CI run %s:\n%s\n' "$run" "$jobs"
+          fi
+          if ! grep -qx $'CI result\tsuccess' <<< "$jobs" || ! grep -qx $'Lint\tsuccess' <<< "$jobs"; then
+            echo "::error::The newest CI run of this commit did not build the packages, or has no passing CI result. Start CI/CD Pipeline by hand on $GITHUB_SHA and wait for its CI result job to pass."
+            exit 1
+          fi
+
   runtime-pair:
+    needs: verify-ci
     # A manual run is an explicit approval of this exact revision; any other ref gets no secret.
     if: >-
       github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
@@ -33,16 +81,20 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/runtime-pair.yml
+    with:
+      publish-azure: ${{ inputs.package == 'azure' || inputs.package == 'all' }}
     secrets:
       LOCALSTACK_CI_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+      LOCALSTACK_CI_AZURE_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AZURE_AUTH_TOKEN }}
 
   publish-manual:
     name: "Publish to ${{ github.event.inputs.package-source }}"
     runs-on: ubuntu-24.04
-    needs: [runtime-pair]
+    needs: [verify-ci, runtime-pair]
     env:
-      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
-
+      PACKAGE: ${{ inputs.package }}
+      PACKAGE_VERSION: ${{ inputs.package-version }}
+      PACKAGE_SOURCE: ${{ inputs.package-source }}
     permissions:
       contents: read
       packages: write
@@ -52,22 +104,9 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@v7
 
-      - name: "Setup .NET SDK"
-        uses: actions/setup-dotnet@v5
+      - uses: ./.github/actions/setup-build
         with:
-          global-json-file: global.json
-          # global.json selects the SDK; these only add the net8.0 and net9.0 runtimes.
-          dotnet-version: |
-            8.0.x
-            9.0.x
-
-      - name: "Cache NuGet packages"
-        uses: actions/cache@v6
-        with:
-          path: ${{ github.workspace }}/.nuget/packages
-          key: ${{ runner.os }}-nugetv2-${{ hashFiles('**/Directory.Packages.props') }}-${{ hashFiles('**/*.csproj') }}-${{ hashFiles('**/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-nugetv2-
+          check-source: 'true'
 
       - name: "Restore Dependencies"
         run: dotnet restore
@@ -76,13 +115,13 @@ jobs:
         run: dotnet build --configuration Release --no-restore
 
       - name: "Run Unit Tests"
-        run:  dotnet test --project ./tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj --verbosity normal --configuration Release --no-build -- --timeout 5m
+        run: dotnet tools/localstack-tool.cs -- run-unit artifacts/publication-unit-results
 
       - name: "Print Package Information"
         run: |
-          echo "📦 Package: LocalStack.Aspire.Hosting"
-          echo "🏷️ Version: ${{ github.event.inputs.package-version }}"
-          echo "🎯 Target: ${{ github.event.inputs.package-source }}"
+          printf '📦 Package: %q\n' "$PACKAGE"
+          printf '🏷️ Version: %q\n' "$PACKAGE_VERSION"
+          printf '🎯 Target: %q\n' "$PACKAGE_SOURCE"
           echo "🔗 Repository: ${{ github.repository }}"
 
       - name: "Setup GitHub Packages Configuration"
@@ -102,22 +141,16 @@ jobs:
           cp .github/nuget.config nuget.config
 
       - name: "Pack NuGet Package"
-        run: |
-          echo "🔨 Packing LocalStack.Aspire.Hosting package..."
-          dotnet pack src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj \
-            --configuration Release \
-            --output ./artifacts \
-            /p:PackageVersion=${{ github.event.inputs.package-version }} \
-            /p:PackageId=LocalStack.Aspire.Hosting
+        run: dotnet tools/localstack-tool.cs -- pack "$PACKAGE" "$PACKAGE_VERSION" artifacts/packages
 
       - name: "Verify packed consumer compatibility"
-        run: dotnet tools/localstack-tool.cs -- verify-consumer "$GITHUB_WORKSPACE/artifacts" "$GITHUB_WORKSPACE/artifacts/compatibility"
+        run: dotnet tools/localstack-tool.cs -- verify-consumer artifacts/packages artifacts/compatibility
 
       - name: "Publish to GitHub Packages"
         if: ${{ github.event.inputs.package-source == 'github' }}
         run: |
           echo "📦 Publishing to GitHub Packages..."
-          dotnet nuget push ./artifacts/*.nupkg \
+          dotnet nuget push ./artifacts/packages/*.nupkg \
             --source github-packages \
             --api-key ${{ secrets.GITHUB_TOKEN }} \
             --skip-duplicate
@@ -128,7 +161,7 @@ jobs:
       - name: "NuGet.org login (OIDC)"
         id: nuget-login
         if: ${{ github.event.inputs.package-source == 'nuget' }}
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: localstack-dotnet
 
@@ -138,16 +171,15 @@ jobs:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           echo "📦 Publishing to NuGet.org..."
-          dotnet nuget push ./artifacts/*.nupkg \
+          dotnet nuget push ./artifacts/packages/*.nupkg \
             --source https://api.nuget.org/v3/index.json \
-            --api-key "$NUGET_API_KEY" \
-            --skip-duplicate
+            --api-key "$NUGET_API_KEY"
 
       - name: "Upload Package Artifacts"
         uses: actions/upload-artifact@v7
         with:
-          name: "packages-localstack-aspire-hosting-${{ github.event.inputs.package-version }}"
+          name: "packages-${{ github.event.inputs.package }}-${{ github.event.inputs.package-version }}"
           path: |
-            artifacts/*.nupkg
-            artifacts/*.snupkg
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
           retention-days: 30

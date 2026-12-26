@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
 
-public class TestApplicationBuilderTests
+public sealed class TestApplicationBuilderTests
 {
     [Test]
     public async Task CreateBuilder_Ignores_Ambient_Environment_Variables()

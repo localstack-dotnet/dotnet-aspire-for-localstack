@@ -1,0 +1,109 @@
+name: Setup build environment
+description: Install the repository and consumer SDKs, restore local tools, and optionally install the integration-test prerequisites.
+inputs:
+  integration:
+    description: Install Node.js and the AWS CDK CLI for playground integration tests, plus standalone Bicep on Linux.
+    default: 'false'
+  azure-functions:
+    description: Install the Azure Functions Core Tools on Linux.
+    default: 'false'
+  check-source:
+    description: Run the repository's Slopwatch gate before building.
+    default: 'false'
+  clone-detector:
+    description: Install Node.js and the pinned clone detector.
+    default: 'false'
+  cache-packages:
+    description: Restore and save the NuGet package cache.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+    - uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: tests/compatibility/LocalStack.Consumer/global.json
+    - uses: actions/cache@v6
+      if: inputs.cache-packages == 'true'
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-${{ hashFiles('global.json', '.config/dotnet-tools.json', '**/Directory.Packages.props', '**/*.csproj', '**/packages.lock.json') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+    - run: dotnet tool restore
+      shell: bash
+    # Aspire probes wslc.exe when an AppHost starts, unless a runtime is named. On this image that starts a virtual machine, after
+    # which some runners freeze: https://github.com/actions/runner-images/issues/14938.
+    - name: Name Docker as the container runtime (Windows)
+      if: runner.os == 'Windows'
+      run: echo "ASPIRE_CONTAINER_RUNTIME=docker" >> "$GITHUB_ENV"
+      shell: bash
+    - name: Check source against the reviewed Slopwatch baseline
+      if: inputs.check-source == 'true'
+      run: dotnet tools/localstack-tool.cs -- check-source
+      shell: bash
+    - uses: actions/setup-node@v6
+      if: inputs.integration == 'true' || inputs.clone-detector == 'true'
+      with:
+        node-version: '24'
+    - name: Install pinned clone detector
+      if: inputs.clone-detector == 'true'
+      run: npm ci --prefix tools/jscpd --ignore-scripts
+      shell: bash
+    - name: Install pinned CDK CLI and verify the bootstrap template
+      if: inputs.integration == 'true'
+      run: |
+        npm ci --prefix tools/cdk --ignore-scripts
+        dotnet tools/localstack-tool.cs -- check-cdk-template
+        echo "$GITHUB_WORKSPACE/tools/cdk/node_modules/.bin" >> "$GITHUB_PATH"
+      shell: bash
+    - name: Install pinned standalone Bicep CLI
+      if: inputs.integration == 'true' && runner.os == 'Linux'
+      env:
+        BICEP_VERSION: '0.50.24'
+      run: |
+        # SHA-256 digests GitHub publishes for the v$BICEP_VERSION release assets; update them with the version.
+        case "$RUNNER_ARCH" in
+          X64) asset=bicep-linux-x64; sha256=34ed5bae619f0f3ed2a131ea8b297a4a7236ca848ff31118a36732b52885a01f ;;
+          ARM64) asset=bicep-linux-arm64; sha256=d14c0eca310fba0e57215b8b36c00f8e7bdd08cff82ed7ab30a749effc971f7d ;;
+          *) echo "Unsupported Linux runner architecture for Bicep: $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        bicep_dir="$RUNNER_TEMP/localstack-bicep"
+        mkdir -p "$bicep_dir"
+        curl --fail --silent --show-error --location \
+          "https://github.com/Azure/bicep/releases/download/v$BICEP_VERSION/$asset" \
+          --output "$bicep_dir/bicep"
+        echo "$sha256  $bicep_dir/bicep" | sha256sum --check --strict
+        chmod +x "$bicep_dir/bicep"
+        version_output="$("$bicep_dir/bicep" --version)"
+        echo "$version_output"
+        case "$version_output" in
+          "Bicep CLI version $BICEP_VERSION "*) ;;
+          *) echo "Installed Bicep does not report version $BICEP_VERSION" >&2; exit 1 ;;
+        esac
+        echo "$bicep_dir" >> "$GITHUB_PATH"
+      shell: bash
+    - name: Install pinned Azure Functions Core Tools
+      if: inputs.azure-functions == 'true' && runner.os == 'Linux'
+      env:
+        CORE_TOOLS_VERSION: '4.17.0'
+      run: |
+        # SHA-256 digests from the .sha2 files of the $CORE_TOOLS_VERSION release; update them with the version.
+        case "$RUNNER_ARCH" in
+          X64) runtime=linux-x64; sha256=39a83314502804bcfb70b5a9f280ae9a1afe7fe6a6c33386a05087a2c424ecd3 ;;
+          ARM64) runtime=linux-arm64; sha256=5cac628fc65beabf8bce9119183bccb0aa5808294f596a9b7cbc839e2e68bfe6 ;;
+          *) echo "Unsupported Linux runner architecture for the Core Tools: $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        tools_dir="$RUNNER_TEMP/azure-functions-core-tools"
+        curl --fail --silent --show-error --location \
+          "https://github.com/Azure/azure-functions-core-tools/releases/download/$CORE_TOOLS_VERSION/Azure.Functions.Cli.$runtime.$CORE_TOOLS_VERSION.zip" \
+          --output "$tools_dir.zip"
+        echo "$sha256  $tools_dir.zip" | sha256sum --check --strict
+        unzip -q "$tools_dir.zip" -d "$tools_dir"
+        rm "$tools_dir.zip"
+        chmod +x "$tools_dir/func"
+        echo "$tools_dir" >> "$GITHUB_PATH"
+        echo "FUNCTIONS_CORE_TOOLS_TELEMETRY_OPTOUT=1" >> "$GITHUB_ENV"
+      shell: bash

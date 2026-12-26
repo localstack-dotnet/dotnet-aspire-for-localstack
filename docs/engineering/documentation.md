@@ -1,42 +1,118 @@
-# Documentation ownership
+# Documentation
 
-Date: 2026-11-05
+Date: 2026-12-26
 
-This repository must explain current behavior and accepted decisions without access to a private archive. Each current fact has one owner. Other documents may summarize a fact for their own reader and link to that owner; they must not become a second place to maintain the rule.
+Canonical rules for documentation ownership, authority, lifecycle, references, and lossless
+maintenance.
 
-## Owners
+## Document roles
 
-| Question | Current owner |
-| --- | --- |
-| How do agents work here, and where do they look first? | [`AGENTS.md`](../../AGENTS.md); `CLAUDE.md` and native skill relays only point to it |
-| Why is the hosting wiring shaped the way it is? | [Hosting model](../architecture/hosting-model.md) |
-| How does a consumer configure the package? | [Configuration](../CONFIGURATION.md) and the [root README](../../README.md) |
-| Which upstream defects affect this package, and what closes them? | [Upstream Watch](../upstream-watch.md) |
-| Which words mean what? | [Glossary](../../GLOSSARY.md) |
-| What changed in a release? | [Changelog](../../CHANGELOG.md) |
-| Which package, SDK, framework, image, and CI values apply now? | `global.json`, `Directory.Build.props`, `Directory.Packages.props`, project files, `LocalStackContainerImageTags.cs`, and workflows. Prose does not copy these values. |
-| What is in progress, next, deferred, or undecided? | The [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) in `localstack-dotnet/.github` |
-| What did a past investigation observe, and what did a plan propose? | Dated evidence under `products/aspire-hosting/` in the private `localstack-dotnet/localstack-internal` |
+| Role | Homes | Meaning |
+| --- | --- | --- |
+| Agent entry point | [`AGENTS.md`](../../AGENTS.md); `CLAUDE.md` and native skill relays only point to it | Universal operating rules and task-to-canon routing only |
+| Vision | [`docs/VISION.md`](../VISION.md) | What the product is, who it is for, and when it is done; only the maintainer changes it |
+| Definition of done | [`docs/feature-table.md`](../feature-table.md) | Which capability works on which backend, and what proves it |
+| Current architecture | [`docs/architecture/`](../architecture/hosting-model.md) | Normative current technical decisions: how the wiring works and why |
+| Current engineering practice | `docs/engineering/` | Normative current authoring, quality, workflow, and documentation rules |
+| Decision rationale | [`docs/adr/`](../adr/README.md) | Accepted decision context, trade-offs, consequences, and reversal triggers |
+| Domain vocabulary | [`GLOSSARY.md`](../../GLOSSARY.md) | Current terms and explicitly avoided synonyms |
+| Operational state | The [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) | What is done, next, open, and known to be incomplete; shrinks as work lands |
+| Upstream defects | [`docs/upstream-watch.md`](../upstream-watch.md) | Which upstream defects affect this package, and what closes them |
+| Consumer documentation | [`README.md`](../../README.md), [`docs/CONFIGURATION.md`](../CONFIGURATION.md) for AWS and what both packages share, [`docs/CONFIGURATION-AZURE.md`](../CONFIGURATION-AZURE.md), [`docs/UPGRADING.md`](../UPGRADING.md), [`CHANGELOG.md`](../../CHANGELOG.md) | How to use the shipped packages, complete on its own ([below](#consumer-documentation)) |
+| Package, SDK, framework, image, and CI values | `global.json`, `Directory.Build.props`, `Directory.Packages.props`, the project files, `LocalStackContainerImageTags.cs`, the workflows | The value itself, never a copy in prose |
+
+Dated research evidence and session operations live in a private companion repository
+(`localstack-dotnet/localstack-internal`); the canonical documentation here is complete without it.
+
+Repository files and current canonical documents beat memory, dated research, transient plans, and
+handoffs. If two current canonical sources appear to disagree, do not pick a winner silently; use
+the [deviation protocol](deviation-protocol.md).
+
+## One canonical home
+
+Every current fact has one canonical owner. Other appearances are short relays that link to the
+owner instead of restating the full rule. Change-prone values are read from their mechanical source
+instead of copied into prose. Prefer the existing natural owner to a new document.
+
+Documentation refactors are lossless relocations, not summarization exercises. Preserve useful,
+unique information in an appropriate canonical, rationale, evidence, or operational home. Delete a
+passage only after proving it is an exact duplicate, obsolete without historical value, or retained
+in a more authoritative source. Git history is not a substitute for accessible, useful canon.
+
+Current-state documents describe the status quo rather than narrating their amendment history.
+Dated research preserves the history and may state decisions later superseded; it must never be
+used as current policy without following its links to current canon. ADRs record decision rationale,
+not work-queue state.
+
+Write short, plain sentences for the reader who needs the fact. Keep a table cell to a phrase; a
+paragraph belongs below the table.
+
+## Dates and lifecycle
+
+Every hand-written document under `docs/` carries a `Date:` line.
+
+- In current-state and operational documents, `Date:` is the latest substantive update.
+- In ADRs, `Date:` is the date of the decision represented by the current record; a material
+  decision revision moves it, while an editorial link correction does not.
+- Where a `Date:` records a historical snapshot rather than a current state, an editorial
+  correction does not rewrite it.
+
+A sentence that must change when a task completes belongs in the roadmap or a temporary handoff, not in
+evergreen architecture or engineering canon. Keep affected documentation current in the same change as
+code; documentation is not follow-up work. A change that makes the roadmap untrue corrects it there, in the same
+working session.
 
 ## Companion repositories
 
-Documentation is part of the change, not follow-up work. Aspire Hosting's documentation spans three repositories, and a change keeps each of them current:
+- **`localstack-dotnet/localstack-internal`** (private) holds dated research, plans, handoffs, and roadmap
+  snapshots, with an inventory; [`AGENTS.md`](../../AGENTS.md#task-routing) says where. Add new evidence there, under
+  that repository's ingestion policy, in the same working session as the change it supports. Name it
+  `YYYY-MM-DD-<topic>.md`. Archived text is evidence: it is never current policy, open work, or approval.
+- **`localstack-dotnet/.github`** holds the Aspire Hosting roadmap and the organization roadmap.
 
-- **This repository** holds current canon and consumer documentation. Update it in the same pull request as the behavior, topology, package support, or agent expectation it describes.
-- **`localstack-dotnet/localstack-internal`** (private) holds dated research, design and implementation plans, handoffs, and roadmap snapshots under `products/aspire-hosting/`, with an `inventory.md`. Add new evidence there, under that repository's ingestion policy, in the same working session as the change it supports. Archived text is evidence: it is never current policy, open work, or approval.
-- **`localstack-dotnet/.github`** holds the [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) and the organization roadmap. When a workstream starts, lands, or is deferred, update the roadmap in a companion pull request.
+Pushing to a companion repository, or opening a pull request there, follows the same approval rule as this
+one.
 
-Canon here cites private evidence by date and title, for example: internal evidence, 2026-10-16, "Aspire/AWS evolution research". Evidence that was public before 2026-11-05 may instead be cited by a permalink pinned to its last public revision. Never link a private repository path from canon, and never move a fact that canon needs into the private archive.
+## References
 
-## Lifecycles
+References point one way: documentation may cite code, but code artifacts never cite documentation.
+Comments in source, project files, workflows, and generated files explain the status quo locally; they
+do not point to movable prose or narrate decision history. A message to a user may name a guide. The
+[repository checks](quality-gates.md#repository-checks) enforce this for comments.
 
-- **Current architecture, configuration, and Upstream Watch** describe the checked-in behavior and change with it. A `Date:` line is the latest substantive update.
-- **Research** is dated evidence and may describe superseded states. Name it `YYYY-MM-DD-<topic>.md` in the archive.
-- **Plans and handoffs** are temporary. Retire them after their durable outcome reaches canon, the changelog, or the roadmap.
-- **Release history** belongs to the changelog. A merged change is not a published package.
+Canonical documents (architecture, engineering, ADRs, and `GLOSSARY.md`) never point at the
+private companion repository's paths or numbering (research-log questions, sessions, document
+numbers) or at the roadmap's content, which moves as work lands. Dated evidence is cited inline
+by date and title, for example: internal evidence, 2026-10-16, "Aspire/AWS evolution research". Evidence
+that was public before 2026-11-05 may instead be cited by a permalink pinned to its last public revision.
+Naming the roadmap as the home of operational state is routing, not a reference.
 
-## Writing rules
+Audience decides placement. Knowledge for consumers of the packages belongs in the consumer
+documentation; knowledge shared by maintainers and agents belongs in architecture, engineering,
+ADR, domain, or operational documents; guidance needed only by coding agents belongs in
+`AGENTS.md` or the private companion repository.
 
-- Prefer the existing natural owner to a new document.
-- Moving documentation is relocation, not summarization: keep unique claims, dates, commits, measurements, and rejected alternatives in their new owner or in dated evidence before deleting the old text.
-- Code comments and XML docs stand on their own, without reaching for a spec, plan, phase, or file path.
+ADRs are created lazily under the criteria in the [ADR guide](../adr/README.md). Handovers are consumed
+against live Git and GitHub, then deleted when the follow-up ships or a newer handoff supersedes them.
+
+## Consumer documentation
+
+`README.md`, the configuration guide, the upgrade guide, and the changelog speak to people using the
+packages.
+
+- A change that alters what a consumer sees updates the section that describes it, in the same pull
+  request. The [repository checks](quality-gates.md#repository-checks) compile every C# example; review
+  checks what an example claims, and that a changed command, link, and anchor works.
+- `CHANGELOG.md` gets an entry under "Unreleased" for every user-facing change, in the same pull
+  request. A released section is the delta from the previous published package: it states the
+  status quo a consumer upgrading from that package meets, never the order of intermediate commits
+  or previews. A break stands under the breaking changes and nowhere else.
+- The README shows the project's status through BadgeSmith (`api.localstackfor.net`): one test-result badge per CI
+  operating system, and one nuget.org badge and one GitHub Packages badge per package a consumer installs, each with
+  `?prerelease=true` while its feed carries only prereleases. A failed post of a test count never fails CI. Each badge
+  URL is checked live before it is committed.
+- A merged change is not a published package. Check the actual package feed before claiming that a version
+  is published.
+- Consumer documentation names Aspire or an emulator where its behavior matters, but never sends
+  a reader to upstream's code, issues, or documentation to learn how this package behaves; what a
+  consumer needs is stated here.

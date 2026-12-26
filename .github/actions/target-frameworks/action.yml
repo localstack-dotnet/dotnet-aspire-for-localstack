@@ -1,0 +1,18 @@
+name: Read target frameworks
+description: Read the integration suite's evaluated target frameworks for a job matrix.
+outputs:
+  frameworks:
+    description: The target frameworks as a JSON array.
+    value: ${{ steps.read.outputs.frameworks }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+    - id: read
+      run: |
+        frameworks=$(dotnet msbuild tests/Aspire.Hosting.LocalStack.Integration.Tests -getProperty:TargetFrameworks)
+        json=$(jq -cn --arg frameworks "$frameworks" '$frameworks | split(";")')
+        echo "frameworks=$json" >> "$GITHUB_OUTPUT"
+      shell: bash

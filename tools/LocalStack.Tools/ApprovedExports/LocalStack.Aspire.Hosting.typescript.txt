@@ -1,0 +1,303 @@
+export enum AwsConnectionStyle
+  AwsSdk = "AwsSdk"
+  Contained = "Contained"
+  LocalStackClient = "LocalStackClient"
+export enum AwsEmulatorService
+  ACMPCA = "ACMPCA"
+  AccessAnalyzer = "AccessAnalyzer"
+  Account = "Account"
+  Acm = "Acm"
+  Amp = "Amp"
+  Amplify = "Amplify"
+  ApiGateway = "ApiGateway"
+  ApiGatewayManagementApi = "ApiGatewayManagementApi"
+  ApiGatewayV2 = "ApiGatewayV2"
+  AppConfig = "AppConfig"
+  AppConfigData = "AppConfigData"
+  AppIntegrations = "AppIntegrations"
+  AppSync = "AppSync"
+  Appflow = "Appflow"
+  ApplicationAutoscaling = "ApplicationAutoscaling"
+  Athena = "Athena"
+  AutoScaling = "AutoScaling"
+  Backup = "Backup"
+  Batch = "Batch"
+  BcmDataExports = "BcmDataExports"
+  BcmPricingCalculator = "BcmPricingCalculator"
+  Bedrock = "Bedrock"
+  BedrockAgentCore = "BedrockAgentCore"
+  BedrockAgentCoreControl = "BedrockAgentCoreControl"
+  BedrockRuntime = "BedrockRuntime"
+  Budgets = "Budgets"
+  CloudControl = "CloudControl"
+  CloudFormation = "CloudFormation"
+  CloudFront = "CloudFront"
+  CloudFrontKeyValueStore = "CloudFrontKeyValueStore"
+  CloudHSMV2 = "CloudHSMV2"
+  CloudSearch = "CloudSearch"
+  CloudTrail = "CloudTrail"
+  CloudWatch = "CloudWatch"
+  CodeArtifact = "CodeArtifact"
+  CodeBuild = "CodeBuild"
+  CodeCommit = "CodeCommit"
+  CodeConnections = "CodeConnections"
+  CodeDeploy = "CodeDeploy"
+  CodeGuruReviewer = "CodeGuruReviewer"
+  CodePipeline = "CodePipeline"
+  CodeStarConnections = "CodeStarConnections"
+  CognitoIdentity = "CognitoIdentity"
+  CognitoIdp = "CognitoIdp"
+  Comprehend = "Comprehend"
+  ConfigService = "ConfigService"
+  Connect = "Connect"
+  ControlCatalog = "ControlCatalog"
+  ControlTower = "ControlTower"
+  CostAndUsageReportService = "CostAndUsageReportService"
+  CostExplorer = "CostExplorer"
+  DataSync = "DataSync"
+  DatabaseMigrationService = "DatabaseMigrationService"
+  Detective = "Detective"
+  Dlm = "Dlm"
+  DocDb = "DocDb"
+  Dsql = "Dsql"
+  DynamoDb = "DynamoDb"
+  DynamoDbStreams = "DynamoDbStreams"
+  Ec2 = "Ec2"
+  Ec2InstanceConnect = "Ec2InstanceConnect"
+  Ecr = "Ecr"
+  Ecs = "Ecs"
+  Efs = "Efs"
+  Eks = "Eks"
+  EksAuth = "EksAuth"
+  ElastiCache = "ElastiCache"
+  ElasticBeanstalk = "ElasticBeanstalk"
+  ElasticSearch = "ElasticSearch"
+  ElasticTranscoder = "ElasticTranscoder"
+  Elb = "Elb"
+  ElbV2 = "ElbV2"
+  Emr = "Emr"
+  EmrServerless = "EmrServerless"
+  Es = "Es"
+  EventBridge = "EventBridge"
+  EventBridgeV2 = "EventBridgeV2"
+  Events = "Events"
+  Firehose = "Firehose"
+  Fis = "Fis"
+  Glacier = "Glacier"
+  GlobalAccelerator = "GlobalAccelerator"
+  Glue = "Glue"
+  GuardDuty = "GuardDuty"
+  Iam = "Iam"
+  IdentityStore = "IdentityStore"
+  Inspector2 = "Inspector2"
+  IoTAnalytics = "IoTAnalytics"
+  IoTDataPlane = "IoTDataPlane"
+  IoTEvents = "IoTEvents"
+  IoTEventsData = "IoTEventsData"
+  IoTJobsDataPlane = "IoTJobsDataPlane"
+  IoTWireless = "IoTWireless"
+  Iot = "Iot"
+  Kafka = "Kafka"
+  Keyspaces = "Keyspaces"
+  Kinesis = "Kinesis"
+  KinesisAnalytics = "KinesisAnalytics"
+  KinesisAnalyticsV2 = "KinesisAnalyticsV2"
+  Kms = "Kms"
+  LakeFormation = "LakeFormation"
+  Lambda = "Lambda"
+  LambdaCore = "LambdaCore"
+  LambdaMicrovms = "LambdaMicrovms"
+  LambdaWeb = "LambdaWeb"
+  Lightsail = "Lightsail"
+  Logs = "Logs"
+  Macie2 = "Macie2"
+  ManagedBlockchain = "ManagedBlockchain"
+  MarketplaceAgreement = "MarketplaceAgreement"
+  MarketplaceCatalog = "MarketplaceCatalog"
+  MarketplaceDeployment = "MarketplaceDeployment"
+  MarketplaceDiscovery = "MarketplaceDiscovery"
+  MarketplaceEntitlementService = "MarketplaceEntitlementService"
+  MarketplaceMetering = "MarketplaceMetering"
+  MarketplaceReporting = "MarketplaceReporting"
+  MediaConvert = "MediaConvert"
+  MediaStore = "MediaStore"
+  MediaStoreData = "MediaStoreData"
+  MemoryDb = "MemoryDb"
+  Mq = "Mq"
+  Mwaa = "Mwaa"
+  Neptune = "Neptune"
+  NetworkFirewall = "NetworkFirewall"
+  Oam = "Oam"
+  OpenSearch = "OpenSearch"
+  Organizations = "Organizations"
+  PaymentCryptography = "PaymentCryptography"
+  PaymentCryptographyData = "PaymentCryptographyData"
+  Pinpoint = "Pinpoint"
+  Pipes = "Pipes"
+  Pricing = "Pricing"
+  Qldb = "Qldb"
+  QldbSession = "QldbSession"
+  QuickSight = "QuickSight"
+  Ram = "Ram"
+  Rds = "Rds"
+  RdsData = "RdsData"
+  Redshift = "Redshift"
+  RedshiftData = "RedshiftData"
+  RedshiftServerless = "RedshiftServerless"
+  Rekognition = "Rekognition"
+  ResourceExplorer2 = "ResourceExplorer2"
+  ResourceGroups = "ResourceGroups"
+  ResourceGroupsTaggingApi = "ResourceGroupsTaggingApi"
+  Route53 = "Route53"
+  Route53Domains = "Route53Domains"
+  Route53Resolver = "Route53Resolver"
+  Rum = "Rum"
+  S3 = "S3"
+  S3Control = "S3Control"
+  S3Files = "S3Files"
+  S3Tables = "S3Tables"
+  S3Vectors = "S3Vectors"
+  SageMaker = "SageMaker"
+  SageMakerRuntime = "SageMakerRuntime"
+  Scheduler = "Scheduler"
+  SecretsManager = "SecretsManager"
+  SecurityHub = "SecurityHub"
+  ServerlessApplicationRepository = "ServerlessApplicationRepository"
+  ServiceCatalog = "ServiceCatalog"
+  ServiceDiscovery = "ServiceDiscovery"
+  ServiceQuotas = "ServiceQuotas"
+  Ses = "Ses"
+  Sesv2 = "Sesv2"
+  Shield = "Shield"
+  Signer = "Signer"
+  Signin = "Signin"
+  Sns = "Sns"
+  Sqs = "Sqs"
+  Ssm = "Ssm"
+  Sso = "Sso"
+  SsoAdmin = "SsoAdmin"
+  SsoOidc = "SsoOidc"
+  StepFunctions = "StepFunctions"
+  Sts = "Sts"
+  Support = "Support"
+  Swf = "Swf"
+  Textract = "Textract"
+  TimeStreamQuery = "TimeStreamQuery"
+  TimeStreamWrite = "TimeStreamWrite"
+  TimestreamInfluxDB = "TimestreamInfluxDB"
+  Transcribe = "Transcribe"
+  Transfer = "Transfer"
+  Translate = "Translate"
+  VerifiedPermissions = "VerifiedPermissions"
+  Waf = "Waf"
+  WafV2 = "WafV2"
+  XRay = "XRay"
+export interface APIGatewayEmulatorResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): APIGatewayEmulatorResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): APIGatewayEmulatorResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): APIGatewayEmulatorResourcePromise
+export interface AddCloudFormationTemplateOptions
+  stackName?: string
+export interface CSharpAppResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): CSharpAppResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): CSharpAppResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): CSharpAppResourcePromise
+export interface CloudFormationTemplateResource extends ResourceBuilderBase
+  withTemplateParameter(name: string, value: string): CloudFormationTemplateResourcePromise
+export interface ContainerResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): ContainerResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): ContainerResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): ContainerResourcePromise
+export interface DistributedApplicationBuilder
+  addCloudFormationTemplate(name: string, templatePath: string, options?: AddCloudFormationTemplateOptions): CloudFormationTemplateResourcePromise
+  addFlociForAws(name: string, options?: FlociAwsOptions): FlociAwsResourcePromise
+  addLocalStack(name: string, options?: LocalStackOptions): LocalStackResourcePromise
+export interface DotnetProjectResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): DotnetProjectResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): DotnetProjectResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): DotnetProjectResourcePromise
+export interface DotnetToolResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): DotnetToolResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): DotnetToolResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): DotnetToolResourcePromise
+export interface DynamoDBLocalResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): DynamoDBLocalResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): DynamoDBLocalResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): DynamoDBLocalResourcePromise
+export interface ExecutableResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): ExecutableResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): ExecutableResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): ExecutableResourcePromise
+export interface FlociAwsOptions
+  accessKeyId?: string | null
+  connectionStyle?: AwsConnectionStyle | null
+  enabled?: boolean | null
+  region?: string | null
+  secretAccessKey?: string | null
+  sessionToken?: string | null
+  showResources?: boolean | null
+export interface FlociAwsResource extends ResourceBuilderBase
+  isEnabled(): Promise<boolean>
+  primaryEndpoint(): EndpointReferencePromise
+  withAWSSDKConfigReference(awsConfig: Awaitable<AWSSDKConfig>): FlociAwsResourcePromise
+  withAwsConnectionStyle(style: AwsConnectionStyle): FlociAwsResourcePromise
+  withDataVolume(options?: WithDataVolumeOptions): FlociAwsResourcePromise
+  withDockerSocket(): FlociAwsResourcePromise
+  withEagerServices(services: AwsEmulatorService[]): FlociAwsResourcePromise
+  withLogLevel(level: LogLevel): FlociAwsResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): FlociAwsResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): FlociAwsResourcePromise
+export interface LambdaEmulatorResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): LambdaEmulatorResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): LambdaEmulatorResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): LambdaEmulatorResourcePromise
+export interface LambdaProjectResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): LambdaProjectResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): LambdaProjectResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): LambdaProjectResourcePromise
+export interface LocalStackOptions
+  accessKeyId?: string | null
+  connectionStyle?: AwsConnectionStyle | null
+  enabled?: boolean | null
+  region?: string | null
+  secretAccessKey?: string | null
+  sessionToken?: string | null
+  showResources?: boolean | null
+export interface LocalStackResource extends ResourceBuilderBase
+  isEnabled(): Promise<boolean>
+  primaryEndpoint(): EndpointReferencePromise
+  withAWSSDKConfigReference(awsConfig: Awaitable<AWSSDKConfig>): LocalStackResourcePromise
+  withAuthToken(authToken: Awaitable<ParameterResource>): LocalStackResourcePromise
+  withAwsConnectionStyle(style: AwsConnectionStyle): LocalStackResourcePromise
+  withDockerSocket(): LocalStackResourcePromise
+  withEagerServices(services: AwsEmulatorService[]): LocalStackResourcePromise
+  withLegacyRuntime(): LocalStackResourcePromise
+  withLogLevel(level: LogLevel): LocalStackResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): LocalStackResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): LocalStackResourcePromise
+export interface ProjectResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): ProjectResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): ProjectResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): ProjectResourcePromise
+export interface RedisCommanderResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): RedisCommanderResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): RedisCommanderResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): RedisCommanderResourcePromise
+export interface RedisInsightResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): RedisInsightResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): RedisInsightResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): RedisInsightResourcePromise
+export interface RedisResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): RedisResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): RedisResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): RedisResourcePromise
+export interface ResourceWithEnvironment extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): ResourceWithEnvironmentPromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): ResourceWithEnvironmentPromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): ResourceWithEnvironmentPromise
+export interface ValkeyResource extends ResourceBuilderBase
+  withAwsConnectionStyle(style: AwsConnectionStyle): ValkeyResourcePromise
+  withStackOutput(variable: string, stack: Awaitable<CloudFormationTemplateResource>, output: string): ValkeyResourcePromise
+  withStackOutputs(stack: Awaitable<CloudFormationTemplateResource>): ValkeyResourcePromise
+export interface WithDataVolumeOptions
+  name?: string

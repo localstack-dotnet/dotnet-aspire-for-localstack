@@ -1,0 +1,321 @@
+func AddFlociForAwsOptionsValue(value *FlociAwsOptions) AddFlociForAwsOption
+func AddLocalStackOptionsValue(value *LocalStackOptions) AddLocalStackOption
+type APIGatewayEmulatorResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) APIGatewayEmulatorResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) APIGatewayEmulatorResource
+  WithStackOutputs(stack CloudFormationTemplateResource) APIGatewayEmulatorResource
+type AddCloudFormationTemplateOption interface
+type AddCloudFormationTemplateOptions struct
+  StackName *string `json:"stackName,omitempty"`
+  ToMap() map[string]any
+type AddCloudFormationTemplateStackName string
+type AddFlociForAwsOption interface
+type AddFlociForAwsOptions struct
+  Options *FlociAwsOptions `json:"options,omitempty"`
+  ToMap() map[string]any
+type AddLocalStackOption interface
+type AddLocalStackOptions struct
+  Options *LocalStackOptions `json:"options,omitempty"`
+  ToMap() map[string]any
+type AwsConnectionStyle string
+  AwsConnectionStyleAwsSdk AwsConnectionStyle = "AwsSdk"
+  AwsConnectionStyleContained AwsConnectionStyle = "Contained"
+  AwsConnectionStyleLocalStackClient AwsConnectionStyle = "LocalStackClient"
+type AwsEmulatorService string
+  AwsEmulatorServiceACMPCA AwsEmulatorService = "ACMPCA"
+  AwsEmulatorServiceAccessAnalyzer AwsEmulatorService = "AccessAnalyzer"
+  AwsEmulatorServiceAccount AwsEmulatorService = "Account"
+  AwsEmulatorServiceAcm AwsEmulatorService = "Acm"
+  AwsEmulatorServiceAmp AwsEmulatorService = "Amp"
+  AwsEmulatorServiceAmplify AwsEmulatorService = "Amplify"
+  AwsEmulatorServiceApiGateway AwsEmulatorService = "ApiGateway"
+  AwsEmulatorServiceApiGatewayManagementApi AwsEmulatorService = "ApiGatewayManagementApi"
+  AwsEmulatorServiceApiGatewayV2 AwsEmulatorService = "ApiGatewayV2"
+  AwsEmulatorServiceAppConfig AwsEmulatorService = "AppConfig"
+  AwsEmulatorServiceAppConfigData AwsEmulatorService = "AppConfigData"
+  AwsEmulatorServiceAppIntegrations AwsEmulatorService = "AppIntegrations"
+  AwsEmulatorServiceAppSync AwsEmulatorService = "AppSync"
+  AwsEmulatorServiceAppflow AwsEmulatorService = "Appflow"
+  AwsEmulatorServiceApplicationAutoscaling AwsEmulatorService = "ApplicationAutoscaling"
+  AwsEmulatorServiceAthena AwsEmulatorService = "Athena"
+  AwsEmulatorServiceAutoScaling AwsEmulatorService = "AutoScaling"
+  AwsEmulatorServiceBackup AwsEmulatorService = "Backup"
+  AwsEmulatorServiceBatch AwsEmulatorService = "Batch"
+  AwsEmulatorServiceBcmDataExports AwsEmulatorService = "BcmDataExports"
+  AwsEmulatorServiceBcmPricingCalculator AwsEmulatorService = "BcmPricingCalculator"
+  AwsEmulatorServiceBedrock AwsEmulatorService = "Bedrock"
+  AwsEmulatorServiceBedrockAgentCore AwsEmulatorService = "BedrockAgentCore"
+  AwsEmulatorServiceBedrockAgentCoreControl AwsEmulatorService = "BedrockAgentCoreControl"
+  AwsEmulatorServiceBedrockRuntime AwsEmulatorService = "BedrockRuntime"
+  AwsEmulatorServiceBudgets AwsEmulatorService = "Budgets"
+  AwsEmulatorServiceCloudControl AwsEmulatorService = "CloudControl"
+  AwsEmulatorServiceCloudFormation AwsEmulatorService = "CloudFormation"
+  AwsEmulatorServiceCloudFront AwsEmulatorService = "CloudFront"
+  AwsEmulatorServiceCloudFrontKeyValueStore AwsEmulatorService = "CloudFrontKeyValueStore"
+  AwsEmulatorServiceCloudHSMV2 AwsEmulatorService = "CloudHSMV2"
+  AwsEmulatorServiceCloudSearch AwsEmulatorService = "CloudSearch"
+  AwsEmulatorServiceCloudTrail AwsEmulatorService = "CloudTrail"
+  AwsEmulatorServiceCloudWatch AwsEmulatorService = "CloudWatch"
+  AwsEmulatorServiceCodeArtifact AwsEmulatorService = "CodeArtifact"
+  AwsEmulatorServiceCodeBuild AwsEmulatorService = "CodeBuild"
+  AwsEmulatorServiceCodeCommit AwsEmulatorService = "CodeCommit"
+  AwsEmulatorServiceCodeConnections AwsEmulatorService = "CodeConnections"
+  AwsEmulatorServiceCodeDeploy AwsEmulatorService = "CodeDeploy"
+  AwsEmulatorServiceCodeGuruReviewer AwsEmulatorService = "CodeGuruReviewer"
+  AwsEmulatorServiceCodePipeline AwsEmulatorService = "CodePipeline"
+  AwsEmulatorServiceCodeStarConnections AwsEmulatorService = "CodeStarConnections"
+  AwsEmulatorServiceCognitoIdentity AwsEmulatorService = "CognitoIdentity"
+  AwsEmulatorServiceCognitoIdp AwsEmulatorService = "CognitoIdp"
+  AwsEmulatorServiceComprehend AwsEmulatorService = "Comprehend"
+  AwsEmulatorServiceConfigService AwsEmulatorService = "ConfigService"
+  AwsEmulatorServiceConnect AwsEmulatorService = "Connect"
+  AwsEmulatorServiceControlCatalog AwsEmulatorService = "ControlCatalog"
+  AwsEmulatorServiceControlTower AwsEmulatorService = "ControlTower"
+  AwsEmulatorServiceCostAndUsageReportService AwsEmulatorService = "CostAndUsageReportService"
+  AwsEmulatorServiceCostExplorer AwsEmulatorService = "CostExplorer"
+  AwsEmulatorServiceDataSync AwsEmulatorService = "DataSync"
+  AwsEmulatorServiceDatabaseMigrationService AwsEmulatorService = "DatabaseMigrationService"
+  AwsEmulatorServiceDetective AwsEmulatorService = "Detective"
+  AwsEmulatorServiceDlm AwsEmulatorService = "Dlm"
+  AwsEmulatorServiceDocDb AwsEmulatorService = "DocDb"
+  AwsEmulatorServiceDsql AwsEmulatorService = "Dsql"
+  AwsEmulatorServiceDynamoDb AwsEmulatorService = "DynamoDb"
+  AwsEmulatorServiceDynamoDbStreams AwsEmulatorService = "DynamoDbStreams"
+  AwsEmulatorServiceEc2 AwsEmulatorService = "Ec2"
+  AwsEmulatorServiceEc2InstanceConnect AwsEmulatorService = "Ec2InstanceConnect"
+  AwsEmulatorServiceEcr AwsEmulatorService = "Ecr"
+  AwsEmulatorServiceEcs AwsEmulatorService = "Ecs"
+  AwsEmulatorServiceEfs AwsEmulatorService = "Efs"
+  AwsEmulatorServiceEks AwsEmulatorService = "Eks"
+  AwsEmulatorServiceEksAuth AwsEmulatorService = "EksAuth"
+  AwsEmulatorServiceElastiCache AwsEmulatorService = "ElastiCache"
+  AwsEmulatorServiceElasticBeanstalk AwsEmulatorService = "ElasticBeanstalk"
+  AwsEmulatorServiceElasticSearch AwsEmulatorService = "ElasticSearch"
+  AwsEmulatorServiceElasticTranscoder AwsEmulatorService = "ElasticTranscoder"
+  AwsEmulatorServiceElb AwsEmulatorService = "Elb"
+  AwsEmulatorServiceElbV2 AwsEmulatorService = "ElbV2"
+  AwsEmulatorServiceEmr AwsEmulatorService = "Emr"
+  AwsEmulatorServiceEmrServerless AwsEmulatorService = "EmrServerless"
+  AwsEmulatorServiceEs AwsEmulatorService = "Es"
+  AwsEmulatorServiceEventBridge AwsEmulatorService = "EventBridge"
+  AwsEmulatorServiceEventBridgeV2 AwsEmulatorService = "EventBridgeV2"
+  AwsEmulatorServiceEvents AwsEmulatorService = "Events"
+  AwsEmulatorServiceFirehose AwsEmulatorService = "Firehose"
+  AwsEmulatorServiceFis AwsEmulatorService = "Fis"
+  AwsEmulatorServiceGlacier AwsEmulatorService = "Glacier"
+  AwsEmulatorServiceGlobalAccelerator AwsEmulatorService = "GlobalAccelerator"
+  AwsEmulatorServiceGlue AwsEmulatorService = "Glue"
+  AwsEmulatorServiceGuardDuty AwsEmulatorService = "GuardDuty"
+  AwsEmulatorServiceIam AwsEmulatorService = "Iam"
+  AwsEmulatorServiceIdentityStore AwsEmulatorService = "IdentityStore"
+  AwsEmulatorServiceInspector2 AwsEmulatorService = "Inspector2"
+  AwsEmulatorServiceIoTAnalytics AwsEmulatorService = "IoTAnalytics"
+  AwsEmulatorServiceIoTDataPlane AwsEmulatorService = "IoTDataPlane"
+  AwsEmulatorServiceIoTEvents AwsEmulatorService = "IoTEvents"
+  AwsEmulatorServiceIoTEventsData AwsEmulatorService = "IoTEventsData"
+  AwsEmulatorServiceIoTJobsDataPlane AwsEmulatorService = "IoTJobsDataPlane"
+  AwsEmulatorServiceIoTWireless AwsEmulatorService = "IoTWireless"
+  AwsEmulatorServiceIot AwsEmulatorService = "Iot"
+  AwsEmulatorServiceKafka AwsEmulatorService = "Kafka"
+  AwsEmulatorServiceKeyspaces AwsEmulatorService = "Keyspaces"
+  AwsEmulatorServiceKinesis AwsEmulatorService = "Kinesis"
+  AwsEmulatorServiceKinesisAnalytics AwsEmulatorService = "KinesisAnalytics"
+  AwsEmulatorServiceKinesisAnalyticsV2 AwsEmulatorService = "KinesisAnalyticsV2"
+  AwsEmulatorServiceKms AwsEmulatorService = "Kms"
+  AwsEmulatorServiceLakeFormation AwsEmulatorService = "LakeFormation"
+  AwsEmulatorServiceLambda AwsEmulatorService = "Lambda"
+  AwsEmulatorServiceLambdaCore AwsEmulatorService = "LambdaCore"
+  AwsEmulatorServiceLambdaMicrovms AwsEmulatorService = "LambdaMicrovms"
+  AwsEmulatorServiceLambdaWeb AwsEmulatorService = "LambdaWeb"
+  AwsEmulatorServiceLightsail AwsEmulatorService = "Lightsail"
+  AwsEmulatorServiceLogs AwsEmulatorService = "Logs"
+  AwsEmulatorServiceMacie2 AwsEmulatorService = "Macie2"
+  AwsEmulatorServiceManagedBlockchain AwsEmulatorService = "ManagedBlockchain"
+  AwsEmulatorServiceMarketplaceAgreement AwsEmulatorService = "MarketplaceAgreement"
+  AwsEmulatorServiceMarketplaceCatalog AwsEmulatorService = "MarketplaceCatalog"
+  AwsEmulatorServiceMarketplaceDeployment AwsEmulatorService = "MarketplaceDeployment"
+  AwsEmulatorServiceMarketplaceDiscovery AwsEmulatorService = "MarketplaceDiscovery"
+  AwsEmulatorServiceMarketplaceEntitlementService AwsEmulatorService = "MarketplaceEntitlementService"
+  AwsEmulatorServiceMarketplaceMetering AwsEmulatorService = "MarketplaceMetering"
+  AwsEmulatorServiceMarketplaceReporting AwsEmulatorService = "MarketplaceReporting"
+  AwsEmulatorServiceMediaConvert AwsEmulatorService = "MediaConvert"
+  AwsEmulatorServiceMediaStore AwsEmulatorService = "MediaStore"
+  AwsEmulatorServiceMediaStoreData AwsEmulatorService = "MediaStoreData"
+  AwsEmulatorServiceMemoryDb AwsEmulatorService = "MemoryDb"
+  AwsEmulatorServiceMq AwsEmulatorService = "Mq"
+  AwsEmulatorServiceMwaa AwsEmulatorService = "Mwaa"
+  AwsEmulatorServiceNeptune AwsEmulatorService = "Neptune"
+  AwsEmulatorServiceNetworkFirewall AwsEmulatorService = "NetworkFirewall"
+  AwsEmulatorServiceOam AwsEmulatorService = "Oam"
+  AwsEmulatorServiceOpenSearch AwsEmulatorService = "OpenSearch"
+  AwsEmulatorServiceOrganizations AwsEmulatorService = "Organizations"
+  AwsEmulatorServicePaymentCryptography AwsEmulatorService = "PaymentCryptography"
+  AwsEmulatorServicePaymentCryptographyData AwsEmulatorService = "PaymentCryptographyData"
+  AwsEmulatorServicePinpoint AwsEmulatorService = "Pinpoint"
+  AwsEmulatorServicePipes AwsEmulatorService = "Pipes"
+  AwsEmulatorServicePricing AwsEmulatorService = "Pricing"
+  AwsEmulatorServiceQldb AwsEmulatorService = "Qldb"
+  AwsEmulatorServiceQldbSession AwsEmulatorService = "QldbSession"
+  AwsEmulatorServiceQuickSight AwsEmulatorService = "QuickSight"
+  AwsEmulatorServiceRam AwsEmulatorService = "Ram"
+  AwsEmulatorServiceRds AwsEmulatorService = "Rds"
+  AwsEmulatorServiceRdsData AwsEmulatorService = "RdsData"
+  AwsEmulatorServiceRedshift AwsEmulatorService = "Redshift"
+  AwsEmulatorServiceRedshiftData AwsEmulatorService = "RedshiftData"
+  AwsEmulatorServiceRedshiftServerless AwsEmulatorService = "RedshiftServerless"
+  AwsEmulatorServiceRekognition AwsEmulatorService = "Rekognition"
+  AwsEmulatorServiceResourceExplorer2 AwsEmulatorService = "ResourceExplorer2"
+  AwsEmulatorServiceResourceGroups AwsEmulatorService = "ResourceGroups"
+  AwsEmulatorServiceResourceGroupsTaggingApi AwsEmulatorService = "ResourceGroupsTaggingApi"
+  AwsEmulatorServiceRoute53 AwsEmulatorService = "Route53"
+  AwsEmulatorServiceRoute53Domains AwsEmulatorService = "Route53Domains"
+  AwsEmulatorServiceRoute53Resolver AwsEmulatorService = "Route53Resolver"
+  AwsEmulatorServiceRum AwsEmulatorService = "Rum"
+  AwsEmulatorServiceS3 AwsEmulatorService = "S3"
+  AwsEmulatorServiceS3Control AwsEmulatorService = "S3Control"
+  AwsEmulatorServiceS3Files AwsEmulatorService = "S3Files"
+  AwsEmulatorServiceS3Tables AwsEmulatorService = "S3Tables"
+  AwsEmulatorServiceS3Vectors AwsEmulatorService = "S3Vectors"
+  AwsEmulatorServiceSageMaker AwsEmulatorService = "SageMaker"
+  AwsEmulatorServiceSageMakerRuntime AwsEmulatorService = "SageMakerRuntime"
+  AwsEmulatorServiceScheduler AwsEmulatorService = "Scheduler"
+  AwsEmulatorServiceSecretsManager AwsEmulatorService = "SecretsManager"
+  AwsEmulatorServiceSecurityHub AwsEmulatorService = "SecurityHub"
+  AwsEmulatorServiceServerlessApplicationRepository AwsEmulatorService = "ServerlessApplicationRepository"
+  AwsEmulatorServiceServiceCatalog AwsEmulatorService = "ServiceCatalog"
+  AwsEmulatorServiceServiceDiscovery AwsEmulatorService = "ServiceDiscovery"
+  AwsEmulatorServiceServiceQuotas AwsEmulatorService = "ServiceQuotas"
+  AwsEmulatorServiceSes AwsEmulatorService = "Ses"
+  AwsEmulatorServiceSesv2 AwsEmulatorService = "Sesv2"
+  AwsEmulatorServiceShield AwsEmulatorService = "Shield"
+  AwsEmulatorServiceSigner AwsEmulatorService = "Signer"
+  AwsEmulatorServiceSignin AwsEmulatorService = "Signin"
+  AwsEmulatorServiceSns AwsEmulatorService = "Sns"
+  AwsEmulatorServiceSqs AwsEmulatorService = "Sqs"
+  AwsEmulatorServiceSsm AwsEmulatorService = "Ssm"
+  AwsEmulatorServiceSso AwsEmulatorService = "Sso"
+  AwsEmulatorServiceSsoAdmin AwsEmulatorService = "SsoAdmin"
+  AwsEmulatorServiceSsoOidc AwsEmulatorService = "SsoOidc"
+  AwsEmulatorServiceStepFunctions AwsEmulatorService = "StepFunctions"
+  AwsEmulatorServiceSts AwsEmulatorService = "Sts"
+  AwsEmulatorServiceSupport AwsEmulatorService = "Support"
+  AwsEmulatorServiceSwf AwsEmulatorService = "Swf"
+  AwsEmulatorServiceTextract AwsEmulatorService = "Textract"
+  AwsEmulatorServiceTimeStreamQuery AwsEmulatorService = "TimeStreamQuery"
+  AwsEmulatorServiceTimeStreamWrite AwsEmulatorService = "TimeStreamWrite"
+  AwsEmulatorServiceTimestreamInfluxDB AwsEmulatorService = "TimestreamInfluxDB"
+  AwsEmulatorServiceTranscribe AwsEmulatorService = "Transcribe"
+  AwsEmulatorServiceTransfer AwsEmulatorService = "Transfer"
+  AwsEmulatorServiceTranslate AwsEmulatorService = "Translate"
+  AwsEmulatorServiceVerifiedPermissions AwsEmulatorService = "VerifiedPermissions"
+  AwsEmulatorServiceWaf AwsEmulatorService = "Waf"
+  AwsEmulatorServiceWafV2 AwsEmulatorService = "WafV2"
+  AwsEmulatorServiceXRay AwsEmulatorService = "XRay"
+type CSharpAppResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) CSharpAppResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) CSharpAppResource
+  WithStackOutputs(stack CloudFormationTemplateResource) CSharpAppResource
+type CloudFormationTemplateResource interface
+  WithTemplateParameter(name string, value string) CloudFormationTemplateResource
+type ContainerResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) ContainerResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) ContainerResource
+  WithStackOutputs(stack CloudFormationTemplateResource) ContainerResource
+type DataVolumeName string
+type DistributedApplicationBuilder interface
+  AddCloudFormationTemplate(name string, templatePath string, options ...AddCloudFormationTemplateOption) CloudFormationTemplateResource
+  AddFlociForAws(name string, options ...AddFlociForAwsOption) FlociAwsResource
+  AddLocalStack(name string, options ...AddLocalStackOption) LocalStackResource
+type DotnetProjectResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) DotnetProjectResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) DotnetProjectResource
+  WithStackOutputs(stack CloudFormationTemplateResource) DotnetProjectResource
+type DotnetToolResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) DotnetToolResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) DotnetToolResource
+  WithStackOutputs(stack CloudFormationTemplateResource) DotnetToolResource
+type DynamoDBLocalResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) DynamoDBLocalResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) DynamoDBLocalResource
+  WithStackOutputs(stack CloudFormationTemplateResource) DynamoDBLocalResource
+type ExecutableResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) ExecutableResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) ExecutableResource
+  WithStackOutputs(stack CloudFormationTemplateResource) ExecutableResource
+type FlociAwsOptions struct
+  AccessKeyId *string `json:"accessKeyId,omitempty"`
+  ConnectionStyle *AwsConnectionStyle `json:"connectionStyle,omitempty"`
+  Enabled *bool `json:"enabled,omitempty"`
+  Region *string `json:"region,omitempty"`
+  SecretAccessKey *string `json:"secretAccessKey,omitempty"`
+  SessionToken *string `json:"sessionToken,omitempty"`
+  ShowResources *bool `json:"showResources,omitempty"`
+  ToMap() map[string]any
+type FlociAwsResource interface
+  Err() error
+  IsEnabled() (bool, error)
+  PrimaryEndpoint() EndpointReference
+  WithAWSSDKConfigReference(awsConfig AWSSDKConfig) FlociAwsResource
+  WithAwsConnectionStyle(style AwsConnectionStyle) FlociAwsResource
+  WithDataVolume(options ...WithDataVolumeOption) FlociAwsResource
+  WithDockerSocket() FlociAwsResource
+  WithEagerServices(services []AwsEmulatorService) FlociAwsResource
+  WithLogLevel(level LogLevel) FlociAwsResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) FlociAwsResource
+  WithStackOutputs(stack CloudFormationTemplateResource) FlociAwsResource
+  isContainerResource()
+type LambdaEmulatorResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) LambdaEmulatorResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) LambdaEmulatorResource
+  WithStackOutputs(stack CloudFormationTemplateResource) LambdaEmulatorResource
+type LambdaProjectResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) LambdaProjectResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) LambdaProjectResource
+  WithStackOutputs(stack CloudFormationTemplateResource) LambdaProjectResource
+type LocalStackOptions struct
+  AccessKeyId *string `json:"accessKeyId,omitempty"`
+  ConnectionStyle *AwsConnectionStyle `json:"connectionStyle,omitempty"`
+  Enabled *bool `json:"enabled,omitempty"`
+  Region *string `json:"region,omitempty"`
+  SecretAccessKey *string `json:"secretAccessKey,omitempty"`
+  SessionToken *string `json:"sessionToken,omitempty"`
+  ShowResources *bool `json:"showResources,omitempty"`
+  ToMap() map[string]any
+type LocalStackResource interface
+  Err() error
+  IsEnabled() (bool, error)
+  PrimaryEndpoint() EndpointReference
+  WithAWSSDKConfigReference(awsConfig AWSSDKConfig) LocalStackResource
+  WithAuthToken(authToken ParameterResource) LocalStackResource
+  WithAwsConnectionStyle(style AwsConnectionStyle) LocalStackResource
+  WithDockerSocket() LocalStackResource
+  WithEagerServices(services []AwsEmulatorService) LocalStackResource
+  WithLegacyRuntime() LocalStackResource
+  WithLogLevel(level LogLevel) LocalStackResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) LocalStackResource
+  WithStackOutputs(stack CloudFormationTemplateResource) LocalStackResource
+  isContainerResource()
+type ProjectResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) ProjectResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) ProjectResource
+  WithStackOutputs(stack CloudFormationTemplateResource) ProjectResource
+type RedisCommanderResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) RedisCommanderResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) RedisCommanderResource
+  WithStackOutputs(stack CloudFormationTemplateResource) RedisCommanderResource
+type RedisInsightResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) RedisInsightResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) RedisInsightResource
+  WithStackOutputs(stack CloudFormationTemplateResource) RedisInsightResource
+type RedisResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) RedisResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) RedisResource
+  WithStackOutputs(stack CloudFormationTemplateResource) RedisResource
+type ValkeyResource interface
+  WithAwsConnectionStyle(style AwsConnectionStyle) ValkeyResource
+  WithStackOutput(variable string, stack CloudFormationTemplateResource, output string) ValkeyResource
+  WithStackOutputs(stack CloudFormationTemplateResource) ValkeyResource
+type WithDataVolumeOption interface
+type WithDataVolumeOptions struct
+  Name *string `json:"name,omitempty"`
+  ToMap() map[string]any

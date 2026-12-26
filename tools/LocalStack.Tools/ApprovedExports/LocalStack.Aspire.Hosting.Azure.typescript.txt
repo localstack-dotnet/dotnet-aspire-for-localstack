@@ -1,0 +1,13 @@
+export interface AzureEmulatorOptions
+  enabled?: boolean | null
+  showResources?: boolean | null
+export interface DistributedApplicationBuilder
+  addFlociForAzure(name: string, options?: AzureEmulatorOptions): FlociAzureResourcePromise
+  addLocalStackForAzure(name: string, options?: AzureEmulatorOptions): LocalStackAzureResourcePromise
+export interface FlociAzureResource extends ResourceBuilderBase
+  isEnabled(): Promise<boolean>
+  primaryEndpoint(): EndpointReferencePromise
+export interface LocalStackAzureResource extends ResourceBuilderBase
+  isEnabled(): Promise<boolean>
+  primaryEndpoint(): EndpointReferencePromise
+  withAuthToken(authToken: Awaitable<ParameterResource>): LocalStackAzureResourcePromise

@@ -1,57 +1,46 @@
+using Microsoft.Extensions.Logging;
+using TUnit.Assertions.Enums;
+
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Core;
 
-public class PublicApiCompatibilityTests
+public sealed class PublicApiCompatibilityTests
 {
     private static readonly Type BuilderType = typeof(IDistributedApplicationBuilder);
     private static readonly Type StringType = typeof(string);
     private static readonly Type LegacyOptionsType = typeof(ILocalStackOptions);
     private static readonly Type AwsConfigType = typeof(IAWSSDKConfig);
-    private static readonly Type ContainerCallbackType = typeof(Action<LocalStackContainerOptions>);
     private static readonly Type HostingCallbackType = typeof(Action<LocalStackHostingOptions>);
 
     [Test]
-    public async Task AddLocalStack_Should_Retain_Released_AllOptional_ClientOptions_Overload_Metadata()
+    public async Task AddLocalStack_Should_Remove_Released_AllOptional_ClientOptions_Overload()
     {
-        var method = FindPublicAddLocalStack(
-            BuilderType,
-            StringType,
-            LegacyOptionsType,
-            AwsConfigType,
-            ContainerCallbackType);
-
-        await Assert.That(method).IsNotNull();
-        await Assert.That(method!.ReturnType).IsEqualTo(typeof(IResourceBuilder<ILocalStackResource>));
-
-        var parameters = method.GetParameters();
-        await Assert.That(parameters[1].Name).IsEqualTo("name");
-        await Assert.That(parameters[1].IsOptional).IsTrue();
-        await Assert.That(parameters[2].Name).IsEqualTo("localStackOptions");
-        await Assert.That(parameters[2].IsOptional).IsTrue();
-        await Assert.That(parameters[3].Name).IsEqualTo("awsConfig");
-        await Assert.That(parameters[3].IsOptional).IsTrue();
-        await Assert.That(parameters[4].Name).IsEqualTo("configureContainer");
-        await Assert.That(parameters[4].IsOptional).IsTrue();
-        await AssertIsNonErrorObsolete(
-            method,
-            "Use AddLocalStack(string name, IAWSSDKConfig? awsConfig, Action<LocalStackContainerOptions>? configureContainer) or AddLocalStack(string name, IAWSSDKConfig? awsConfig, Action<LocalStackHostingOptions> configureOptions, Action<LocalStackContainerOptions>? configureContainer = null) instead. This overload will be removed in the next major version.");
+        var methods = PublicAddLocalStackMethods().Where(method => method.GetParameters()
+            .Any(parameter => parameter.ParameterType == LegacyOptionsType || parameter.ParameterType == AwsConfigType));
+        await Assert.That(methods).IsEmpty();
     }
 
     [Test]
-    public async Task AddLocalStack_Should_Expose_Approved_PackageOwned_Overload_Metadata()
+    public async Task AddLocalStack_Has_One_Entry_With_A_Name_And_One_Options_Callback()
     {
-        await Assert.That(FindPublicAddLocalStack(BuilderType)).IsNotNull();
-        await Assert.That(FindPublicAddLocalStack(BuilderType, StringType)).IsNotNull();
-        await Assert.That(FindPublicAddLocalStack(BuilderType, StringType, AwsConfigType, ContainerCallbackType)).IsNotNull();
-
-        var explicitCallbackOverload = FindPublicAddLocalStack(
-            BuilderType,
-            StringType,
-            AwsConfigType,
-            HostingCallbackType,
-            ContainerCallbackType);
-
-        await Assert.That(explicitCallbackOverload).IsNotNull();
-        await Assert.That(explicitCallbackOverload!.GetParameters()[4].IsOptional).IsTrue();
+        var methods = PublicAddLocalStackMethods().ToArray();
+        await Assert.That(methods).HasSingleItem();
+        var method = methods.Single();
+        var nullability = new NullabilityInfoContext();
+        await Assert.That(method.ReturnType).IsEqualTo(typeof(IResourceBuilder<LocalStackResource>));
+        await Assert.That(nullability.Create(method.ReturnParameter).ReadState).IsEqualTo(NullabilityState.NotNull);
+        var parameters = method.GetParameters();
+        await Assert.That(parameters.Length).IsEqualTo(3);
+        await Assert.That(parameters[0].ParameterType).IsEqualTo(BuilderType);
+        await Assert.That(parameters[1].ParameterType).IsEqualTo(StringType);
+        await Assert.That(parameters[2].ParameterType).IsEqualTo(HostingCallbackType);
+        await Assert.That(parameters[1].Name).IsEqualTo("name");
+        await Assert.That(parameters[1].IsOptional).IsTrue();
+        await Assert.That(parameters[1].DefaultValue as string).IsEqualTo("localstack");
+        await Assert.That(parameters[1].GetCustomAttribute<ResourceNameAttribute>()).IsNotNull();
+        await Assert.That(parameters[2].Name).IsEqualTo("configure");
+        await Assert.That(parameters[2].IsOptional).IsTrue();
+        await Assert.That(parameters[2].DefaultValue).IsNull();
+        await Assert.That(nullability.Create(parameters[2]).ReadState).IsEqualTo(NullabilityState.Nullable);
     }
 
     [Test]
@@ -69,129 +58,178 @@ public class PublicApiCompatibilityTests
     }
 
     [Test]
-    public async Task UseLocalStack_Should_Remain_NonObsolete()
-    {
-        var method = typeof(LocalStackResourceBuilderExtensions).GetMethod(
-            nameof(LocalStackResourceBuilderExtensions.UseLocalStack),
-            BindingFlags.Public | BindingFlags.Static,
-            [typeof(IDistributedApplicationBuilder), typeof(IResourceBuilder<ILocalStackResource>)]);
-
-        await Assert.That(method).IsNotNull();
-        await Assert.That(method!.GetCustomAttribute<ObsoleteAttribute>()).IsNull();
-    }
-
-    [Test]
-    public async Task LocalStackResource_Should_Retain_Legacy_Constructor_And_Options_Property_Metadata()
+    public async Task ClientShaped_Resource_And_Configuration_Apis_Should_Be_Removed()
     {
         var constructor = typeof(LocalStackResource).GetConstructor(
-            BindingFlags.Public | BindingFlags.Instance,
-            binder: null,
-            [typeof(string), typeof(ILocalStackOptions)],
-            modifiers: null);
+            BindingFlags.Public | BindingFlags.Instance, binder: null,
+            [typeof(string), typeof(ILocalStackOptions)], modifiers: null);
+        var factory = typeof(LocalStackResourceBuilderExtensions).GetMethod(
+            "AddLocalStackOptions", BindingFlags.Public | BindingFlags.Static);
 
-#pragma warning disable CS0618
-        var optionsProperty = typeof(LocalStackResource).GetProperty(
-            nameof(LocalStackResource.Options),
-            BindingFlags.Public | BindingFlags.Instance);
-#pragma warning restore CS0618
-
-        await Assert.That(constructor).IsNotNull();
-        await Assert.That(optionsProperty).IsNotNull();
-        await Assert.That(optionsProperty!.PropertyType).IsEqualTo(typeof(ILocalStackOptions));
-        await AssertIsNonErrorObsolete(
-            constructor!,
-            "Use LocalStackResource(string name, LocalStackHostingState hostingState) through AddLocalStack package-owned overloads instead. This constructor will be removed in the next major version.");
-        await AssertIsNonErrorObsolete(
-            optionsProperty,
-            "Use LocalStackResource.HostingState through package-owned runtime adapters instead. This property will be removed in the next major version.");
+        await Assert.That(constructor).IsNull();
+        await Assert.That(typeof(LocalStackResource).GetProperty("Options")).IsNull();
+        await Assert.That(factory).IsNull();
+        await Assert.That(typeof(LocalStackResource).Assembly.GetType(
+            "Aspire.Hosting.LocalStack.Configuration.LocalStackConfigurationExtensions")).IsNull();
     }
 
     [Test]
-    public async Task AddLocalStackOptions_Should_Be_NonError_Obsolete()
+    public async Task Vendor_Fluent_Methods_Extend_The_LocalStack_Builder()
     {
-        var method = typeof(LocalStackResourceBuilderExtensions).GetMethod(
-            nameof(LocalStackResourceBuilderExtensions.AddLocalStackOptions),
-            BindingFlags.Public | BindingFlags.Static,
-            [typeof(IDistributedApplicationBuilder)]);
-
-        await Assert.That(method).IsNotNull();
-        await AssertIsNonErrorObsolete(
-            method!,
-            "Use AddLocalStack package-owned overloads and Aspire:Hosting:LocalStack configuration instead. This method will be removed in the next major version.");
+        var localStackBuilder = typeof(IResourceBuilder<LocalStackResource>);
+        await AssertVendorExtension("WithAuthToken", localStackBuilder, typeof(IResourceBuilder<ParameterResource>));
+        await AssertVendorExtension("WithLegacyRuntime", localStackBuilder);
+        await AssertVendorExtension("WithEagerServices", localStackBuilder, typeof(AwsEmulatorService[]));
+        await AssertVendorExtension("WithDockerSocket", localStackBuilder);
+        await AssertVendorExtension("WithLogLevel", localStackBuilder, typeof(LogLevel));
+        var assembly = typeof(LocalStackResource).Assembly;
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStack.LocalStackServices")).IsNull();
+        await Assert.That(typeof(AwsEmulatorService).IsEnum).IsTrue();
+        await Assert.That(typeof(AwsEmulatorService).IsPublic).IsTrue();
+        await Assert.That(typeof(AwsEmulatorService).Namespace).IsEqualTo("Aspire.Hosting.LocalStack");
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStack.Container.LocalStackLogLevel")).IsNull();
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStack.LocalStackContainerOptions")).IsNull();
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStackContainerOptionsExtensions")).IsNull();
     }
 
     [Test]
-    public async Task LocalStackConfigurationExtensions_Should_Be_NonError_Obsolete()
+    public async Task Emulator_Is_An_Endpoint_Resource_Not_A_Connection_String()
     {
-        var methods = typeof(Aspire.Hosting.LocalStack.Configuration.LocalStackConfigurationExtensions)
-            .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Where(method => Equals(method.DeclaringType, typeof(Aspire.Hosting.LocalStack.Configuration.LocalStackConfigurationExtensions)))
+        var assembly = typeof(LocalStackResource).Assembly;
+        var removedMembers = assembly.GetExportedTypes()
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+            .Where(method => method.Name is "UseLocalStack" or "AddAWSCDKBootstrapCloudFormationTemplateForLocalStack")
             .ToArray();
 
-        await Assert.That(methods).Count().IsEqualTo(7);
-
-        foreach (var method in methods)
-        {
-            await AssertIsNonErrorObsolete(
-                method,
-                "Use LocalStackHostingOptions and LocalStackHostingOptionsExtensions instead. This method will be removed in the next major version.");
-        }
+        await Assert.That(typeof(LocalStackResource).IsAssignableTo(typeof(IResourceWithConnectionString))).IsFalse();
+        await Assert.That(typeof(LocalStackResource).IsAssignableTo(typeof(IResourceWithEndpoints))).IsTrue();
+        await Assert.That(typeof(LocalStackResource).IsAssignableTo(typeof(IResourceWithCustomWithReference<LocalStackResource>))).IsTrue();
+        await Assert.That(typeof(LocalStackResource).GetProperty("ConnectionStringExpression")).IsNull();
+        await Assert.That(assembly.GetType("Aspire.Hosting.ApplicationModel.ILocalStackResource")).IsNull();
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStackCloudFormationResourceExtensions")).IsNull();
+        await Assert.That(assembly.GetType("Aspire.Hosting.LocalStackProjectExtensions")).IsNull();
+        await Assert.That(removedMembers).IsEmpty();
     }
 
     [Test]
-    public async Task AwsService_Should_Remain_NonObsolete()
+    public async Task Emulator_Reference_Is_The_Only_Public_Workload_Reference()
     {
-        await Assert.That(typeof(AwsService).GetCustomAttribute<ObsoleteAttribute>()).IsNull();
+        var references = typeof(LocalStackResourceBuilderExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => method.Name == "WithReference" && method.IsGenericMethodDefinition).ToArray();
+
+        await Assert.That(references).HasSingleItem();
+        var parameters = references[0].GetParameters();
+        await Assert.That(parameters.Length).IsEqualTo(2);
+        await Assert.That(parameters[1].ParameterType).IsEqualTo(typeof(IResourceBuilder<LocalStackResource>));
+        await Assert.That(parameters[1].IsOptional).IsFalse();
     }
 
     [Test]
-    public async Task Runtime_Preset_Should_Be_An_Additive_Options_Extension()
+    public async Task AddFlociForAws_Has_One_Entry_With_A_Name_And_One_Options_Callback()
     {
-        var method = typeof(LocalStackContainerOptionsExtensions).GetMethod(
-            nameof(LocalStackContainerOptionsExtensions.WithLegacy),
-            BindingFlags.Public | BindingFlags.Static,
-            [typeof(LocalStackContainerOptions), typeof(bool)]);
+        var methods = PublicAddFlociForAwsMethods().ToArray();
+        await Assert.That(methods).HasSingleItem();
+        var method = methods.Single();
+        var nullability = new NullabilityInfoContext();
+        await Assert.That(method.ReturnType).IsEqualTo(typeof(IResourceBuilder<FlociAwsResource>));
+        await Assert.That(nullability.Create(method.ReturnParameter).ReadState).IsEqualTo(NullabilityState.NotNull);
+        var parameters = method.GetParameters();
+        await Assert.That(parameters.Length).IsEqualTo(3);
+        await Assert.That(parameters[0].ParameterType).IsEqualTo(BuilderType);
+        await Assert.That(parameters[1].ParameterType).IsEqualTo(StringType);
+        await Assert.That(parameters[2].ParameterType).IsEqualTo(typeof(Action<FlociAwsHostingOptions>));
+        await Assert.That(parameters[1].Name).IsEqualTo("name");
+        await Assert.That(parameters[1].IsOptional).IsTrue();
+        await Assert.That(parameters[1].DefaultValue as string).IsEqualTo("floci");
+        await Assert.That(parameters[1].GetCustomAttribute<ResourceNameAttribute>()).IsNotNull();
+        await Assert.That(parameters[2].Name).IsEqualTo("configure");
+        await Assert.That(parameters[2].IsOptional).IsTrue();
+        await Assert.That(parameters[2].DefaultValue).IsNull();
+        await Assert.That(nullability.Create(parameters[2]).ReadState).IsEqualTo(NullabilityState.Nullable);
+    }
 
-        await Assert.That(method).IsNotNull();
-        await Assert.That(method!.ReturnType).IsEqualTo(typeof(LocalStackContainerOptions));
-        await Assert.That(method.GetParameters()[1].IsOptional).IsTrue();
-        await Assert.That(method.GetParameters()[1].DefaultValue is true).IsTrue();
+    [Test]
+    public async Task AddFlociForAws_Should_Not_Use_OverloadResolutionPriorityAttribute()
+    {
+        var overloadPriorityAttributes = PublicAddFlociForAwsMethods()
+            .SelectMany(method => method.GetCustomAttributesData())
+            .Where(attribute => string.Equals(
+                attribute.AttributeType.FullName,
+                "System.Runtime.CompilerServices.OverloadResolutionPriorityAttribute",
+                StringComparison.Ordinal))
+            .ToArray();
+
+        await Assert.That(overloadPriorityAttributes).IsEmpty();
+    }
+
+    [Test]
+    public async Task FlociAwsResource_Is_An_Endpoint_Resource_Not_A_Connection_String()
+    {
+        await Assert.That(typeof(FlociAwsResource).IsAssignableTo(typeof(IResourceWithConnectionString))).IsFalse();
+        await Assert.That(typeof(FlociAwsResource).IsAssignableTo(typeof(IResourceWithEndpoints))).IsTrue();
+        await Assert.That(typeof(FlociAwsResource).GetProperty("ConnectionStringExpression")).IsNull();
+        await Assert.That(typeof(FlociAwsResource).IsSealed).IsTrue();
+        await Assert.That(typeof(FlociAwsResource).Namespace).IsEqualTo("Aspire.Hosting.ApplicationModel");
+        await Assert.That(typeof(FlociAwsHostingOptions).Namespace).IsEqualTo("Aspire.Hosting.LocalStack");
+    }
+
+    [Test]
+    public async Task Floci_Reference_Is_The_Only_Public_Workload_Reference()
+    {
+        var references = typeof(FlociAwsResourceBuilderExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => method.Name == "WithReference" && method.IsGenericMethodDefinition).ToArray();
+
+        await Assert.That(references).HasSingleItem();
+        var parameters = references[0].GetParameters();
+        await Assert.That(parameters.Length).IsEqualTo(2);
+        await Assert.That(parameters[1].ParameterType).IsEqualTo(typeof(IResourceBuilder<FlociAwsResource>));
+        await Assert.That(parameters[1].IsOptional).IsFalse();
+    }
+
+    [Test]
+    public async Task Vendor_Fluent_Methods_Extend_The_Floci_Builder()
+    {
+        var flociBuilder = typeof(IResourceBuilder<FlociAwsResource>);
+        await AssertFlociExtension("WithDockerSocket", flociBuilder);
+        await AssertFlociExtension("WithLogLevel", flociBuilder, typeof(LogLevel));
+        await AssertFlociExtension("WithDataVolume", flociBuilder, typeof(string));
+        await AssertFlociExtension("WithEagerServices", flociBuilder, typeof(AwsEmulatorService[]));
+    }
+
+    private static async Task AssertFlociExtension(string name, Type builder, params Type[] parameters)
+    {
+        var methods = typeof(FlociAwsResourceBuilderExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => string.Equals(method.Name, name, StringComparison.Ordinal)).ToArray();
+        await Assert.That(methods).HasSingleItem();
+        var method = methods.Single();
+        await Assert.That(method.GetParameters().Select(parameter => parameter.ParameterType))
+            .IsEquivalentTo([builder, .. parameters], CollectionOrdering.Matching);
+        await Assert.That(method.ReturnType).IsEqualTo(builder);
+        await Assert.That(method.GetCustomAttribute<ExtensionAttribute>()).IsNotNull();
         await Assert.That(method.GetCustomAttribute<ObsoleteAttribute>()).IsNull();
     }
 
-    [Test]
-    public async Task Activation_Input_Should_Be_Additive_Options_Overloads()
+    private static IEnumerable<MethodInfo> PublicAddFlociForAwsMethods()
+        => typeof(FlociAwsResourceBuilderExtensions)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => string.Equals(method.Name, nameof(FlociAwsResourceBuilderExtensions.AddFlociForAws), StringComparison.Ordinal));
+
+    private static async Task AssertVendorExtension(string name, Type builder, params Type[] parameters)
     {
-        var extensionType = typeof(LocalStackContainerOptionsExtensions);
-        var literal = extensionType.GetMethod(nameof(LocalStackContainerOptionsExtensions.WithAuthToken),
-            BindingFlags.Public | BindingFlags.Static, [typeof(LocalStackContainerOptions), typeof(string)]);
-        var parameter = extensionType.GetMethod(nameof(LocalStackContainerOptionsExtensions.WithAuthToken),
-            BindingFlags.Public | BindingFlags.Static,
-            [typeof(LocalStackContainerOptions), typeof(IResourceBuilder<ParameterResource>)]);
-
-        await Assert.That(literal).IsNotNull();
-        await Assert.That(parameter).IsNotNull();
-        await Assert.That(literal!.ReturnType).IsEqualTo(typeof(LocalStackContainerOptions));
-        await Assert.That(parameter!.ReturnType).IsEqualTo(typeof(LocalStackContainerOptions));
+        var methods = typeof(LocalStackResourceBuilderExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => string.Equals(method.Name, name, StringComparison.Ordinal)).ToArray();
+        await Assert.That(methods).HasSingleItem();
+        var method = methods.Single();
+        await Assert.That(method.GetParameters().Select(parameter => parameter.ParameterType))
+            .IsEquivalentTo([builder, .. parameters], CollectionOrdering.Matching);
+        await Assert.That(method.ReturnType).IsEqualTo(builder);
+        await Assert.That(method.GetCustomAttribute<ExtensionAttribute>()).IsNotNull();
+        await Assert.That(method.GetCustomAttribute<ObsoleteAttribute>()).IsNull();
     }
-
-    private static MethodInfo? FindPublicAddLocalStack(params Type[] parameterTypes)
-        => typeof(LocalStackResourceBuilderExtensions).GetMethod(
-            nameof(LocalStackResourceBuilderExtensions.AddLocalStack),
-            BindingFlags.Public | BindingFlags.Static,
-            parameterTypes);
 
     private static IEnumerable<MethodInfo> PublicAddLocalStackMethods()
         => typeof(LocalStackResourceBuilderExtensions)
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Where(method => string.Equals(method.Name, nameof(LocalStackResourceBuilderExtensions.AddLocalStack), StringComparison.Ordinal));
 
-    private static async Task AssertIsNonErrorObsolete(MemberInfo member, string expectedMessage)
-    {
-        var obsolete = member.GetCustomAttribute<ObsoleteAttribute>();
-
-        await Assert.That(obsolete).IsNotNull();
-        await Assert.That(obsolete!.IsError).IsFalse();
-        await Assert.That(obsolete.Message).IsEqualTo(expectedMessage);
-    }
 }

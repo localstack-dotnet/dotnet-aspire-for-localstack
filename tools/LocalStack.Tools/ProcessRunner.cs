@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Text;
@@ -6,15 +7,15 @@ namespace LocalStack.Tools;
 
 internal static class ProcessRunner
 {
-    internal static ProcessStartInfo Create(string executable, string workingDirectory, IEnumerable<string> arguments)
+    internal static ProcessStartInfo Create(string executable, string workingDirectory, IEnumerable<string> arguments,
+        ProcessStartInfo? startInfo = null)
     {
-        var info = new ProcessStartInfo(executable)
-        {
-            WorkingDirectory = workingDirectory,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
+        var info = startInfo ?? new ProcessStartInfo();
+        info.FileName = executable;
+        info.WorkingDirectory = workingDirectory;
+        info.UseShellExecute = false;
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
         foreach (var argument in arguments)
         {
             info.ArgumentList.Add(argument);
@@ -34,16 +35,17 @@ internal static class ProcessRunner
         return info;
     }
 
-    internal static async Task<(int ExitCode, string Output)> RunAsync(
+    internal static async Task<ProcessResult> RunAsync(
         ProcessStartInfo info, string? secret, string? logPath, bool echo, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var process = new Process { StartInfo = info };
         ExceptionDispatchInfo? failure = null;
-        (int ExitCode, string Output) result = default;
+        ProcessResult? result = null;
         try
         {
-            await using var writer = logPath is null ? TextWriter.Null : new StreamWriter(logPath);
+            var writer = logPath is null ? TextWriter.Null : new StreamWriter(logPath);
+            await using var writerLifetime = writer.ConfigureAwait(false);
             try
             {
                 result = await RunAsync(() => process.Start(), process.WaitForExitAsync,
@@ -59,14 +61,15 @@ internal static class ProcessRunner
         }
         catch (IOException exception) when (failure is not null)
         {
-            await Console.Error.WriteLineAsync($"Secondary {exception.GetType().Name}: {ReportRedaction.Mask(exception.Message, secret)}").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync($"Secondary {exception.GetType().Name}: {ReportRedaction.Mask(exception.Message, secret)}".AsMemory(),
+                CancellationToken.None).ConfigureAwait(false);
         }
 
         failure?.Throw();
-        return result;
+        return result!; // Only a failure leaves it empty, and that is thrown above.
     }
 
-    internal static async Task<(int ExitCode, string Output)> RunAsync(
+    internal static async Task<ProcessResult> RunAsync(
         Action start, Func<CancellationToken, Task> wait, Action kill, Func<bool> hasExited, Func<int> exitCode,
         Func<Task<string?>> readOutput, Func<Task<string?>> readError, TextWriter writer,
         string? secret, bool echo, CancellationToken cancellationToken)
@@ -77,7 +80,7 @@ internal static class ProcessRunner
         var output = Task.CompletedTask;
         var error = Task.CompletedTask;
         var exited = Task.CompletedTask;
-        (int ExitCode, string Output) result;
+        ProcessResult result;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -94,7 +97,7 @@ internal static class ProcessRunner
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            result = (exitCode(), stdout.ToString() + stderr);
+            result = new ProcessResult(exitCode(), stdout.ToString(), stderr.ToString());
         }
         catch (Exception)
         {
@@ -116,7 +119,7 @@ internal static class ProcessRunner
                 kill();
             }
         }
-        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
         {
             await Console.Error.WriteLineAsync($"Secondary {exception.GetType().Name}: {ReportRedaction.Mask(exception.Message, secret)}").ConfigureAwait(false);
         }
@@ -131,6 +134,7 @@ internal static class ProcessRunner
             var safe = ReportRedaction.Mask(line, secret);
             captured.AppendLine(safe);
             await log.WriteLineAsync(safe).ConfigureAwait(false);
+
             if (echo)
             {
                 await Console.Out.WriteLineAsync(safe).ConfigureAwait(false);

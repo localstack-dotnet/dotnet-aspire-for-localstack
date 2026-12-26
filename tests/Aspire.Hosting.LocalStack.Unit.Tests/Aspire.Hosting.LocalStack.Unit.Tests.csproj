@@ -5,15 +5,42 @@
     <OutputType>Exe</OutputType>
     <ContinuousIntegrationBuild>false</ContinuousIntegrationBuild>
     <IsTestProject>true</IsTestProject>
+    <GenerateTestingPlatformEntryPoint>false</GenerateTestingPlatformEntryPoint>
+    <GenerateTestingPlatformApplicationHelper>true</GenerateTestingPlatformApplicationHelper>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Dotnet"/>
+    <PackageReference Include="Aspire.Hosting.JavaScript"/>
+    <PackageReference Include="CommunityToolkit.Aspire.Hosting.Floci"/>
+    <PackageReference Include="LocalStack.Client"/>
+    <PackageReference Include="PublicApiGenerator"/>
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt"/>
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Aspire.Hosting.LocalStack\Aspire.Hosting.LocalStack.csproj"/>
     <ProjectReference Include="../../tools/LocalStack.Tools/LocalStack.Tools.csproj"/>
+    <!-- Built first; the Windows profile check starts them as separate processes. -->
+    <ProjectReference Include="../Aspire.Hosting.LocalStack.Integration.AppHost/Aspire.Hosting.LocalStack.Integration.AppHost.csproj"
+                      ReferenceOutputAssembly="false"/>
+    <ProjectReference Include="../Aspire.Hosting.LocalStack.Integration.Probe/Aspire.Hosting.LocalStack.Integration.Probe.csproj"
+                      ReferenceOutputAssembly="false"/>
   </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Core/PublicApi.approved.txt" CopyToOutputDirectory="PreserveNewest" Link="PublicApi.approved.txt"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The integration suite runs the same profile check on Linux; one source drives both. -->
+    <Compile Include="../Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/ProfileOverrideCheck.cs"
+             Link="Aws/ProfileOverrideCheck.cs"/>
+    <!-- Both suites start the CDK runtime in the test host. -->
+    <Compile Include="../Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/JsiiRuntimeSession.cs"
+             Link="TestUtilities/JsiiRuntimeSession.cs"/>
+  </ItemGroup>
+
+  <Import Project="../IntegrationProcessPaths.props"/>
 
 </Project>

@@ -2,9 +2,11 @@
 
   <PropertyGroup>
     <TargetFrameworks>$(AllTargetFrameworks)</TargetFrameworks>
-    <Version>13.6.0</Version>
+    <PackageId>LocalStack.Aspire.Hosting</PackageId>
+    <VersionPrefix>17.0.0</VersionPrefix>
     <IsPackable>true</IsPackable>
-    <PackageTags>aspire hosting,aspire,localstack,aws,integration,docker,cloud</PackageTags>
+    <EnableAspireIntegrationAnalyzers>true</EnableAspireIntegrationAnalyzers>
+    <PackageTags>aspire hosting,aspire,localstack,aws,integration,docker,cloud polyglot</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Description>
       .NET Aspire integration for LocalStack - enables local AWS service development and testing with auto-configuration,
@@ -15,16 +17,21 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Aspire.Hosting.LocalStack.Unit.Tests"/>
+    <InternalsVisibleTo Include="Aspire.Hosting.LocalStack.Integration.Tests"/>
+    <InternalsVisibleTo Include="LocalStack.Tools"/>
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting"/>
     <PackageReference Include="Aspire.Hosting.AWS"/>
-    <PackageReference Include="LocalStack.Client"/>
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="CDK\cdk-bootstrap.template"/>
+    <EmbeddedResource Include="Aws\Cdk\cdk-bootstrap.template"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\**\*.cs" LinkBase="Hosting"/>
   </ItemGroup>
 
 </Project>
