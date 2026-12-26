@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Aspire.Hosting.LocalStack.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
 
@@ -17,7 +18,7 @@ internal sealed class RuntimeTestConfiguration
         Environment.GetEnvironmentVariable("LOCALSTACK_TEST_RESULTS_DIRECTORY"),
         executionId: Environment.GetEnvironmentVariable("LOCALSTACK_TEST_EXECUTION_ID")));
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _recordedGroups = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _recordedGroups = new(StringComparer.Ordinal);
 
     private RuntimeTestConfiguration(RuntimeTestProfile profile, LocalStackRuntimeImage expectedImage, string outputDirectory, string? executionId)
     {

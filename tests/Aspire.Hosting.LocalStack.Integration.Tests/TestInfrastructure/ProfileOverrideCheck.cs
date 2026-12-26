@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using TUnit.Assertions.Enums;
 using AssemblyMetadata = System.Reflection.AssemblyMetadataAttribute;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
@@ -41,19 +42,23 @@ internal static class ProfileOverrideCheck
             var control = CreateStart(probe, "--profile-check", controlReport);
             control.Environment["AWS_ACCESS_KEY_ID"] = "synthetic-env-id";
             control.Environment["AWS_SECRET_ACCESS_KEY"] = "synthetic-env-key";
-            await Assert.That(await RunAsync(control, cancellationToken)).IsEmpty()
+            var controlOutput = await RunAsync(control, cancellationToken);
+            await Assert.That(controlOutput).IsEmpty()
                 .Because("the isolated control probe finished");
             string[] expectedControl = ["set", "set", "env", "profile", "set"];
-            await Assert.That(await File.ReadAllLinesAsync(controlReport, cancellationToken))
-                .IsEquivalentTo(expectedControl, TUnit.Assertions.Enums.CollectionOrdering.Matching)
+            var controlLines = await File.ReadAllLinesAsync(controlReport, cancellationToken);
+            await Assert.That(controlLines)
+                .IsEquivalentTo(expectedControl, CollectionOrdering.Matching)
                 .Because("NETCore.Setup resolves the named synthetic profile even with an ambient location marker");
 
             var start = CreateStart(appHost, "--profile-overrides", probe, report);
-            await Assert.That(await RunAsync(start, cancellationToken)).IsEmpty()
+            var output = await RunAsync(start, cancellationToken);
+            await Assert.That(output).IsEmpty()
                 .Because("the isolated AppHost and its probe finished");
             string[] expected = ["set", "empty", "env", "env", "empty"];
-            await Assert.That(await File.ReadAllLinesAsync(report, cancellationToken))
-                .IsEquivalentTo(expected, TUnit.Assertions.Enums.CollectionOrdering.Matching)
+            var lines = await File.ReadAllLinesAsync(report, cancellationToken);
+            await Assert.That(lines)
+                .IsEquivalentTo(expected, CollectionOrdering.Matching)
                 .Because("only the emulator's profile is selected and both SDK credential paths use the injected environment");
 
             ProcessStartInfo CreateStart(string assembly, params string[] arguments)

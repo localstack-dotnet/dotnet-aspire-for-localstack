@@ -5,6 +5,7 @@ using Amazon.Runtime.Endpoints;
 using Amazon.Runtime.Internal;
 using Amazon.SimpleNotificationService.Model;
 using NSubstitute;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
@@ -114,7 +115,7 @@ public class EmulatorEgressGuardTests
 
             await Assert.That(failure).IsNotTypeOf<EgressBlockedException>();
             await Assert.That(emulator.RequestLines.Distinct(StringComparer.Ordinal).ToArray())
-                .IsEquivalentTo(["POST http://sns.eu-central-1.amazonaws.com/ HTTP/1.1"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+                .IsEquivalentTo(["POST http://sns.eu-central-1.amazonaws.com/ HTTP/1.1"], CollectionOrdering.Matching);
         });
     }
 
@@ -218,7 +219,7 @@ public class EmulatorEgressGuardTests
 
                 await Assert.That(reached).IsNotTypeOf<EgressBlockedException>();
                 await Assert.That(proxy.RequestLines)
-                    .IsEquivalentTo(["POST http://proxy-target.localhost:9876/ HTTP/1.1"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+                    .IsEquivalentTo(["POST http://proxy-target.localhost:9876/ HTTP/1.1"], CollectionOrdering.Matching);
             }
             finally
             {
@@ -250,7 +251,7 @@ public class EmulatorEgressGuardTests
                 await Assert.That(replacement.RequestLines).IsEmpty();
                 await Assert.That(pinned.RequestLines).IsEquivalentTo(
                     ["POST http://pinned-proxy-target.localhost:9876/ HTTP/1.1", "POST http://pinned-proxy-target.localhost:9876/ HTTP/1.1"],
-                    TUnit.Assertions.Enums.CollectionOrdering.Matching);
+                    CollectionOrdering.Matching);
             }));
     }
 
@@ -331,7 +332,7 @@ public class EmulatorEgressGuardTests
 
                 await Assert.That(async () => await client.CreateTopicAsync("egress", cancellationToken)).Throws<Exception>();
 
-                await Assert.That(stub.RequestLines).IsEquivalentTo(["POST / HTTP/1.1"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+                await Assert.That(stub.RequestLines).IsEquivalentTo(["POST / HTTP/1.1"], CollectionOrdering.Matching);
             });
     }
 

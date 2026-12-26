@@ -3,6 +3,7 @@ using Amazon.Runtime;
 using Amazon.Runtime.Internal;
 using Amazon.S3;
 using Amazon.S3.Internal;
+using Amazon.SecurityToken;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 
@@ -73,8 +74,8 @@ public class CdkAssetUploadRedirectTests
     public async Task Explicit_Sts_Client_Keeps_Its_Resolved_Endpoint()
     {
         var endpoint = new Uri("http://localhost:4571/");
-        using var client = new Amazon.SecurityToken.AmazonSecurityTokenServiceClient(new BasicAWSCredentials("test", "test"),
-            new Amazon.SecurityToken.AmazonSecurityTokenServiceConfig { ServiceURL = endpoint.AbsoluteUri });
+        using var client = new AmazonSecurityTokenServiceClient(new BasicAWSCredentials("test", "test"),
+            new AmazonSecurityTokenServiceConfig { ServiceURL = endpoint.AbsoluteUri });
         var executionContext = CreateRequestContext(client, endpoint);
         var redirect = new CdkAssetUploadEndpointRedirectHandler(new Uri("http://localhost:4566"))
         {
@@ -203,7 +204,7 @@ public class CdkAssetUploadRedirectTests
             Environment.SetEnvironmentVariable(s3EndpointKey, null);
             Environment.SetEnvironmentVariable(stsEndpointKey, null);
 
-            ClientConfig config = s3 ? new AmazonS3Config() : new Amazon.SecurityToken.AmazonSecurityTokenServiceConfig();
+            ClientConfig config = s3 ? new AmazonS3Config() : new AmazonSecurityTokenServiceConfig();
 
             if (fromProfile)
             {
@@ -224,8 +225,8 @@ public class CdkAssetUploadRedirectTests
             var credentials = new BasicAWSCredentials("test", "test");
             using AmazonServiceClient client = config is AmazonS3Config s3Config
                 ? new AmazonS3Client(credentials, s3Config)
-                : new Amazon.SecurityToken.AmazonSecurityTokenServiceClient(
-                    credentials, (Amazon.SecurityToken.AmazonSecurityTokenServiceConfig)config);
+                : new AmazonSecurityTokenServiceClient(
+                    credentials, (AmazonSecurityTokenServiceConfig)config);
             var serviceUrl = assignedUrl ?? ambientUrl;
             await Assert.That(client.Config.ServiceURL).IsEqualTo(serviceUrl);
             var executionContext = CreateRequestContext(client, new Uri(serviceUrl));

@@ -1,3 +1,5 @@
+using Aspire.Hosting.AWS.Lambda;
+
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 /// <summary>No connection style keeps credentials of the workload, so the message must not offer one.</summary>
@@ -23,7 +25,7 @@ public class AwsCredentialConflictTests
         var builder = AwsBridgeTests.CreateRunBuilder();
 
         await AssertOnlyRemovalIsOfferedAsync(
-            builder, builder.AddResource(new AWS.Lambda.LambdaEmulatorResource("lambda-tool")), "AWS_ACCESS_KEY_ID", "AKIAUSERSYNTHETIC0001");
+            builder, builder.AddResource(new LambdaEmulatorResource("lambda-tool")), "AWS_ACCESS_KEY_ID", "AKIAUSERSYNTHETIC0001");
     }
 
     private static async Task AssertOnlyRemovalIsOfferedAsync<T>(

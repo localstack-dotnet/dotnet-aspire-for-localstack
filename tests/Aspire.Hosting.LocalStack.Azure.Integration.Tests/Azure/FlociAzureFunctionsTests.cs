@@ -63,7 +63,8 @@ public class FlociAzureFunctionsTests
 
         using var image = await shortener.GetAsync(new Uri($"/{slug}/qr", UriKind.Relative), ct);
         await Assert.That(image.Content.Headers.ContentType?.MediaType).IsEqualTo("image/png");
-        await Assert.That((await image.Content.ReadAsByteArrayAsync(ct)).AsSpan(1, 3).SequenceEqual("PNG"u8)).IsTrue();
+        var picture = await image.Content.ReadAsByteArrayAsync(ct);
+        await Assert.That(picture.AsSpan(1, 3).SequenceEqual("PNG"u8)).IsTrue();
     }
 
     private static Task<ResourceEvent> WaitForRowAsync(DistributedApplication app, FlociAzureResource floci, string service, string count, string[] names, CancellationToken ct) =>
@@ -77,7 +78,8 @@ public class FlociAzureFunctionsTests
         await AzureDockerProcess.WaitUntilAsync(async token =>
         {
             using var response = await page.GetAsync(new Uri("/api/snapshot", UriKind.Relative), token);
-            snapshot = response.IsSuccessStatusCode ? JsonSerializer.Deserialize<Snapshot>(await response.Content.ReadAsStringAsync(token), JsonSerializerOptions.Web) : null;
+            var answer = await response.Content.ReadAsStringAsync(token);
+            snapshot = response.IsSuccessStatusCode ? JsonSerializer.Deserialize<Snapshot>(answer, JsonSerializerOptions.Web) : null;
             return snapshot is not null && isExpected(snapshot);
         }, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(2), description, ct);
         return snapshot!;

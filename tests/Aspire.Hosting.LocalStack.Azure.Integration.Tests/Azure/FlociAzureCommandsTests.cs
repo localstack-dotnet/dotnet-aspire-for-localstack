@@ -46,7 +46,8 @@ public class FlociAzureCommandsTests
 
         await Assert.That((await RunAsync("azure", "create-container", ("account", account), ("name", "uploads"))).Success).IsTrue();
         await Assert.That((await RunAsync("azure-blobs", "upload", ("container", container), ("text", "hello"), ("name", "notes/to do.txt"))).Success).IsTrue();
-        await Assert.That(await ReadBlobAsync("uploads/notes/to%20do.txt")).IsEqualTo("hello");
+        var uploaded = await ReadBlobAsync("uploads/notes/to%20do.txt");
+        await Assert.That(uploaded).IsEqualTo("hello");
 
         // Refused by the package. A refusal of the emulator has another message.
         var refused = await RunAsync("azure", "create-queue", ("account", "another"), ("name", "orders"));

@@ -1,6 +1,7 @@
 using Amazon.CDK.AWS.SQS;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Microsoft.Extensions.Hosting;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
@@ -132,7 +133,7 @@ public class AwsUpstreamTypesTests
             .Select(pair => pair.Consumer.Name);
 
         await Assert.That(recognized).IsEquivalentTo(["whole-stack", "output-consumer", "construct-consumer"],
-            TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            CollectionOrdering.Matching);
     }
 
     [Test]

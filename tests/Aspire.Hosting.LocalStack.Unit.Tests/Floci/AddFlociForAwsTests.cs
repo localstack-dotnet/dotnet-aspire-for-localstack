@@ -1,3 +1,4 @@
+using Amazon;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Floci;
 using Aspire.Hosting.LocalStack.Unit.Tests.Aws;
@@ -107,7 +108,7 @@ public class AddFlociForAwsTests
     public async Task Explicit_Region_Beats_The_Referenced_AwsSdkConfig()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.APSouth1);
+        var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.APSouth1);
 
         var floci = builder.AddFlociForAws(configure: options => options.WithRegion("eu-north-1")).WithReference(awsConfig);
 
@@ -118,7 +119,7 @@ public class AddFlociForAwsTests
     public async Task Referenced_AwsSdkConfig_Supplies_The_Region_When_None_Is_Set()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.APSouth1);
+        var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.APSouth1);
 
         var floci = builder.AddFlociForAws().WithReference(awsConfig);
 

@@ -1,5 +1,6 @@
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.LocalStack.Ats;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Ats;
 
@@ -139,7 +140,7 @@ public sealed class LocalStackAtsExportTests
             .ToArray();
 
         await Assert.That(dtoProperties.Select(static property => property.Name))
-            .IsEquivalentTo(expectedNames, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo(expectedNames, CollectionOrdering.Matching);
 
         var nullability = new NullabilityInfoContext();
         foreach (var property in dtoProperties)
@@ -207,7 +208,7 @@ public sealed class LocalStackAtsExportTests
         var references = project.Resource.Annotations.OfType<CloudEmulatorReferenceAnnotation>()
             .Select(static annotation => annotation.Emulator.Name);
         string[] expectedNames = enabled ? ["floci"] : [];
-        await Assert.That(references).IsEquivalentTo(expectedNames, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(references).IsEquivalentTo(expectedNames, CollectionOrdering.Matching);
     }
 
     [Test]

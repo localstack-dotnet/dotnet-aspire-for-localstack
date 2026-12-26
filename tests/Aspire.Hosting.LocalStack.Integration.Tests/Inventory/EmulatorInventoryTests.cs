@@ -38,7 +38,8 @@ public class EmulatorInventoryTests
         }
 
         await app.ResourceNotifications.WaitForResourceHealthyAsync("emulator", cancellationToken);
-        await Assert.That(await ListAsync(app, added.Resource, cancellationToken)).IsEqualTo($"The emulator holds no resources in {Region}.");
+        var before = await ListAsync(app, added.Resource, cancellationToken);
+        await Assert.That(before).IsEqualTo($"The emulator holds no resources in {Region}.");
 
         using var client = app.CreateHttpClient("emulator", "http");
         await CreateAsync(client, emulator.Identity, cancellationToken);
@@ -74,7 +75,8 @@ public class EmulatorInventoryTests
             await Assert.That(looked.Data?.Value).StartsWith("orders holds 1 message.").And.Contains("<hello>");
         }
 
-        var queueUrl = JsonElement.Parse(await SendAsync(client, Sqs("GetQueueUrl", """{"QueueName":"orders"}"""), cancellationToken)).GetProperty("QueueUrl").GetString();
+        var queue = await SendAsync(client, Sqs("GetQueueUrl", """{"QueueName":"orders"}"""), cancellationToken);
+        var queueUrl = JsonElement.Parse(queue).GetProperty("QueueUrl").GetString();
         var received = await SendAsync(client, Sqs("ReceiveMessage", $$"""{"QueueUrl":"{{queueUrl}}","AttributeNames":["All"]}"""), cancellationToken);
         await Assert.That(JsonElement.Parse(received).GetProperty("Messages")[0].GetProperty("Attributes").GetProperty("ApproximateReceiveCount").GetString()).IsEqualTo("1");
 
@@ -83,7 +85,8 @@ public class EmulatorInventoryTests
         await AssertRefusedAsync("emulator-sqs", "send-message", ("queue", "ordres"), ("message", "hello"));
 
         await Assert.That((await RunAsync(app, "emulator-s3", "upload", cancellationToken, ("bucket", "uploads"), ("text", "hello"), ("name", "notes/to do.txt"))).Success).IsTrue();
-        await Assert.That(await SendAsync(client, EmulatorRequest.Get(identity, "s3", "/uploads/notes/to%20do.txt"), cancellationToken)).IsEqualTo("hello");
+        var uploaded = await SendAsync(client, EmulatorRequest.Get(identity, "s3", "/uploads/notes/to%20do.txt"), cancellationToken);
+        await Assert.That(uploaded).IsEqualTo("hello");
 
         await AssertRefusedAsync("emulator-s3", "upload", ("bucket", "uploads"), ("text", "hello"), ("name", "../elsewhere/file"));
         await AssertRefusedAsync("emulator-s3", "upload", ("bucket", "uploads"), ("text", "hello"), ("name", "note"), ("file", "/etc/hostname"));

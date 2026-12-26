@@ -1,3 +1,5 @@
+using TUnit.Assertions.Enums;
+
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
 public sealed class LocalStackHealthCheckTests : IDisposable
@@ -298,7 +300,7 @@ public sealed class LocalStackHealthCheckTests : IDisposable
 
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
         await Assert.That(_messageHandler.RequestedPaths)
-            .IsEquivalentTo(["/_localstack/health", "/_localstack/init/ready"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo(["/_localstack/health", "/_localstack/init/ready"], CollectionOrdering.Matching);
     }
 
     [Test]
@@ -317,7 +319,7 @@ public sealed class LocalStackHealthCheckTests : IDisposable
 
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
         await Assert.That(_messageHandler.RequestedPaths)
-            .IsEquivalentTo(["/_localstack/health", "/_localstack/init/ready"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo(["/_localstack/health", "/_localstack/init/ready"], CollectionOrdering.Matching);
     }
 
     [Test]

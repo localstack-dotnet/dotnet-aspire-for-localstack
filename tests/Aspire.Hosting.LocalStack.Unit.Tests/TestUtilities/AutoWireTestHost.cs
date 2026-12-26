@@ -42,6 +42,14 @@ internal static class AutoWireTestHost
         return readable;
     }
 
+    /// <summary>The variables of a program on this machine and of a container.</summary>
+    internal static async Task<BothSettings> EvaluateBothAsync(IDistributedApplicationBuilder builder, IResource host, IResource container)
+    {
+        var hostSettings = await EvaluateAsync(builder, host, KnownNetworkIdentifiers.LocalhostNetwork);
+        var containerSettings = await EvaluateAsync(builder, container, KnownNetworkIdentifiers.DefaultAspireContainerNetwork);
+        return new BothSettings(hostSettings, containerSettings);
+    }
+
     /// <summary>The identity settings of every host process beside an emulator with these values.</summary>
     internal static Dictionary<string, string> HostIdentity(string sessionToken) => new(StringComparer.Ordinal)
     {

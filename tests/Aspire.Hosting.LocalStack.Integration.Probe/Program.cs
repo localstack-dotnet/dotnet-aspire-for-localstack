@@ -87,5 +87,6 @@ static async Task<IResult> GuardedRoundTripAsync(IAmazonS3 client, string? emula
     }
 
     using var registration = EmulatorEgressGuard.Allow(endpoint);
-    return Results.Json(await S3RoundTrip.RunAsync(client, bucket, cancellationToken).ConfigureAwait(false));
+    var roundTrip = await S3RoundTrip.RunAsync(client, bucket, cancellationToken).ConfigureAwait(false);
+    return Results.Json(roundTrip);
 }

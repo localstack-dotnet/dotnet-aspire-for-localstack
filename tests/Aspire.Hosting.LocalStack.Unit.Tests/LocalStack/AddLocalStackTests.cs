@@ -1,3 +1,4 @@
+using Amazon;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.Lifecycle;
 using Microsoft.Extensions.Logging;
@@ -44,7 +45,7 @@ public class AddLocalStackTests
     public async Task Explicit_Region_Beats_The_Referenced_AwsSdkConfig()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.APSouth1);
+        var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.APSouth1);
 
         var localStack = builder.AddLocalStack(configure: options => options.WithRegion("eu-north-1")).WithReference(awsConfig);
 
@@ -55,7 +56,7 @@ public class AddLocalStackTests
     public async Task Referenced_AwsSdkConfig_Supplies_The_Region_When_None_Is_Set()
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
-        var awsConfig = builder.AddAWSSDKConfig().WithRegion(Amazon.RegionEndpoint.APSouth1);
+        var awsConfig = builder.AddAWSSDKConfig().WithRegion(RegionEndpoint.APSouth1);
 
         var localStack = builder.AddLocalStack().WithReference(awsConfig);
 
@@ -187,7 +188,8 @@ public class AddLocalStackTests
 
         await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(localStack.Resource, app.Services));
 
-        await Assert.That(string.Join('\n', await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource))).Contains("'LocalStack' AppHost configuration section is ignored");
+        var log = await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource);
+        await Assert.That(string.Join('\n', log)).Contains("'LocalStack' AppHost configuration section is ignored");
     }
 
     [Test]

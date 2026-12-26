@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Floci;
 
 [NotInParallel("IntegrationTests")]
@@ -35,9 +37,11 @@ public class FlociDashboardTests
 
         await app.ResourceNotifications.WaitForResourceHealthyAsync("floci-ui", cancellationToken);
         using var page = app.CreateHttpClient("floci-ui", "http");
-        await Assert.That(await AskAsync(page, "tools/call", """{"name":"list_resources","arguments":{"cloud":"aws","service":"messaging"}}""", cancellationToken))
+        var resources = await AskAsync(page, "tools/call", """{"name":"list_resources","arguments":{"cloud":"aws","service":"messaging"}}""", cancellationToken);
+        await Assert.That(resources)
             .Contains("from-the-shell");
-        await Assert.That(await AskAsync(page, "tools/list", "{}", cancellationToken))
+        var tools = await AskAsync(page, "tools/list", "{}", cancellationToken);
+        await Assert.That(tools)
             .Contains("list_resources").And.DoesNotContain("delete_resource");
     }
 
@@ -46,7 +50,7 @@ public class FlociDashboardTests
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/mcp");
         request.Headers.Accept.ParseAdd("application/json, text/event-stream");
-        request.Content = new StringContent($$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}","params":{{parameters}}}""", System.Text.Encoding.UTF8, "application/json");
+        request.Content = new StringContent($$"""{"jsonrpc":"2.0","id":1,"method":"{{method}}","params":{{parameters}}}""", Encoding.UTF8, "application/json");
         using var response = await page.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(cancellationToken);

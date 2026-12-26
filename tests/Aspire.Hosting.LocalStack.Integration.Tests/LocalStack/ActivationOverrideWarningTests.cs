@@ -31,7 +31,8 @@ public class ActivationOverrideWarningTests
         var firstStart = WaitForStartEndAsync(app.ResourceNotifications, cancellationToken);
         await app.StartAsync(cancellationToken);
         await firstStart;
-        await Assert.That(Warnings(await ReadResourceLogAsync(logs, localStack.Resource, cancellationToken))).IsEqualTo(1);
+        var logOfFirstStart = await ReadResourceLogAsync(logs, localStack.Resource, cancellationToken);
+        await Assert.That(Warnings(logOfFirstStart)).IsEqualTo(1);
 
         // The start command restarts the resource: Aspire clears its callback cache and evaluates the environment again.
         var secondStart = WaitForStartEndAsync(app.ResourceNotifications, cancellationToken);

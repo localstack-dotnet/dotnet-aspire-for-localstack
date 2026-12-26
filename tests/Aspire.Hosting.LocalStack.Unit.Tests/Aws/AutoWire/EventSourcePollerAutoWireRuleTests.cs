@@ -1,3 +1,4 @@
+using Amazon;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 using Aspire.Hosting.LocalStack.Aws.AutoWire;
 using Microsoft.Extensions.Hosting;
@@ -246,7 +247,7 @@ public class EventSourcePollerAutoWireRuleTests
         var poller = AddPoller(builder, pollerType, "poller");
         var awsConfig = builder.AddAWSSDKConfig();
         var withoutIdentity = WriteUpstreamConfig();
-        awsConfig.WithProfile("synthetic-profile").WithRegion(Amazon.RegionEndpoint.EUCentral1);
+        awsConfig.WithProfile("synthetic-profile").WithRegion(RegionEndpoint.EUCentral1);
         var withIdentity = WriteUpstreamConfig();
         builder.CreateResourceBuilder(poller).WithEnvironment(configKey, withIdentity);
 
@@ -282,7 +283,8 @@ public class EventSourcePollerAutoWireRuleTests
 
         await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(poller, app.Services));
 
-        var log = string.Join('\n', await AutoWireTestHost.ReadLogsAsync(app, poller));
+        var lines = await AutoWireTestHost.ReadLogsAsync(app, poller);
+        var log = string.Join('\n', lines);
         await Assert.That(log.Contains("OverrideMinimumInstallVersion = \"0.17.0\"", StringComparison.Ordinal)).IsEqualTo(warns);
     }
 

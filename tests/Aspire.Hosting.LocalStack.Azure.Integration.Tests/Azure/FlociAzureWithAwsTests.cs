@@ -75,8 +75,10 @@ public class FlociAzureWithAwsTests
             AuthenticationRegion = "us-west-2",
         });
         string[] sent = [$"for the project: ğüşİ {Guid.NewGuid()}", $"for the container: ğüşİ {Guid.NewGuid()}"];
-        await sqs.SendMessageAsync(await QueueUrlAsync(app, "queue", ct), sent[0], ct);
-        await sqs.SendMessageAsync(await QueueUrlAsync(app, ContainerQueue, ct), sent[1], ct);
+        var projectQueue = await QueueUrlAsync(app, "queue", ct);
+        var containerQueue = await QueueUrlAsync(app, ContainerQueue, ct);
+        await sqs.SendMessageAsync(projectQueue, sent[0], ct);
+        await sqs.SendMessageAsync(containerQueue, sent[1], ct);
         return sent;
     }
 

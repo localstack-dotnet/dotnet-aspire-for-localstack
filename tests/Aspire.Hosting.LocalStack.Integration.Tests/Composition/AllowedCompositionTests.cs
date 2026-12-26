@@ -87,7 +87,8 @@ public sealed class AllowedCompositionTests
         using var http = app.CreateHttpClient("Frontend", "http");
         using var response = await http.GetAsync(new Uri("/", UriKind.Relative), cancellationToken);
         await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        await Assert.That(await response.Content.ReadAsStringAsync(cancellationToken)).Contains("Provisioning");
+        var page = await response.Content.ReadAsStringAsync(cancellationToken);
+        await Assert.That(page).Contains("Provisioning");
 
         // The app answers OK only when its own client finds the table that the template created.
         using var table = await http.GetAsync(new Uri("/healthcheck/dynamodb", UriKind.Relative), cancellationToken);

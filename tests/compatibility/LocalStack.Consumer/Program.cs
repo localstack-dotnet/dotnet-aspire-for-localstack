@@ -15,7 +15,8 @@ if (args.Length != 1)
 }
 
 var loadedAssembly = typeof(LocalStackResource).Assembly.Location;
-var loadedHash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(loadedAssembly)));
+var content = await File.ReadAllBytesAsync(loadedAssembly);
+var loadedHash = Convert.ToHexString(SHA256.HashData(content));
 
 if (!string.Equals(loadedHash, args[0], StringComparison.OrdinalIgnoreCase))
 {

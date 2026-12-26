@@ -44,7 +44,8 @@ public sealed class CloneGateTests : IDisposable
         }
         else
         {
-            await Assert.That(await gate()).IsEqualTo(passes ? 0 : 1);
+            var exitCode = await gate();
+            await Assert.That(exitCode).IsEqualTo(passes ? 0 : 1);
         }
     }
 
@@ -56,7 +57,8 @@ public sealed class CloneGateTests : IDisposable
         var arguments = info.ArgumentList;
         // Only the last scope carries the defect, so a gate that stops early or drops a scope passes and fails this test.
         var active = arguments[1] == "tests" ? defect : "nothing";
-        var config = JsonNode.Parse(await File.ReadAllTextAsync(arguments[arguments.IndexOf("--config") + 1]))!;
+        var configFile = await File.ReadAllTextAsync(arguments[arguments.IndexOf("--config") + 1]);
+        var config = JsonNode.Parse(configFile)!;
         var output = Directory.CreateDirectory(config["output"]!.GetValue<string>()).FullName;
 
         if (active == "no report")

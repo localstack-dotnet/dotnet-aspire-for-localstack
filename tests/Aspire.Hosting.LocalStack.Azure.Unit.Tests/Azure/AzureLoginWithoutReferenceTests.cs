@@ -53,7 +53,7 @@ public class AzureLoginWithoutReferenceTests
     }
 
     /// <summary>Starts the checks before the orchestrator when it gets a builder, and evaluates the program in a shell with an Azure login.</summary>
-    private static async Task<(Dictionary<string, object> Variables, List<string> Log)> EvaluateAsync(IDistributedApplicationBuilder? builder, IResource resource)
+    private static async Task<Evaluation> EvaluateAsync(IDistributedApplicationBuilder? builder, IResource resource)
     {
         var previous = Environment.GetEnvironmentVariable(InheritedKey);
         Environment.SetEnvironmentVariable(InheritedKey, "of-the-shell");
@@ -80,11 +80,13 @@ public class AzureLoginWithoutReferenceTests
                 lines.AddRange(batch.Select(static line => line.Content));
             }
 
-            return (context.EnvironmentVariables, lines);
+            return new Evaluation(context.EnvironmentVariables, lines);
         }
         finally
         {
             Environment.SetEnvironmentVariable(InheritedKey, previous);
         }
     }
+
+    private sealed record Evaluation(Dictionary<string, object> Variables, List<string> Log);
 }

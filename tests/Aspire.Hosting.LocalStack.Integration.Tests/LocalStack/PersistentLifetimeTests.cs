@@ -6,6 +6,7 @@ using Aspire.Hosting.LocalStack.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
 using Aspire.Hosting.Pipelines;
 using Constructs;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using NSubstitute;
 using InvalidOperationException = System.InvalidOperationException;
@@ -34,7 +35,7 @@ public class PersistentLifetimeTests
 
         await app.StartAsync(cancellationToken);
         var started = await app.ResourceNotifications.WaitForResourceAsync(localStack.Resource.Name,
-            update => update.Snapshot.HealthStatus == Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy
+            update => update.Snapshot.HealthStatus == HealthStatus.Healthy
                 || update.Snapshot.State?.Text == KnownResourceStates.FailedToStart, cancellationToken);
         await Assert.That(started.Snapshot.State?.Text).IsEqualTo(KnownResourceStates.Running);
         await Assert.That(ContainerProperty(started, DcpContainerSnapshotProperties.Image))
@@ -66,7 +67,7 @@ public class PersistentLifetimeTests
         var name = localStack.Resource.Name;
         var legacyReference = $"{LocalStackContainerImageTags.Registry}/{LocalStackContainerImageTags.Image}:{LocalStackContainerImageTags.LegacyTag}";
         var started = await app.ResourceNotifications.WaitForResourceAsync(name,
-            update => update.Snapshot.HealthStatus == Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy
+            update => update.Snapshot.HealthStatus == HealthStatus.Healthy
                 || update.Snapshot.State?.Text == KnownResourceStates.FailedToStart, cancellationToken);
         await Assert.That(started.Snapshot.State?.Text).IsEqualTo(KnownResourceStates.Running);
         await Assert.That(ContainerProperty(started, DcpContainerSnapshotProperties.Image)).IsEqualTo(legacyReference);
@@ -76,7 +77,7 @@ public class PersistentLifetimeTests
         var restarted = await app.ResourceCommands.ExecuteCommandAsync(started.ResourceId, KnownResourceCommands.RestartCommand, cancellationToken);
         await Assert.That(restarted.Success).IsTrue();
         var replacement = await app.ResourceNotifications.WaitForResourceAsync(name,
-            update => (update.Snapshot.HealthStatus == Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy
+            update => (update.Snapshot.HealthStatus == HealthStatus.Healthy
                     && ContainerProperty(update, DcpContainerSnapshotProperties.Id) is { } id && id != firstId)
                 || update.Snapshot.State?.Text == KnownResourceStates.FailedToStart, cancellationToken);
         await Assert.That(replacement.Snapshot.State?.Text).IsEqualTo(KnownResourceStates.Running);
@@ -200,7 +201,7 @@ public class PersistentLifetimeTests
     }
 
     /// <summary>Runs an AppHost with a persistent emulator and one CDK stack, and reads the bootstrap stack it ends with.</summary>
-    private static async Task<(string ContainerId, Stack Bootstrap, string BootstrapLog)> RunCdkAppHostAsync(RuntimeTestConfiguration runtime,
+    private static async Task<CdkRun> RunCdkAppHostAsync(RuntimeTestConfiguration runtime,
         string emulatorName, string name, string secrets, bool writeReceipt, CancellationToken cancellationToken)
     {
         await using var builder = await DistributedApplicationTestingBuilder
@@ -242,10 +243,10 @@ public class PersistentLifetimeTests
         var logs = app.Services.GetRequiredService<ResourceLoggerService>();
         await using var batches = logs.WatchAsync(bootstrapResource).WithCancellation(cancellationToken).GetAsyncEnumerator();
         var bootstrapLog = await batches.MoveNextAsync() ? string.Join('\n', batches.Current.Select(static line => line.Content)) : string.Empty;
-        return (id, bootstrap.Stacks.Single(), bootstrapLog);
+        return new CdkRun(id, bootstrap.Stacks.Single(), bootstrapLog);
     }
 
-    private static async Task<(int Port, string ContainerId, string StackId)> RunAppHostAsync(RuntimeTestConfiguration runtime,
+    private static async Task<StackRun> RunAppHostAsync(RuntimeTestConfiguration runtime,
         string name, string secrets, bool createStack, CancellationToken cancellationToken)
     {
         await using var builder = await DistributedApplicationTestingBuilder
@@ -274,7 +275,7 @@ public class PersistentLifetimeTests
             MaxErrorRetry = 0,
         });
         var stackId = await ReadStackAsync(client, name, createStack, cancellationToken);
-        return (endpoint.Port, id, stackId);
+        return new StackRun(endpoint.Port, id, stackId);
     }
 
     private static async Task<string> ReadStackAsync(AmazonCloudFormationClient client, string name, bool createStack,
@@ -313,4 +314,8 @@ public class PersistentLifetimeTests
             _ = new Amazon.CDK.CfnOutput(this, "QueueName", new Amazon.CDK.CfnOutputProps { Value = queue.QueueName });
         }
     }
+
+    private sealed record CdkRun(string ContainerId, Stack Bootstrap, string BootstrapLog);
+
+    private sealed record StackRun(int Port, string ContainerId, string StackId);
 }

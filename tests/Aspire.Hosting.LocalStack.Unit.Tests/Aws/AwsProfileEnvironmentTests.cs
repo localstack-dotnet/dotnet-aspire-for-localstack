@@ -1,3 +1,5 @@
+using Aspire.Hosting.AWS.Lambda;
+
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 public class AwsProfileEnvironmentTests
@@ -199,8 +201,8 @@ public class AwsProfileEnvironmentTests
         "project" => builder.AddResource(new ProjectResource(kind)).Resource,
         "javascript" => builder.AddNodeApp(kind, AppContext.BaseDirectory, "app.js").Resource,
         "executable" => builder.AddExecutable(kind, "not-run", ".").Resource,
-        "lambda-tool" => builder.AddResource(new AWS.Lambda.LambdaEmulatorResource(kind)).Resource,
-        "api-gateway-tool" => builder.AddResource(new AWS.Lambda.APIGatewayEmulatorResource(kind, AWS.Lambda.APIGatewayType.HttpV2)).Resource,
+        "lambda-tool" => builder.AddResource(new LambdaEmulatorResource(kind)).Resource,
+        "api-gateway-tool" => builder.AddResource(new APIGatewayEmulatorResource(kind, APIGatewayType.HttpV2)).Resource,
         "sqs-poller" => builder.AddResource(TestResourceFactory.CreateExecutableResourceByTypeName(AwsUpstreamTypes.SqsEventSourceResource, kind)).Resource,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };

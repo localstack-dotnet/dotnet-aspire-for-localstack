@@ -45,7 +45,8 @@ public class CdkBootstrapWiringTests
         await Assert.That(firstAwsResource.Name).IsEqualTo("CDKBootstrap");
         var bootstrap = (ICloudFormationTemplateResource)firstAwsResource;
         await Assert.That(bootstrap.StackName).IsEqualTo("CDKBootstrap");
-        await Assert.That(await DetachedResourceBuilderTests.RenderCallbackAsync(builder, bootstrap))
+        var rendered = await DetachedResourceBuilderTests.RenderCallbackAsync(builder, bootstrap);
+        await Assert.That(rendered)
             .Contains("aws.cloudformation.template.v0");
         await Assert.That(bootstrap.Annotations.OfType<ManifestPublishingCallbackAnnotation>().Last())
             .IsSameReferenceAs(ManifestPublishingCallbackAnnotation.Ignore);

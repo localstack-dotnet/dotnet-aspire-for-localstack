@@ -325,7 +325,7 @@ public class FlociEndpointContractTests
         }
     }
 
-    private static async Task<(Uri Endpoint, string InfoEndpoint, string QueueUrl)> RunSingleQueueCheckAsync(
+    private static async Task<QueueCheck> RunSingleQueueCheckAsync(
         int? reservedPort, CancellationToken cancellationToken)
     {
         await using var builder = await CreateFlociAppHostAsync(cancellationToken);
@@ -349,7 +349,7 @@ public class FlociEndpointContractTests
         using var egress = EmulatorEgressGuard.Allow(endpoint);
         using var sqs = DataVolumePersistenceCheck.CreateSqsClient(endpoint);
         var created = await sqs.CreateQueueAsync(new CreateQueueRequest { QueueName = "restart-q-" + Guid.NewGuid().ToString("N")[..12] }, cancellationToken);
-        return (endpoint, infoEndpoint, created.QueueUrl);
+        return new QueueCheck(endpoint, infoEndpoint, created.QueueUrl);
     }
 
     private static async Task<IDistributedApplicationTestingBuilder> CreateFlociAppHostAsync(CancellationToken cancellationToken)
@@ -382,4 +382,6 @@ public class FlociEndpointContractTests
 
         throw new InvalidOperationException($"Probe '{probe.Name}' exited 0 without reporting '{sentinel}'.");
     }
+
+    private sealed record QueueCheck(Uri Endpoint, string InfoEndpoint, string QueueUrl);
 }

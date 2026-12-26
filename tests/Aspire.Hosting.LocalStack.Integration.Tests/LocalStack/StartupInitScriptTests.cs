@@ -1,3 +1,4 @@
+using System.Text;
 using Amazon.Runtime;
 using Amazon.SimpleEmail;
 using Amazon.SimpleEmail.Model;
@@ -126,7 +127,7 @@ public class StartupInitScriptTests
             else
             {
                 var scriptPath = Path.Combine(directory.FullName, PassScriptName);
-                await File.WriteAllTextAsync(scriptPath, scriptContents, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
+                await File.WriteAllTextAsync(scriptPath, scriptContents, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
 
                 if (!OperatingSystem.IsWindows())
                 {

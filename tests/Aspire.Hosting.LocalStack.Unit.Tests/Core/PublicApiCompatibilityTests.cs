@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging;
+using TUnit.Assertions.Enums;
+
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Core;
 
 public class PublicApiCompatibilityTests
@@ -78,7 +81,7 @@ public class PublicApiCompatibilityTests
         await AssertVendorExtension("WithLegacyRuntime", localStackBuilder);
         await AssertVendorExtension("WithEagerServices", localStackBuilder, typeof(AwsEmulatorService[]));
         await AssertVendorExtension("WithDockerSocket", localStackBuilder);
-        await AssertVendorExtension("WithLogLevel", localStackBuilder, typeof(Microsoft.Extensions.Logging.LogLevel));
+        await AssertVendorExtension("WithLogLevel", localStackBuilder, typeof(LogLevel));
         var assembly = typeof(LocalStackResource).Assembly;
         await Assert.That(assembly.GetType("Aspire.Hosting.LocalStack.LocalStackServices")).IsNull();
         await Assert.That(typeof(AwsEmulatorService).IsEnum).IsTrue();
@@ -188,7 +191,7 @@ public class PublicApiCompatibilityTests
     {
         var flociBuilder = typeof(IResourceBuilder<FlociAwsResource>);
         await AssertFlociExtension("WithDockerSocket", flociBuilder);
-        await AssertFlociExtension("WithLogLevel", flociBuilder, typeof(Microsoft.Extensions.Logging.LogLevel));
+        await AssertFlociExtension("WithLogLevel", flociBuilder, typeof(LogLevel));
         await AssertFlociExtension("WithDataVolume", flociBuilder, typeof(string));
         await AssertFlociExtension("WithEagerServices", flociBuilder, typeof(AwsEmulatorService[]));
     }
@@ -200,7 +203,7 @@ public class PublicApiCompatibilityTests
         await Assert.That(methods).HasSingleItem();
         var method = methods.Single();
         await Assert.That(method.GetParameters().Select(parameter => parameter.ParameterType))
-            .IsEquivalentTo([builder, .. parameters], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo([builder, .. parameters], CollectionOrdering.Matching);
         await Assert.That(method.ReturnType).IsEqualTo(builder);
         await Assert.That(method.GetCustomAttribute<ExtensionAttribute>()).IsNotNull();
         await Assert.That(method.GetCustomAttribute<ObsoleteAttribute>()).IsNull();
@@ -218,7 +221,7 @@ public class PublicApiCompatibilityTests
         await Assert.That(methods).HasSingleItem();
         var method = methods.Single();
         await Assert.That(method.GetParameters().Select(parameter => parameter.ParameterType))
-            .IsEquivalentTo([builder, .. parameters], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            .IsEquivalentTo([builder, .. parameters], CollectionOrdering.Matching);
         await Assert.That(method.ReturnType).IsEqualTo(builder);
         await Assert.That(method.GetCustomAttribute<ExtensionAttribute>()).IsNotNull();
         await Assert.That(method.GetCustomAttribute<ObsoleteAttribute>()).IsNull();
