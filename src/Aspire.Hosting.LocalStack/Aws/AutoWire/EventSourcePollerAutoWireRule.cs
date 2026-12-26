@@ -10,9 +10,14 @@ internal sealed class EventSourcePollerAutoWireRule(LambdaTestToolWarning toolWa
 {
     public bool TryAutoWire(IResource resource, AwsAutoWireContext context)
     {
-        var dynamoDbStreams = AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource);
+        if (resource is not ExecutableResource executable)
+        {
+            return false;
+        }
 
-        if (resource is not ExecutableResource executable || !(dynamoDbStreams || AwsUpstreamTypes.Is(resource, AwsUpstreamTypes.SqsEventSourceResource)))
+        var dynamoDbStreams = AwsUpstreamTypes.Is(executable, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource);
+
+        if (!dynamoDbStreams && !AwsUpstreamTypes.Is(executable, AwsUpstreamTypes.SqsEventSourceResource))
         {
             return false;
         }

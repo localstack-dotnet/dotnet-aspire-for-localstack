@@ -108,6 +108,7 @@ public sealed class AwsUpstreamTypesTests
 
     [Test]
     [Arguments("aspire.Hosting.AWS.CloudFormation.CloudFormationReferenceAnnotation")]
+    [Arguments("CloudFormationReferenceAnnotation")]
     [Arguments("Aspire.Hosting.AWS.CloudFormation.RenamedAnnotation")]
     public async Task An_Object_Of_The_Aws_Integration_Stops_The_Start_When_The_Type_We_Look_For_Is_Gone(string missing)
     {

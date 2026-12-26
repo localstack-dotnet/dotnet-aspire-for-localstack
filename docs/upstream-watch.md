@@ -99,7 +99,8 @@ types for both, and all are internal: [`CloudFormationReferenceAnnotation`](http
 `WaitFor(stack)` [looks almost the same](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/ResourceBuilderExtensions.cs#L2844-L2849), but the app does not use the stack then.
 
 **What a user sees.** Nothing today. If a new version renames a type or its property, the start stops with an `InvalidOperationException` that names the type and the version of
-`Aspire.Hosting.AWS`. It stops only when the AppHost has something that could be of this type.
+`Aspire.Hosting.AWS`. It stops only when the AppHost has something of `Aspire.Hosting.AWS` that could be of this type: an annotation of that package on a resource where we look for one, or for
+the pollers any program that the package starts, such as the Lambda emulator. A version that keeps the old type and uses a new one beside it is not noticed at the start; the tests named below notice it when we raise the version.
 
 **What we do.** The package compares full type names, and reads the name of the app from the two reference annotations through an accessor for their internal property. It checks the name
 and the assembly first. The rule for the pollers also depends on the text in `SQS_EVENTSOURCE_CONFIG` and `DYNAMODB_STREAMS_EVENTSOURCE_CONFIG`: comma-separated `Key=Value` entries, from
