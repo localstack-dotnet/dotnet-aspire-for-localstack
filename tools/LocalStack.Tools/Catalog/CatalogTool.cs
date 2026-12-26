@@ -1,11 +1,12 @@
 using System.Collections.Frozen;
+using System.IO.Abstractions;
 using System.Net;
 using System.Text;
 using System.Text.Json;
 
 namespace LocalStack.Tools.Catalog;
 
-internal static class CatalogTool
+internal sealed class CatalogTool(IFileSystem fileSystem)
 {
     internal const string LockRelativePath = "catalog/catalog.lock.json";
     internal const string LedgerRelativePath = "catalog/ledger.json";
@@ -24,7 +25,7 @@ internal static class CatalogTool
         ],
         StringComparer.OrdinalIgnoreCase);
 
-    internal static async Task<int> CheckAsync(string root, CancellationToken cancellationToken)
+    internal async Task<int> CheckAsync(string root, CancellationToken cancellationToken)
     {
         var lockBytes = await ReadRequiredBytesAsync(root, LockRelativePath, cancellationToken).ConfigureAwait(false);
         var ledgerBytes = await ReadRequiredBytesAsync(root, LedgerRelativePath, cancellationToken).ConfigureAwait(false);
@@ -36,12 +37,12 @@ internal static class CatalogTool
         {
             var fullPath = Path.Combine(root, file.RelativePath);
 
-            if (!File.Exists(fullPath))
+            if (!fileSystem.File.Exists(fullPath))
             {
                 throw new InvalidDataException($"Generated catalog file '{file.RelativePath}' is missing.");
             }
 
-            var actualBytes = await File.ReadAllBytesAsync(fullPath, cancellationToken).ConfigureAwait(false);
+            var actualBytes = await fileSystem.File.ReadAllBytesAsync(fullPath, cancellationToken).ConfigureAwait(false);
             var expectedBytes = Utf8NoBom.GetBytes(file.Content);
 
             if (!actualBytes.AsSpan().SequenceEqual(expectedBytes))
@@ -54,7 +55,7 @@ internal static class CatalogTool
         return 0;
     }
 
-    internal static async Task<int> UpdateAsync(
+    internal async Task<int> UpdateAsync(
         string root,
         string tag,
         HttpClient httpClient,
@@ -121,7 +122,7 @@ internal static class CatalogTool
     }
 
     /// <summary>Checks the files of a pin together with the health capture of the current LocalStack image, which is always the checked-in one.</summary>
-    private static async Task<VerifiedCatalogInputs> VerifyAsync(
+    private async Task<VerifiedCatalogInputs> VerifyAsync(
         string root, byte[] lockBytes, byte[] ledgerBytes, byte[] sourcesLockBytes, byte[] flociSnapshotBytes, CancellationToken cancellationToken)
     {
         var bindingBytes = await ReadRequiredBytesAsync(root, CurrentBindingRelativePath, cancellationToken).ConfigureAwait(false);
@@ -130,19 +131,19 @@ internal static class CatalogTool
         return CatalogValidator.Validate(lockBytes, ledgerBytes, sourcesLockBytes, flociSnapshotBytes, bindingBytes, captureBytes);
     }
 
-    private static async Task ValidateContinuityAgainstExistingPinAsync(
+    private async Task ValidateContinuityAgainstExistingPinAsync(
         string root,
         LedgerDocument candidateLedger,
         CancellationToken cancellationToken)
     {
         var existingLedgerPath = Path.Combine(root, LedgerRelativePath);
 
-        if (!File.Exists(existingLedgerPath))
+        if (!fileSystem.File.Exists(existingLedgerPath))
         {
             return;
         }
 
-        var existingLedgerBytes = await File.ReadAllBytesAsync(existingLedgerPath, cancellationToken).ConfigureAwait(false);
+        var existingLedgerBytes = await fileSystem.File.ReadAllBytesAsync(existingLedgerPath, cancellationToken).ConfigureAwait(false);
         var existingLedger = CatalogValidator.ParseLedger(existingLedgerBytes);
         CatalogValidator.ValidateIdentityContinuity(existingLedger, candidateLedger);
     }
@@ -154,10 +155,10 @@ internal static class CatalogTool
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
     }
 
-    private static async Task WriteFileAsync(string path, byte[] bytes, CancellationToken cancellationToken)
+    private async Task WriteFileAsync(string path, byte[] bytes, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        await File.WriteAllBytesAsync(path, bytes, cancellationToken).ConfigureAwait(false);
+        fileSystem.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await fileSystem.File.WriteAllBytesAsync(path, bytes, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<string> ResolveTagToCommitAsync(
@@ -318,15 +319,15 @@ internal static class CatalogTool
         string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
         && TrustedDownloadHosts.Contains(uri.Host);
 
-    private static async Task<byte[]> ReadRequiredBytesAsync(string root, string relativePath, CancellationToken cancellationToken)
+    private async Task<byte[]> ReadRequiredBytesAsync(string root, string relativePath, CancellationToken cancellationToken)
     {
         var fullPath = Path.Combine(root, relativePath);
 
-        if (!File.Exists(fullPath))
+        if (!fileSystem.File.Exists(fullPath))
         {
             throw new InvalidDataException($"Required catalog file '{relativePath}' is missing.");
         }
 
-        return await File.ReadAllBytesAsync(fullPath, cancellationToken).ConfigureAwait(false);
+        return await fileSystem.File.ReadAllBytesAsync(fullPath, cancellationToken).ConfigureAwait(false);
     }
 }

@@ -1,10 +1,11 @@
 using System.Globalization;
+using System.IO.Abstractions;
 
 namespace LocalStack.Tools;
 
-internal static class PackageBuildVersion
+internal sealed class PackageBuildVersion(IFileSystem fileSystem)
 {
-    internal static async Task<int> WriteAsync(
+    internal async Task<int> WriteAsync(
         string root, string gitRef, string defaultBranch, string runNumber, string output, CancellationToken cancellationToken)
     {
         RequirePositive(runNumber);
@@ -18,7 +19,7 @@ internal static class PackageBuildVersion
         }
 
         var channel = GetChannel(gitRef, defaultBranch);
-        await File.AppendAllLinesAsync(output, [$"version={prefix}-{channel}.{runNumber}", $"artifact_suffix={channel}-{runNumber}"],
+        await fileSystem.File.AppendAllLinesAsync(output, [$"version={prefix}-{channel}.{runNumber}", $"artifact_suffix={channel}-{runNumber}"],
             cancellationToken).ConfigureAwait(false);
         return 0;
     }

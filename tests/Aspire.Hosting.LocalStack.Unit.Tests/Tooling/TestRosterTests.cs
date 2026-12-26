@@ -1,10 +1,15 @@
+using System.IO.Abstractions;
 using LocalStack.Tools;
+using Testably.Abstractions.Testing;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
 public sealed class TestRosterTests
 {
-    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("localstack-test-roster-tests-");
+    private readonly MockFileSystem _fileSystem = new();
+    private readonly IDirectoryInfo _root;
+
+    public TestRosterTests() => _root = _fileSystem.Directory.CreateTempSubdirectory("localstack-test-roster-tests-");
 
     [Test]
     [Arguments("nothing", null)]
@@ -18,8 +23,8 @@ public sealed class TestRosterTests
     {
         var results = _root.CreateSubdirectory("results");
         var project = defect == "an unlisted project" ? "Forgotten.Tests" : "Sample.Tests";
-        await File.WriteAllTextAsync(Path.Combine(_root.CreateSubdirectory($"tests/{project}").FullName, $"{project}.csproj"), "<Project />");
-        await File.WriteAllTextAsync(Path.Combine(_root.FullName, "tests/test-roster.json"), defect == "an empty pass"
+        await _fileSystem.File.WriteAllTextAsync(Path.Combine(_root.CreateSubdirectory($"tests/{project}").FullName, $"{project}.csproj"), "<Project />");
+        await _fileSystem.File.WriteAllTextAsync(Path.Combine(_root.FullName, "tests/test-roster.json"), defect == "an empty pass"
             ? """{"passes":{"unit":[]}}"""
             : """{"passes":{"unit":["Sample.Tests/net10.0","Sample.Tests/net11.0"]}}""");
         await WriteReportAsync("net10.0.trx", "/build/Release/net10.0/Sample.Tests.dll", executed: 3);
@@ -35,7 +40,7 @@ public sealed class TestRosterTests
             await WriteReportAsync("net12.0.trx", $"/build/Release/{framework}/Sample.Tests.dll", executed: 3);
         }
 
-        var verify = async () => await TestRoster.VerifyAsync(_root.FullName, "unit", results.FullName, CancellationToken.None);
+        var verify = async () => await new TestRoster(_fileSystem).VerifyAsync(_root.FullName, "unit", results.FullName, CancellationToken.None);
 
         if (expectedError is null)
         {
@@ -46,14 +51,11 @@ public sealed class TestRosterTests
             await Assert.That(verify).ThrowsExactly<InvalidDataException>().And.HasMessageContaining(expectedError, StringComparison.Ordinal);
         }
 
-        Task WriteReportAsync(string name, string assembly, int executed) => File.WriteAllTextAsync(Path.Combine(results.FullName, name), $"""
+        Task WriteReportAsync(string name, string assembly, int executed) => _fileSystem.File.WriteAllTextAsync(Path.Combine(results.FullName, name), $"""
             <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
               <TestDefinitions><UnitTest><TestMethod codeBase="{assembly}" /></UnitTest></TestDefinitions>
               <ResultSummary><Counters total="3" executed="{executed}" /></ResultSummary>
             </TestRun>
             """);
     }
-
-    [After(Test)]
-    public void DeleteFiles() => _root.Delete(recursive: true);
 }
