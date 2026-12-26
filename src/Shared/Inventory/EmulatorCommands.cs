@@ -1,19 +1,12 @@
-using System.Collections.Immutable;
-using System.Text;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aspire.Hosting.LocalStack.Shared;
 
-/// <summary>
-/// What a person or an agent can do with the resources of a row, in the same words for every cloud. The content of a message, an object
-/// or a result belongs to the developer: it goes into the data of the answer. Aspire writes the message of a failed command into the log.
-/// </summary>
+/// <summary>What a person or an agent can do with the resources of a row, in the same words for every cloud.</summary>
 internal static class EmulatorCommands
 {
     internal const int MaxMessages = 20;
-    private const int MaxShownMessageLength = 2_000;
-    private const int MaxShownResultLength = 10_000;
 
     /// <summary>The largest SQS message. Without a limit of ours, Aspire takes 8,000 characters.</summary>
     private const int MaxInputLength = 1_048_576;
@@ -21,28 +14,38 @@ internal static class EmulatorCommands
     internal static void AddQueueCommands(IResourceBuilder<EmulatorServiceRow> row, Func<EmulatorCall, Task<ExecuteCommandResult>> look,
         Func<EmulatorCall, Task<ExecuteCommandResult>> send, Func<EmulatorCall, Task<ExecuteCommandResult>> empty, params InteractionInput[] sendInputs)
     {
-        Add(row, "look-at-messages", "Look at messages", $"Shows up to {MaxMessages} messages of a queue. Looking does not take them.", "MailRead", [], look);
-        Add(row, "send-message", "Send a message", "Sends a text to a queue.", "MailAdd", [Text("message", "Message", required: true), .. sendInputs], send);
-        Add(row, "empty-queue", "Empty a queue", "Deletes all messages of a queue, after a question.", "Delete", [], call => EmptyQueueAsync(call, empty), visibility: ResourceCommandVisibility.UI);
+        Add(row, new EmulatorCommand("look-at-messages", "Look at messages", $"Shows up to {MaxMessages} messages of a queue. Looking does not take them.", "MailRead", look));
+        Add(row, new EmulatorCommand("send-message", "Send a message", "Sends a text to a queue.", "MailAdd", send)
+        {
+            Inputs = [Text("message", "Message", required: true), .. sendInputs],
+        });
+        Add(row, new EmulatorCommand("empty-queue", "Empty a queue", "Deletes all messages of a queue, after a question.", "Delete", call => EmptyQueueAsync(call, empty))
+        {
+            Visibility = ResourceCommandVisibility.UI,
+        });
     }
 
     /// <param name="row">The row that gets the command.</param>
     /// <param name="holder">What holds the file, with its article.</param>
     /// <param name="tool">The command line tool that stores a picture.</param>
     /// <param name="upload">Stores the content under the name.</param>
-    internal static void AddUpload(IResourceBuilder<EmulatorServiceRow> row, string holder, string tool, Func<EmulatorCall, string, HttpContent, Task<ExecuteCommandResult>> upload) =>
-        Add(row, "upload", "Upload", $"Stores a file or a text in {holder}. A file can be chosen only in the dashboard; for a picture from the command line, use '{tool}'.", "ArrowUpload",
-            [new InteractionInput { Name = "file", Label = "File", InputType = InputType.File }, Text("text", "Or a text"), Text("name", "Name", placeholder: "The name of the file")],
-            call => UploadAsync(call, upload), ValidateUpload);
+    internal static void AddUpload(IResourceBuilder<EmulatorServiceRow> row, string holder, string tool, Func<EmulatorCall, string, HttpContent, Task<ExecuteCommandResult>> upload)
+    {
+        var description = $"Stores a file or a text in {holder}. A file can be chosen only in the dashboard; for a picture from the command line, use '{tool}'.";
+        Add(row, new EmulatorCommand("upload", "Upload", description, "ArrowUpload", call => UploadAsync(call, upload))
+        {
+            Inputs = [new InteractionInput { Name = "file", Label = "File", InputType = InputType.File }, Text("text", "Or a text"), Text("name", "Name", placeholder: "The name of the file")],
+            Validate = ValidateUpload,
+        });
+    }
 
     /// <summary>A command on the row of the emulator, because a service that holds nothing has no row.</summary>
-    internal static void AddCreate<T>(IResourceBuilder<T> emulator, string name, string displayName, string description, string icon, int maxLength, Func<EmulatorCall, Task<ExecuteCommandResult>> run, params InteractionInput[] inputs)
-        where T : ContainerResource, ICloudEmulator =>
-        emulator.WithCommand(name, displayName, context => RunAsync(emulator.Resource, context, "name", run), new CommandOptions
+    internal static void AddCreate<T>(IResourceBuilder<T> emulator, EmulatorCommand command, int maxNameLength) where T : ContainerResource, ICloudEmulator =>
+        emulator.WithCommand(command.Name, command.DisplayName, context => RunAsync(emulator.Resource, context, "name", command.Run), new CommandOptions
         {
-            Description = description,
-            IconName = icon,
-            Arguments = [.. inputs, Text("name", "Name", required: true, maxLength: maxLength)],
+            Description = command.Description,
+            IconName = command.Icon,
+            Arguments = [.. command.Inputs, Text("name", "Name", required: true, maxLength: maxNameLength)],
             ValidateArguments = CheckChoicesAsync,
             UpdateState = EmulatorInventory.OnlyWhenHealthy,
         });
@@ -51,24 +54,20 @@ internal static class EmulatorCommands
         new() { Name = name, Label = label, InputType = InputType.Text, Required = required, Placeholder = placeholder, MaxLength = maxLength };
 
     /// <summary>Adds a command whose first input is one of the resources of the row.</summary>
-    internal static void Add(IResourceBuilder<EmulatorServiceRow> row, string name, string displayName, string description, string icon, InteractionInput[] inputs, Func<EmulatorCall, Task<ExecuteCommandResult>> run,
-        Action<InputsDialogValidationContext>? validate = null, ResourceCommandVisibility visibility = ResourceCommandVisibility.UI | ResourceCommandVisibility.Api)
+    internal static void Add(IResourceBuilder<EmulatorServiceRow> row, EmulatorCommand command)
     {
-        var (service, emulator) = (row.Resource.Service, (ICloudEmulator)row.Resource.Parent);
-        row.WithCommand(name, displayName, context => RunAsync(emulator, context, service.Kind, run), new CommandOptions
+        var service = row.Resource.Service;
+        var emulator = (ICloudEmulator)row.Resource.Parent;
+        row.WithCommand(command.Name, command.DisplayName, context => RunAsync(emulator, context, service.Kind, command.Run), new CommandOptions
         {
-            Visibility = visibility,
-            Description = $"{description} The command {EmulatorInventory.CommandName} of '{emulator.Name}' gives the names.",
-            IconName = icon,
+            Visibility = command.Visibility,
+            Description = $"{command.Description} The command {EmulatorInventory.CommandName} of '{emulator.Name}' gives the names.",
+            IconName = command.Icon,
             IsHighlighted = true,
-            Arguments =
-            [
-                Choice(emulator, service.Kind, service.Key, service.Kind),
-                .. inputs,
-            ],
+            Arguments = [Choice(emulator, service.Kind, service.Key, service.Kind), .. command.Inputs],
             ValidateArguments = context =>
             {
-                validate?.Invoke(context);
+                command.Validate?.Invoke(context);
                 return CheckChoicesAsync(context);
             },
             UpdateState = EmulatorInventory.OnlyWhenHealthy,
@@ -100,7 +99,7 @@ internal static class EmulatorCommands
             }
             else if (!options.Any(option => option.Key == input.Value))
             {
-                context.AddValidationError(input, $"There is no {input.Name} '{input.Value}'. There are: {Cut(string.Join(", ", options.Select(static option => option.Key)))}");
+                context.AddValidationError(input, $"There is no {input.Name} '{input.Value}'. There are: {EmulatorAnswers.Cut(string.Join(", ", options.Select(static option => option.Key)))}");
             }
         }
 
@@ -140,23 +139,6 @@ internal static class EmulatorCommands
         context.Input.Options = [.. (found?.Items ?? []).Where(item => string.Equals(item.Kind, kind, StringComparison.OrdinalIgnoreCase)).Select(static item => KeyValuePair.Create(item.Name, item.Name))];
     }
 
-    internal static ExecuteCommandResult ShowMessages(string queue, int count, ImmutableArray<QueueMessage> messages)
-    {
-        var text = new StringBuilder().Append(queue).Append(" holds ").Append(count).Append(count == 1 ? " message." : " messages.");
-        if (messages.Length < count)
-        {
-            text.Append(messages.Length == MaxMessages ? $" These are the first {MaxMessages}." : " Those that an app is working on are not shown.");
-        }
-
-        text.AppendLine();
-        foreach (var message in messages)
-        {
-            text.AppendLine().Append("--- ").AppendLine(message.Id).AppendLine(Cut(message.Body, MaxShownMessageLength));
-        }
-
-        return Show(text.ToString());
-    }
-
     /// <summary>
     /// Aspire hides a command from the command line and from agents, but runs it for everybody who knows its name, and asks its own
     /// question only in the dashboard. So this asks itself, and does nothing when nobody can answer.
@@ -174,7 +156,6 @@ internal static class EmulatorCommands
         return answer.Canceled || !answer.Data ? CommandResults.Canceled() : await empty(call).ConfigureAwait(false);
     }
 
-    /// <summary>These checks run while the dialog is open, so that nobody has to choose the file again.</summary>
     private static void ValidateUpload(InputsDialogValidationContext context)
     {
         var (file, text, name) = (context.Inputs["file"], context.Inputs["text"], context.Inputs["name"]);
@@ -215,29 +196,4 @@ internal static class EmulatorCommands
     /// <summary>The name in an address. A slash stays a slash.</summary>
     internal static string EscapePath(string name) => string.Join('/', name.Split('/').Select(Uri.EscapeDataString));
 
-    internal static async Task<ExecuteCommandResult> AnswerAsync(EmulatorCall call, HttpRequestMessage request, Func<HttpResponseMessage, string, ExecuteCommandResult> read)
-    {
-        using (request)
-        {
-            using var response = await call.Client.SendAsync(request, call.CancellationToken).ConfigureAwait(false);
-            var answer = await response.Content.ReadAsStringAsync(call.CancellationToken).ConfigureAwait(false);
-            return response.IsSuccessStatusCode ? read(response, answer) : CommandResults.Failure($"The emulator refused it with status {(int)response.StatusCode}.", Cut(answer));
-        }
-    }
-
-    internal static ExecuteCommandResult ShowSent(string? id) => Show($"Sent. The id of the message is {id}.");
-
-    internal static ExecuteCommandResult Show(string text) => CommandResults.Success(string.Empty, text, CommandResultFormat.Text, displayImmediately: true);
-
-    internal static string Cut(string text, int length = MaxShownResultLength) => text.Length <= length ? text : $"{text[..length]}\n(cut here: {length} of {text.Length} characters)";
 }
-
-/// <summary>The client is connected to the emulator and has no time limit. The name is the chosen or the new queue, bucket or function.</summary>
-internal sealed record EmulatorCall(HttpClient Client, ICloudEmulator Emulator, string Name, ExecuteCommandContext Context)
-{
-    internal InteractionInputCollection Arguments => Context.Arguments;
-
-    internal CancellationToken CancellationToken => Context.CancellationToken;
-}
-
-internal sealed record QueueMessage(string Id, string Body);
