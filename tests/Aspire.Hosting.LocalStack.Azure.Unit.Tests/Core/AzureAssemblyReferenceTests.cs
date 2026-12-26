@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Core;
 
-public class AzureAssemblyReferenceTests
+public sealed class AzureAssemblyReferenceTests
 {
     [Test]
     public async Task Azure_Package_Does_Not_Reference_Aws_Client_Or_Typed_Azure_Service_Packages()

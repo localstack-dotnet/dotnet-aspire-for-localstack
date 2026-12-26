@@ -50,7 +50,8 @@ switch (builder.Configuration["Playground:Emulator"]?.ToLowerInvariant())
 if (isEnabled && builder.ExecutionContext.IsRunMode)
 {
     var initScriptPath = Path.Combine(builder.AppHostDirectory, "init", "ready.d", "01-verify-email.sh");
-    var initScript = (await File.ReadAllTextAsync(initScriptPath).ConfigureAwait(false)).Replace("\r\n", "\n", StringComparison.Ordinal);
+    var initScriptFile = await File.ReadAllTextAsync(initScriptPath).ConfigureAwait(false);
+    var initScript = initScriptFile.Replace("\r\n", "\n", StringComparison.Ordinal);
     emulator.WithContainerFiles("/etc/localstack/init/ready.d",
     [
         new ContainerFile

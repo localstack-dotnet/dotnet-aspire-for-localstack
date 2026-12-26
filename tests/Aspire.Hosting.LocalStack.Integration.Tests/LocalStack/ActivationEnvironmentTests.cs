@@ -3,7 +3,7 @@ using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
-public class ActivationEnvironmentTests
+public sealed class ActivationEnvironmentTests
 {
     [Test]
     [Timeout(120_000)]

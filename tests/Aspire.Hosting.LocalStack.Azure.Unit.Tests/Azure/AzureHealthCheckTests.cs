@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
-public class AzureHealthCheckTests
+public sealed class AzureHealthCheckTests
 {
     [Test]
     [Arguments("blobs", true)]

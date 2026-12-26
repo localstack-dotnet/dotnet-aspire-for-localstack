@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Core;
 
-public class AssemblyReferenceTests
+public sealed class AssemblyReferenceTests
 {
     [Test]
     public async Task Package_Does_Not_Reference_LocalStack_Client()

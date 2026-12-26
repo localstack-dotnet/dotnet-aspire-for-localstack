@@ -28,7 +28,6 @@ internal static class AwsAutoWireSweep
 
     internal static void ApplyRules(AwsAutoWireContext context, IReadOnlyList<IResource> resources, IReadOnlyList<IAwsAutoWireRule> rules)
     {
-        IReadOnlyCollection<IResource> modelResources = [.. context.Builder.Resources];
         foreach (var resource in resources)
         {
             if (resource is IAwsEmulatorBackend || resource.HasAnnotationOfType<AwsAutoWiredAnnotation>())
@@ -36,10 +35,9 @@ internal static class AwsAutoWireSweep
                 continue;
             }
 
-            if (rules.FirstOrDefault(rule => rule.Applies(resource, modelResources)) is { } match)
+            if (rules.Any(rule => rule.TryAutoWire(resource, context)))
             {
                 resource.Annotations.Add(new AwsAutoWiredAnnotation(context.Emulator));
-                match.AutoWire(resource, context);
             }
         }
     }

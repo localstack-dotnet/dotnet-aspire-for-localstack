@@ -2,7 +2,7 @@ using Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
-public class EmulatorAwsFilesTests
+public sealed class EmulatorAwsFilesTests
 {
     internal const string Command = "--write-aws-files";
     private const int Starts = 200;

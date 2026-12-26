@@ -6,7 +6,7 @@ using NSubstitute;
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
 [NotInParallel("IntegrationTests")]
-public class FlociAzureCommandsTests
+public sealed class FlociAzureCommandsTests
 {
     [Test]
     public async Task The_Commands_Work_With_What_Is_Inside()

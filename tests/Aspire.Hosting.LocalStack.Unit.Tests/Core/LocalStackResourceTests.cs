@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Core;
 
-public class LocalStackResourceTests
+public sealed class LocalStackResourceTests
 {
     [Test]
     public async Task LocalStackResource_Should_Store_Name_And_Identity()

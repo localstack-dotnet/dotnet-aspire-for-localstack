@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
-public class ManifestActivationTests
+public sealed class ManifestActivationTests
 {
     /// <summary>One Node process serves every CDK stack of the test host, and two stacks that start it at once break it for all later ones.</summary>
     [Test]

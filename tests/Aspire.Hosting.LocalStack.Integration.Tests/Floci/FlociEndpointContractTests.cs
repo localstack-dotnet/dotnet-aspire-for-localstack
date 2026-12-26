@@ -5,7 +5,7 @@ using System.Reflection;
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Floci;
 
 [NotInParallel("IntegrationTests")]
-public class FlociEndpointContractTests
+public sealed class FlociEndpointContractTests
 {
     private const string ConsumerImage = "curlimages/curl";
     private const string ConsumerTag = "8.23.0";

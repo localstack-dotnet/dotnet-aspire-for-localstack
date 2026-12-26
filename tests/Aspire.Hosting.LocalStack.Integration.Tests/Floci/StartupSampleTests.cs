@@ -1,7 +1,7 @@
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Floci;
 
 [NotInParallel("IntegrationTests")]
-public class StartupSampleTests
+public sealed class StartupSampleTests
 {
     /// <summary>Runs the startup-init sample. Its script and its one-time program each create an email identity on Floci.</summary>
     [Test]

@@ -6,7 +6,7 @@ using static Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities.AutoWiredAppHost
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 /// <summary>What each connection style writes, and the settings it refuses to run beside.</summary>
-public class AwsConnectionSettingsTests
+public sealed class AwsConnectionSettingsTests
 {
     private static readonly string[] ProfileKeys = ["AWS_PROFILE", "AWS__Profile"];
     private static readonly string[] HostFileKeys = ["AWS_DEFAULT_PROFILE", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"];

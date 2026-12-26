@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
-public class AddLocalStackTests
+public sealed class AddLocalStackTests
 {
     [Test]
     public async Task AddLocalStack_Returns_A_Builder_When_Disabled_And_Adds_No_Resource()

@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
-public class LocalStackRuntimeResolverTests
+public sealed class LocalStackRuntimeResolverTests
 {
     private static readonly LocalStackRuntimeImage TestCurrentImage = new("docker.io", "localstack/localstack", "test-current", null);
 

@@ -3,7 +3,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 
-public class DetachedResourceBuilderTests
+public sealed class DetachedResourceBuilderTests
 {
     [Test]
     public async Task Factory_Configures_The_Same_Template_Without_Changing_The_Built_Host()

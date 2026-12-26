@@ -6,7 +6,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda;
 /// </summary>
 [NotInParallel("IntegrationTests")]
 [ClassDataSource<LocalStackLambdaFixture>(Shared = SharedType.PerTestSession)]
-public class LocalStackLambdaResourceTests(LocalStackLambdaFixture fixture)
+public sealed class LocalStackLambdaResourceTests(LocalStackLambdaFixture fixture)
 {
     [Test]
     public async Task LocalStack_Should_Be_Healthy(CancellationToken cancellationToken)

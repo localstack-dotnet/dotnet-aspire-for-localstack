@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
-public class AwsRegionSettingsTests
+public sealed class AwsRegionSettingsTests
 {
     [Test]
     public async Task Every_Region_Setting_On_The_Resource_Gives_Way_To_The_Region_Of_The_Emulator()

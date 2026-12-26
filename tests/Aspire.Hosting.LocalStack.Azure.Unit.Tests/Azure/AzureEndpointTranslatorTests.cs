@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
-public class AzureEndpointTranslatorTests
+public sealed class AzureEndpointTranslatorTests
 {
     [Test]
     [Arguments("https://myacct01.blob.core.windows.net/", "https://127.0.0.1:41234/myacct01")]

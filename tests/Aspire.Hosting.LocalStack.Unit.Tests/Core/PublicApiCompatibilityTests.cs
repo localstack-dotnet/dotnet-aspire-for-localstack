@@ -3,7 +3,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Core;
 
-public class PublicApiCompatibilityTests
+public sealed class PublicApiCompatibilityTests
 {
     private static readonly Type BuilderType = typeof(IDistributedApplicationBuilder);
     private static readonly Type StringType = typeof(string);

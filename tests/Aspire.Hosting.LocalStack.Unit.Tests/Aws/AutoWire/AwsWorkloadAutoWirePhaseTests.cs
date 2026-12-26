@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
-public class AwsWorkloadAutoWirePhaseTests
+public sealed class AwsWorkloadAutoWirePhaseTests
 {
     [Test]
     public async Task Preexisting_Workload_Keeps_Its_Setting_In_Two_Later_Builder_Gathers()
@@ -25,18 +25,7 @@ public class AwsWorkloadAutoWirePhaseTests
             await AssertSettingPreservedAsync(start, cancellationToken);
             await AssertSettingPreservedAsync(start, cancellationToken);
         });
-        var stopBeforeHost = new InvalidOperationException("The builder gather probe completed.");
-        AwsBridgeTests.AddBeforeStartSubscriber(builder, async (start, cancellationToken) =>
-        {
-            await AssertSettingPreservedAsync(start, cancellationToken);
-
-            throw stopBeforeHost;
-        });
-        await using var app = builder.Build();
-
-        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
-
-        await Assert.That(error).IsSameReferenceAs(stopBeforeHost);
+        await StartUntilAsync(builder, AssertSettingPreservedAsync);
     }
 
     [Test]
@@ -57,19 +46,12 @@ public class AwsWorkloadAutoWirePhaseTests
             await Assert.That(variables.Keys).DoesNotContain(AwsSdkSettings.AccessKeyId);
         });
         builder.AddLocalStack("localstack").WithLegacyRuntime();
-        var stopBeforeHost = new InvalidOperationException("The before-start gather probe completed.");
-        AwsBridgeTests.AddBeforeStartSubscriber(builder, async (start, cancellationToken) =>
+        await StartUntilAsync(builder, async (start, cancellationToken) =>
         {
             var later = await GatherAsync(start, workload.Resource, cancellationToken);
             await Assert.That(later.EnvironmentVariables.Select(variable => variable.Key))
                 .DoesNotContain(appSetting).And.Contains(AwsSdkSettings.AccessKeyId);
-            throw stopBeforeHost;
         });
-        await using var app = builder.Build();
-
-        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
-
-        await Assert.That(error).IsSameReferenceAs(stopBeforeHost);
     }
 
     [Test]
@@ -86,8 +68,7 @@ public class AwsWorkloadAutoWirePhaseTests
                 .WithEnvironment(appSetting, "synthetic");
             return Task.CompletedTask;
         });
-        var stopBeforeHost = new InvalidOperationException("The before-start probe completed.");
-        AwsBridgeTests.AddBeforeStartSubscriber(builder, async (start, cancellationToken) =>
+        await StartUntilAsync(builder, async (start, cancellationToken) =>
         {
             var workload = start.Model.Resources.Single(resource => resource.Name == workloadName);
             for (var gather = 0; gather < 2; gather++)
@@ -96,14 +77,7 @@ public class AwsWorkloadAutoWirePhaseTests
                 await Assert.That(result.EnvironmentVariables.Select(variable => variable.Key))
                     .Contains(appSetting).And.Contains(AwsSdkSettings.AccessKeyId);
             }
-
-            throw stopBeforeHost;
         });
-        await using var app = builder.Build();
-
-        var error = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
-
-        await Assert.That(error).IsSameReferenceAs(stopBeforeHost);
     }
 
     [Test]
@@ -150,6 +124,18 @@ public class AwsWorkloadAutoWirePhaseTests
         await Assert.That(error).IsSameReferenceAs(stopBeforeProvisioning);
         await AutoWireTestHost.AllocateEndpointsAsync(app, localStack.Resource);
         await Assert.That(template.Resource.CloudFormationClient).IsNotNull();
+    }
+
+    /// <summary>Starts the AppHost, runs the probe after every subscriber of the builder, and stops before Aspire starts anything.</summary>
+    private static async Task StartUntilAsync(IDistributedApplicationBuilder builder, Func<BeforeStartEvent, CancellationToken, Task> probe)
+    {
+        var stop = new InvalidOperationException("The probe completed.");
+        AwsBridgeTests.AddBeforeStartSubscriber(builder, async (start, cancellationToken) =>
+        {
+            await probe(start, cancellationToken);
+            throw stop;
+        });
+        await AwsIdentitySentinelTests.AssertStopsWithAsync(builder, stop);
     }
 
     private static Task<IExecutionConfigurationResult> GatherAsync(BeforeStartEvent start, IResource workload, CancellationToken cancellationToken) =>

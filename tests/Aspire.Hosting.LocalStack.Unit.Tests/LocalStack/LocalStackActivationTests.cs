@@ -6,7 +6,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
-public class LocalStackActivationTests
+public sealed class LocalStackActivationTests
 {
     private const string OrchestratorHostService = "Aspire.Hosting.Orchestrator.OrchestratorHostService";
 
@@ -67,9 +67,8 @@ public class LocalStackActivationTests
         var startupError = await Assert.That(() => app.StartAsync()).ThrowsExactly<InvalidOperationException>();
         await Assert.That(startupError).IsSameReferenceAs(stop);
         await AllocateEndpoints(app, localStack.Resource);
-        var error = await Assert.That(async () => { await DiscoverDependencies(builder, localStack.Resource); })
-            .ThrowsExactly<DistributedApplicationException>();
-        await Assert.That(error!.Message).Contains("needs an activation token for image").And.Contains("LOCALSTACK_AUTH_TOKEN");
+        var error = await RejectedDiscovery(builder, localStack.Resource);
+        await Assert.That(error).Contains("needs an activation token for image").And.Contains("LOCALSTACK_AUTH_TOKEN");
     }
 
     [Test]
@@ -83,12 +82,10 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         // The decision waits for the environment, where a raw WithEnvironment value would be visible.
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
-        var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
+        await PrepareAndStart(app, localStack.Resource);
+        var error = await RejectedEnvironment(builder, localStack.Resource);
 
-        await Assert.That(error!.Message).Contains("LocalStack resource 'enabled' needs an activation token for image")
+        await Assert.That(error).Contains("LocalStack resource 'enabled' needs an activation token for image")
             .And.Contains("LOCALSTACK_AUTH_TOKEN").And.Contains("WithAuthToken(").And.Contains("WithLegacyRuntime()")
             .And.Contains($"{nameof(FlociAwsResourceBuilderExtensions.AddFlociForAws)}()").And.Contains(TooLateGuidance);
         await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
@@ -103,12 +100,10 @@ public class LocalStackActivationTests
         var localStack = builder.AddLocalStack().WithImageRegistry(registry).WithExplicitStart();
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
+        await Prepare(app, localStack.Resource);
 
-        var error = await Assert.That(async () => { await DiscoverDependencies(builder, localStack.Resource); })
-            .ThrowsExactly<DistributedApplicationException>();
-        await Assert.That(error!.Message).Contains("needs an activation token for image").And.Contains("LOCALSTACK_AUTH_TOKEN");
+        var error = await RejectedDiscovery(builder, localStack.Resource);
+        await Assert.That(error).Contains("needs an activation token for image").And.Contains("LOCALSTACK_AUTH_TOKEN");
     }
 
     [Test]
@@ -120,12 +115,10 @@ public class LocalStackActivationTests
         var localStack = builder.AddLocalStack("enabled").WithEnvironment("LOCALSTACK_AUTH_TOKEN", raw);
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
-        var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
+        await PrepareAndStart(app, localStack.Resource);
+        var error = await RejectedEnvironment(builder, localStack.Resource);
 
-        await Assert.That(error!.Message).Contains("LocalStack resource 'enabled' needs an activation token")
+        await Assert.That(error).Contains("LocalStack resource 'enabled' needs an activation token")
             .And.Contains("WithAuthToken(").And.Contains("A blank LOCALSTACK_AUTH_TOKEN set with WithEnvironment does not count")
             .And.Contains(TooLateGuidance);
     }
@@ -157,15 +150,14 @@ public class LocalStackActivationTests
         };
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo(expected);
         await Assert.That(builder.Resources.OfType<ParameterResource>().Single()).IsSameReferenceAs(rawParameter.Resource);
-        await Assert.That(await ResourceLog(app, localStack.Resource)).IsEmpty();
+        var log = await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource);
+        await Assert.That(log).IsEmpty();
     }
 
     [Test]
@@ -175,6 +167,7 @@ public class LocalStackActivationTests
     {
         var builder = CreateRunBuilder();
         var localStack = builder.AddLocalStack().WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
+
         if (legacy)
         {
             localStack.WithLegacyRuntime();
@@ -182,15 +175,14 @@ public class LocalStackActivationTests
 
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo("synthetic-raw-token");
         await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
-        await Assert.That(await ResourceLog(app, localStack.Resource)).IsEmpty();
+        var log = await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource);
+        await Assert.That(log).IsEmpty();
     }
 
     [Test]
@@ -204,13 +196,12 @@ public class LocalStackActivationTests
         var worker = builder.AddContainer("worker", "unused-test-image").WaitFor(disabled).WaitFor(enabled);
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, enabled.Resource);
-        await StartResource(app, enabled.Resource);
+        await PrepareAndStart(app, enabled.Resource);
+
         if (token is null)
         {
-            var error = await Assert.That(async () => { await EvaluateEnvironment(builder, enabled.Resource); }).ThrowsExactly<DistributedApplicationException>();
-            await Assert.That(error!.Message).Contains("'enabled'").And.Contains("LOCALSTACK_AUTH_TOKEN")
+            var error = await RejectedEnvironment(builder, enabled.Resource);
+            await Assert.That(error).Contains("'enabled'").And.Contains("LOCALSTACK_AUTH_TOKEN")
                 .And.DoesNotContain("'disabled'");
             await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
         }
@@ -240,9 +231,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
         await Assert.That(trap.Reads).IsEqualTo(0);
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         var parameter = builder.Resources.OfType<ParameterResource>().Single();
@@ -257,7 +246,8 @@ public class LocalStackActivationTests
         var initial = parameter.Annotations.OfType<ResourceSnapshotAnnotation>().Single().InitialSnapshot;
         await Assert.That(initial.Properties.Single(property => property.Name == "resource.source").Value as string)
             .IsEqualTo("LOCALSTACK_AUTH_TOKEN");
-        await Assert.That(await parameter.GetValueAsync(CancellationToken.None)).IsEqualTo(TokenReadTrapProvider.Value);
+        var value = await parameter.GetValueAsync(CancellationToken.None);
+        await Assert.That(value).IsEqualTo(TokenReadTrapProvider.Value);
         await Assert.That(trap.Reads).IsEqualTo(2);
     }
 
@@ -334,9 +324,7 @@ public class LocalStackActivationTests
         var localStack = builder.AddLocalStack().WithEnvironment("LOCALSTACK_AUTH_TOKEN", raw);
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         var parameter = builder.Resources.OfType<ParameterResource>().Single();
@@ -352,9 +340,7 @@ public class LocalStackActivationTests
         var localStack = builder.AddLocalStack().WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token").WithAuthToken(caller);
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(builder.Resources.OfType<ParameterResource>().Single()).IsSameReferenceAs(caller.Resource);
@@ -368,6 +354,7 @@ public class LocalStackActivationTests
     {
         var builder = CreateRunBuilder("synthetic-configured-value");
         var localStack = builder.AddLocalStack("emulator").WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-value");
+
         if (callerOwned)
         {
             localStack.WithAuthToken(builder.AddParameter("caller-token", () => "synthetic-caller-value", secret: true));
@@ -375,13 +362,12 @@ public class LocalStackActivationTests
 
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         // Aspire's first evaluation on a start is cached dependency discovery, whose context has no logger.
         await DiscoverDependencies(builder, localStack.Resource);
 
-        var warning = await Assert.That(await ResourceLog(app, localStack.Resource)).HasSingleItem();
+        var log = await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource);
+        var warning = await Assert.That(log).HasSingleItem();
         await Assert.That(warning).Contains("'emulator'").And.Contains("LOCALSTACK_AUTH_TOKEN")
             .And.Contains("WithEnvironment").And.Contains("WithAuthToken");
         foreach (var value in new[] { "synthetic-raw-value", "synthetic-configured-value", "synthetic-caller-value" })
@@ -398,13 +384,12 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         // Within one start: cached discovery first, then the cached result again and an uncached evaluation.
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource, cacheResults: false);
-        await Assert.That(await ResourceLog(app, localStack.Resource)).HasSingleItem();
+        var log = await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource);
+        await Assert.That(log).HasSingleItem();
 
         // A restart publishes the start event again and evaluates the environment again. Aspire clears its callback
         // cache internally first; an uncached discovery is the closest public evaluation.
@@ -412,7 +397,8 @@ public class LocalStackActivationTests
         await DiscoverDependencies(builder, localStack.Resource, cacheResults: false);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
-        await Assert.That((await ResourceLog(app, localStack.Resource)).Length).IsEqualTo(2);
+        var logAfterRestart = await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource);
+        await Assert.That(logAfterRestart.Count).IsEqualTo(2);
         await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(
             builder.Resources.OfType<ParameterResource>().Single());
     }
@@ -430,14 +416,13 @@ public class LocalStackActivationTests
         });
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(caller.Resource);
-        await Assert.That(await ResourceLog(app, localStack.Resource)).HasSingleItem();
+        var log = await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource);
+        await Assert.That(log).HasSingleItem();
     }
 
     [Test]
@@ -452,9 +437,7 @@ public class LocalStackActivationTests
         });
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo("synthetic-raw-token");
@@ -465,11 +448,7 @@ public class LocalStackActivationTests
     {
         var builder = CreateRunBuilder();
         var localStack = builder.AddLocalStack("emulator");
-        builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(localStack.Resource, (_, _) =>
-        {
-            localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
-            return Task.CompletedTask;
-        });
+        AddRawTokenOn<ConnectionStringAvailableEvent>(builder, localStack);
         await using var app = builder.Build();
 
         await StartNormally(app, localStack.Resource);
@@ -477,7 +456,8 @@ public class LocalStackActivationTests
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo("synthetic-raw-token");
-        await Assert.That(await ResourceLog(app, localStack.Resource)).IsEmpty();
+        var log = await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource);
+        await Assert.That(log).IsEmpty();
     }
 
     [Test]
@@ -486,11 +466,7 @@ public class LocalStackActivationTests
         var builder = CreateRunBuilder();
         var caller = builder.AddParameter("caller-token", () => "synthetic-caller", secret: true);
         var localStack = builder.AddLocalStack("emulator").WithAuthToken(caller);
-        builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(localStack.Resource, (_, _) =>
-        {
-            localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
-            return Task.CompletedTask;
-        });
+        AddRawTokenOn<ConnectionStringAvailableEvent>(builder, localStack);
         await using var app = builder.Build();
 
         await StartNormally(app, localStack.Resource);
@@ -498,7 +474,8 @@ public class LocalStackActivationTests
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(caller.Resource);
-        await Assert.That(await ResourceLog(app, localStack.Resource)).HasSingleItem();
+        var log = await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource);
+        await Assert.That(log).HasSingleItem();
     }
 
     [Test]
@@ -511,6 +488,7 @@ public class LocalStackActivationTests
         var builder = CreateRunBuilder();
         var caller = builder.AddParameter("caller-token", () => "synthetic-caller", secret: true);
         var localStack = builder.AddLocalStack("emulator");
+
         if (callerOwned)
         {
             localStack.WithAuthToken(caller);
@@ -519,11 +497,7 @@ public class LocalStackActivationTests
         // Runs after the package's BeforeStart work, so this start handler is registered after the package's.
         builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
         {
-            builder.Eventing.Subscribe<BeforeResourceStartedEvent>(localStack.Resource, (_, _) =>
-            {
-                localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
-                return Task.CompletedTask;
-            });
+            AddRawTokenOn<BeforeResourceStartedEvent>(builder, localStack);
             return Task.CompletedTask;
         });
         await using var app = builder.Build();
@@ -543,6 +517,7 @@ public class LocalStackActivationTests
         var builder = CreateRunBuilder();
         var caller = builder.AddParameter("caller-token", () => "synthetic-caller", secret: true);
         var localStack = builder.AddLocalStack("emulator").WithLifetime(ContainerLifetime.Persistent).WithExplicitStart();
+
         if (callerOwned)
         {
             localStack.WithAuthToken(caller);
@@ -551,18 +526,13 @@ public class LocalStackActivationTests
         // Runs after the package's BeforeStart work, so this allocation handler is registered after the package's.
         builder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
         {
-            builder.Eventing.Subscribe<ResourceEndpointsAllocatedEvent>(localStack.Resource, (_, _) =>
-            {
-                localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
-                return Task.CompletedTask;
-            });
+            AddRawTokenOn<ResourceEndpointsAllocatedEvent>(builder, localStack);
             return Task.CompletedTask;
         });
         await using var app = builder.Build();
 
         // Aspire creates this container, and evaluates its environment, before any start event.
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
+        await Prepare(app, localStack.Resource);
 
         await AssertTooLateRawValue(builder, app, localStack.Resource, callerOwned);
     }
@@ -577,15 +547,10 @@ public class LocalStackActivationTests
         var caller = builder.AddParameter("caller-token", () => "synthetic-caller", secret: true);
         var localStack = builder.AddLocalStack("emulator").WithLifetime(ContainerLifetime.Persistent).WithExplicitStart()
             .WithAuthToken(caller);
-        builder.Eventing.Subscribe<ConnectionStringAvailableEvent>(localStack.Resource, (_, _) =>
-        {
-            localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
-            return Task.CompletedTask;
-        });
+        AddRawTokenOn<ConnectionStringAvailableEvent>(builder, localStack);
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
+        await Prepare(app, localStack.Resource);
         var created = await EvaluateEnvironment(builder, localStack.Resource);
         await PublishConnectionStringAvailable(app, localStack.Resource);
         await StartResource(app, localStack.Resource);
@@ -606,13 +571,13 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         // Aspire creates a persistent explicit-start container, evaluating its environment, before any start event.
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
+        await Prepare(app, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsSameReferenceAs(caller.Resource);
-        var warning = await Assert.That(await ResourceLog(app, localStack.Resource)).HasSingleItem();
+        var log = await AutoWireTestHost.ReadLogsAsync(app, localStack.Resource);
+        var warning = await Assert.That(log).HasSingleItem();
         await Assert.That(warning).Contains("'emulator'").And.DoesNotContain("synthetic-");
     }
 
@@ -623,11 +588,10 @@ public class LocalStackActivationTests
         var localStack = builder.AddLocalStack("emulator").WithLifetime(ContainerLifetime.Persistent).WithExplicitStart();
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        var error = await Assert.That(async () => { await EvaluateEnvironment(builder, localStack.Resource); }).ThrowsExactly<DistributedApplicationException>();
+        await Prepare(app, localStack.Resource);
+        var error = await RejectedEnvironment(builder, localStack.Resource);
 
-        await Assert.That(error!.Message).Contains("LocalStack resource 'emulator' needs an activation token");
+        await Assert.That(error).Contains("LocalStack resource 'emulator' needs an activation token");
     }
 
     [Test]
@@ -666,6 +630,7 @@ public class LocalStackActivationTests
         var builder = CreateRunBuilder();
         var localStack = builder.AddLocalStack("emulator").WithLifetime(ContainerLifetime.Persistent).WithExplicitStart()
             .WithEnvironment("KEEP", "synthetic-control");
+
         if (addRawToken)
         {
             // The string overload converts null to an empty string. Preserve the raw callback value.
@@ -677,9 +642,8 @@ public class LocalStackActivationTests
         await DiscoverDependencies(builder, localStack.Resource);
         await AllocateEndpoints(app, localStack.Resource);
 
-        var error = await Assert.That(async () => { await DiscoverDependencies(builder, localStack.Resource); })
-            .ThrowsExactly<DistributedApplicationException>();
-        await Assert.That(error!.Message).Contains("LocalStack resource 'emulator' needs an activation token")
+        var error = await RejectedDiscovery(builder, localStack.Resource);
+        await Assert.That(error).Contains("LocalStack resource 'emulator' needs an activation token")
             .And.Contains("LOCALSTACK_AUTH_TOKEN");
         await Assert.That(builder.Resources.OfType<ParameterResource>()).IsEmpty();
     }
@@ -696,8 +660,7 @@ public class LocalStackActivationTests
         });
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
+        await Prepare(app, localStack.Resource);
         await DiscoverDependencies(builder, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
@@ -718,12 +681,10 @@ public class LocalStackActivationTests
         });
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        var error = await Assert.That(async () => { await DiscoverDependencies(builder, localStack.Resource); })
-            .ThrowsExactly<DistributedApplicationException>();
+        await Prepare(app, localStack.Resource);
+        var error = await RejectedDiscovery(builder, localStack.Resource);
 
-        await Assert.That(error!.Message).Contains("'emulator' needs an activation token")
+        await Assert.That(error).Contains("'emulator' needs an activation token")
             .And.Contains("LOCALSTACK_AUTH_TOKEN");
     }
 
@@ -759,14 +720,12 @@ public class LocalStackActivationTests
         });
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
+        await Prepare(app, localStack.Resource);
 
         if (preparedCurrent)
         {
-            var error = await Assert.That(async () => { await DiscoverDependencies(builder, localStack.Resource); })
-                .ThrowsExactly<DistributedApplicationException>();
-            await Assert.That(error!.Message).Contains($"needs an activation token for image {LocalStackContainerImageTags.Image}:{preparedTag}");
+            var error = await RejectedDiscovery(builder, localStack.Resource);
+            await Assert.That(error).Contains($"needs an activation token for image {LocalStackContainerImageTags.Image}:{preparedTag}");
         }
         else
         {
@@ -783,12 +742,14 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await StartNormally(app, localStack.Resource);
-        await Assert.That(await EvaluateEnvironment(builder, localStack.Resource)).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+        await Assert.That(environment).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
 
         localStack.WithImageTag(LocalStackContainerImageTags.Tag);
         await StartResource(app, localStack.Resource);
 
-        await Assert.That(await EvaluateEnvironment(builder, localStack.Resource)).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+        var environmentAfterRestart = await EvaluateEnvironment(builder, localStack.Resource);
+        await Assert.That(environmentAfterRestart).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
     }
 
     [Test]
@@ -846,7 +807,8 @@ public class LocalStackActivationTests
         await Assert.That(reads).IsEqualTo(0);
         await using var app = builder.Build();
         await StartNormally(app, localStack.Resource);
-        await Assert.That(await EvaluateEnvironment(builder, localStack.Resource)).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+        await Assert.That(environment).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
     }
 
     [Test]
@@ -891,7 +853,8 @@ public class LocalStackActivationTests
         await Assert.That(error!.ParamName).IsEqualTo("authToken");
         await using var app = builder.Build();
         await StartNormally(app, localStack.Resource);
-        await Assert.That(await EvaluateEnvironment(builder, localStack.Resource)).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+        await Assert.That(environment).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
     }
 
     [Test]
@@ -937,6 +900,7 @@ public class LocalStackActivationTests
     {
         var builder = CreateRunBuilder();
         var localStack = builder.AddLocalStack();
+
         if (setTag)
         {
             localStack.WithImageTag(LocalStackContainerImageTags.LegacyTag);
@@ -1028,9 +992,7 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
         var dependencies = await localStack.Resource.GetResourceDependenciesAsync(builder.ExecutionContext);
 
@@ -1056,7 +1018,8 @@ public class LocalStackActivationTests
         var error = await Assert.That(() => localStack.WithAuthToken(parameter)).ThrowsExactly<ArgumentException>();
 
         await Assert.That(error!.ParamName).IsEqualTo("authToken");
-        await Assert.That(await EvaluateEnvironment(builder, localStack.Resource)).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
+        var environment = await EvaluateEnvironment(builder, localStack.Resource);
+        await Assert.That(environment).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
     }
 
     [Test]
@@ -1068,6 +1031,7 @@ public class LocalStackActivationTests
     {
         var builder = CreateRunBuilder(token);
         var localStack = builder.AddLocalStack();
+
         if (legacy)
         {
             localStack.WithLegacyRuntime();
@@ -1079,13 +1043,12 @@ public class LocalStackActivationTests
         await using var app = builder.Build();
 
         await PublishBeforeStart(app);
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
         var image = localStack.Resource.Annotations.OfType<ContainerImageAnnotation>().Single();
 
         await Assert.That(image.Tag).IsEqualTo(legacy ? LocalStackContainerImageTags.LegacyTag : LocalStackContainerImageTags.Tag);
+
         if (token is null)
         {
             await Assert.That(environment).DoesNotContainKey("LOCALSTACK_AUTH_TOKEN");
@@ -1124,9 +1087,7 @@ public class LocalStackActivationTests
         var localStack = builder.AddLocalStack().WithAuthToken(input).WithEnvironment("KEEP", "synthetic-keep");
         await using var app = builder.Build();
 
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, localStack.Resource);
-        await StartResource(app, localStack.Resource);
+        await PrepareAndStart(app, localStack.Resource);
         var environment = await EvaluateEnvironment(builder, localStack.Resource);
 
         await Assert.That(builder.Resources.OfType<ParameterResource>().Single()).IsSameReferenceAs(input.Resource);
@@ -1170,11 +1131,46 @@ public class LocalStackActivationTests
     {
         await app.Services.GetRequiredService<IDistributedApplicationEventing>().PublishAsync(
             new BeforeStartEvent(app.Services, app.Services.GetRequiredService<DistributedApplicationModel>()));
+
         if (app.Services.GetService<LocalStackActivationImageCapture>() is { } capture)
         {
             await capture.StartAsync(CancellationToken.None);
         }
     }
+
+    /// <summary>What Aspire does before it creates the container. It creates a persistent container with an explicit start before any start event.</summary>
+    private static async Task Prepare(DistributedApplication app, LocalStackResource resource)
+    {
+        await PublishBeforeStart(app);
+        await AllocateEndpoints(app, resource);
+    }
+
+    /// <summary>A start without a connection-string handler, which <see cref="StartNormally"/> has.</summary>
+    private static async Task PrepareAndStart(DistributedApplication app, LocalStackResource resource)
+    {
+        await Prepare(app, resource);
+        await StartResource(app, resource);
+    }
+
+    private static async Task<string> RejectedEnvironment(IDistributedApplicationBuilder builder, LocalStackResource resource)
+    {
+        var error = await Assert.That(async () => { await EvaluateEnvironment(builder, resource); }).ThrowsExactly<DistributedApplicationException>();
+        return error!.Message;
+    }
+
+    private static async Task<string> RejectedDiscovery(IDistributedApplicationBuilder builder, LocalStackResource resource)
+    {
+        var error = await Assert.That(async () => { await DiscoverDependencies(builder, resource); }).ThrowsExactly<DistributedApplicationException>();
+        return error!.Message;
+    }
+
+    private static void AddRawTokenOn<TEvent>(IDistributedApplicationBuilder builder, IResourceBuilder<LocalStackResource> localStack)
+        where TEvent : IDistributedApplicationResourceEvent =>
+        builder.Eventing.Subscribe<TEvent>(localStack.Resource, (_, _) =>
+        {
+            localStack.WithEnvironment("LOCALSTACK_AUTH_TOKEN", "synthetic-raw-token");
+            return Task.CompletedTask;
+        });
 
     private const string TooLateGuidance = "a WithEnvironment value set after the package adds this check does not count";
 
@@ -1185,12 +1181,13 @@ public class LocalStackActivationTests
         {
             var environment = await EvaluateEnvironment(builder, resource);
             await Assert.That(environment["LOCALSTACK_AUTH_TOKEN"]).IsEqualTo("synthetic-raw-token");
-            await Assert.That(await ResourceLog(app, resource)).IsEmpty();
+            var log = await AutoWireTestHost.ReadLogsAsync(app, resource);
+            await Assert.That(log).IsEmpty();
         }
         else
         {
-            var error = await Assert.That(async () => { await EvaluateEnvironment(builder, resource); }).ThrowsExactly<DistributedApplicationException>();
-            await Assert.That(error!.Message).Contains(TooLateGuidance).And.DoesNotContain("synthetic-raw-token");
+            var error = await RejectedEnvironment(builder, resource);
+            await Assert.That(error).Contains(TooLateGuidance).And.DoesNotContain("synthetic-raw-token");
         }
     }
 
@@ -1201,8 +1198,7 @@ public class LocalStackActivationTests
     /// </summary>
     private static async Task StartNormally(DistributedApplication app, LocalStackResource resource)
     {
-        await PublishBeforeStart(app);
-        await AllocateEndpoints(app, resource);
+        await Prepare(app, resource);
         await PublishConnectionStringAvailable(app, resource);
         await StartResource(app, resource);
     }
@@ -1252,29 +1248,6 @@ public class LocalStackActivationTests
             DiscoveryMode = ResourceDependencyDiscoveryMode.DirectOnly,
             CacheAnnotationCallbackResults = cacheResults,
         });
-
-    /// <summary>Reads the lines written so far to the resource's own log.</summary>
-    private static async Task<string[]> ResourceLog(DistributedApplication app, IResource resource)
-    {
-        var logs = app.Services.GetRequiredService<ResourceLoggerService>();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
-        try
-        {
-            // The first batch is the backlog of everything logged before the watch started.
-            await using var lines = logs.WatchAsync(resource).WithCancellation(timeout.Token).GetAsyncEnumerator();
-            if (await lines.MoveNextAsync())
-            {
-                return [.. lines.Current.Select(static line => line.Content)];
-            }
-        }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
-        {
-            // WatchAsync yields no first batch while the backlog is empty.
-            return [];
-        }
-
-        return [];
-    }
 
     public enum RawTokenForm
     {

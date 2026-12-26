@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Inventory;
 
-public class EmulatorCommandsTests
+public sealed class EmulatorCommandsTests
 {
     private const string Content = "never-in-a-log-7f3a";
 
@@ -39,6 +39,7 @@ public class EmulatorCommandsTests
             }
 
             var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new string('x', 10_001)) };
+
             if (functionFails)
             {
                 response.Headers.Add("X-Amz-Function-Error", "Unhandled");

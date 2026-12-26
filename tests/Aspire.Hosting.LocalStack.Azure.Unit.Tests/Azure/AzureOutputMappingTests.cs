@@ -5,7 +5,7 @@ using Aspire.Hosting.LocalStack.Azure.Floci;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
-public class AzureOutputMappingTests
+public sealed class AzureOutputMappingTests
 {
     private const string DeploymentPath =
         "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-test/providers/Microsoft.Resources/deployments/storage?api-version=2025-04-01";

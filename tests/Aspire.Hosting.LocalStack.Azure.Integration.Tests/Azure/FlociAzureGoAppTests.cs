@@ -4,7 +4,7 @@ using Aspire.Hosting.Testing;
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
 [NotInParallel("IntegrationTests")]
-public class FlociAzureGoAppTests
+public sealed class FlociAzureGoAppTests
 {
     /// <summary>Go's Azure library refuses an identity setting that is present and empty. The other languages take it as missing.</summary>
     [Test]

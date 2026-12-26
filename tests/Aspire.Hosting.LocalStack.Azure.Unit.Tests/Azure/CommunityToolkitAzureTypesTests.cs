@@ -3,7 +3,7 @@ using Aspire.Hosting.LocalStack.Shared;
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
 /// <summary>Pins the CommunityToolkit Floci Azure type that the Azure composition guard recognizes by name.</summary>
-public class CommunityToolkitAzureTypesTests
+public sealed class CommunityToolkitAzureTypesTests
 {
     private const string ToolkitAssembly = "CommunityToolkit.Aspire.Hosting.Floci";
     private const string SharedFlociBase = "Aspire.Hosting.ApplicationModel.FlociContainerResource";

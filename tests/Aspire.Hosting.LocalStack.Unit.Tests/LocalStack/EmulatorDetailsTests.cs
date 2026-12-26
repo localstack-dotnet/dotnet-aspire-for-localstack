@@ -2,7 +2,7 @@ using Aspire.Hosting.Eventing;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.LocalStack;
 
-public class EmulatorDetailsTests
+public sealed class EmulatorDetailsTests
 {
     [Test]
     [Timeout(10_000)]

@@ -3,7 +3,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
-public sealed class ToolCommandTests : IDisposable
+public sealed class ToolCommandTests
 {
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("localstack-command-tests-");
 
@@ -38,5 +38,6 @@ public sealed class ToolCommandTests : IDisposable
         await Assert.That(result).IsEqualTo(1);
     }
 
-    public void Dispose() => _directory.Delete(recursive: true);
+    [After(Test)]
+    public void DeleteFiles() => _directory.Delete(recursive: true);
 }

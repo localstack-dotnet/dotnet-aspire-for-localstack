@@ -11,7 +11,7 @@ using Azure.Storage;
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
 /// <summary>Runs the sample in <c>playground/sqs-to-blob</c>, and its app a second time in a container.</summary>
-public class FlociAzureWithAwsTests
+public sealed class FlociAzureWithAwsTests
 {
     private const string ContainerQueue = "container-queue";
 
@@ -131,7 +131,10 @@ public class FlociAzureWithAwsTests
         }, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), $"{count} blobs", ct);
 
         return await Task.WhenAll(names.Select(async name =>
-            (await container.GetBlobClient(name).DownloadContentAsync(ct)).Value.Content.ToString()));
+        {
+            var blob = await container.GetBlobClient(name).DownloadContentAsync(ct);
+            return blob.Value.Content.ToString();
+        }));
     }
 
     private static string Metadata(string key) => typeof(FlociAzureWithAwsTests).Assembly

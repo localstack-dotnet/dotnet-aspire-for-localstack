@@ -2,7 +2,7 @@ using Aspire.Hosting.LocalStack.Aws.AutoWire;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
-public class AwsAutoWireSweepTests
+public sealed class AwsAutoWireSweepTests
 {
     [Test]
     public async Task The_First_Rule_That_Applies_Wins()
@@ -26,8 +26,15 @@ public class AwsAutoWireSweepTests
     {
         internal List<IResource> AutoWired { get; } = [];
 
-        public bool Applies(IResource resource, IReadOnlyCollection<IResource> modelResources) => resource is ExecutableResource;
+        public bool TryAutoWire(IResource resource, AwsAutoWireContext context)
+        {
+            if (resource is not ExecutableResource)
+            {
+                return false;
+            }
 
-        public void AutoWire(IResource resource, AwsAutoWireContext context) => AutoWired.Add(resource);
+            AutoWired.Add(resource);
+            return true;
+        }
     }
 }

@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Internal;
 
-public class ConstantsTests
+public sealed class ConstantsTests
 {
     [Test]
     public async Task DefaultContainerPort_Should_Be_4566()

@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Inventory;
 
-public class EmulatorInventoryRowsTests
+public sealed class EmulatorInventoryRowsTests
 {
     private const string Health = """{"services":{"dynamodb":"available","sns":"running","sqs":"running"}}""";
     private const string OneTopic = "<r><member><TopicArn>arn:aws:sns:us-east-1:000000000000:order-events</TopicArn></member></r>";

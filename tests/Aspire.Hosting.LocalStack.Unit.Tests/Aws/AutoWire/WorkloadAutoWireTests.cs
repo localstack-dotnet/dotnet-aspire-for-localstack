@@ -12,7 +12,7 @@ using CdkStack = Amazon.CDK.Stack;
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.AutoWire;
 
 /// <summary>Which workloads the sweep auto-wires, with which connection style, and that it does so once.</summary>
-public class WorkloadAutoWireTests
+public sealed class WorkloadAutoWireTests
 {
     private static readonly string HostUrl = $"http://{AutoWireTestHost.HostName}:{AutoWireTestHost.HostPort}";
     private static readonly string ContainerUrl = $"http://{AutoWireTestHost.ContainerAlias}:{AutoWireTestHost.ContainerPort}";
@@ -381,7 +381,8 @@ public class WorkloadAutoWireTests
 
         foreach (var (resource, expected) in workloads)
         {
-            var lines = (await AutoWireTestHost.ReadLogsAsync(app, resource)).Where(line => line.Contains("Auto-wired", StringComparison.Ordinal)).ToArray();
+            var log = await AutoWireTestHost.ReadLogsAsync(app, resource);
+            var lines = log.Where(line => line.Contains("Auto-wired", StringComparison.Ordinal)).ToArray();
             await Assert.That(lines).HasSingleItem().Because($"'{resource.Name}' should log once.");
             await Assert.That(lines[0]).Contains("'localstack'").And.Contains(expected);
         }

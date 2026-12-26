@@ -3,7 +3,7 @@ using Azure.Core;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
-public class AzureCompositionTests
+public sealed class AzureCompositionTests
 {
     [Test]
     public async Task An_Activation_Token_That_Is_Not_Secret_Is_Refused()

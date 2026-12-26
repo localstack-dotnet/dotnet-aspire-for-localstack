@@ -4,7 +4,7 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 /// Settings that make an AWS SDK drop the emulator's <c>AWS_ENDPOINT_URL</c>: <c>AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true</c>,
 /// and the endpoint settings that <c>GetAWSOptions</c> reads from .NET configuration.
 /// </summary>
-public class AwsIgnoredEndpointTests
+public sealed class AwsIgnoredEndpointTests
 {
     [Test]
     [Arguments(AwsConnectionStyle.LocalStackClient, "AWS_IGNORE_CONFIGURED_ENDPOINT_URLS", false)]

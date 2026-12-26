@@ -8,7 +8,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
 [NotInParallel("IntegrationTests")]
-public class StartupInitScriptTests
+public sealed class StartupInitScriptTests
 {
     private const string Region = "eu-central-1";
     private const string ReadyInitDir = "/etc/localstack/init/ready.d";

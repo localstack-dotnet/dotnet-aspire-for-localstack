@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
-public class ActivationOverrideWarningTests
+public sealed class ActivationOverrideWarningTests
 {
     private const string ResourceName = "localstack-override";
     private const string Warning = "LocalStack resource 'localstack-override' replaces the LOCALSTACK_AUTH_TOKEN value set with WithEnvironment";

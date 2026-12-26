@@ -7,7 +7,7 @@ using Amazon.S3.Internal;
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 
 [NotInParallel("AwsSdkPipelineCustomizer")]
-public class CdkAssetUploadRedirectTests
+public sealed class CdkAssetUploadRedirectTests
 {
     [Test]
     public async Task ForcePathStyleHandler_Should_Enable_ForcePathStyle_For_S3_Config()

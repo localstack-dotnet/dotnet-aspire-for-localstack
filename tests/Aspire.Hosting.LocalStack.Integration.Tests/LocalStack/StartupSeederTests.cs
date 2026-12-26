@@ -7,7 +7,7 @@ using static Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure.Prob
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
 [NotInParallel("IntegrationTests")]
-public class StartupSeederTests
+public sealed class StartupSeederTests
 {
     private const string ProjectEmail = "project-seeder@example.com";
     private const string ContainerEmail = "container-seeder@example.com";

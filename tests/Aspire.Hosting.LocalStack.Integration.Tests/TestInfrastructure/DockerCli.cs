@@ -29,13 +29,15 @@ internal static class DockerCli
             var output = docker.StandardOutput.ReadToEndAsync(cancellationToken);
             var error = docker.StandardError.ReadToEndAsync(cancellationToken);
             await docker.WaitForExitAsync(cancellationToken);
+            var answer = await output;
             await error;
 
             if (docker.ExitCode != 0)
             {
                 throw new InvalidOperationException($"Docker cleanup command '{args[0]}' failed with exit code {docker.ExitCode}.");
             }
-            return (await output).Trim();
+
+            return answer.Trim();
         }
         finally
         {

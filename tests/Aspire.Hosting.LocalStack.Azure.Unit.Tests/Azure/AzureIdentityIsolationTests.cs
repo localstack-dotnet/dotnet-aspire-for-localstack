@@ -2,7 +2,7 @@ using Aspire.Hosting.LocalStack.Azure.Floci;
 
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
-public class AzureIdentityIsolationTests
+public sealed class AzureIdentityIsolationTests
 {
     [Test]
     [Arguments("AZURE_AUTHORITY_HOST", "https://login.microsoftonline.com/")]

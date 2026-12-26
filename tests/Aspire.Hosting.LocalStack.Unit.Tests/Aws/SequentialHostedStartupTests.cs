@@ -2,7 +2,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
-public class SequentialHostedStartupTests
+public sealed class SequentialHostedStartupTests
 {
     private const string EmulatorName = "localstack";
     private const string LateWorkloadName = "late-worker";

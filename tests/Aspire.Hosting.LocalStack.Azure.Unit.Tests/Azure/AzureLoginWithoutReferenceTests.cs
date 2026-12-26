@@ -1,7 +1,7 @@
 namespace Aspire.Hosting.LocalStack.Azure.Unit.Tests.Azure;
 
 [NotInParallel]
-public class AzureLoginWithoutReferenceTests
+public sealed class AzureLoginWithoutReferenceTests
 {
     private const string InheritedKey = "AZURE_PASSWORD";
 

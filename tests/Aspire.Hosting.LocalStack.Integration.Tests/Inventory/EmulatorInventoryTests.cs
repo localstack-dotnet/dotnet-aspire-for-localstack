@@ -5,7 +5,7 @@ using Aspire.Hosting.LocalStack.Shared;
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Inventory;
 
 [NotInParallel("IntegrationTests")]
-public class EmulatorInventoryTests
+public sealed class EmulatorInventoryTests
 {
     private const string Region = "eu-central-1";
     private const string Account = "123456789012";

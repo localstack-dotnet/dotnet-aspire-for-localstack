@@ -3,7 +3,7 @@ using System.Text;
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Floci;
 
 [NotInParallel("IntegrationTests")]
-public class FlociDashboardTests
+public sealed class FlociDashboardTests
 {
     private const string ClosedProxy = "http://127.0.0.1:1";
     private const string PageDigest = "43afa6d3b51a87834afc515d96aebaa7f8ac145698d0c0224351d7a68b7cb43d";

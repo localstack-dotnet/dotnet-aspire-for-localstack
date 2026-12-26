@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Composition;
 
-public class IdentitySentinelScenarioTests
+public sealed class IdentitySentinelScenarioTests
 {
     [Test]
     [Timeout(120_000)]

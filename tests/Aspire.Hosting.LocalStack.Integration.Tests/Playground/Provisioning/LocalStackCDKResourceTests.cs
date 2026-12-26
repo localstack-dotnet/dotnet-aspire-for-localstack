@@ -6,7 +6,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.Playground.Provisioning;
 /// </summary>
 [NotInParallel("IntegrationTests")]
 [ClassDataSource<LocalStackCdkFixture>(Shared = SharedType.PerTestSession)]
-public class LocalStackCdkResourceTests(LocalStackCdkFixture fixture)
+public sealed class LocalStackCdkResourceTests(LocalStackCdkFixture fixture)
 {
     [Test]
     public async Task LocalStack_Should_Be_Healthy(CancellationToken cancellationToken)

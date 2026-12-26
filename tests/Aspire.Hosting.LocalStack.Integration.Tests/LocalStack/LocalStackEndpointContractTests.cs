@@ -3,7 +3,7 @@ using System.Net.Sockets;
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
 [NotInParallel("IntegrationTests")]
-public class LocalStackEndpointContractTests
+public sealed class LocalStackEndpointContractTests
 {
     private const string ConsumerImage = "curlimages/curl";
     private const string ConsumerTag = "8.23.0";

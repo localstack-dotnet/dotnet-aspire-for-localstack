@@ -3,7 +3,7 @@ using Aspire.Hosting.AWS.Lambda;
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws;
 
 /// <summary>No connection style keeps credentials of the workload, so the message must not offer one.</summary>
-public class AwsCredentialConflictTests
+public sealed class AwsCredentialConflictTests
 {
     [Test]
     [Arguments("AWS_ACCESS_KEY_ID", "AKIAUSERSYNTHETIC0001", AwsConnectionStyle.AwsSdk)]

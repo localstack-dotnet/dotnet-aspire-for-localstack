@@ -7,7 +7,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Floci;
 
 [NotInParallel("IntegrationTests")]
-public class FlociReadinessTests
+public sealed class FlociReadinessTests
 {
     [Test]
     [Timeout(300_000)]

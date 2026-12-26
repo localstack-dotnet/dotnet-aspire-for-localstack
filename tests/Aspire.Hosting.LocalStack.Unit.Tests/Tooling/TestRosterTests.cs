@@ -2,7 +2,7 @@ using LocalStack.Tools;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
-public sealed class TestRosterTests : IDisposable
+public sealed class TestRosterTests
 {
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("localstack-test-roster-tests-");
 
@@ -54,5 +54,6 @@ public sealed class TestRosterTests : IDisposable
             """);
     }
 
-    public void Dispose() => _root.Delete(recursive: true);
+    [After(Test)]
+    public void DeleteFiles() => _root.Delete(recursive: true);
 }

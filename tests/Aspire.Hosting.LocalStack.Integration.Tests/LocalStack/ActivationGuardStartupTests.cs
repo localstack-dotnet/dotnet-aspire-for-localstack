@@ -2,7 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
-public class ActivationGuardStartupTests
+public sealed class ActivationGuardStartupTests
 {
     private const string ResourceName = "localstack-guard";
 

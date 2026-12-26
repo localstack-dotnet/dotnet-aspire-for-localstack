@@ -17,7 +17,8 @@ internal static class PublicApiBaseline
             DenyNamespacePrefixes = [],
         };
         var actual = assembly.GeneratePublicApi(options).ReplaceLineEndings("\n") + "\n";
-        var approved = (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, ApprovedFile))).ReplaceLineEndings("\n");
+        var approvedFile = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, ApprovedFile));
+        var approved = approvedFile.ReplaceLineEndings("\n");
 
         if (string.Equals(approved, actual, StringComparison.Ordinal))
         {
