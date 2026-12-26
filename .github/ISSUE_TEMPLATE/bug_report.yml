@@ -104,6 +104,7 @@ body:
         - net8.0
         - net9.0
         - net10.0
+        - net11.0
     validations:
       required: true
 
@@ -120,8 +121,8 @@ body:
     attributes:
       label: Region and endpoint configuration
       description: >-
-        The region in use, and whether the workload reaches LocalStack through LocalStack.Client proxy
-        mode or through native AWS_ENDPOINT_URL* variables. Combining both is a known limitation.
+        The region in use, and the names of the LocalStack__* and AWS_* settings of the workload. When it has
+        both kinds, say whether they name the same emulator and region. Leave out keys and tokens.
     validations:
       required: false
 

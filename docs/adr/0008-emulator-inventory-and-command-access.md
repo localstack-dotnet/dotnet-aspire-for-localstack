@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0; the rows, the list, peek, send, upload, invoke, create and purge on AWS, and the same without invoke for Azure Storage are implemented, the rest is pending)
+status: accepted
 ---
 
 # Group emulator resources by service and delete only from the dashboard

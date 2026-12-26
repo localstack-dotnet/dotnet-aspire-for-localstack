@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0)
+status: accepted
 ---
 
 # Typed Azure resources are adopted and provisioned on the emulator
@@ -8,21 +8,17 @@ Date: 2026-11-28
 
 The Azure package keeps Aspire's own typed Azure resources (`AddAzureStorage().AddBlobs()` and the rest) as the API, so an AppHost moves to ordinary Azure provisioning unchanged when emulation is disabled. In local runs, prefer directing Aspire's provisioner to the emulator over maintaining a second deployment implementation. The choice must preserve local isolation, the original declarations and the application's SDK calls.
 
-Aspire 17's Azure provisioner has internal, hard-coded ARM options; there is no public way to point it at another endpoint. In the Aspire 17.0.0 Storage experiment, local deployment succeeded but both managed workloads initially remained in `Starting` (X14). Completing the current provisioning task in a public pipeline step let both read back their Blob data (X14b). That result did not establish stock health, `WaitFor` or role enforcement.
+Aspire 17's Azure provisioner has internal, hard-coded ARM options; there is no public way to point it at another endpoint. After a deployment, somebody has to complete Aspire's provisioning task, or the apps that wait for it never start. That alone proves neither the health checks nor access rules.
 
 The bridge is service-agnostic, like the AWS bridge: it keeps no list of supported services, and the emulator's own coverage decides what works. A deployment the emulator rejects stops the AppHost with the emulator's error. A host suffix helps classify an output, but cannot prove the destination is local. Preserve the logical host and port when the emulator or certificate requires them. Verify where each caller actually connects.
 
-**Reuse before replacement.** Check public extension points first. If those are insufficient, measure a narrow, run-scoped adapter against the adoption fallback under the [workaround rules](../engineering/deviation-protocol.md#a-workaround-at-an-upstream-boundary). Test the upstream contract and its removal condition on upgrades. Redirecting ARM alone is insufficient if identity discovery, health or cached deployment state still uses the wrong environment. No particular adapter is approved by this decision.
+**Reuse before replacement.** Check public extension points first. If those are insufficient, measure a narrow, run-scoped adapter against the adoption fallback under the [workaround rules](../engineering/deviation-protocol.md#a-workaround-at-an-upstream-boundary). Test the upstream contract and its removal condition on upgrades. Redirecting ARM alone is insufficient if identity discovery, health or cached deployment state still uses the wrong environment.
 
 **Selecting the path.** Of the paths that meet every requirement here, choose the one that re-implements less upstream behavior. Every non-public seam needs a contract test that fails on an upstream change before any request is sent. Whichever path is chosen, resolve the ARM target before provisioning and stop the AppHost if it is not the selected local emulator: a replaced ARM client that silently stops applying would otherwise send the deployment to real Azure. Keep the run's Azure deployment state in memory. Never read or write the developer's real Azure deployment state, and leave parameter persistence unchanged.
 
 **Fallback.** If reuse cannot meet those requirements or would re-implement more upstream behavior, mark eligible resources with `EmulatorResourceAnnotation` so the native provisioner skips them. Deploy their generated templates locally, validate and map outputs and complete the current provisioning task in a public pipeline step. Do not deploy a resource twice. A failed run must never switch strategies or retry against real Azure.
 
 **Consequences.** Each run deploys the emulated resources again; no deployment state survives the run. Resources already using a per-service emulator keep their own provisioner and endpoints. The AppHost author supplies the typed service packages. Publishing describes real Azure.
-
-## Azure preview
-
-Both Azure backends must pass the [mixed-cloud acceptance scenario](0002-one-package-per-cloud.md#backend-swaps-and-independent-delivery) before preview. That requirement does not delay AWS stable.
 
 ## Developer contract
 
@@ -32,7 +28,7 @@ Aspire generates Bicep from the typed resource definition. Its [Azure provisione
 
 For deployments that need compilation, prefer the standalone Bicep CLI. It must suffice on its own. An existing Azure CLI with working Bicep support may provide the compiler when the standalone tool is absent. No Azure login or automatic tool installation is required. If neither is available, explain the missing prerequisite before deployment.
 
-Each Azure backend must demonstrate a Storage account, Blob write/read, Queue send/receive, Table insert/read and one non-Storage service with a different output shape. The last service can differ by backend. These are minimum preview checks, not a service allowlist. If the emulator rejects a deployment, end the AppHost run with the resource, backend and sanitized cause and a non-zero exit code, even if an earlier resource succeeded. Outputs that the earlier resource already published stay published; the run still fails and nothing is rolled back locally. Aspire starts Azure provisioning after `StartAsync` returns, so the failure cannot surface from that call. The sanitized cause applies to this package's entry; when Aspire's provisioner runs the deployment, its own log keeps the emulator's error response. Stopping the AppHost during a local deployment ends without an indefinite wait and publishes no outputs, but does not cancel the deployment in the emulator ([Upstream Watch](../upstream-watch.md#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment)). Never silently skip the resource or retry on real Azure.
+Before the preview, each Azure backend must pass the [scenario with both clouds](0002-one-package-per-cloud.md#backend-swaps-and-independent-delivery). That does not delay the stable release for AWS. Each must also demonstrate a Storage account, Blob write/read, Queue send/receive, Table insert/read and one non-Storage service with a different output shape. The last service can differ by backend. These are minimum preview checks, not a service allowlist. If the emulator rejects a deployment, end the AppHost run with the resource, backend and sanitized cause and a non-zero exit code, even if an earlier resource succeeded. Outputs that the earlier resource already published stay published; the run still fails and nothing is rolled back locally. Aspire starts Azure provisioning after `StartAsync` returns, so the failure cannot surface from that call. The sanitized cause applies to this package's entry; when Aspire's provisioner runs the deployment, its own log keeps the emulator's error response. Stopping the AppHost during a local deployment ends without an indefinite wait and publishes no outputs, but does not cancel the deployment in the emulator ([Upstream Watch](../upstream-watch.md#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment)). Never silently skip the resource or retry on real Azure.
 
 ## Authentication and authorization
 
@@ -52,4 +48,4 @@ For LocalStack Azure, a missing required activation token leaves the emulator re
 
 In run mode, reject an eligible resource left on the real provisioning path before startup. Send deployments only to the selected emulator. A failed deployment or an unsafe output must fail the dependent path without reporting success or falling back to a public endpoint. Complete the **current** provisioning task after the pipeline creates its steps and after output validation. Completing an earlier task can leave the application waiting indefinitely.
 
-For each backend verify dynamic ports, certificate validation, readiness, `WaitFor` and Azurite data isolation. The [Azure roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md#az--azure-package) tracks the outstanding evidence.
+For each backend verify dynamic ports, certificate validation, readiness, `WaitFor` and Azurite data isolation. The [feature table](../feature-table.md#azure-apps) says what is proven.

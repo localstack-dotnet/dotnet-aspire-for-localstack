@@ -62,7 +62,7 @@ Write "none", or name each test, the defect it caught, and what catches that def
 
 - [ ] Code follows project coding standards
 - [ ] No new analyzer warnings introduced
-- [ ] All tests pass locally
+- [ ] The tests of the changed code pass, and "Testing" above says which ones I ran and which I could not run
 - [ ] No merge conflicts
 - [ ] Branch is up to date with target branch
 - [ ] Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)

@@ -1,5 +1,5 @@
 ---
-status: accepted (17.0)
+status: accepted
 ---
 
 # One package per cloud, carrying every supported vendor
@@ -32,7 +32,7 @@ Keep one .NET implementation. Aspire generates the language bindings. If an upst
 
 The bridge depends on its cloud's internal contract. For example, it can ask for an endpoint and wait for readiness without choosing a health route by vendor name. A backend never depends on its sibling. A feature unique to one backend, such as LocalStack activation, stays on that backend's API.
 
-For AWS, use `Microsoft.Extensions.Logging.LogLevel` for shared logging behavior after verifying each mapping. Leave vendor-only levels available through native settings. `WithDataVolume()` pairs the correct volume mount with the backend's persistence setting where supported. It is distinct from [container lifetime](../../GLOSSARY.md#runtimes) and cannot guarantee persistence for every service or license. Keep the socket helper explicit and leave ordinary service switches to `WithEnvironment`.
+Both AWS backends take the standard `LogLevel`. A level that only one vendor has stays available through its native setting.
 
 Extract cloud-neutral mechanics as internal source shared by the two projects when both need them. Endpoint views and scheduling health checks are candidates. Keep identity rules and provisioning with their cloud, and the health predicate with its backend. This avoids a public plugin contract or an extra runtime package.
 
@@ -42,7 +42,7 @@ For AWS, provision a queue from the same stack and let the same application send
 
 The AWS stable release can proceed independently of Azure. Azure preview requires both Azure backends. Its flagship playground and acceptance test run one workload that consumes an SQS message and writes the payload to Blob storage. Exercise both same-vendor pairs and both mixed-vendor pairs from host and container workloads on every supported target framework. Check the bytes independently on the selected backends. Changing one cloud's emulator must not change the other cloud's identity, endpoints or readiness.
 
-These are acceptance requirements, not a report of runtime support. A service's presence in a catalog, its status in a health response and the success of a particular operation are three different observations.
+A service in a catalog, its state in a health response and an operation that succeeds are three different observations. The [feature table](../feature-table.md) says what is proven.
 
 ## Alternatives and consequences
 
