@@ -141,7 +141,7 @@ public class AwsIdentitySentinelTests
         var builder = AwsBridgeTests.CreateRunBuilder();
         var isRealAwsHost = false;
         var reads = 0;
-        ImmutableArray<AwsIdentitySentinel.AppHostEndpoint> ReadEndpoints()
+        ImmutableArray<AwsWorkloadInspection.AppHostEndpoint> ReadEndpoints()
         {
             reads++;
             return [new(S3EndpointKey, isRealAwsHost)];
