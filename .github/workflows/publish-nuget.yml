@@ -44,13 +44,17 @@ jobs:
     steps:
       # "Run workflow" offers every branch, and NuGet.org only unlists a wrong package, it never deletes one.
       - name: "Refuse NuGet.org for another branch than master"
-        if: inputs.package-source == 'nuget' && github.ref != 'refs/heads/master'
+        env:
+          SOURCE: ${{ inputs.package-source }}
+        # In Bash, because an expression of GitHub does not tell "Master" from "master".
         run: |
-          echo "::error::A package goes to NuGet.org only from master, and this run is on $GITHUB_REF."
-          exit 1
+          if [ "$SOURCE" = nuget ] && [ "$GITHUB_REF" != refs/heads/master ]; then
+            echo "::error::A package goes to NuGet.org only from master, and this run is on $GITHUB_REF."
+            exit 1
+          fi
 
       # The result of the run itself does not count: it is a failure when GitHub had no macOS runner. A run for a change of Markdown has a
-      # passing CI result too, but it built nothing, so the lint job has to pass as well.
+      # passing CI result too, but it did not build the packages, so the lint job has to pass as well.
       - name: "Require a passing CI result"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -64,7 +68,7 @@ jobs:
             printf 'CI run %s:\n%s\n' "$run" "$jobs"
           fi
           if ! grep -qx $'CI result\tsuccess' <<< "$jobs" || ! grep -qx $'Lint\tsuccess' <<< "$jobs"; then
-            echo "::error::The newest CI run of this commit did not build it, or has no passing CI result. Start CI/CD Pipeline by hand on $GITHUB_SHA and wait for its CI result job to pass."
+            echo "::error::The newest CI run of this commit did not build the packages, or has no passing CI result. Start CI/CD Pipeline by hand on $GITHUB_SHA and wait for its CI result job to pass."
             exit 1
           fi
 

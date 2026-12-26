@@ -34,7 +34,7 @@ Then:
 - **Merge.** When its "CI result" check is green and the review found nothing blocking, the pull request
   can merge. [Commits and CI](../docs/engineering/workflow.md#commits-and-ci) has the exact rules. The
   change is complete when the CI run of the merge commit is green. A merge of only Markdown or `LICENSE`
-  starts no run.
+  runs the documentation checks.
 
 For anything larger than a small fix, open an issue or a
 [discussion](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions) first, so that the

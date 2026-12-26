@@ -38,8 +38,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Every other job needs this one. Deleting a branch is a push too, and its run stands on the default branch.
   changes:
     name: "Changes"
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -191,10 +193,10 @@ jobs:
         timeout-minutes: 30
         run: dotnet tools/localstack-tool.cs -- run-unit "${{ env.BASE_TEST_RESULTS_DIR }}/unit"
 
-      # A limit on a step that starts containers is at least twice the longest run so far.
+      # A limit on a step that starts containers lies above the limits inside the tool: the tool ends a run that hangs and says where.
       - name: "Run secret-free Floci Azure integration suite"
         if: runner.os == 'Linux'
-        timeout-minutes: 15
+        timeout-minutes: 25 # Two sessions of 10 minutes.
         run: |
           # Floci serves the developer certificate only where the machine trusts it. OpenSSL finds that trust through this folder.
           export SSL_CERT_DIR="$HOME/.aspnet/dev-certs/trust:/etc/ssl/certs"
@@ -203,7 +205,7 @@ jobs:
 
       - name: "Run the TypeScript and Go AppHosts"
         if: runner.os == 'Linux'
-        timeout-minutes: 15
+        timeout-minutes: 35 # Six waits of 3 minutes, and the starts and stops around them.
         run: dotnet tools/localstack-tool.cs -- check-apphosts "$BASE_TEST_RESULTS_DIR/apphosts"
 
       - name: "Upload Test Artifacts"
@@ -279,7 +281,7 @@ jobs:
             core.exportVariable('TUNIT_ARTIFACT_RETENTION_DAYS', '7');
 
       - name: "Run secret-free legacy integration suite"
-        timeout-minutes: 60
+        timeout-minutes: 80 # The tool stops after 60 minutes, not counting the pull of the images.
         run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/legacy/${{ matrix.framework }}" "${{ matrix.framework }}"
 
       - name: "Upload Test Artifacts"
@@ -377,7 +379,7 @@ jobs:
   ci-result:
     name: "CI result"
     needs: [changes, documentation, lint, build-and-test, build-and-test-macos, legacy-integration, test-report]
-    if: always()
+    if: ${{ always() && !github.event.deleted }}
     runs-on: ubuntu-24.04
     permissions: {} # The jobs of a public repository can be read without a permission.
     steps:
