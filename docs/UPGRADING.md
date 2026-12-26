@@ -1,5 +1,7 @@
 # Upgrading an AppHost
 
+Date: 2026-12-23
+
 ## 13.x to 17.0
 
 **Before the first run:** if the AppHost used `LocalStack:UseLocalStack=false`,

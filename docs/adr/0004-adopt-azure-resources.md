@@ -4,13 +4,15 @@ status: accepted (17.0)
 
 # Typed Azure resources are adopted and provisioned on the emulator
 
+Date: 2026-11-28
+
 The Azure package keeps Aspire's own typed Azure resources (`AddAzureStorage().AddBlobs()` and the rest) as the API, so an AppHost moves to ordinary Azure provisioning unchanged when emulation is disabled. In local runs, prefer directing Aspire's provisioner to the emulator over maintaining a second deployment implementation. The choice must preserve local isolation, the original declarations and the application's SDK calls.
 
 Aspire 17's Azure provisioner has internal, hard-coded ARM options; there is no public way to point it at another endpoint. In the Aspire 17.0.0 Storage experiment, local deployment succeeded but both managed workloads initially remained in `Starting` (X14). Completing the current provisioning task in a public pipeline step let both read back their Blob data (X14b). That result did not establish stock health, `WaitFor` or role enforcement.
 
 The bridge is service-agnostic, like the AWS bridge: it keeps no list of supported services, and the emulator's own coverage decides what works. A deployment the emulator rejects stops the AppHost with the emulator's error. A host suffix helps classify an output, but cannot prove the destination is local. Preserve the logical host and port when the emulator or certificate requires them. Verify where each caller actually connects.
 
-**Reuse before replacement.** Check public extension points first. If those are insufficient, measure a narrow, run-scoped adapter against the adoption fallback under the [workaround rules](../engineering/workflow.md#handle-deviations). Test the upstream contract and its removal condition on upgrades. Redirecting ARM alone is insufficient if identity discovery, health or cached deployment state still uses the wrong environment. No particular adapter is approved by this decision.
+**Reuse before replacement.** Check public extension points first. If those are insufficient, measure a narrow, run-scoped adapter against the adoption fallback under the [workaround rules](../engineering/deviation-protocol.md#a-workaround-at-an-upstream-boundary). Test the upstream contract and its removal condition on upgrades. Redirecting ARM alone is insufficient if identity discovery, health or cached deployment state still uses the wrong environment. No particular adapter is approved by this decision.
 
 **Selecting the path.** Of the paths that meet every requirement here, choose the one that re-implements less upstream behavior. Every non-public seam needs a contract test that fails on an upstream change before any request is sent. Whichever path is chosen, resolve the ARM target before provisioning and stop the AppHost if it is not the selected local emulator: a replaced ARM client that silently stops applying would otherwise send the deployment to real Azure. Keep the run's Azure deployment state in memory. Never read or write the developer's real Azure deployment state, and leave parameter persistence unchanged.
 

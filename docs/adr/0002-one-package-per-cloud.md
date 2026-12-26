@@ -4,6 +4,8 @@ status: accepted (17.0)
 
 # One package per cloud, carrying every supported vendor
 
+Date: 2026-11-28
+
 The AWS package and the Azure package each contain their cloud's bridge and every supported backend for that cloud: LocalStack and Floci. Dependency weight follows the cloud a developer uses, and the bridge-to-backend contract stays internal, so it can change without breaking anyone. The backend folders never reference each other, so splitting a vendor into its own package later is a mechanical extraction.
 
 The package IDs are `LocalStack.Aspire.Hosting` and `LocalStack.Aspire.Hosting.Azure`. The namespaces are `Aspire.Hosting.LocalStack` and `Aspire.Hosting.LocalStack.Azure`.

@@ -1,5 +1,7 @@
 # LocalStack Configuration Guide
 
+Date: 2026-12-25
+
 This guide is for the package `LocalStack.Aspire.Hosting`. It adds an AWS emulator, LocalStack or Floci, to an Aspire AppHost and points the AWS resources and
 [every program that could reach AWS](#what-auto-wiring-covers) at it. The [Azure package](#azure-emulators-preview) has a section of its own.
 

@@ -4,6 +4,8 @@ status: accepted (17.0)
 
 # Declaring an enabled cloud emulator auto-wires its cloud
 
+Date: 2026-11-28
+
 An AppHost auto-wires a cloud to its cloud emulator by declaring the emulator (`AddLocalStack`, and the equivalent entry method for each backend), with no second call. `UseLocalStack` is removed. A forgotten auto-wiring call could otherwise leave resources on the real cloud, which is the failure this package exists to prevent, and Aspire's own idiom is bind-by-presence (`AddAzureEnvironment`); Aspire hosting packages have no `Use*` methods.
 
 Each declaration has its own configuration switch and is enabled by default. A disabled declaration contributes no container or auto-wiring and is reported at startup. Its builder remains non-null. If another backend is enabled for that cloud, it still auto-wires the cloud. Only when no cloud emulator is enabled for that cloud does the ordinary provider configuration apply.
