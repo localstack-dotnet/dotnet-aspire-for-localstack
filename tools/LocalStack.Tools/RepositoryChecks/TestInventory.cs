@@ -18,9 +18,10 @@ internal sealed class TestInventory
             (from file in testFiles
              from method in file.Regions[0].Root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>()
              where method is MethodDeclarationSyntax or ConstructorDeclarationSyntax && method.Parent is TypeDeclarationSyntax
-             from runner in classes.ThatRun(TestMethodReader.RoleOf(method), (TypeDeclarationSyntax)method.Parent!)
+             let declaring = (TypeDeclarationSyntax)method.Parent!
+             from runner in TestMethodReader.IsTest(method) ? classes.ThatRunTestsOf(declaring) : [declaring]
              select TestMethodReader.Read(file.Path, method, runner)).ToArray();
-        Tests = [.. methods.Where(static method => method is { Role: TestMethodRole.Test, IsSwitchedOff: false })];
+        Tests = [.. methods.Where(static method => method is { IsTest: true, IsSwitchedOff: false })];
         SwitchedOff = [.. methods.Where(static method => method.IsSwitchedOff).DistinctBy(static method => (method.File, method.Line))];
         _names = Tests.Select(static test => test.Name).ToHashSet(StringComparer.Ordinal);
         if (_names.Count == 0)
@@ -38,17 +39,10 @@ internal sealed class TestInventory
     internal bool Contains(string name) => _names.Contains(name);
 }
 
-internal enum TestMethodRole
-{
-    Helper,
-    Hook,
-    Test,
-}
-
 /// <summary>A method under <c>tests/</c>.</summary>
 /// <param name="File">The file it is in.</param>
 /// <param name="Line">The 1-based line of its name.</param>
 /// <param name="Name"><c>Class.Method</c>.</param>
-/// <param name="Role">What it is for the test framework. A constructor is a hook.</param>
+/// <param name="IsTest">Whether it is a test. Another method can still skip the tests that run it.</param>
 /// <param name="IsSwitchedOff">Whether it, or one of its argument rows, never runs.</param>
-internal sealed record TestMethod(string File, int Line, string Name, TestMethodRole Role, bool IsSwitchedOff);
+internal sealed record TestMethod(string File, int Line, string Name, bool IsTest, bool IsSwitchedOff);

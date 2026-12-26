@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LocalStack.Tools.RepositoryChecks;
 
-/// <summary>Reads what a method is for the test framework, and whether something switches it off.</summary>
+/// <summary>Reads whether a method is a test, and whether something switches it off.</summary>
 internal static class TestMethodReader
 {
     private const string Skip = "Skip";
@@ -12,21 +12,13 @@ internal static class TestMethodReader
     internal static TestMethod Read(string file, BaseMethodDeclarationSyntax method, TypeDeclarationSyntax runner)
     {
         var identifier = method is ConstructorDeclarationSyntax constructor ? constructor.Identifier : ((MethodDeclarationSyntax)method).Identifier;
-        var role = RoleOf(method);
+        var isTest = IsTest(method);
         var isSwitchedOff = method.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(call => SkipsAlways(call, method))
-            || (role == TestMethodRole.Test && (HasAround(method, runner, Skip) || HasAround(method, runner, "Explicit") || Attributes(method).Any(SkipsRow)));
-        return new TestMethod(file, RepositoryFile.LineOf(identifier), $"{runner.Identifier.ValueText}.{identifier.ValueText}", role, isSwitchedOff);
+            || (isTest && (HasAround(method, runner, Skip) || HasAround(method, runner, "Explicit") || Attributes(method).Any(SkipsRow)));
+        return new TestMethod(file, RepositoryFile.LineOf(identifier), $"{runner.Identifier.ValueText}.{identifier.ValueText}", isTest, isSwitchedOff);
     }
 
-    internal static TestMethodRole RoleOf(BaseMethodDeclarationSyntax method)
-    {
-        if (Has(method, "Test"))
-        {
-            return TestMethodRole.Test;
-        }
-
-        return method is ConstructorDeclarationSyntax || Has(method, "Before") ? TestMethodRole.Hook : TestMethodRole.Helper;
-    }
+    internal static bool IsTest(BaseMethodDeclarationSyntax method) => Has(method, "Test");
 
     internal static bool Has(MemberDeclarationSyntax member, string attribute) => Attributes(member).Any(candidate => NameOf(candidate) == attribute);
 

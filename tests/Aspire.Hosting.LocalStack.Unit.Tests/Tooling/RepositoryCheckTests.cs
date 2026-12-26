@@ -179,6 +179,19 @@ public sealed class RepositoryCheckTests
     }
 
     [Test]
+    [Arguments("[InheritsTests] public class ATests : Shared { }", true)]
+    [Arguments("public abstract class Middle : Shared { } [InheritsTests] public class ATests : Middle { }", true)]
+    [Arguments("public class ATests : Shared { }", false)]
+    [Arguments("[InheritsTests] public abstract class ATests : Shared { }", false)]
+    public async Task A_Test_In_A_Base_Class_Counts_Only_For_A_Class_That_Runs_It(string heir, bool counts)
+    {
+        var inventory = Inventory($"public abstract class Shared {{ [Test] public void Works() {{ }} }} public class Other {{ [Test] public void Runs() {{ }} }} {heir}");
+
+        await Assert.That(inventory.Contains("ATests.Works")).IsEqualTo(counts);
+        await Assert.That(inventory.Contains("Shared.Works")).IsFalse();
+    }
+
+    [Test]
     public async Task A_Container_Test_Outside_The_Runtime_List_And_A_Listed_Name_Without_A_Test_Are_Reported()
     {
         var inventory = new TestInventory([new RepositoryFile("tests/Aspire.Hosting.LocalStack.Integration.Tests/ATests.cs", TestClass)]);
