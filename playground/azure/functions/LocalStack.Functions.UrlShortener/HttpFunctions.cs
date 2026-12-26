@@ -79,7 +79,8 @@ public sealed class HttpFunctions(BlobServiceClient blobs, QueueServiceClient qu
         }
 
         var image = blobs.GetBlobContainerClient(StorageNames.QrImages).GetBlobClient(key);
-        return new FileStreamResult(await image.OpenReadAsync(cancellationToken: cancellationToken).ConfigureAwait(false), "image/png");
+        var content = await image.OpenReadAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        return new FileStreamResult(content, "image/png");
     }
 
     private async Task SendAnalyticsAsync(string eventType, string slug, string url, HttpRequest request, CancellationToken cancellationToken)

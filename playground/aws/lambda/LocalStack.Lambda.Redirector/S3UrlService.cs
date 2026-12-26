@@ -1,4 +1,5 @@
 using Amazon.S3;
+using Amazon.S3.Model;
 using LocalStack.Client.Options;
 using Microsoft.Extensions.Options;
 
@@ -28,7 +29,7 @@ internal sealed class S3UrlService : IS3UrlService
 #pragma warning restore S5332
         }
 
-        var request = new Amazon.S3.Model.GetPreSignedUrlRequest
+        var request = new GetPreSignedUrlRequest
         {
             BucketName = bucket,
             Key = key,

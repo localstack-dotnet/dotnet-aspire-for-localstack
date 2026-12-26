@@ -3,6 +3,7 @@
 // and adjusted for Aspire.Hosting.LocalStack. All rights reserved.
 
 using Amazon.DynamoDBv2;
+using Amazon.DynamoDBv2.Model;
 using Amazon.SimpleNotificationService;
 using Amazon.SQS;
 using LocalStack.Client.Extensions;
@@ -79,7 +80,7 @@ app.MapGet("/healthcheck/dynamodb", async (HttpContext httpContext) =>
         // Check if the expected ChatMessages table exists
         var expectedTableName = app.Configuration["AWS:Resources:ChatMessagesTableName"] ?? "ChatMessages";
 
-        var listTablesRequest = new Amazon.DynamoDBv2.Model.ListTablesRequest();
+        var listTablesRequest = new ListTablesRequest();
         var serviceUrl = ddbClient.DetermineServiceOperationEndpoint(listTablesRequest).URL;
 
         var tablesResponse = await ddbClient.ListTablesAsync(listTablesRequest, httpContext.RequestAborted).ConfigureAwait(false);
@@ -92,14 +93,14 @@ app.MapGet("/healthcheck/dynamodb", async (HttpContext httpContext) =>
         {
             try
             {
-                var describeResponse = await ddbClient.DescribeTableAsync(new Amazon.DynamoDBv2.Model.DescribeTableRequest
+                var describeResponse = await ddbClient.DescribeTableAsync(new DescribeTableRequest
                 {
                     TableName = expectedTableName,
                 }).ConfigureAwait(false);
                 tableStatus = describeResponse.Table.TableStatus;
                 itemCount = describeResponse.Table.ItemCount;
             }
-            catch (Amazon.DynamoDBv2.Model.ResourceNotFoundException)
+            catch (ResourceNotFoundException)
             {
                 // Table was listed but now not found - race condition
                 tableExists = false;
