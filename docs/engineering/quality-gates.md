@@ -1,23 +1,54 @@
 # Quality gates
 
+Date: 2026-12-26
+
+Canonical quality policy for product code, generated output, repository tooling, tests, analyzers,
+performance evidence, and completion claims.
+
 ## Assurance posture
 
-Reject invalid boundary inputs and surface failures rather than guessing or returning a
-valid-looking default. Keep internal assumptions explicit without duplicating validation
-owned by a dependency. Match the evidence to the consequence: a tooling change needs a
-check at its real consumer; a change that crosses a network, credential, package, or
-publication boundary needs proof at that boundary on the affected targets. Review
-enforces that the selected checks match the risk and the claim.
+The repository is defensive and fail-closed by default. Guard public preconditions, assert internal
+invariants, and fail loudly rather than guess or return a valid-looking default. Do not turn that posture
+into a second validator for rules that Aspire, an SDK, or the emulator owns.
+
+Assurance intensity follows blast radius:
+
+1. The shipped packages receive the strongest evidence for endpoints, identities, credentials, and behavior,
+   on every target framework and backend.
+2. Generated output is protected by regeneration, the analyzer wall, the recorded public API, and a consumer
+   that is built from the packages.
+3. Repository tooling internals receive targeted evidence for their actual consumers and known
+   lossy seams. Every additional mechanism must name a consumer or a concrete failure it prevents.
+
+The testing posture is deliberately strict: observation-based gates, deterministic tests, fakes
+only for published contracts, TUnit on Microsoft.Testing.Platform, a real AppHost and a real emulator where
+they are the product, and three operating systems. A flaky test is fixed at its root cause. It is never
+retried, given a wider bound, or quarantined.
 
 ## Analyzer policy
 
-The shared [build properties](../../Directory.Build.props) turn on nullable analysis,
-the SDK analyzer set and build-enforceable code style, and escalate compiler,
-code-analysis and MSBuild warnings. `AnalysisLevel` is a number, so a new
-major SDK does not bring its new rules along; raise it in its own change. The project imports bring in .NET
-analyzers, Visual Studio Threading, Banned API, Roslynator (including formatting), Sonar,
-and Meziantou analyzers;
-[central package management](../../Directory.Packages.props) owns their versions.
+The analyzer wall is fail-closed and final. The build owns compiler, SDK, third-party analyzer, and
+build-enforceable style diagnostics; the style formatter owns the rules that a build cannot enforce, and the
+order of imports. Do not relitigate or broadly weaken either side to make a change pass. Redundant rules are
+deliberate where their coverage differs or supplies defense in depth. When a rule misfires on valid code, use
+a narrowly scoped arbitration per rule whose comment names the winning rule or contract; never roll back the
+policy globally. A suppression of any kind follows the [suppression policy](slop-review.md#suppression-policy).
+
+- `LangVersion` and `AnalysisLevel` are deliberate numeric pins, so a new SDK does not bring its new rules
+  along. Never replace either with `latest`; raise it in its own change.
+- Analyzer package currency is manual. The build does not warn reliably when a pinned analyzer package falls
+  behind the SDK; deliberate analyzer-package updates own that comparison explicitly.
+- Repository-wide analyzer packages inherit into every project, and compiler, code-analysis, and MSBuild
+  warnings all escalate. `WarningsNotAsErrors` is not an escape.
+- Product code and tools use `ConfigureAwait(false)`, enforced by `CA2007`, `MA0004`, and `VSTHRD111`. Tests are
+  exempt.
+- `CA1502` attributes local functions declared in top-level statements to the compiler-generated `Main`, so a
+  top-level `Program.cs` accumulates every mode's complexity onto one method. Split the dispatch into a named
+  class instead of arbitrating the rule.
+
+The shared [build properties](../../Directory.Build.props) turn these settings on.
+[Central package management](../../Directory.Packages.props) owns the versions of the analyzers: .NET, Visual
+Studio Threading, Banned API, Roslynator (including formatting), Sonar, and Meziantou.
 [`.editorconfig`](../../.editorconfig) owns rule severity, style, and path overrides.
 [`BannedSymbols.txt`](../../BannedSymbols.txt) supplies the configured banned APIs.
 [Test build properties](../../tests/Directory.Build.props) bring in TUnit and
@@ -34,9 +65,7 @@ also directs AppHost model construction through the isolated test builder.
 | Cancellation and lifetimes | `CA2016`, `CA2213`, and configured threading rules catch some lost tokens, undisposed fields and unsafe task usage. `CA2007`, `MA0004` and `VSTHRD111` require `ConfigureAwait(false)` in `src/` and `tools/`. Review enforces cancellation, observable failures, and end-to-end resource ownership. |
 | Tests | TUnit and NSubstitute analyzers check supported framework and substitute usage, such as awaiting assertions or substitutable members; the test runner and runtime validator supply execution evidence. Review enforces naming, layout, hermeticity, filesystem policy, fixture/data quality, and whether assertions would detect the wrong behavior. |
 
-Check the applicable project and path before claiming a diagnostic is enforced. Fix the
-cause of a valid diagnostic; handle real conflicts one rule at a time under the
-[suppression policy](slop-review.md#suppression-policy).
+Check the applicable project and path before claiming a diagnostic is enforced.
 
 ## Choose checks for the diff
 
@@ -53,11 +82,21 @@ which coverage is still missing.
 
 ## Completion gate
 
-A change is complete when every step below passes for its revision and the full diff was reviewed
-([workflow](workflow.md#review-delivery-and-release)). A documentation-only change needs
-`check-repository`, and any command it adds or changes.
+"Builds" and "works" are different claims. A change is complete when the CI its pull request triggers is
+green and the full diff was reviewed ([workflow](workflow.md#commits-and-ci)).
 
-Prepare a new checkout once. The second command needs Node.js:
+Before a pull request opens, run the local check below. It catches failures before they cost a CI run. A
+handoff may add checks for its scope but cannot weaken it. A change limited to Markdown, `LICENSE`, and the
+files under `.github/` other than build inputs needs only `check-repository`, and any command it adds or
+changes.
+
+Any local test run is made on an otherwise idle machine: several tests start real processes, and a concurrent
+build, package install, or second gate can turn them red without any change to the code. Record a red result
+before any rerun. Report a failed, skipped, weakened, or unrun step honestly, with the actual command, target
+frameworks, revision, emulator images, and result. Neither a badge nor a fixed test count in prose proves that
+a revision passed.
+
+Prepare a fresh clone or worktree once. The second command needs Node.js and installs the clone detector:
 
 ```sh
 dotnet tool restore
@@ -201,11 +240,12 @@ The [tool entry point](../../tools/localstack-tool.cs) gives local runs and the 
 step one command. The reviewed baseline covers Slopwatch findings, not every rule in
 the rubric.
 
-Coding agents also see the findings while they edit. A Claude Code hook in
+Agent sessions also get the findings while they edit. A Claude Code hook in
 [`.claude/settings.json`](../../.claude/settings.json) and an OpenCode plugin in
 [`.opencode/plugins/`](../../.opencode/plugins/slopwatch-gate.ts) run the manifest's Slopwatch
 after each file edit and hand its report to the model. The report covers every uncommitted
-change. It does not undo the edit and does not replace the gate.
+change, so an earlier violation keeps reappearing until it is fixed. Neither one undoes the edit or replaces
+the gate.
 
 ## Repository checks
 
@@ -234,11 +274,11 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
 - **Feature table.** Each row of the [feature table](../feature-table.md) has a valid state for every backend,
   each note is defined and used, a `Proven` backend names its proof, and each named test exists.
 - **Switched-off tests.** No test and no row carries `[Skip]`, `[Explicit]`, or `Skip = "..."`, and no method under
-  `tests/` calls `Skip.Test` without a condition. A test that can run on one platform only calls it with the reason inside an `if`.
+  `tests/` calls `Skip.Test` without a condition. The check accepts `Skip.Test` inside an `if`. That is only what the check can see: the rule in [testing style](testing-style.md#7-anti-patterns-never) stands, and both branches assert.
 - **Runtime tests.** `common_runtime_tests.json` names every test of the AWS integration project and no other. Its rows and
   its scenario groups are checked by a complete run only.
 - **Documentation examples.** Every `csharp` fence compiles against the packages as they are now, except in the
-  changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out.
+  changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out; use it only where no complete form exists.
   `<!-- snippet: 13.x -->` does the same for an old example, in the upgrade guide only.
 
 ### Move a committed list
@@ -396,8 +436,8 @@ Docker, the Bicep compiler, Node.js with `npm`, Go and version 2 of the AWS CLI.
 framework makes no difference.
 
 Keep failing diagnostics available through the route's report handling. Review the outcome
-and the case inventory before signing off. Use [workflow](workflow.md#review-delivery-and-release)
-for the delivery decision and [slop review](slop-review.md#apply-the-rubric-to-the-diff) for the diff review.
+and the case inventory before signing off. Use [workflow](workflow.md#delivery-and-release)
+for the delivery decision and [slop review](slop-review.md#how-review-uses-this) for the diff review.
 
 ### Run the current and legacy pair
 
@@ -545,9 +585,9 @@ AWS SDK requests before they leave the process.
   integration's profile validation does. The empty profile files therefore stop that
   call from being attempted, and the guard stops it from leaving if they fail.
 
-## Measure performance claims
+## Performance
 
-Use comparable before-and-after runs on the affected path, with inputs, runtime, and
-environment recorded. Measure the property claimed: elapsed time, allocations, startup,
-or another specific cost. Do not trade away a contract to improve the number. Review
-enforces the quality and scope of this evidence; there is no standing benchmark CI gate.
+Performance is a standing concern, not a gate: no benchmark runs in CI. A performance change carries
+before-and-after evidence from comparable runs on the affected path, with inputs, runtime, and environment
+recorded, and its commit type is `perf`. Measure the property claimed: elapsed time, allocations, startup, or
+another specific cost. Do not trade away a contract to improve the number.

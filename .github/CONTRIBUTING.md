@@ -1,85 +1,175 @@
-# Contributing to .NET Aspire Integrations for LocalStack
+# Contributing to LocalStack for .NET Aspire
 
-🎉 **Thank you for your interest in contributing to .NET Aspire LocalStack integration!**
+Bug reports, documentation fixes, ideas, and pull requests are welcome. A small fix needs no
+agreement in advance.
 
-We welcome contributions of all kinds - from bug reports and feature requests to code improvements and documentation updates. This guide will help you get started and ensure your contributions have the best chance of being accepted.
+You can contribute with Git and the .NET tools below. Whatever tools you use, AI tools included,
+review your changes yourself before you submit them, and be ready to explain them.
 
-## 📋 Quick Reference
+## A small pull request
 
-- 🐛 **Found a bug?** → [Create an Issue](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/new)
-- 💡 **Have an idea?** → [Start a Discussion](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions)
-- ❓ **Need help?** → [Q&A Discussions](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/q-a)
-- 🚨 **Security issue?** → See our [Security Policy](SECURITY.md)
-- 🔧 **Ready to code?** → [Submit a Pull Request](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/compare)
-
-## 🤝 Code of Conduct
-
-This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md). By participating, you're expected to uphold this code. Please report unacceptable behavior to [localstack.dotnet@gmail.com](mailto:localstack.dotnet@gmail.com).
-
-## 📝 Contribution Licensing
-
-**Important**: There is no separate CLA to sign. This project is inbound=outbound: by submitting a pull request, you agree to license your contribution under the same [MIT License](../LICENSE) that covers the project.
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Install the [.NET SDK](https://dotnet.microsoft.com/download) selected by the repository's `global.json` and the SDK selected by `tests/compatibility/LocalStack.Consumer/global.json` for the consumer check and older test target.
-- For the integration tests only: [Docker](https://docs.docker.com/get-docker/) (LocalStack container), plus [Node.js](https://nodejs.org/) and the pinned [AWS CDK CLI](https://docs.aws.amazon.com/cdk/v2/guide/cli.html) for the CDK playground AppHost. See [CDK tooling](#cdk-tooling-and-bootstrap-template).
-- [Git](https://git-scm.com/downloads)
-- IDE: [Visual Studio](https://visualstudio.microsoft.com/), [Rider](https://www.jetbrains.com/rider/), or [VS Code](https://code.visualstudio.com/)
-
-### Development Environment Setup
-
-1. **Fork and Clone**
+1. **Branch, or edit on GitHub.** Fork the repository. Clear the box "Copy the `master` branch only", because your
+   fork needs `release/17.0` too. In your clone, start from that branch:
 
    ```bash
-   # Fork the repository on GitHub, then clone your fork
-   git clone https://github.com/YOUR-USERNAME/dotnet-aspire-for-localstack.git
-   cd dotnet-aspire-for-localstack
-
-   # Add upstream remote
-   git remote add upstream https://github.com/localstack-dotnet/dotnet-aspire-for-localstack.git
+   git checkout -b fix/short-description origin/release/17.0
    ```
 
-2. **Build the Project**
+   For a documentation fix, you can also edit the file on GitHub, which creates the fork and the
+   branch for you.
+2. **Change one thing.** A pull request that does one thing is reviewed sooner.
+3. **Run the check that applies.**
+   - A change to only Markdown files or `LICENSE` needs `dotnet tools/localstack-tool.cs -- check-repository`,
+     which also compiles the C# examples. CI runs it for you.
+   - Any other change needs the local check: see [Build and test](#build-and-test).
+4. **Open the pull request against the current integration branch, `release/17.0`.** `master` holds the
+   last release. Fill in the [pull request template](PULL_REQUEST_TEMPLATE.md): what changed and why, the
+   linked issue, and what you ran. Commit messages follow the rules under [Commits](#commits).
 
-   ```bash
-   # Restore the repository's local tools and solution dependencies
-   dotnet tool restore
-   dotnet restore
+Then:
 
-   # Build solution
-   dotnet build --configuration Release
-   ```
+- **CI.** Your pull request shows the "CI result" check. A code change runs on Windows, Linux, and macOS.
+  A pull request that changes only Markdown or `LICENSE` skips the build and the tests.
+- **Review.** The maintainer reviews the change. We aim to respond within 48 hours.
+- **Merge.** When its "CI result" check is green and the review found nothing blocking, the pull request
+  can merge. [Commits and CI](../docs/engineering/workflow.md#commits-and-ci) has the exact rules. The
+  change is complete when the CI run of the merge commit is green. A merge of only Markdown or `LICENSE`
+  starts no run.
 
-   The repository uses LF line endings on every OS: `.gitattributes` checks text files out with LF and `.editorconfig` sets `end_of_line = lf`. The Release build enforces formatting, so a file with CRLF endings fails with `IDE0055`. If a clone made before `.gitattributes` existed still has CRLF files, commit or stash your work, then run `git rm --cached -r . -q && git reset --hard` once to check everything out again with LF.
+For anything larger than a small fix, open an issue or a
+[discussion](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions) first, so that the
+approach is agreed before you spend the time.
 
-   The AppHost package acquires its matching Aspire CLI through `DnxPinned`; a separate CLI installation is not required to build the solution.
+The issue list holds work that a person outside the project can act on or follow. The maintainer's
+own backlog is in the public
+[Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md).
 
-3. **Run Tests**
+To ask a question, use the
+[Q&A discussions](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/q-a).
+To report a bug, [open an issue](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/new)
+with a small AppHost that shows it, the emulator and its version, and what you expected. To report a
+vulnerability, follow [SECURITY.md](SECURITY.md); never open a public issue for one.
 
-   This project uses [TUnit](https://tunit.dev/) on Microsoft.Testing.Platform as its testing framework, so test options go after a `--` separator and the VSTest `--filter` option is not available.
+## Set up for a code change
 
-   ```bash
-   # Run the unit tests - the default for contributors, no Docker required
-   dotnet test --project tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj
+You need:
 
-   # Run a single test class
-   dotnet test --project tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj -- --treenode-filter "/*/*/LocalStackHealthCheckTests/*"
+- the .NET SDK that [`global.json`](../global.json) pins, and the SDK that
+  [`tests/compatibility/LocalStack.Consumer/global.json`](../tests/compatibility/LocalStack.Consumer/global.json)
+  pins, for the `net10.0` tests and the consumer check;
+- [Node.js](https://nodejs.org/), for the clone detector of the local check;
+- for the integration tests only: [Docker](https://docs.docker.com/get-docker/) and the pinned AWS CDK CLI
+  ([CDK tooling](#cdk-tooling-and-bootstrap-template));
+- Git.
 
-   # Run every test project, including the integration tests (needs Docker and the AWS CDK CLI)
-   dotnet test
-   ```
+In your clone:
 
-   The integration tests run without real AWS credentials. The session starts with empty
-   `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` files to keep your `~/.aws`
-   profiles out of the run. Connection-style scenarios that need a profile temporarily
-   use synthetic profiles. An in-process guard checks AWS SDK traffic before it is sent.
+```bash
+git clone https://github.com/YOUR-USERNAME/dotnet-aspire-for-localstack.git
+cd dotnet-aspire-for-localstack
+dotnet tool restore
+npm ci --prefix tools/jscpd --ignore-scripts
+```
 
-   See [quality gates](../docs/engineering/quality-gates.md#keep-integration-tests-off-real-aws) for the guard's scope.
+`dotnet tool restore` installs the repository's local tools, and the last line the clone detector. The package brings its matching Aspire CLI; you need no separate installation to build.
 
-### CDK tooling and bootstrap template
+Text files have LF line endings on every operating system. In a clone from before `.gitattributes` existed,
+commit or stash your work, then run `git rm --cached -r . -q && git reset --hard` once.
+
+The integration tests start LocalStack and Floci containers. When Docker is missing, they fail with an error
+that says so. They run without real AWS credentials: the session starts with empty AWS files, and a guard stops
+an AWS request that would leave your machine
+([how](../docs/engineering/quality-gates.md#keep-integration-tests-off-real-aws)). The tests against the current
+LocalStack image also need the environment variable `LOCALSTACK_AUTH_TOKEN`. CI runs them for you.
+
+The applications in [`playground`](../playground) show the packages from a consumer's side.
+
+## Build and test
+
+Build, then run the tests you are working on. This runs one test class:
+
+```bash
+dotnet build --configuration Release
+dotnet test --project tests/Aspire.Hosting.LocalStack.Unit.Tests --configuration Release --no-build -- --treenode-filter "/*/*/LocalStackHealthCheckTests/*"
+```
+
+The tests use [TUnit](https://tunit.dev/) on Microsoft.Testing.Platform, so test options go after `--`. The
+option `--filter` runs no test here: check that the reported total is above zero.
+
+**Before you open a pull request for a code change, run the local check.**
+[Completion gate](../docs/engineering/quality-gates.md#completion-gate) lists its steps and their
+commands. Run it on a machine that is doing nothing else, because several tests start real processes and have
+time limits.
+
+The local check is not the verdict: CI is.
+
+## What the analyzers ask of you
+
+Every compiler and analyzer warning is an error, so the first build of new code can fail. A
+diagnostic names the rule id and what the rule wants. Example diagnostic:
+
+```text
+error CA2007: Consider calling ConfigureAwait on the awaited task
+```
+
+| Rule id | What it asks |
+| --- | --- |
+| `CA2007`, `MA0004`, `VSTHRD111` | Product code awaits with `ConfigureAwait(false)`. Tests are exempt. |
+| `RS0030` | The code calls a banned API. The message names the replacement. In the unit tests, for example, an AppHost builder comes from `TestApplicationBuilder.CreateBuilder`, so that a developer's own settings cannot change a result. |
+| A finding of `dotnet format` | Run the same command without `--verify-no-changes`, then review the diff. |
+
+Other ids come from the .NET SDK's analyzers (`CA`, `IDE`), Meziantou (`MA`), Roslynator (`RCS`),
+Sonar (`S`), Visual Studio Threading (`VSTHRD`), and, in tests, TUnit and NSubstitute (`NS`).
+
+When a rule fires:
+
+1. **Fix the code.** The message nearly always says how.
+2. **If the rule is wrong for valid code, say so** in your issue or pull request, with the rule id
+   and a small example. The maintainer decides. The answer is a narrow exception for that one rule
+   that names its reason.
+3. **Do not silence the rule yourself.** A suppression of any kind (`#pragma warning disable`,
+   `[SuppressMessage]`, `<NoWarn>`) needs the maintainer's approval and is named in the pull request
+   description. `check-repository` counts them.
+
+A change of the public API is recorded: a test compares both packages with a text in the repository. The pack
+checks that the two target frameworks of a package fit together. It compares nothing with an earlier release until
+17.0.0 is stable.
+[Package evidence](../docs/engineering/quality-gates.md#package-and-runtime-evidence) says how to record a
+deliberate change; an accidental one fails the check.
+
+## What Slopwatch asks of you
+
+Slopwatch is a .NET tool that [`dotnet-tools.json`](../.config/dotnet-tools.json) pins. It is a
+step of the local check, and CI runs it on every code change. It looks for shortcuts that make a
+build or a test pass without fixing the cause. Its rules include:
+
+- an empty `catch` block (`SW003`);
+- an arbitrary delay in a test (`SW004`);
+- a warning that a project file switches off (`SW005`).
+
+It applies to every change, whoever or whatever wrote it. If it flags your change, fix the cause it
+names. Where the flagged code is right, such as cleanup after the outcome is already decided, the
+code carries a comment `slopwatch-ignore: SW003 …` with a reason that says where the failure is
+observed. That is a suppression, so it needs the maintainer's approval like any other
+([policy](../docs/engineering/slop-review.md#suppression-policy)).
+
+## Rules for every change
+
+- **Generated code changes through the generator.** The service catalog and the `*.g.cs` files come from
+  `update-catalog` ([how](../docs/engineering/quality-gates.md#verify-the-pinned-aws-service-catalog)). Change
+  the input or the generator, never its output.
+- **A fix or a new behavior is proven.** Show that a test, or another check, fails without your change.
+  [Testing style](../docs/engineering/testing-style.md#1-a-test-protects-the-product) says when that
+  proof stays as a test, and has the conventions. No test is skipped, weakened, or deleted to make
+  the tests pass. A test from a published release stays; ask the maintainer when you think one should go.
+- **A change that a consumer can see** updates the section of the README or of the
+  [configuration guide](../docs/CONFIGURATION.md) that describes it, and adds an entry under "Unreleased" in
+  `CHANGELOG.md`, in the same pull request.
+- **Follow the code around your change.** [Coding style](../docs/engineering/coding-style.md) has
+  the rules for hand-written code.
+- **Keep scratch files** outside the tracked tree.
+
+## CDK tooling and bootstrap template
 
 `tools/cdk/package.json` owns the exact AWS CDK CLI version; its npm lockfile
 records the corresponding package integrity. To install it and make `cdk`
@@ -102,135 +192,18 @@ When deliberately updating the CDK CLI, run
 `src/Aspire.Hosting.LocalStack/Aws/Cdk/cdk-bootstrap.template`, review both changes,
 and rerun the check above.
 
-## 🐛 Reporting Issues
+## Commits
 
-### Before Creating an Issue
+- Use [Conventional Commits](https://www.conventionalcommits.org/): `feat`, `fix`, `perf`, `docs`,
+  `test`, `refactor`, `build`, `ci`, or `chore`. For example:
+  `fix: keep the region of the AWS configuration when Region is blank`.
+- Commit messages and pull request descriptions carry no AI-attribution trailers: no co-author
+  line for a tool, no session link, no "generated with" note.
+- Never put `[skip ci]` in a commit. The "CI result" check would not report.
 
-1. **Search existing issues** to avoid duplicates
-2. **Check [Discussions](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions)** - your question might already be answered
-3. **Verify the issue** occurs with LocalStack integration in Aspire
-4. **Test with latest version** when possible
+## License and conduct
 
-### Creating a Bug Report
-
-Use our [Issue Template](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/new) which will guide you through providing:
-
-- **Environment details** (LocalStack version, .NET Aspire version, .NET version, OS)
-- **Minimal reproduction** case with Aspire AppHost
-- **Expected vs actual** behavior
-- **Configuration** and error messages
-
-## 💡 Suggesting Features
-
-We love new ideas! Here's how to suggest features:
-
-1. **Check [existing discussions](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/ideas)** for similar requests
-2. **Start a [Discussion](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/new?category=ideas)** to gauge community interest
-3. **Create an issue** if there's positive feedback and clear requirements
-
-## 🔧 Contributing Code
-
-### Before You Start
-
-1. **Discuss significant changes** in [Discussions](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions) first
-2. **Check for existing work** - someone might already be working on it
-3. **Create an issue** if one doesn't exist (for tracking)
-
-### Pull Request Process
-
-1. **Create a feature branch**
-
-   ```bash
-   git checkout -b feature/your-feature-name
-   # or
-   git checkout -b fix/issue-number-description
-   ```
-
-2. **Make your changes**
-   - Follow existing code style and conventions
-   - Add a test when it catches a defect that nothing else catches ([testing style](../docs/engineering/testing-style.md#1-a-test-protects-the-product))
-   - Update documentation as needed
-   - Ensure all analyzers pass without warnings
-
-3. **Test thoroughly**
-
-   ```bash
-   # Unit tests - no Docker required
-   dotnet test --project tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj
-
-   # Every test project, including the integration tests (needs Docker and the AWS CDK CLI)
-   dotnet test
-   ```
-
-4. **Commit with conventional commits**
-
-   ```bash
-   git commit -m "feat: add support for XYZ service"
-   git commit -m "fix: resolve timeout issue in DynamoDB client"
-   git commit -m "docs: update installation guide"
-   ```
-
-5. **Submit the Pull Request**
-   - Use our [PR Template](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/compare)
-   - Provide clear description of changes
-   - Link related issues
-
-### Code Quality Standards
-
-- ✅ **Follow existing patterns** and architectural decisions
-- ✅ **Prove your change**, and keep only the tests that protect the product
-- ✅ **Add XML documentation** for public APIs
-- ✅ **No analyzer warnings** - we treat warnings as errors
-- ✅ **Maintain backward compatibility** (unless it's a breaking change PR)
-- ✅ **Performance considerations** - avoid introducing regressions
-
-### Testing Guidelines
-
-We have multiple test types:
-
-- **Unit Tests** - Fast, isolated, no external dependencies (using TUnit)
-- **Integration Tests** - Test AWS Aspire integration
-
-When adding tests:
-
-- Place them in the appropriate test project
-- Follow existing naming conventions
-- Name the defect each new test catches
-- Extend an existing test before writing a new one
-- Create unit-test AppHost builders with `TestApplicationBuilder.CreateBuilder`, never `DistributedApplication.CreateBuilder` (the analyzer bans it in the unit test project). The helper drops environment-variable configuration, so a developer's `LOCALSTACK_AUTH_TOKEN` or `LocalStack__*` values cannot change a test's outcome
-
-## 📚 Documentation
-
-- **Code comments** - Explain the "why", not the "what"
-- **XML documentation** - Required for all public APIs
-- **README updates** - For feature additions or breaking changes
-- **CHANGELOG** - Add entries for user-facing changes
-
-## 🔍 Review Process
-
-1. **Automated checks** must pass (build, tests, code analysis)
-2. **Maintainer review** - we aim to review within 48 hours
-3. **Community feedback** - other contributors may provide input
-4. **Iterative improvements** - address feedback promptly
-5. **Final approval** and merge
-
-## ❓ Getting Help
-
-- **Questions about usage** → [Q&A Discussions](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/q-a)
-- **Ideas for features** → [Ideas Discussions](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/ideas)
-- **General discussion** → [General Discussions](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/general)
-- **Show your work** → [Show and Tell](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/show-and-tell)
-
-## 🎉 Recognition
-
-Contributors are recognized in:
-
-- Our [Contributors](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/graphs/contributors) page
-- Release notes for significant contributions
-- Project documentation for major features
-
----
-
-**By contributing to this project, you agree to abide by our [Code of Conduct](CODE_OF_CONDUCT.md) and understand that your contributions will be licensed under the MIT License.**
-
-Thank you for making .NET Aspire LocalStack integration better! 🚀
+There is no separate agreement to sign: by submitting a pull request, you agree to license your contribution
+under the [MIT License](../LICENSE), the same terms as the rest of the project. Everyone who takes part follows
+the [Code of Conduct](CODE_OF_CONDUCT.md). Contributors appear on the
+[Contributors](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/graphs/contributors) page, and the release notes name significant contributions.

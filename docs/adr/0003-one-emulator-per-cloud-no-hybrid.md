@@ -4,6 +4,8 @@ status: accepted (17.0)
 
 # One cloud emulator per cloud and no real-cloud hybrid
 
+Date: 2026-12-24
+
 An AppHost can enable at most one cloud emulator per cloud. Clouds coexist, and their vendors may differ (for example LocalStack for AWS and Floci for Azure). One workload can use both. A real-cloud hybrid within a cloud is not supported. One program can still use a real account when the AppHost says so on that program: with the developer's own AWS files on the `Contained` style, or with `AZURE_TOKEN_CREDENTIALS`. That is visible in the AppHost and never the default. The composition guard rejects conflicting declarations before any container or provisioner starts.
 
 Count enabled cloud emulators, including third-party resources for the same cloud. A disabled declaration does not count. Referencing a package alone does not declare an emulator. The AWS Lambda Test Tool and API Gateway emulator are [local tools](../../GLOSSARY.md#clouds-and-emulators), so a function can still process events from the selected AWS backend. An Azure account already configured to use Azurite keeps that configuration; the Azure bridge adopts only the other eligible resources.

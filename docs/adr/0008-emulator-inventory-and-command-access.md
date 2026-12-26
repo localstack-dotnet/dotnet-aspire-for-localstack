@@ -4,6 +4,8 @@ status: accepted (17.0; the rows, the list, peek, send, upload, invoke, create a
 
 # Group emulator resources by service and delete only from the dashboard
 
+Date: 2026-12-24
+
 An application can create queues long after the AppHost starts. Show one child per service under the AWS or Azure emulator, with discovered items in its details. This keeps a hundred queues from becoming a hundred dashboard rows. Refresh the [resource inventory](../../GLOSSARY.md#clouds-and-emulators) automatically by default, with bounded concurrency and a manual refresh command. A failed listing must not change emulator health.
 
 Show all resource types that the selected emulator's general listing mechanism can discover, including types without dedicated commands. Where that mechanism lacks coverage, ask priority services on the same emulator directly. For example, ask SQS for queues if the general listing cannot enumerate them. This avoids maintaining a separate integration for every service. Report an empty result only after a successful query. Distinguish unsupported listings from failed requests.

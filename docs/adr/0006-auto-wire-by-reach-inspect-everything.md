@@ -4,6 +4,8 @@ status: accepted (17.0, implemented by workload auto-wiring and the identity sen
 
 # Auto-wire by reach and inspect every workload
 
+Date: 2026-12-23
+
 While a cloud emulator is enabled, no identity that the AppHost can see or hand out may reach a workload that is not auto-wired to that emulator. Host processes (projects, executables and language app resources) inherit the AppHost's environment and the developer's ambient identity, so every host process is auto-wired, with or without a reference. AWS local tools get their own treatment, because their bundled SDK mis-signs requests when they receive a custom endpoint setting.
 
 For AWS, treat a Dockerfile build as application code. A prebuilt container needs an [AWS signal](../../GLOSSARY.md#auto-wiring): a connection-style selection, a reference to the enabled emulator or SDK configuration, or a reference to an AWS resource. Count a single CloudFormation output or CDK construct when the model identifies its consumer. Never infer use from a URL, a variable name or other string content.

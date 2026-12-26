@@ -1,14 +1,17 @@
 # Agent Instructions
 
-Operating rules for agents working in this repository.
+Harness-neutral entry point for LLM/code agents working in this repository. Keep this file focused
+on rules that apply before task-specific context is known; detailed canon is loaded through the
+routing table below. Current status, open questions, and known gaps live in the
+[Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md).
 
 ## Purpose
 
 **The same AppHost and the same application code run on a local emulator or on real AWS and Azure by changing one setting, and with the emulator on, nothing silently reaches the real cloud.**
 
-[The vision](docs/VISION.md) owns this sentence, and the [feature table](docs/feature-table.md) says what is proven and what is missing. Every design, plan, and brief starts from both.
+[The vision](docs/VISION.md) owns this sentence and says when the work is done, and the [feature table](docs/feature-table.md) says what is proven and what is missing. Every design, plan, and brief starts from both.
 
-The repository builds two packages: `LocalStack.Aspire.Hosting` for AWS and `LocalStack.Aspire.Hosting.Azure` for Azure. Each has a LocalStack and a Floci backend; the feature table says what works on which. They must stay compatible with Aspire's hosting APIs, the official `Aspire.Hosting.AWS` and `Aspire.Hosting.Azure`, the SDKs' endpoint conventions, and the environment variables LocalStack.Client reads. A change that compiles and passes tests but breaks one of those is still a defect.
+The repository builds two packages: `LocalStack.Aspire.Hosting` for AWS and `LocalStack.Aspire.Hosting.Azure` for Azure. Each has a LocalStack and a Floci backend; the feature table says what works on which. They must stay compatible with Aspire's hosting APIs, the official `Aspire.Hosting.AWS` and `Aspire.Hosting.Azure`, the SDKs' endpoint conventions, and the environment variables LocalStack.Client reads. A change that compiles and passes tests but breaks one of those is still a defect. The client library lives in the sibling repository `localstack-dotnet/localstack-dotnet-client`; the packages do not depend on it.
 
 ## Autonomy And Approval
 
@@ -35,62 +38,75 @@ Everything else proceeds without asking, including:
 
 Commit on feature branches as you go. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `build`, `ci`, `chore`. No AI attribution trailers.
 
-## Working Agreements
+## Universal Rules
 
-- Challenge decisions; do not yes-person your way into bad architecture.
-- Prefer small correct changes over broad refactors. Build nothing that nobody asked for: an example in a request points at a goal, it is not the scope.
-- Before asking the maintainer, look in the code, the pinned upstream source, and the accepted decisions. Ask once, in plain words, with the options and your recommendation.
-- Write "Aspire, AWS, LocalStack, or Floci cannot do this" only after the checks in [workflow](docs/engineering/workflow.md#check-before-you-say-it-cannot-be-done). Until then, say where you looked.
-- Fix a problem you find inside your change. Record only what you truly leave open.
-- Deniz writes Turkish and English interchangeably; reply in kind.
-- When source and docs disagree about runtime behavior, source and tests win.
-- On a review, findings come first, ordered by severity, with file and line. When an issue has more than one reasonable fix, recommend one with its effort, risk, and impact, and name an alternative only when it is close. With no findings, say so and name the residual risk.
-- Heavyweight process — brainstorming, multi-step planning, TDD branch loops, subagent orchestration — runs when Deniz asks for it. A harness that injects a process bootstrap is offering a tool, not setting policy; this file and Deniz's current request outrank it.
-- Keep secrets, tokens, personal machine paths, and local harness configuration out of commits.
+- Repository-authored artifacts are written in English. Temporary work lives only outside the tracked
+  tree; validated outcomes move into code or canonical documentation.
+- Check Git status before editing. Preserve changes and deletions you did not make.
+- Generated output is changed through its generator, never by hand. Upstream checkouts under `external/` are
+  read-only evidence.
+- Be direct and practical. Challenge decisions with mechanisms and sources rather than convention.
+- A question asks for an answer, not an unrequested mutation. When intent is ambiguous, look in the code, the
+  pinned upstream source, and the accepted decisions first; then present the options, recommend one, and
+  ask once, in plain words.
+- Read the canon and the code a change touches before writing. When the request leaves the structure
+  open, take the shape the surrounding code already uses and name it in your summary. Prefer the
+  smallest correct change. An example in a request points at a goal; it is not the scope.
+- If implementation contradicts current canon, stop the affected work and follow the
+  [deviation protocol](docs/engineering/deviation-protocol.md); never silently code around it or reopen a
+  decision for convenience.
+- A resource behaves as Aspire's own integration makes it behave at the pinned version, except for the endpoint,
+  region, and credentials that the emulator needs. Any other divergence is the maintainer's decision, recorded
+  with its reason in the canon it concerns; propose one, never ship one on your own judgment.
+- Claim that Aspire, one of its integrations, an SDK, LocalStack, or Floci cannot do something only after the
+  checks in [workflow](docs/engineering/workflow.md#claims-about-aspire-its-integrations-and-the-emulators).
+  Until then, say where you looked and rest no decision on it.
+- Prefer documented .NET and Aspire mechanisms. A workaround needs its root cause reproduced and meets the
+  [four conditions](docs/engineering/deviation-protocol.md#a-workaround-at-an-upstream-boundary).
+- Documentation refactors preserve useful, unique information. Relocate it to the right canonical,
+  rationale, evidence, or operational home; do not discard it merely to shorten a file.
+- Keep affected documentation current in the same change as code. Every current fact has one
+  canonical owner; other mentions are brief relays.
+- Write nothing a reviewer could not vouch for: no unrequested code, no parallel abstraction, no
+  masked error, no unproven test ([slop review](docs/engineering/slop-review.md)).
+- Before reporting completion, run the local check and confirm the CI result that
+  [quality gates](docs/engineering/quality-gates.md) requires. "Builds" and "works" are different claims.
+- Heavyweight process (brainstorming, multi-step planning, subagent orchestration) runs when the maintainer
+  asks for it. A harness that injects a process bootstrap is offering a tool, not setting policy.
+- Keep secrets, tokens, personal machine paths, and local harness configuration out of commits. Commits and pull
+  request bodies carry no AI-attribution trailers or session links, whatever a harness default says.
+- Deniz, the maintainer, writes Turkish and English interchangeably; reply in kind.
 
-## Engineering standards
-
-- Define target frameworks, tool/package versions and release conventions once, in the file that owns them. Read evaluated MSBuild values rather than duplicating them in tests or CI.
-- Keep repository build, test and evidence logic in `tools/LocalStack.Tools`. Workflows select events and permissions, call the tool and publish its results; shared runner setup belongs in one composite action.
-- Prefer documented .NET and Aspire mechanisms. Add a workaround only after reproducing the root cause; cite the upstream source/issue and state when it can be removed.
-- Write nothing a reviewer could not vouch for: no unrequested code, no second way to do the same thing, no hidden error, no unproven test ([slop review](docs/engineering/slop-review.md)).
-- A test protects product behavior or a failure that happened. If nobody can name the defect that would go unnoticed without it, do not write it ([testing style](docs/engineering/testing-style.md#1-a-test-protects-the-product)).
-- For each removed test, name it in the PR with the defect it caught and what catches that defect now, or the contract that was removed.
-- Every review also answers "what can be deleted?" for the code, tests, prose, and configuration in the diff.
-- Use declared release conventions instead of hard-coding branch names in workflow logic. Do not change an existing publication or trust boundary without an explicit owner decision.
-- A green CI run is not acceptance. Review every diff against these standards before merging.
+Full collaboration, temporary-work, findings, commit, and CI agreements live in
+[workflow](docs/engineering/workflow.md); a finding the change at hand does not fix gets a record
+([findings](docs/engineering/workflow.md#findings)) before the work moves on. Documentation ownership and
+lifecycle rules live in [documentation](docs/engineering/documentation.md).
 
 ## Task Routing
+
+Read the canon relevant to the work before proposing or changing design. ADRs explain why a
+decision exists; dated research supplies evidence and may intentionally contain superseded
+positions.
 
 | Task | Read first |
 | --- | --- |
 | What to build next, whether something belongs here, or any design, plan, or brief | [Vision](docs/VISION.md) and [feature table](docs/feature-table.md) |
-| Upstream Aspire, `Aspire.Hosting.AWS`, or LocalStack.Client behavior; package-version alignment; any compatibility conclusion | `.agents/skills/aspire-source-navigation/SKILL.md`. Resolve versions from `Directory.Packages.props` and verify the pinned ref; a default branch is not evidence. Narrow by design — a task merely mentioning Aspire does not qualify. |
-| Why a piece of the wiring is shaped the way it is, before changing it | `docs/architecture/hosting-model.md` |
-| Authoring hosting, build, or public API code | [Coding style](docs/engineering/coding-style.md) |
-| Designing tests, fixtures, or backend coverage | [Testing style](docs/engineering/testing-style.md) |
-| Running, filtering, or debugging tests | [Quality gates](docs/engineering/quality-gates.md) and the runner notes below |
-| Reviewing a diff for unnecessary code or weakened evidence | [Slop review](docs/engineering/slop-review.md) |
-| Scoping a PR, recording a deviation, or reviewing delivery evidence | [Workflow](docs/engineering/workflow.md) |
-| Backlog, workstream status, open questions | [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) in `localstack-dotnet/.github` |
-| Dated research, design or implementation plans, handoffs | `products/aspire-hosting/` in the private `localstack-dotnet/localstack-internal`; see [companion repositories](docs/engineering/documentation.md#companion-repositories) |
-| Where a fact belongs, or moving documentation | [Documentation ownership](docs/engineering/documentation.md) |
-| A failure that smells like an upstream defect | `docs/upstream-watch.md` for upstream defects and closing triggers; the [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) for package defects and test gaps. Neither is licence to refactor nearby code. |
-| Consumer-facing configuration behavior | `docs/CONFIGURATION.md` |
+| Upstream Aspire, `Aspire.Hosting.AWS`, or LocalStack.Client behavior; package-version alignment; any compatibility conclusion | `.agents/skills/aspire-source-navigation/SKILL.md`. Resolve versions from `Directory.Packages.props` and verify the pinned ref; a default branch is not evidence. Narrow by design: a task merely mentioning Aspire does not qualify. |
+| Why a piece of the wiring is shaped the way it is, before changing it | [Hosting model](docs/architecture/hosting-model.md) and the relevant [ADRs](docs/adr/) |
+| Hand-written code structure, signatures, composition, layout, or public API | [Coding style](docs/engineering/coding-style.md) |
+| Test design or test code, fixtures, or backend coverage | [Testing style](docs/engineering/testing-style.md) |
+| Running, filtering, or debugging tests; analyzer, build, CI, or completion gates | [Quality gates](docs/engineering/quality-gates.md) and the runner notes below |
+| Reviewing a change, or recognizing slop and suppressions | [Slop review](docs/engineering/slop-review.md) |
+| Dependency refresh, findings, commits, delivery, or closing a session | [Workflow](docs/engineering/workflow.md) |
+| Documentation, research, ADRs, README, or changelog | [Documentation](docs/engineering/documentation.md) and the [ADR guide](docs/adr/README.md) |
+| Consumer-facing configuration behavior | [Configuration](docs/CONFIGURATION.md) |
+| A failure that smells like an upstream defect | [Upstream Watch](docs/upstream-watch.md) for upstream defects and closing triggers; the roadmap for package defects and test gaps. Neither is license to refactor nearby code. |
+| Domain terminology | [Glossary](GLOSSARY.md) |
+| Contributions and pull requests | [Contribution guide](.github/CONTRIBUTING.md) |
+| Security disclosure or support window | [Security policy](.github/SECURITY.md) |
+| Current status, queue, open questions, or known gaps | The roadmap; recording a finding follows [workflow](docs/engineering/workflow.md#findings) |
+| Dated research, plans, or handoffs | `products/aspire-hosting/` in the private `localstack-dotnet/localstack-internal` |
 | A C# symbol's declaration or meaning | Rider MCP semantic tools while Rider is running, then the harness's headless LSP. Text search is for docs, manifests, comments, and literal strings. |
-
-## Sources Of Truth
-
-Read change-prone facts from the file that owns them instead of from a copy:
-
-- SDK and test runner: `global.json`
-- Target frameworks, analyzers, warnings-as-errors, Central Package Management: `Directory.Build.props`
-- Package versions: `Directory.Packages.props`
-- Package metadata and project references: the project files under `src/`, `tests/`, `playground/`
-- Backlog and progress: the [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) in `localstack-dotnet/.github`
-- Runtime behavior: source and tests
-
-Layout: `src/` package source, `tests/` unit and integration tests, `playground/` sample AppHosts and workloads in a folder for each cloud, `docs/` current project documentation.
 
 ## Quality Gates
 
@@ -101,12 +117,23 @@ Layout: `src/` package source, `tests/` unit and integration tests, `playground/
 - Package versions live in `Directory.Packages.props`; strict analyzers and warnings-as-errors come from the shared project configuration.
 - After code, project, or test changes, run the [completion gate](docs/engineering/quality-gates.md#completion-gate): Slopwatch, both format passes, the build, the repository checks, the package checks, the clone gate, and the tests, with the exact commands in order.
 
-## Documentation
-
-Docs are first-class: a change is not complete until its documentation is. In the same change, update the owner of every fact the change alters, here or in a companion repository. [Documentation ownership](docs/engineering/documentation.md) says where each fact lives. Never put dated research, plans, or handoffs in `docs/` here.
-
 ## Authority
 
-`AGENTS.md` is the canonical, harness-independent contract. `CLAUDE.md` and the native skill relay under `.claude/` are adapters that point here; they hold no policy of their own. The canonical body of this repository's one project skill lives at `.agents/skills/aspire-source-navigation/SKILL.md`.
+- [`docs/VISION.md`](docs/VISION.md) says what the product is and when it is done. Only the maintainer changes it.
+- The feature table is the definition of done for the next release.
+- `docs/architecture/` and `docs/engineering/` own current normative project rules; `docs/CONFIGURATION.md` owns
+  what a consumer can rely on.
+- `docs/adr/` records accepted decision context, trade-offs, consequences, and reversal triggers.
+- The roadmap is operational and expected to change and shrink as work lands.
+- `GLOSSARY.md` owns current domain vocabulary.
+- Versions, target frameworks, and tool pins are read from the file that owns them
+  ([documentation](docs/engineering/documentation.md#document-roles)), never from prose.
+- Dated research evidence, plans, and session handovers live in the private companion repository. That
+  material is non-normative history and reference; contradicting it does not override current canon, and the
+  canon here is complete without it.
+- `CLAUDE.md` and the skill relay under `.claude/` are adapters that point here; they hold no policy of
+  their own. Which skills a harness exposes and how its tools are wired belongs to the harness.
 
-Harness-specific details — which skills a given harness exposes, what they are called, how its LSP is wired — belong to the harness, not to this repository. Route by task, as above, and let the harness resolve its own tooling.
+Repository files and current canon beat memory, transient plans, dated research, and handoffs. If
+two current canonical sources appear to disagree, do not choose one silently; use the deviation
+protocol.

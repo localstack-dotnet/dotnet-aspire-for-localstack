@@ -1,127 +1,174 @@
 # Workflow
 
-Review enforces this workflow. CI supplies evidence for the checks it actually runs;
-it does not approve scope, exceptions, findings, or publication.
+Date: 2026-12-26
 
-## Scope and review a change
+Canonical working agreements for research, implementation, temporary work, verification, and Git
+history. Review enforces them. CI supplies evidence for the checks it runs; it does not approve scope,
+exceptions, findings, or publication.
 
-State the consumer behavior or engineering problem, the row of the
-[feature table](../feature-table.md) it serves or why it serves none, the proposed boundaries, and the
-evidence the PR supplies. Keep unrelated cleanup out of the diff. Update the owner of any
-fact the change affects. See [documentation ownership](documentation.md).
+## Collaboration
 
-Read the relevant guidance and source before editing. Prefer the smallest change that
-proves the intended outcome. Leave prototypes and diagnostic probes out of the tracked
-tree; promote only the durable result to source or its documentation owner.
+- Be direct, practical, and clear. Challenge decisions with mechanisms and sources rather than
+  convention; do not agree your way into a weaker architecture.
+- A question asks for an answer, not an unrequested mutation. When a request is ambiguous, present
+  the options, recommend one, and ask.
+- Read the canon and the code a change touches before writing. When the request leaves the structure
+  open, take the shape the surrounding code already uses and name it in your summary. Prefer the
+  smallest correct change over a broad refactor.
+- When implementation contradicts current canon, stop the affected work and follow the
+  [deviation protocol](deviation-protocol.md); never silently code around the contradiction.
 
-For each deleted test, name the test in the PR and identify the removed contract or the
-specific surviving coverage. Restore coverage if the contract survives and no assertion
-still protects it. Apply the same scrutiny when an assertion changes or a test is skipped.
-Follow the [root approval rules](../../AGENTS.md#autonomy-and-approval) for those actions.
+## Claims about Aspire, its integrations, and the emulators
 
-Review the full diff against its stated scope and the [slop review rubric](slop-review.md#rubric).
-Report findings by severity with file and line references. Explain the impact and the
-smallest correction that would address it. Record the disposition of findings left open.
+This rule covers every new claim that Aspire, its AWS or Azure integration, an SDK, LocalStack, or Floci
+cannot do something, in any words and in any text: a design, a plan, an issue, a pull request, a review,
+a message. It does not cover the limits of .NET, of a target framework, or of this package.
 
-## Check before you say it cannot be done
+What one part of them does not offer, another part often does. Check all of these places:
 
-What one part of a dependency does not offer, another part often does. Before a design,
-plan, or message says that Aspire, its AWS or Azure integration, an SDK, LocalStack, or
-Floci cannot do something, check:
-
-1. the pinned source, including extension points other than the obvious one;
+1. the public API in the pinned source, including extension points other than the obvious one: resource
+   annotations, lifecycle events, callbacks, and hosted services;
 2. the configuration: options, environment variables, and image settings;
-3. how the vendor's own integration or samples meet the same need;
-4. a real run. If the other places gave nothing to try, say so.
+3. the integration packages for one service or language, which can solve it for that one only;
+4. the emulator's own API beside the cloud's API, and its other images and editions;
+5. the vendor's own integration, samples, and tools: how they meet the same need;
+6. a real run: try it. If the other places gave nothing to try, say so.
 
-Write the result of each place where the claim is first made, and link to it later. Until
-then, write only where you looked, and rest no decision on the claim.
+Read upstream source at the version that `Directory.Packages.props` pins; the
+[source navigation skill](../../.agents/skills/aspire-source-navigation/SKILL.md) says how.
 
-## Record findings
+Where the claim is first made, write the result of each place. Later text links to that record instead of
+repeating it. Until every place is checked, write only where you looked, for example "not found in the
+public API", and rest no decision on it.
 
-Fix a defect you find in the change in progress. Record only what you truly leave open, and why, before handing the work back.
-Record the impact, evidence, disposition, and what would close the finding. Use the
-PR for a decision about that diff; put ongoing package work in the roadmap or its
-tracked issue. Put upstream defects and their closing triggers in
-[Upstream Watch](../upstream-watch.md), and durable process evidence with its
-[documentation owner](documentation.md). When you decline a finding that a later reader
-would raise again, give the reason in one line of the pull request. Any other declined
-finding needs no record. Follow root approval for outward-facing actions.
+## Repository artifacts and temporary work
 
-## Refresh dependencies deliberately
+All repository-authored artifacts are written in English.
 
-Change the owning pin, not a consumer's copy. Prefer stable releases unless a named
-compatibility goal needs a prerelease. Where versions must move together, explain the
-coupling; otherwise keep shipped dependencies, build tools, analyzers, and test
-infrastructure reviewable and reversible as separate groups. Check what changed in the
-dependency or tool, the resulting package dependency floor, and any new diagnostics
-or test behavior. Verify both package targets and the applicable
-[compatibility evidence](quality-gates.md#package-and-runtime-evidence).
-Dependency Review checks dependency risk on its selected PRs; it does not verify SDK
-compatibility, analyzer changes, or caller behavior.
+Everything temporary (prototypes, scratch scripts, generated probes, and working notes) lives outside
+the tracked tree, in a folder that Git ignores. Nothing permanent references it. Validated outcomes move
+into code or canonical documentation. Upstream checkouts under `external/` are read-only evidence; never edit
+them by hand.
 
-## Handle deviations
+## Scope and review
 
-When implementation contradicts a documented path, approved constraint, or decision,
-classify it before acting. Use the higher level when unsure. No level grants approval
-that [the root rules](../../AGENTS.md#autonomy-and-approval) reserve.
+State the consumer behavior or engineering problem, the row of the [feature table](../feature-table.md)
+the change serves or why it serves none, the boundaries, and the evidence the pull request supplies. Keep
+unrelated cleanup out of the diff, and update the owner of every fact the change affects
+([documentation](documentation.md)).
 
-| Level | Trigger | Action |
-| --- | --- | --- |
-| 0 — Implementation detail | The choice is below the scope of current guidance and the agreed change; the contract and trust boundaries stay the same. | Choose the small, conventional implementation. Note it in the PR if a reviewer would reasonably ask why. |
-| 1 — Recorded fallback | The documented path fails and the owning decision already names a fallback for this exact trigger. | Verify the trigger and use the recorded fallback. Record what fired in the PR and update any affected current documentation in the same change. |
-| 2 — Incorrect guidance or blocking assumption | Source, runtime behavior, or build evidence contradicts a current fact or an approved implementation constraint; no fallback applies. | Capture source or reproduction evidence, correct the owner in the same change, and continue. Record the correction and its evidence in the pull request. When the correction would change a maintainer decision, treat it as level 3. |
-| 3 — Accepted decision at risk | Proceeding would change the vision, an accepted architecture, compatibility contract, engineering requirement, or publication boundary. A plan that silently leaves out a row of the feature table is this level too; one that names what it postpones is not. | Stop that slice. Bring impact, evidence, and options to the maintainer. Continue only after the decision is explicitly confirmed or replaced in its owner. |
-| 4 — Pragmatic hack at an upstream boundary | A required behavior has no supported public extension point. | Keep the exception narrow and meet **all four** conditions below. |
+For each deleted test, name it in the pull request with the contract that was removed or the coverage that
+survives ([gardening](slop-review.md#gardening)). Apply the same scrutiny when an assertion changes.
 
-1. Cite the pinned upstream code that owns the behavior and show why its public API cannot express it.
-2. Track the missing extension point under W9 in the [roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md) with an upstream issue or PR. Until the owner authorizes filing, retain the draft there or link to its owner; do not describe a draft as filed.
-3. Add a contract test that fails if the relied-on upstream detail changes, and run it on every upgrade of that dependency. For example, [AwsUpstreamTypesTests](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsUpstreamTypesTests.cs) resolves the internal AWS types this package recognizes and checks the shapes it needs.
-4. Record the specific removal condition in [Upstream Watch](../upstream-watch.md), such as a released public extension point that passes the same contract test.
+Review the full diff against its stated scope and the [rubric](slop-review.md#rubric). Report findings by
+severity, with file, line, impact, and the smallest correction.
 
-Delegated work reports a contradiction to its lead rather than resolving levels 2–4
-locally. Unaffected work can continue. For a workaround, reproduce the root cause,
-prefer the supported .NET or Aspire path, cite pinned upstream evidence where
-applicable, and keep the exception scoped. Record the affected rule, evidence, scope,
-and removal condition in the PR; keep the condition near the workaround or in Upstream
-Watch. Apply the [suppression policy](slop-review.md#suppression-policy) if a diagnostic
-is involved.
+## Verification and generated output
+
+Verification requirements live in [quality gates](quality-gates.md), including the local check a change
+needs before its pull request and the checks CI runs on it. Run the local check, confirm the CI result
+before claiming completion, and state honestly what was not run. Read the CI result for the revision
+reviewed: when the revision changes, check the new diff and refresh the affected evidence. Generated output
+changes through its generator and is reviewed as a complete diff; it is never hand-edited.
+
+[`tools/LocalStack.Tools`](../../tools/LocalStack.Tools) owns the reusable build, test, and package logic.
+GitHub Actions owns event selection, runners, permissions, credential delivery, and artifact transport. A
+workflow step calls a tool command.
+
+## Findings
+
+A finding that the change at hand does not fix gets a record before the work moves on. Fix a defect you
+find inside your change. Where the record lives depends on who uses it:
+
+- Work an outside person can act on or follow, and work scheduled for a release, is a public
+  [issue](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues).
+- Other backlog is a row in the
+  [Aspire Hosting roadmap](https://github.com/localstack-dotnet/.github/blob/main/roadmap/aspire-hosting.md).
+- An upstream defect and its closing trigger go to [Upstream Watch](../upstream-watch.md).
+- A finding about process alone, and process records such as plans, handoffs, and ledgers, live in
+  the private companion repository.
+
+A declined finding gets one line with its reason in the pull request, and only when a later reader
+would find the same thing again. A reading without a pull request puts that line where the reading
+was asked for. Scratch notes, session messages, and review reports are evidence, not records.
+
+## Dependency refresh
+
+Versions live in `Directory.Packages.props`, the SDK in `global.json`, and repository tools in
+`.config/dotnet-tools.json`. Change the owning pin, not a consumer's copy. A refresh takes the latest
+stable versions; a prerelease arrives only with the work that needs it. It lands as one pull request with
+one commit per class, in this order, so a class can be reverted alone, and the pull request passes the
+full completion gate:
+
+1. **Servicing and shipped dependencies**: the SDK feature band, the runtime's servicing packages, Aspire
+   and its integrations. Versions that must move together move together, with the coupling explained. The
+   minimums that a consumer gets do not move with a refresh; raising one is a decision of the maintainer,
+   and the changelog then names it and the security fixes it carries. Every entry of
+   [Upstream Watch](../upstream-watch.md) for that dependency is read again: one may close now.
+2. **Generator and tooling**: the generated output stays byte-identical.
+3. **Analyzers**: every new diagnostic is decided per rule under the
+   [analyzer policy](quality-gates.md#analyzer-policy), never by a blanket suppression.
+4. **Test stack**: last, so a test-host regression is the last commit.
+
+Verify both package targets and the applicable
+[compatibility evidence](quality-gates.md#package-and-runtime-evidence). Dependency Review checks
+dependency risk on the pull requests it selects; it does not verify compatibility, analyzer changes, or
+caller behavior.
+
+## Documentation sessions
+
+Research and decision sessions end with a documentation pass. Current canon or ADR updates when a
+decision changes land here as one coherent commit; operational state goes to the roadmap. The
+chronological research log (question, finding, decision) and topic evidence go to the private companion
+repository, and canon cites them by date and title ([documentation](documentation.md#references)).
+
+Documentation maintenance follows [documentation](documentation.md), especially its lossless-relocation
+and single-owner rules.
 
 ## Commits and CI
 
-Commit, push, and open a PR as [`AGENTS.md`](../../AGENTS.md#autonomy-and-approval)
-allows. Use its Conventional Commit types
-and no AI attribution trailers. Before requesting review, run the applicable
-[local checks](quality-gates.md#completion-gate). Read the CI result for
-the revision reviewed. If the revision changes, check the new diff and refresh
-affected evidence; do not pass off an earlier result as current. Do not skip required
-CI or treat a path-filtered job as executed.
+- Commit on a feature branch, push, open pull requests, and dispatch CI as
+  [`AGENTS.md`](../../AGENTS.md#autonomy-and-approval) allows; it also lists what only the maintainer
+  decides.
+- Use Conventional Commits: `feat`, `fix`, `perf`, `docs`, `test`, `refactor`, `build`, `ci`, or
+  `chore`. Commits and pull request descriptions carry no AI-attribution trailers or footers
+  (session links, co-author lines, "generated with" notes), even when a tool adds them by default.
+- `perf` is distinct from `refactor` because performance work requires before and after benchmark
+  evidence. The list of types in `AGENTS.md` does not name `perf` yet; the maintainer decides about it.
+- A pull request opens once its change is reviewed and, where [quality gates](quality-gates.md) asks for
+  the local check, has passed it, so the CI the pull request triggers runs on finished work.
+- New work goes to the integration branch of the next release (`release/17.0`). `master` holds the last
+  release, and only the maintainer moves it.
+- A pull request may be merged into the integration branch once the "CI result" check of its own head is
+  green and an independent reviewer has read the complete diff and found nothing blocking. A green check
+  run is not acceptance. The push publishes a preview to GitHub Packages. After the merge, the work is done
+  when the CI the merge commit triggers is green: a green result from an older base is not enough. There is no merge
+  queue, so only that run tests the code as it was merged. A red one is fixed or reverted before the next merge. A merge
+  of only Markdown and `LICENSE` triggers no run, and its pull request result stands.
+- CI runs on every pull request to `master` or `release/**`. A change whose paths are all Markdown or `LICENSE` skips the build and
+  test jobs. A push that starts CI is never classified: only a full run covers the code it holds. Never put
+  `[skip ci]` in a pull request's commits: the "CI result" check would not report. Do not treat a job that
+  a path filter left out as executed.
 
-## Review delivery and release
+## Delivery and release
 
-- **Checks** provide evidence for a revision. Review which routes and cases executed and
-  inspect the artifacts required by [quality gates](quality-gates.md).
-- **Merge:** A green check run is not acceptance; merge only after the full diff has passed the slop review rubric.
-  Apply the [rubric](slop-review.md#rubric), follow the
-  repository's authorization and record unresolved conditions that affect delivery.
-- **Delivery** requires evidence for the accepted consumer contract, including any new
-  backend and composition cases. Record status in the roadmap under
-  [documentation ownership](documentation.md#companion-repositories).
-- **Publication** uses the authorized route and evidence for the candidate revision and
-  archive. Use declared release conventions and keep trust decisions with the owner.
-  The current routes are in [quality gates](quality-gates.md#trusted-ci-and-publication).
+- **Delivery** requires evidence for the accepted consumer contract, including any new backend and
+  composition cases. Record the status in the roadmap.
+- **Publication** uses the authorized route and evidence for the candidate revision and archive. Use
+  declared release conventions and keep trust decisions with the owner. The current routes are in
+  [quality gates](quality-gates.md#trusted-ci-and-publication).
 
 ## Close a work session
 
-Check all three documentation owners: this repository's public canon, the Aspire Hosting
-roadmap in `localstack-dotnet/.github`, and the evidence **and inventory** in
-`localstack-dotnet/localstack-internal`. For each checkout, fetch its remote, inspect
-its working tree (including untracked files), its upstream and any unpushed commits.
-Confirm that every document produced or changed in the session is committed and pushed
-to its intended branch. An open documentation PR is a valid handoff; an untracked note
-or a commit that exists only locally is not.
+Check the repositories and documents that the task changed. Name what is not committed or not pushed; an open
+pull request is a valid handoff.
 
-If the checkout's branch has already merged, move any outstanding work to a branch
-based on the current target, then leave the checkout on a current branch. Preserve
-unrelated edits. If permission or someone else's work blocks closure, name the repo,
-branch and outstanding document instead of declaring the session closed.
+## Where this repository differs from its model
+
+The rules in `docs/engineering/`, `docs/adr/README.md`, `AGENTS.md`, and the contribution guide are those of
+the [OpenCode SDK for .NET](https://github.com/opencode-dotnet/opencode-sdk-dotnet), with this repository's
+names, tools, and examples. The maintainer decided three differences:
+
+- Agents commit without asking.
+- Tests that shipped in a published release stay outside gardening.
+- A hung test host writes no memory dump, because the dump would hold tokens.
