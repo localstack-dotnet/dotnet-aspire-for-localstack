@@ -7,7 +7,8 @@ namespace Aspire.Hosting.LocalStack.Azure.Bridge;
 /// <summary>
 /// Replaces the health checks that Aspire gives to blobs, queues and their children in an adopted Azure Storage, because they sign in with
 /// <c>DefaultAzureCredential</c>. The new check asks a question of Storage, so it fits nothing else. <see cref="RefuseUnknown"/> stops the start for
-/// what is left. The checks of the user and those of Azurite stay.
+/// what is left. The checks of Azurite stay, and so do those of the user, except one: a check of the user that has Aspire's name,
+/// <c>&lt;resource&gt;_check</c>, on such a part of Storage cannot be told from Aspire's own and is replaced too.
 /// </summary>
 internal sealed class AzureAdoptedHealthCheckPostConfigure(DistributedApplicationModel model)
     : IPostConfigureOptions<HealthCheckServiceOptions>

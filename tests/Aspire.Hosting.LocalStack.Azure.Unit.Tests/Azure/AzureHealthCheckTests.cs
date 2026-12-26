@@ -113,7 +113,7 @@ public sealed class AzureHealthCheckTests
     }
 
     [Test]
-    public async Task A_Replaced_Check_That_Two_Resources_Share_Is_Registered_Once()
+    public async Task A_Resource_That_Also_Uses_The_Check_Of_Blobs_Gets_The_Replaced_One()
     {
         var builder = AzureTestApplicationBuilder.CreateRunBuilder();
         var storage = builder.AddAzureStorage("storage");

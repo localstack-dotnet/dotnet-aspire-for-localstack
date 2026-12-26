@@ -405,6 +405,9 @@ Aspire's name, `<resource>_check`, or that one of Aspire's Azure packages create
 **Check with every new Aspire version.** Two kinds of checks would still sign in without a word, when their name is not `<resource>_check`. The first comes from a library that is none of Aspire's Azure packages (`Aspire.Hosting.Azure` and `Aspire.Hosting.Azure.*`). The
 second is registered by such a package as an object or a type (`AddCheck`): then the library of Microsoft creates it, and we read that name. In 17.0.0 there is neither. Search the `Aspire.Hosting.Azure.*` packages for
 `WithHealthCheck`, and look at the name and at the way it is registered. `AzureHealthCheckTests` holds the rest.
+Look also whether `RunAsFoundryLocal` still gives its resource the
+[mark of an emulator](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting.Foundry/FoundryExtensions.cs#L223) and nothing else that we read.
+Our tests know Foundry Local only as a look-alike with that mark.
 
 **When it can go.** Aspire takes the credential of these checks from the AppHost, as it does for the deployment. Then give it the credential of the emulator and delete the class.
 
