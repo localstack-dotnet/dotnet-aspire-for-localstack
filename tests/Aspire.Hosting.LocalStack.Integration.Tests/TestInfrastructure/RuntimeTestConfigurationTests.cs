@@ -201,7 +201,7 @@ public sealed class RuntimeTestConfigurationTests
     }
 
     [Test]
-    [NotInParallel("IntegrationTests")]
+    [NotInParallel(TestLocks.Emulators)]
     [Timeout(120_000)]
     public async Task Run_Receipt_Rejects_An_Unqualified_Dcp_Image_Even_If_Allocation_Restores_The_Registry(CancellationToken cancellationToken)
     {

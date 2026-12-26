@@ -7,7 +7,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles;
 /// A .NET project on the LocalStack.Client style carries the standard AWS endpoint and region next to its own
 /// settings, so code that uses LocalStack.Client and code that uses the plain AWS SDK reach the same emulator.
 /// </summary>
-[NotInParallel(["IntegrationTests", "ambient-identity"])]
+[NotInParallel([TestLocks.Emulators, TestLocks.AmbientIdentity])]
 public sealed class ClientStyleStandardSettingsTests
 {
     private const int ClosedPort = 1;

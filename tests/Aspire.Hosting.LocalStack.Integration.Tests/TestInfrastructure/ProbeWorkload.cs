@@ -1,4 +1,3 @@
-using System.Reflection;
 using Aspire.Hosting.Dotnet;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
@@ -15,29 +14,25 @@ internal static class ProbeWorkload
     internal const string EmulatorQueryKey = "emulator";
 
     /// <summary>The built probe assembly, which <c>dotnet</c> runs.</summary>
-    internal static string AssemblyPath => Metadata("ProbeAssemblyPath");
+    internal static string AssemblyPath => TestPaths.Get("ProbeAssemblyPath");
 
     /// <summary>The request for a round trip, naming the endpoint the AppHost allocated for the probe's consumer.</summary>
     internal static Uri RoundTripRequest(string path, Uri emulator) =>
         new($"{path}?{EmulatorQueryKey}={Uri.EscapeDataString(emulator.ToString())}", UriKind.Relative);
 
-    private static string Metadata(string key) =>
-        typeof(ProbeWorkload).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(attribute => attribute.Key == key).Value
-        ?? throw new InvalidOperationException($"The test assembly has no {key}.");
-
     /// <summary>Adds the probe the way an AppHost adds a .NET project.</summary>
     internal static IResourceBuilder<DotnetProjectResource> AddProbeProject(this IDistributedApplicationBuilder builder, string name) =>
-        builder.AddDotnetProject(name, Metadata("ProbeProjectPath")).WithHttpEndpoint().WithHttpHealthCheck(IdentityPath);
+        builder.AddDotnetProject(name, TestPaths.Get("ProbeProjectPath")).WithHttpEndpoint().WithHttpHealthCheck(IdentityPath);
 
     /// <summary>Adds the probe as a one-shot .NET project that verifies an SES v1 email identity.</summary>
     internal static IResourceBuilder<DotnetProjectResource> AddProbeSeederProject(
         this IDistributedApplicationBuilder builder, string name, string emailAddress) =>
-        builder.AddDotnetProject(name, Metadata("ProbeProjectPath")).WithArgs("--verify-ses-identity", emailAddress);
+        builder.AddDotnetProject(name, TestPaths.Get("ProbeProjectPath")).WithArgs("--verify-ses-identity", emailAddress);
 
     /// <summary>Adds the probe as a one-shot .NET project that checks whether an SES v1 email identity exists.</summary>
     internal static IResourceBuilder<DotnetProjectResource> AddProbeIdentityCheckProject(
         this IDistributedApplicationBuilder builder, string name, string emailAddress) =>
-        builder.AddDotnetProject(name, Metadata("ProbeProjectPath")).WithArgs("--check-ses-identity", emailAddress);
+        builder.AddDotnetProject(name, TestPaths.Get("ProbeProjectPath")).WithArgs("--check-ses-identity", emailAddress);
 
     /// <summary>Runs the built probe through <c>dotnet</c>, so Aspire sees an executable, as it sees a JavaScript or Python app.</summary>
     internal static IResourceBuilder<ExecutableResource> AddProbeExecutable(this IDistributedApplicationBuilder builder, string name)

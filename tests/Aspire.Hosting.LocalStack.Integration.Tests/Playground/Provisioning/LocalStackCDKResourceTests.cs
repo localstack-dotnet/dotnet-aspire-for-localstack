@@ -4,7 +4,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.Playground.Provisioning;
 /// Tests for LocalStack CDK provisioning playground resources.
 /// These tests verify that CloudFormation stack outputs and AWS resources are created correctly.
 /// </summary>
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 [ClassDataSource<LocalStackCdkFixture>(Shared = SharedType.PerTestSession)]
 public sealed class LocalStackCdkResourceTests(LocalStackCdkFixture fixture)
 {

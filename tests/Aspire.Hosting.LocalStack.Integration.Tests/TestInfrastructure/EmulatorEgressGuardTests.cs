@@ -14,7 +14,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 /// server, so no test here opens a connection outside this machine even when the guard is missing. The class shares the
 /// integration constraint, because its tests change the process-wide proxy settings.
 /// </summary>
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class EmulatorEgressGuardTests
 {
     private const string AccessKeyId = "AKIAEGRESSGUARD0001";

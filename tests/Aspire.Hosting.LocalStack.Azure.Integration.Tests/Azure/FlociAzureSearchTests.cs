@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class FlociAzureSearchTests
 {
     /// <summary>AI Search gives out a public address inside a connection string. A full-text search is not covered, because Floci needs the Docker socket for it.</summary>

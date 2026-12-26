@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
 
 internal static class AzureDockerProcess
@@ -109,8 +107,7 @@ internal static class AzureDockerProcess
     }
 
     /// <summary>The workload of the same build as this test. Another configuration can hold an older one.</summary>
-    internal static string WorkloadOutputDirectory { get; } = typeof(AzureDockerProcess).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-        .Single(static metadata => metadata.Key is "WorkloadOutput").Value!;
+    internal static string WorkloadOutputDirectory { get; } = TestPaths.Get("WorkloadOutput");
 
     internal static async Task<string> CreateDecoyAzCliDirectoryAsync(string parentDirectory, string markerFilePath, CancellationToken cancellationToken)
     {
@@ -165,25 +162,5 @@ internal static class AzureDockerProcess
         }
 
         throw new TimeoutException($"Timed out waiting for {description}.");
-    }
-
-    internal static async Task RemoveContainerQuietlyAsync(string? containerId)
-    {
-        if (string.IsNullOrWhiteSpace(containerId))
-        {
-            return;
-        }
-
-        _ = await RunAsync("docker", ["rm", "-f", "-v", containerId], timeout: TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-    }
-
-    internal static async Task RemoveNetworkQuietlyAsync(string? networkName)
-    {
-        if (string.IsNullOrWhiteSpace(networkName))
-        {
-            return;
-        }
-
-        _ = await RunAsync("docker", ["network", "rm", networkName], timeout: TimeSpan.FromSeconds(30)).ConfigureAwait(false);
     }
 }

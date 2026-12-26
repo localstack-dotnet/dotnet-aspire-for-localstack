@@ -133,7 +133,7 @@ public sealed class AwsUpstreamTypesTests
     }
 
     [Test]
-    [NotInParallel("Jsii")]
+    [NotInParallel(TestLocks.Jsii)]
     public async Task ReferencesAwsResource_Reads_The_Consumer_From_Real_Aws_Annotations()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();

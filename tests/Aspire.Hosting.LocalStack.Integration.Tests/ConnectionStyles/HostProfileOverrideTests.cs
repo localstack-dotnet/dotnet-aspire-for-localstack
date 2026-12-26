@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class HostProfileOverrideTests
 {
     [Test]

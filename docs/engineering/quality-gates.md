@@ -535,21 +535,22 @@ A test run never needs real AWS, and the AWS hosting integration can reach for i
 own: it validates a visible AWS profile against the real STS endpoint when AWS
 provisioning or a Lambda function is registered
 ([Upstream Watch](../upstream-watch.md#live-the-aws-hosting-integration-validates-a-visible-aws-profile-against-real-sts)).
-A developer's own `~/.aws` files must stay invisible to every integration run.
+A developer's own `~/.aws` files must stay invisible to every test run.
 
-- **Session.** [`AwsProfileIsolation`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/AwsProfileIsolation.cs)
-  points `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` at empty files in a directory
-  that the test session owns. It also selects the credentials file through
+- **Session.** [`ShellEnvironment`](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/ShellEnvironment.cs)
+  runs in all four test projects before the first test. It drops every variable that begins with `AWS_`, `AZURE_`, `ARM_`,
+  `OTEL_` or `LOCALSTACK_`, except the token and the `LOCALSTACK_TEST_` settings of a run. It then
+  points `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` at an empty file, and `AZURE_CONFIG_DIR` at an empty folder, in a
+  directory that the test session owns, and keeps requests to this machine away from a proxy. It also selects the credentials file through
   `AWSConfigs.AWSProfilesLocation` and turns off the SDK's legacy persistence store, an
-  encrypted store that only Windows fills; only Linux has exercised that setting. It runs
-  before the first test, because the SDK keeps the locations it reads first. The after-hook
-  restores the previous values and deletes the directory.
+  encrypted store that only Windows fills. It runs
+  before the first test, because the SDK keeps the locations it reads first. The after-hook deletes the directory.
 - **Runtime command.** `run-runtime` starts the test process with both variables pointing
   at an empty file in the run's own scratch directory, after it removes every inherited
   `AWS_*` variable. Nothing before the session hook sees a developer profile either.
-- **Guard.** [`AwsProfileIsolationTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/AwsProfileIsolationTests.cs)
-  fail when either variable is unset, names a non-empty file or names a file outside the
-  session's own directory, when the SDK's profiles location is another file, or when the
+- **Guard.** [`ShellEnvironmentTests`](../../tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/ShellEnvironmentTests.cs)
+  fail when either variable is unset, names a non-empty file or names another file than the
+  session's own, when the SDK's profiles location is another file, or when the
   SDK lists any profile. The messages name the variable and the defect and never print a
   path. `RuntimeToolingTests` pins the runtime command's side.
 - **Scenarios that need a profile**, such as the connection-style scenarios under the

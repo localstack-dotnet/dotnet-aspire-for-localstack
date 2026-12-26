@@ -4,7 +4,7 @@ public sealed class ManifestActivationTests
 {
     /// <summary>One Node process serves every CDK stack of the test host, and two stacks that start it at once break it for all later ones.</summary>
     [Test]
-    [NotInParallel("IntegrationTests")]
+    [NotInParallel(TestLocks.Emulators)]
     public async Task Cdk_Stack_Is_Published_Without_The_Local_Bootstrap()
     {
         var directory = Directory.CreateTempSubdirectory("localstack-bootstrap-manifest-");

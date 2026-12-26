@@ -2,7 +2,7 @@ using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 
-[NotInParallel("Jsii")]
+[NotInParallel(TestLocks.Jsii)]
 public sealed class CdkBootstrapWiringTests
 {
     [Test]

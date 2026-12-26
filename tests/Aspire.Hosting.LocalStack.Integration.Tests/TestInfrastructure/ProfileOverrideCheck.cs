@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using TUnit.Assertions.Enums;
-using AssemblyMetadata = System.Reflection.AssemblyMetadataAttribute;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
@@ -35,8 +34,8 @@ internal static class ProfileOverrideCheck
                 aws_secret_access_key = synthetic-named-key
                 """, cancellationToken);
 
-            var appHost = Metadata("ProfileAppHostAssemblyPath");
-            var probe = Metadata("ProbeAssemblyPath");
+            var appHost = TestPaths.Get("ProfileAppHostAssemblyPath");
+            var probe = TestPaths.Get("ProbeAssemblyPath");
             var dotnetName = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
             var dotnet = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "../../..", dotnetName));
             var control = CreateStart(probe, "--profile-check", controlReport);
@@ -73,11 +72,6 @@ internal static class ProfileOverrideCheck
             home.Delete(recursive: true);
         }
     }
-
-    private static string Metadata(string key) =>
-        typeof(ProfileOverrideCheck).Assembly.GetCustomAttributes(typeof(AssemblyMetadata), inherit: false)
-            .OfType<AssemblyMetadata>().Single(attribute => attribute.Key == key).Value
-        ?? throw new InvalidOperationException($"The {key} metadata is missing.");
 
     private static ProcessStartInfo CreateProfileProcess(
         string dotnet, string assembly, string home, string? alias, string[] arguments)

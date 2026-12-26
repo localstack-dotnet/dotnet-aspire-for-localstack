@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Reflection;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
 using Aspire.Hosting.Testing;
@@ -22,10 +21,7 @@ public sealed class FlociAzureProvisioningTests
         var ct = timeout.Token;
 
         var flociName = $"floci-task-{Guid.NewGuid():N}"[..16];
-        var workloadProjectPath = typeof(FlociAzureProvisioningTests).Assembly
-            .GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(static attr => string.Equals(attr.Key, "WorkloadProjectPath", StringComparison.Ordinal))
-            .Value!;
+        var workloadProjectPath = TestPaths.Get("WorkloadProjectPath");
         var workloadDir = AzureDockerProcess.WorkloadOutputDirectory;
         var expectedHostHash = ComputeExpectedPayloadHash("both-host-seed");
 
@@ -80,7 +76,7 @@ public sealed class FlociAzureProvisioningTests
     }
 
     [Test]
-    [NotInParallel("ProcessExitCode")]
+    [NotInParallel(TestLocks.ProcessExitCode)]
     public async Task Rejected_Deployment_Never_Releases_A_Successful_Output_And_Recovers_Fresh_After_Restart()
     {
         using var timeout = HangGuard.After(TimeSpan.FromMinutes(3));

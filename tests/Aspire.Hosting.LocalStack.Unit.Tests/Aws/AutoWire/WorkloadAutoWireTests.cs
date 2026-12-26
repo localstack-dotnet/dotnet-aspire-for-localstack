@@ -427,7 +427,7 @@ public sealed class WorkloadAutoWireTests
     }
 
     [Test]
-    [NotInParallel(["Jsii", "AwsSdkPipelineCustomizer", "AwsSdkCredentialsGenerators"])]
+    [NotInParallel([TestLocks.Jsii, TestLocks.AwsSdkPipeline, TestLocks.AwsSdkCredentials])]
     [Arguments(false)]
     [Arguments(true)]
     public async Task Prebuilt_Containers_Sharing_A_Cdk_Stack_AutoWire_Only_Actual_Consumers(bool containersBeforeStack)

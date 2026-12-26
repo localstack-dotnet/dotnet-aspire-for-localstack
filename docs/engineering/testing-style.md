@@ -171,7 +171,7 @@ rather than projecting completeness onto it.
   prints the list.
 - Assertions state intent in the test body. The recorded public API and exports are the only snapshots;
   behavior tests never snapshot.
-- Parallel keys and `[NotInParallel]` order tests inside one host only. The test hosts of two projects or
+- Parallel keys and `[NotInParallel]` order tests inside one host only, and their names come from `TestLocks`. The test hosts of two projects or
   target frameworks can run at the same time. A resource that two of them must not use at once takes a lock that
   works between processes and that the operating system releases with a dead process. Prefer independent resources.
   A test whose load a runner cannot carry beside another host's timed tests runs in a pass of its own.
@@ -191,15 +191,13 @@ fixture did not put there. No request of a test may reach a real cloud. No test,
 `dotnet test`, exports anything to make that true; the only exception is the LocalStack token, which
 activates the current image.
 
-- **One environment policy.** The host of the AWS integration tests points `AWS_CONFIG_FILE` and
-  `AWS_SHARED_CREDENTIALS_FILE` at empty files of its own before the first test
-  ([how](quality-gates.md#keep-integration-tests-off-real-aws)). No other test host does. A test there that starts a
-  process with an AWS client gives that process files of its own. A variable that can steer a client at the
-  developer's account belongs there. A test that changes the environment of its process does so for its own
+- **One environment policy.** Before its first test, every test host drops the cloud and emulator settings of the shell that
+  started it, and gets empty AWS profile files and an empty Azure CLI folder of its own. `ShellEnvironment` does that in one
+  file for all four projects ([how](quality-gates.md#keep-integration-tests-off-real-aws)). A variable that can steer a client
+  at the developer's account belongs there. A test that changes the environment of its process does so for its own
   duration, prevents conflicting tests from overlapping, and restores it.
-- **The host's own environment is scrubbed first.** A child process inherits whatever is not set, so a
-  test that starts one builds the child's environment and names what it passes. It prints names, never
-  values.
+- **A child process gets what the test names.** It inherits whatever is not set, so a test that starts one builds the
+  child's environment and names what it passes. It prints names, never values.
 - **The boundary is checked, not assumed.** `EmulatorEgressGuard` stands in the pipeline of every AWS SDK
   client of the test process and the probe. Just before the request leaves, it rejects a target that is
   neither loopback nor a registered emulator.
@@ -211,7 +209,7 @@ activates the current image.
   cleanup runs also when startup, an assertion, or cancellation fails.
 - **An owned container or process never outlives its fixture.** Teardown ends every one that its test
   started and waits until it is finished. Its owner knows its name before the start, so that a start that
-  fails halfway leaves nothing behind.
+  fails halfway leaves nothing behind. A cleanup accepts that something is gone already, and reports every other failure.
 - **The event decides a verdict, never the clock.** A test whose verdict rests on a product bound passing,
   or not passing, runs that bound on a controlled time provider and moves it only after the event the
   verdict rests on. A test that needs the bound running first waits for the timer to be created. Every other upper bound in a test is a hang guard: it decides no verdict, and only a
