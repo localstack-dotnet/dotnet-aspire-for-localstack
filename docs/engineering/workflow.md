@@ -160,17 +160,8 @@ and single-owner rules.
 
 ## Close a work session
 
-Check all three documentation owners: this repository, the roadmap in `localstack-dotnet/.github`, and the
-evidence **and inventory** in `localstack-dotnet/localstack-internal`. For each checkout, fetch its remote
-and inspect its working tree (including untracked files), its upstream, and any unpushed commits. Every
-document produced or changed in the session is committed and pushed to its intended branch. An open
-documentation pull request is a valid handoff; an untracked note or a commit that exists only locally is
-not.
-
-If the checkout's branch has already merged, move any outstanding work to a branch based on the current
-target, then leave the checkout on a current branch. Preserve unrelated edits. If permission or someone
-else's work blocks closure, name the repository, branch, and outstanding document instead of declaring the
-session closed.
+Check the repositories and documents that the task changed. Name what is not committed or not pushed; an open
+pull request is a valid handoff.
 
 ## Where this repository differs from its model
 

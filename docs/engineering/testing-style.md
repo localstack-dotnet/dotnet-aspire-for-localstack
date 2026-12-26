@@ -97,6 +97,9 @@ and its expected outcome visible in the test.
 
 ## 2. Own filesystem state
 
+The rule for this repository is decided and not in force yet: one fake file system for all tests, and
+`IFileSystem` in the tools and tests instead of `System.IO`. Until its check exists, this holds:
+
 - A logic test touches no file. Prefer in-memory input or an existing seam.
 - A test whose contract is a path, a profile file, a started process, a report, or a built package writes
   real files, in a temporary directory of its own that it removes. It uses paths relative to that root and
@@ -152,10 +155,11 @@ rather than projecting completeness onto it.
 
 ## 5. TUnit mechanics
 
-- A name says the subject, the expected behavior, and the condition when there is one, with an underscore
-  between the words: `Resolve_Should_Use_Explicit_Region_When_Ambient_Region_Differs`. Symbol names stay
-  intact as one token. Test classes are `{Subject}Tests`, one class per file; promote a subject to a folder
-  with test files per area only when it outgrows comfortable navigation. A published test keeps its name.
+- Naming: `{Symbol}_Should_{Expected_Behavior}[_When_{Condition}]`. Symbol names stay intact as one
+  token (`AddLocalStack`, `NuGet`); every other word is underscore-separated and starts with a capital.
+  Test classes are `{Subject}Tests`, one class per file; promote a subject to a folder with per-area test
+  files only when it outgrows comfortable navigation. The pattern holds for new tests; an existing test keeps
+  its name.
 - TUnit creates a fresh instance per test: setup belongs in the constructor or
   `[Before(Test)]`; no state carried between tests, no shared mutable fields. Await every assertion.
 - Assertions state intent in the test body. The recorded public API and exports are the only snapshots;

@@ -71,7 +71,7 @@ in a companion pull request, in the same working session.
 - **`localstack-dotnet/.github`** holds the Aspire Hosting roadmap and the organization roadmap.
 
 Pushing to a companion repository, or opening a pull request there, follows the same approval rule as this
-one. At session close, [check all three](workflow.md#close-a-work-session).
+one.
 
 ## References
 
