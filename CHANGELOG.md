@@ -85,6 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#34](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/34): The health checks of an AppHost share one HTTP client.
 - [#35](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/35): The package sets `DOCKER_HOST` only together with `WithDockerSocket()`.
 - The dashboard no longer links a local stack to the console of real AWS.
+- On nuget.org, the links in the README of the package lead somewhere. They name the files at the commit that the package was built from.
+- Both packages carry `THIRD-PARTY-NOTICES.md`, with the notices for the CDK bootstrap template and for a method of Aspire.
 - S3 and STS clients of the AppHost keep an address of their own while the package redirects the uploads of a CDK stack.
 - The emulator becomes healthy also when the AppHost has read `PrimaryEndpoint.IsAllocated` before the start.
 

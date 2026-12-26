@@ -1,0 +1,53 @@
+<Project>
+  <!--
+    nuget.org shows a relative link in a README without a target. In the packed copy each one names the file at the commit that the
+    package was built from, so it matches the package for as long as the package exists. The README of the repository keeps its links.
+    A small task writes the copy, because WriteLinesToFile would turn a backslash into a slash on Linux and macOS.
+  -->
+  <UsingTask TaskName="WritePackedReadme"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true"/>
+      <Destination ParameterType="System.String" Required="true"/>
+      <RepositoryUrl ParameterType="System.String" Required="true"/>
+      <Commit ParameterType="System.String" Required="true"/>
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var text = System.Text.RegularExpressions.Regex.Replace(
+            System.IO.File.ReadAllText(Source),
+            @"\]\((?!https?://|#)([^)#]*)",
+            link => "](" + RepositoryUrl + (link.Groups[1].Value.EndsWith("/") ? "/tree/" : "/blob/") + Commit + "/" + link.Groups[1].Value);
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Destination));
+        System.IO.File.WriteAllText(Destination, text, new System.Text.UTF8Encoding(false));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="PackReadmeLinkedToTheCommit"
+          BeforeTargets="_GetPackageFiles"
+          DependsOnTargets="InitializeSourceControlInformation"
+          Condition="'$(IsPackable)' == 'true'">
+    <PropertyGroup>
+      <_PackedReadmeCommit>$(SourceRevisionId)</_PackedReadmeCommit>
+      <_PackedReadmeCommit Condition="'$(_PackedReadmeCommit)' == ''">$(RepositoryCommit)</_PackedReadmeCommit>
+      <_PackedReadmeSource>$(MSBuildThisFileDirectory)README.md</_PackedReadmeSource>
+      <_PackedReadmeFile>$(BaseIntermediateOutputPath)README.md</_PackedReadmeFile>
+    </PropertyGroup>
+
+    <Error Condition="'$(_PackedReadmeCommit)' == ''"
+           Text="The README of the package cannot name its commit: neither SourceRevisionId nor RepositoryCommit is set. Pack from a Git checkout."/>
+
+    <WritePackedReadme Source="$(_PackedReadmeSource)"
+                       Destination="$(_PackedReadmeFile)"
+                       RepositoryUrl="$(RepositoryUrl)"
+                       Commit="$(_PackedReadmeCommit)"/>
+
+    <ItemGroup>
+      <FileWrites Include="$(_PackedReadmeFile)"/>
+      <None Remove="$(_PackedReadmeSource)"/>
+      <None Include="$(_PackedReadmeFile)" Pack="true" PackagePath="" Visible="false"/>
+    </ItemGroup>
+  </Target>
+</Project>

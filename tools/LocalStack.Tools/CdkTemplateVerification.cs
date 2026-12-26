@@ -42,6 +42,13 @@ internal static class CdkTemplateVerification
             throw new InvalidDataException($"The embedded CDK bootstrap template differs from the installed aws-cdk {version} template.");
         }
 
+        var notices = await File.ReadAllTextAsync(Path.Combine(root, "THIRD-PARTY-NOTICES.md"), cancellationToken).ConfigureAwait(false);
+
+        if (!notices.Contains($"`aws-cdk` {pinned}\n", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"THIRD-PARTY-NOTICES.md must name `aws-cdk` {pinned}, whose template is embedded. Compare its NOTICE and LICENSE too.");
+        }
+
         return pinned;
     }
 }
