@@ -1,38 +1,41 @@
+using System.IO.Abstractions;
 using System.Text.Json.Nodes;
 
 namespace LocalStack.Tools;
 
 /// <summary>Runs one TypeScript and one Go AppHost with both packed packages, as the Aspire CLI runs them for a consumer.</summary>
-internal static class AppHostVerification
+internal sealed class AppHostVerification(IFileSystem fileSystem)
 {
     private const string Fixtures = "tests/compatibility/AppHosts";
     private const string Template = "queue.yaml";
     private const string EmptyAwsFile = "empty-aws";
     private const string BlobApp = "Aspire.Hosting.LocalStack.Azure.Integration.Workload";
     private static readonly (string Emulator, string[] Apps)[] Runs = [("localstack", ["app"]), ("floci", ["app", "blob-app"])];
+    private readonly ConsumerVerification _consumerVerification = new(fileSystem);
+    private readonly PackageVerification _packageVerification = new(fileSystem);
 
-    internal static async Task<int> RunAsync(string root, string outputPath, CancellationToken cancellationToken)
+    internal async Task<int> RunAsync(string root, string outputPath, CancellationToken cancellationToken)
     {
         var project = Path.Combine(root, PackageVerification.Aws.Project);
         var metadata = await PackageVerification.ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
         var azureProject = Path.Combine(root, PackageVerification.Azure.Project);
         var azure = await PackageVerification.ReadProjectMetadataAsync(azureProject, cancellationToken).ConfigureAwait(false);
         var version = $"{metadata.VersionPrefix}-apphost.0";
-        var output = ToolApp.NewOutput(outputPath);
-        var scratch = Directory.CreateTempSubdirectory("localstack-apphosts-");
+        var output = ToolApp.NewOutput(fileSystem, outputPath);
+        var scratch = fileSystem.Directory.CreateTempSubdirectory("localstack-apphosts-");
         try
         {
-            var feed = Directory.CreateDirectory(Path.Combine(scratch.FullName, "feed")).FullName;
-            await PackageVerification.PackAsync(root, project, feed, metadata.PackageId, version, output, cancellationToken).ConfigureAwait(false);
-            await PackageVerification.PackAsync(root, azureProject, feed, azure.PackageId, version, output, cancellationToken).ConfigureAwait(false);
+            var feed = fileSystem.Directory.CreateDirectory(Path.Combine(scratch.FullName, "feed")).FullName;
+            await _packageVerification.PackAsync(root, project, feed, metadata.PackageId, version, output, cancellationToken).ConfigureAwait(false);
+            await _packageVerification.PackAsync(root, azureProject, feed, azure.PackageId, version, output, cancellationToken).ConfigureAwait(false);
             await BuildBlobAppAsync(root, scratch.FullName, output, cancellationToken).ConfigureAwait(false);
-            await File.WriteAllTextAsync(Path.Combine(scratch.FullName, EmptyAwsFile), string.Empty, cancellationToken).ConfigureAwait(false);
-            await ConsumerVerification.WriteCandidateSourcesAsync(scratch.FullName, feed, cancellationToken).ConfigureAwait(false);
+            await fileSystem.File.WriteAllTextAsync(Path.Combine(scratch.FullName, EmptyAwsFile), string.Empty, cancellationToken).ConfigureAwait(false);
+            await _consumerVerification.WriteCandidateSourcesAsync(scratch.FullName, feed, cancellationToken).ConfigureAwait(false);
             foreach (var (directory, language, file) in new[] { ("typescript", "typescript/nodejs", "apphost.mts"), ("go", "go", "apphost.go") })
             {
                 var appHost = Path.Combine(scratch.FullName, directory);
                 ProcessRunner.CopyDirectory(Path.Combine(root, Fixtures, directory), appHost);
-                File.Copy(Path.Combine(root, Fixtures, Template), Path.Combine(appHost, Template));
+                fileSystem.File.Copy(Path.Combine(root, Fixtures, Template), Path.Combine(appHost, Template));
                 var config = new JsonObject
                 {
                     ["appHost"] = new JsonObject { ["path"] = file, ["language"] = language },
@@ -44,7 +47,7 @@ internal static class AppHostVerification
                         ["Aspire.Hosting.Azure.Storage"] = metadata.AspireVersion,
                     },
                 };
-                await File.WriteAllTextAsync(Path.Combine(appHost, "aspire.config.json"), config.ToJsonString(), cancellationToken).ConfigureAwait(false);
+                await fileSystem.File.WriteAllTextAsync(Path.Combine(appHost, "aspire.config.json"), config.ToJsonString(), cancellationToken).ConfigureAwait(false);
                 foreach (var (emulator, apps) in Runs)
                 {
                     await VerifyAppsAsync(new AspireCli(appHost, emulator, scratch.FullName, metadata.AspireVersion, output), apps, cancellationToken).ConfigureAwait(false);

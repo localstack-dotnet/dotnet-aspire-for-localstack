@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Abstractions;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
@@ -6,15 +7,16 @@ using System.Xml.Linq;
 
 namespace LocalStack.Tools;
 
-internal static class ConsumerVerification
+internal sealed class ConsumerVerification(IFileSystem fileSystem)
 {
     private const string Fixture = "tests/compatibility/LocalStack.Consumer";
     private static readonly string Library = PackageVerification.Aws.Library;
+    private readonly PackageVerification _packageVerification = new(fileSystem);
 
     /// <summary>Checks every package that lies in the directory, on the files that a publication would push.</summary>
-    internal static async Task<int> RunAsync(string root, string packages, string outputPath, CancellationToken cancellationToken)
+    internal async Task<int> RunAsync(string root, string packages, string outputPath, CancellationToken cancellationToken)
     {
-        var output = ToolApp.NewOutput(outputPath);
+        var output = ToolApp.NewOutput(fileSystem, outputPath);
         var verified = 0;
         foreach (var package in PackageVerification.All)
         {
@@ -28,7 +30,7 @@ internal static class ConsumerVerification
                 continue;
             }
 
-            await PackageVerification.VerifyArchiveAsync(found.Path, package, metadata.PackageId, found.Version, metadata.TargetFrameworks, cancellationToken).ConfigureAwait(false);
+            await _packageVerification.VerifyArchiveAsync(found.Path, package, metadata.PackageId, found.Version, metadata.TargetFrameworks, cancellationToken).ConfigureAwait(false);
             var candidate = new Candidate(metadata.PackageId, found.Version, metadata.AspireVersion, metadata.TargetFrameworks, found.Path);
             await (package == PackageVerification.Aws
                 ? VerifyRunningConsumerAsync(root, candidate, output, cancellationToken)
@@ -43,9 +45,9 @@ internal static class ConsumerVerification
     /// Builds an AppHost that knows only the packed files, on every target framework and with the newest installed SDK. Nothing else compiles C# against
     /// a package that has no fixture to run: <c>check-export</c> and <c>check-apphosts</c> use both packages without a C# compiler.
     /// </summary>
-    private static async Task VerifyBuildingConsumerAsync(string root, Candidate candidate, string output, CancellationToken cancellationToken)
+    private async Task VerifyBuildingConsumerAsync(string root, Candidate candidate, string output, CancellationToken cancellationToken)
     {
-        var scratch = Directory.CreateTempSubdirectory("localstack-consumer-");
+        var scratch = fileSystem.Directory.CreateTempSubdirectory("localstack-consumer-");
         try
         {
             var feed = CreateFeed(scratch.FullName, candidate.Archive);
@@ -61,11 +63,11 @@ internal static class ConsumerVerification
         }
     }
 
-    private static async Task VerifyRunningConsumerAsync(string root, Candidate package, string output, CancellationToken cancellationToken)
+    private async Task VerifyRunningConsumerAsync(string root, Candidate package, string output, CancellationToken cancellationToken)
     {
         var (packageId, version, _, targets, archive) = package;
         var sqsVersion = await ReadPackageVersionAsync(Path.Combine(root, "Directory.Packages.props"), "AWSSDK.SQS", cancellationToken).ConfigureAwait(false);
-        var scratch = Directory.CreateTempSubdirectory("localstack-consumer-");
+        var scratch = fileSystem.Directory.CreateTempSubdirectory("localstack-consumer-");
         try
         {
             var sdkFamily = await ResolveConsumerSdkAsync(root, scratch.FullName, output, cancellationToken).ConfigureAwait(false);
@@ -85,14 +87,14 @@ internal static class ConsumerVerification
                 .ConfigureAwait(false);
 
             var emptyAws = Path.Combine(scratch.FullName, "empty-aws");
-            await File.WriteAllTextAsync(emptyAws, string.Empty, cancellationToken).ConfigureAwait(false);
+            await fileSystem.File.WriteAllTextAsync(emptyAws, string.Empty, cancellationToken).ConfigureAwait(false);
             await RunCallerAsync(candidate, expected, emptyAws, Path.Combine(output, "source-run.log"), cancellationToken).ConfigureAwait(false);
 
             // The same caller must fail once the candidate library is gone, so the run above proves that assembly loaded.
             var staging = Path.Combine(scratch.FullName, "candidate-without-library");
             ProcessRunner.CopyDirectory(candidateDirectory, staging);
             var stagedCaller = Path.Combine(staging, caller);
-            File.Delete(Path.Combine(staging, Library));
+            fileSystem.File.Delete(Path.Combine(staging, Library));
             using (var missingTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
                 missingTimeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -122,11 +124,11 @@ internal static class ConsumerVerification
             : throw new InvalidDataException($"The package does not target {framework}, the framework exercised by the consumer SDK.");
     }
 
-    internal static async Task VerifyResolvedAssembliesAsync(
+    internal async Task VerifyResolvedAssembliesAsync(
         string assetsPath, string outputDirectory, string packageId, string version, string framework,
         string expectedLibrarySha256, CancellationToken cancellationToken)
     {
-        var assetsFile = await File.ReadAllTextAsync(assetsPath, cancellationToken).ConfigureAwait(false);
+        var assetsFile = await fileSystem.File.ReadAllTextAsync(assetsPath, cancellationToken).ConfigureAwait(false);
         var assets = JsonNode.Parse(assetsFile)
             ?? throw new InvalidDataException("project.assets.json is empty.");
         var libraries = assets["libraries"]?.AsObject()
@@ -155,7 +157,7 @@ internal static class ConsumerVerification
 
         var resolvedLibrary = Path.Combine(outputDirectory, Library);
 
-        var library = File.Exists(resolvedLibrary) ? await File.ReadAllBytesAsync(resolvedLibrary, cancellationToken).ConfigureAwait(false) : null;
+        var library = fileSystem.File.Exists(resolvedLibrary) ? await fileSystem.File.ReadAllBytesAsync(resolvedLibrary, cancellationToken).ConfigureAwait(false) : null;
 
         if (library is null || Convert.ToHexString(SHA256.HashData(library)) != expectedLibrarySha256)
         {
@@ -164,20 +166,20 @@ internal static class ConsumerVerification
 
         string[] requiredAssemblies = ["Aspire.Hosting.dll", "Aspire.Hosting.AWS.dll"];
 
-        if (requiredAssemblies.FirstOrDefault(required => !File.Exists(Path.Combine(outputDirectory, required))) is { } missingDependency)
+        if (requiredAssemblies.FirstOrDefault(required => !fileSystem.File.Exists(Path.Combine(outputDirectory, required))) is { } missingDependency)
         {
             throw new InvalidDataException($"The candidate output is missing resolved dependency '{missingDependency}'.");
         }
 
-        if (Directory.EnumerateFiles(outputDirectory, "LocalStack.Client*.dll").Any())
+        if (fileSystem.Directory.EnumerateFiles(outputDirectory, "LocalStack.Client*.dll").Any())
         {
             throw new InvalidDataException("The candidate output unexpectedly contains LocalStack.Client.");
         }
     }
 
-    private static async Task<string> ResolveConsumerSdkAsync(string root, string scratch, string output, CancellationToken cancellationToken)
+    private async Task<string> ResolveConsumerSdkAsync(string root, string scratch, string output, CancellationToken cancellationToken)
     {
-        File.Copy(Path.Combine(root, Fixture, "global.json"), Path.Combine(scratch, "global.json"));
+        fileSystem.File.Copy(Path.Combine(root, Fixture, "global.json"), Path.Combine(scratch, "global.json"));
         var sdk = await ProcessRunner.RunAsync(ProcessRunner.Create("dotnet", scratch, ["--version"]), null,
             Path.Combine(output, "sdk.log"), echo: true, cancellationToken).ConfigureAwait(false);
         return sdk.ExitCode == 0 && Version.TryParse(sdk.Output.Trim(), out var sdkVersion)
@@ -185,10 +187,10 @@ internal static class ConsumerVerification
             : throw new InvalidDataException("The SDK pinned by the external fixture could not be resolved. See sdk.log.");
     }
 
-    internal static async Task VerifyPackageHashAsync(string archive, string checksum, CancellationToken cancellationToken)
+    internal async Task VerifyPackageHashAsync(string archive, string checksum, CancellationToken cancellationToken)
     {
-        var package = await File.ReadAllBytesAsync(archive, cancellationToken).ConfigureAwait(false);
-        var recorded = await File.ReadAllTextAsync(checksum, cancellationToken).ConfigureAwait(false);
+        var package = await fileSystem.File.ReadAllBytesAsync(archive, cancellationToken).ConfigureAwait(false);
+        var recorded = await fileSystem.File.ReadAllTextAsync(checksum, cancellationToken).ConfigureAwait(false);
 
         if (recorded.Trim() != Convert.ToBase64String(SHA512.HashData(package)))
         {
@@ -196,13 +198,13 @@ internal static class ConsumerVerification
         }
     }
 
-    private static async Task VerifyHashControlsAsync(string archive, string checksum, CancellationToken cancellationToken)
+    private async Task VerifyHashControlsAsync(string archive, string checksum, CancellationToken cancellationToken)
     {
         await VerifyPackageHashAsync(archive, checksum, cancellationToken).ConfigureAwait(false);
-        var saved = await File.ReadAllTextAsync(checksum, cancellationToken).ConfigureAwait(false);
+        var saved = await fileSystem.File.ReadAllTextAsync(checksum, cancellationToken).ConfigureAwait(false);
         try
         {
-            await File.WriteAllTextAsync(checksum, "deliberately-invalid-checksum", cancellationToken).ConfigureAwait(false);
+            await fileSystem.File.WriteAllTextAsync(checksum, "deliberately-invalid-checksum", cancellationToken).ConfigureAwait(false);
             try
             {
                 await VerifyPackageHashAsync(archive, checksum, cancellationToken).ConfigureAwait(false);
@@ -216,23 +218,23 @@ internal static class ConsumerVerification
         }
         finally
         {
-            await File.WriteAllTextAsync(checksum, saved, CancellationToken.None).ConfigureAwait(false);
+            await fileSystem.File.WriteAllTextAsync(checksum, saved, CancellationToken.None).ConfigureAwait(false);
         }
     }
 
-    private static string CreateFeed(string scratch, string archive)
+    private string CreateFeed(string scratch, string archive)
     {
-        var feed = Directory.CreateDirectory(Path.Combine(scratch, "feed")).FullName;
-        File.Copy(archive, Path.Combine(feed, Path.GetFileName(archive)));
+        var feed = fileSystem.Directory.CreateDirectory(Path.Combine(scratch, "feed")).FullName;
+        fileSystem.File.Copy(archive, Path.Combine(feed, Path.GetFileName(archive)));
         return feed;
     }
 
-    private static async Task<PackedFile?> FindPackageAsync(string directory, string packageId, CancellationToken cancellationToken)
+    private async Task<PackedFile?> FindPackageAsync(string directory, string packageId, CancellationToken cancellationToken)
     {
         var matches = new List<PackedFile>();
-        foreach (var path in Directory.EnumerateFiles(directory, "*.nupkg"))
+        foreach (var path in fileSystem.Directory.EnumerateFiles(directory, "*.nupkg"))
         {
-            var package = await ZipFile.OpenReadAsync(path, cancellationToken).ConfigureAwait(false);
+            var package = await ZipArchive.CreateAsync(fileSystem.File.OpenRead(path), ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: null, cancellationToken).ConfigureAwait(false);
             await using var packageLifetime = package.ConfigureAwait(false);
             var metadata = await PackageVerification.ReadNuspecMetadataAsync(package, cancellationToken).ConfigureAwait(false);
 
@@ -250,9 +252,9 @@ internal static class ConsumerVerification
         };
     }
 
-    private static async Task<byte[]> ReadEntryAsync(string archive, string name, CancellationToken cancellationToken)
+    private async Task<byte[]> ReadEntryAsync(string archive, string name, CancellationToken cancellationToken)
     {
-        var package = await ZipFile.OpenReadAsync(archive, cancellationToken).ConfigureAwait(false);
+        var package = await ZipArchive.CreateAsync(fileSystem.File.OpenRead(archive), ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: null, cancellationToken).ConfigureAwait(false);
         await using var packageLifetime = package.ConfigureAwait(false);
         var entry = package.GetEntry(name) ?? throw new InvalidDataException($"The packed library asset '{name}' is missing.");
         var stream = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -263,7 +265,7 @@ internal static class ConsumerVerification
         return buffer.ToArray();
     }
 
-    internal static async Task<ProcessStartInfo> CreateCandidateRestoreAsync(
+    internal async Task<ProcessStartInfo> CreateCandidateRestoreAsync(
         string directory, string feed, string packages, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         var configPath = await WriteCandidateSourcesAsync(directory, feed, cancellationToken).ConfigureAwait(false);
@@ -272,7 +274,7 @@ internal static class ConsumerVerification
         return info;
     }
 
-    internal static async Task<string> WriteCandidateSourcesAsync(string directory, string feed, CancellationToken cancellationToken)
+    internal async Task<string> WriteCandidateSourcesAsync(string directory, string feed, CancellationToken cancellationToken)
     {
         var configPath = Path.Combine(directory, "NuGet.Config");
         var config = new XDocument(
@@ -281,13 +283,13 @@ internal static class ConsumerVerification
                     new XElement("clear"),
                     new XElement("add", new XAttribute("key", "candidate"), new XAttribute("value", feed)),
                     new XElement("add", new XAttribute("key", "nuget.org"), new XAttribute("value", "https://api.nuget.org/v3/index.json")))));
-        await File.WriteAllTextAsync(configPath, config.ToString(), cancellationToken).ConfigureAwait(false);
+        await fileSystem.File.WriteAllTextAsync(configPath, config.ToString(), cancellationToken).ConfigureAwait(false);
         return configPath;
     }
 
-    private static async Task<string> ReadPackageVersionAsync(string packagesPropsPath, string packageId, CancellationToken cancellationToken)
+    private async Task<string> ReadPackageVersionAsync(string packagesPropsPath, string packageId, CancellationToken cancellationToken)
     {
-        var stream = File.OpenRead(packagesPropsPath);
+        var stream = fileSystem.File.OpenRead(packagesPropsPath);
         await using var streamLifetime = stream.ConfigureAwait(false);
         var document = await XDocument.LoadAsync(stream, LoadOptions.None, cancellationToken).ConfigureAwait(false);
         return document.Descendants("PackageVersion")
@@ -296,14 +298,14 @@ internal static class ConsumerVerification
             ?? throw new InvalidDataException($"Package '{packageId}' has no version in '{packagesPropsPath}'.");
     }
 
-    private static async Task<string> BuildAsync(string fixture, string scratch, string name, string output, Candidate candidate, string framework, string feed,
+    private async Task<string> BuildAsync(string fixture, string scratch, string name, string output, Candidate candidate, string framework, string feed,
         string[] fixtureProperties, CancellationToken cancellationToken)
     {
-        var directory = Directory.CreateDirectory(Path.Combine(scratch, name)).FullName;
-        string[] files = [.. Directory.EnumerateFiles(fixture).Where(static file => Path.GetFileName(file) is not "global.json"), Path.Combine(fixture, "..", "Directory.Packages.props")];
+        var directory = fileSystem.Directory.CreateDirectory(Path.Combine(scratch, name)).FullName;
+        string[] files = [.. fileSystem.Directory.EnumerateFiles(fixture).Where(static file => Path.GetFileName(file) is not "global.json"), Path.Combine(fixture, "..", "Directory.Packages.props")];
         foreach (var file in files)
         {
-            File.Copy(file, Path.Combine(directory, Path.GetFileName(file)));
+            fileSystem.File.Copy(file, Path.Combine(directory, Path.GetFileName(file)));
         }
 
         var packages = Path.Combine(scratch, name + "-packages");
@@ -320,7 +322,7 @@ internal static class ConsumerVerification
         var evaluation = CreateBuildProcess(["msbuild", "-nologo", "-verbosity:quiet", "-getProperty:TargetPath", .. properties]);
         var evaluated = await ExecuteAsync(evaluation, "output-path").ConfigureAwait(false);
         var target = evaluated.Trim();
-        return Path.IsPathFullyQualified(target) && File.Exists(target)
+        return Path.IsPathFullyQualified(target) && fileSystem.File.Exists(target)
             ? target
             : throw new InvalidDataException($"Consumer {name} did not produce its evaluated target assembly.");
 

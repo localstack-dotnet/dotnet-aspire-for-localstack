@@ -71,7 +71,7 @@ internal static class RuntimeRunner
         Func<string[], Task<string>> git, TimeSpan stepLimit, ProcessStartInfo? startInfo, CancellationToken cancellationToken)
     {
         var configuration = RuntimeEvidence.GetConfiguration(framework);
-        var output = ToolApp.NewOutput(outputPath);
+        var output = ToolApp.NewOutput(ToolApp.FileSystem, outputPath);
         var (manifest, images) = await RuntimeEvidence.ReadInputsAsync(root).ConfigureAwait(false);
         var scratch = Directory.CreateTempSubdirectory("localstack-runtime-");
         var reports = Path.Combine(scratch.FullName, "results");

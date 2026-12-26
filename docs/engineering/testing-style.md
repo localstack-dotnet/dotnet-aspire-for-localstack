@@ -98,8 +98,10 @@ and its expected outcome visible in the test.
 
 ## 2. Own filesystem state
 
-The rule for this repository is decided and not in force yet: one fake file system for all tests, and
-`IFileSystem` in the tools and tests instead of `System.IO`. Until its check exists, this holds:
+The commands in `tools/` reach files through `IFileSystem`. Their tests give them the one fake file system of this
+repository, `MockFileSystem` of Testably, and the analyzer of `System.IO.Abstractions` refuses `File`, `Directory` and `FileInfo` in both.
+Two subjects stay on the disk: the classes that start the runtime test runs and read their reports (`RuntimeRunner`, `RuntimeEvidence`,
+`ReportRedaction`, `ProcessRunner`), and the tests of the packages, which are about real profiles, programs and paths. For every test this holds:
 
 - A logic test touches no file. Prefer in-memory input or an existing seam.
 - A test whose contract is a path, a profile file, a started process, a report, or a built package writes

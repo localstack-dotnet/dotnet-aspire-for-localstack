@@ -648,6 +648,9 @@ dotnet_diagnostic.S4457.severity = error
 # Off. LINQ asks an array, a list and a sequence the same way.
 dotnet_diagnostic.S6602.severity = none
 
+# System.IO.Abstractions, only in the tools and in the project of their tests. Off: Path joins and cuts text and touches no file.
+dotnet_diagnostic.IO0006.severity = none
+
 # =============================================================================
 # SECTION 13: COMPILER DIAGNOSTICS (CSxxxx)
 # =============================================================================
@@ -680,6 +683,17 @@ dotnet_diagnostic.VSTHRD200.severity = none
 [tests/Aspire.Hosting.LocalStack.Unit.Tests/Tooling/RuntimeToolingTests.cs]
 dotnet_diagnostic.MA0042.severity = none
 
+# Winner: the disk. The packages work with real profiles, programs and paths, and the runtime commands with real reports.
+[tests/Aspire.Hosting.LocalStack.Unit.Tests/{Aws,TestUtilities}/**.cs]
+dotnet_diagnostic.IO0002.severity = none
+dotnet_diagnostic.IO0003.severity = none
+dotnet_diagnostic.IO0004.severity = none
+
+[{tests/Aspire.Hosting.LocalStack.Unit.Tests/Tooling/RuntimeToolingTests.cs,tests/Aspire.Hosting.LocalStack.Unit.Tests/Tooling/ToolCommandTests.cs,tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/ProfileOverrideCheck.cs}]
+dotnet_diagnostic.IO0002.severity = none
+dotnet_diagnostic.IO0003.severity = none
+dotnet_diagnostic.IO0004.severity = none
+
 # Winner: DispatchProxy, which derives from the class.
 [tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/ReadOnlyCloudFormationRecorder.cs]
 dotnet_diagnostic.MA0053.severity = none
@@ -706,6 +720,11 @@ dotnet_diagnostic.CA1031.severity = none
 [tools/**/*.cs]
 # Winner: the text is for people on the machine that runs the tool.
 dotnet_diagnostic.MA0076.severity = none
+
+# Winner: the disk. These four start the test runs and read the reports that the runs left, and their tests from 13.6.0 hand them real folders.
+[tools/LocalStack.Tools/{RuntimeRunner,RuntimeEvidence,ReportRedaction,ProcessRunner}.cs]
+dotnet_diagnostic.IO0002.severity = none
+dotnet_diagnostic.IO0003.severity = none
 
 # Winner: the page that shows the JSON documents of the catalog in one place.
 [tools/LocalStack.Tools/Catalog/CatalogModels.cs]

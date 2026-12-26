@@ -1,14 +1,19 @@
 using System.Diagnostics;
+using System.IO.Abstractions;
 using System.Text.Json.Nodes;
 using LocalStack.Tools;
 using LocalStack.Tools.Clones;
+using Testably.Abstractions.Testing;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
 public sealed class CloneGateTests
 {
     private const string Detector = "tools/jscpd/node_modules/jscpd/run-jscpd.js";
-    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("localstack-clone-gate-tests-");
+    private readonly MockFileSystem _fileSystem = new();
+    private readonly IDirectoryInfo _root;
+
+    public CloneGateTests() => _root = _fileSystem.Directory.CreateTempSubdirectory("localstack-clone-gate-tests-");
 
     [Test]
     [Arguments("nothing", true)]
@@ -22,20 +27,20 @@ public sealed class CloneGateTests
     [Arguments("no detector", false)]
     public async Task Passes_Only_When_Every_Scope_Was_Checked_And_Is_Clean(string defect, bool passes)
     {
-        Directory.CreateDirectory(Path.Combine(_root.FullName, Path.GetDirectoryName(Detector)!));
+        _fileSystem.Directory.CreateDirectory(Path.Combine(_root.FullName, Path.GetDirectoryName(Detector)!));
 
         if (defect != "no detector")
         {
-            await File.WriteAllTextAsync(Path.Combine(_root.FullName, Detector), string.Empty);
+            await _fileSystem.File.WriteAllTextAsync(Path.Combine(_root.FullName, Detector), string.Empty);
         }
 
         string[] scopes = defect == "no baseline" ? ["src", "tools"] : ["src", "tools", "tests"];
         foreach (var scope in scopes)
         {
-            await File.WriteAllTextAsync(Path.Combine(_root.FullName, $"tools/jscpd/{scope}.baseline.json"), """{"version":1,"fingerprints":{"accepted":1}}""");
+            await _fileSystem.File.WriteAllTextAsync(Path.Combine(_root.FullName, $"tools/jscpd/{scope}.baseline.json"), """{"version":1,"fingerprints":{"accepted":1}}""");
         }
 
-        var gate = async () => await CloneGate.RunAsync(_root.FullName, updateBaseline: false, _root.CreateSubdirectory("reports").FullName,
+        var gate = async () => await new CloneGate(_fileSystem).RunAsync(_root.FullName, updateBaseline: false, _root.CreateSubdirectory("reports").FullName,
             (info, _) => DetectAsync(info, defect), CancellationToken.None);
 
         if (defect.StartsWith("no ", StringComparison.Ordinal))
@@ -49,18 +54,15 @@ public sealed class CloneGateTests
         }
     }
 
-    [After(Test)]
-    public void DeleteFiles() => _root.Delete(recursive: true);
-
     /// <summary>Behaves like jscpd for the arguments it receives: without the gate arguments it reports no clone as new and exits with 0.</summary>
-    private static async Task<ProcessResult> DetectAsync(ProcessStartInfo info, string defect)
+    private async Task<ProcessResult> DetectAsync(ProcessStartInfo info, string defect)
     {
         var arguments = info.ArgumentList;
         // Only the last scope carries the defect, so a gate that stops early or drops a scope passes and fails this test.
         var active = arguments[1] == "tests" ? defect : "nothing";
-        var configFile = await File.ReadAllTextAsync(arguments[arguments.IndexOf("--config") + 1]);
+        var configFile = await _fileSystem.File.ReadAllTextAsync(arguments[arguments.IndexOf("--config") + 1]);
         var config = JsonNode.Parse(configFile)!;
-        var output = Directory.CreateDirectory(config["output"]!.GetValue<string>()).FullName;
+        var output = _fileSystem.Directory.CreateDirectory(config["output"]!.GetValue<string>()).FullName;
 
         if (active == "no report")
         {
@@ -92,8 +94,8 @@ public sealed class CloneGateTests
             },
         };
         var fingerprint = active == "a baseline entry without a clone" ? "another" : "accepted";
-        await File.WriteAllTextAsync(Path.Combine(output, "jscpd-report.json"), report.ToJsonString());
-        await File.WriteAllTextAsync(Path.Combine(output, "jscpd-report.sarif"),
+        await _fileSystem.File.WriteAllTextAsync(Path.Combine(output, "jscpd-report.json"), report.ToJsonString());
+        await _fileSystem.File.WriteAllTextAsync(Path.Combine(output, "jscpd-report.sarif"),
             $$$"""{"runs":[{"results":[{"partialFingerprints":{"jscpdCloneHash/v1":"{{{fingerprint}}}"}}]}]}""");
         return new ProcessResult(isNew || active == "a detector failure" ? 1 : 0, string.Empty, string.Empty);
     }

@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using System.IO.Compression;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -5,7 +6,7 @@ using System.Xml.Linq;
 
 namespace LocalStack.Tools;
 
-internal static partial class PackageVerification
+internal sealed partial class PackageVerification(IFileSystem fileSystem)
 {
     internal static readonly PackageContract Aws = new(
         "aws", "src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj",
@@ -20,10 +21,10 @@ internal static partial class PackageVerification
 
     private static readonly string[] RequiredAssets = ["README.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "localstack-dotnet-square.png"];
 
-    internal static async Task VerifyArchiveAsync(
+    internal async Task VerifyArchiveAsync(
         string archive, PackageContract contract, string packageId, string version, IReadOnlyList<string> frameworks, CancellationToken cancellationToken)
     {
-        var package = await ZipFile.OpenReadAsync(archive, cancellationToken).ConfigureAwait(false);
+        var package = await ZipArchive.CreateAsync(fileSystem.File.OpenRead(archive), ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: null, cancellationToken).ConfigureAwait(false);
         await using var packageLifetime = package.ConfigureAwait(false);
         var requiredEntries = frameworks.Select(framework => $"lib/{framework}/{contract.Library}").Concat(RequiredAssets);
 
@@ -140,7 +141,7 @@ internal static partial class PackageVerification
     }
 
     /// <summary>Packs one package, or with <c>all</c> every one, for a publication.</summary>
-    internal static async Task<int> PackSelectedAsync(string root, string selection, string version, string output, CancellationToken cancellationToken)
+    internal async Task<int> PackSelectedAsync(string root, string selection, string version, string output, CancellationToken cancellationToken)
     {
         var selected = Select(selection, version);
         var packages = new List<(string Project, ProjectMetadata Metadata)>();
@@ -151,7 +152,7 @@ internal static partial class PackageVerification
             packages.Add((project, metadata));
         }
 
-        var directory = ToolApp.NewOutput(output);
+        var directory = ToolApp.NewOutput(fileSystem, output);
         foreach (var (project, metadata) in packages)
         {
             await PackAsync(root, project, directory, metadata.PackageId, version, directory, cancellationToken).ConfigureAwait(false);
@@ -188,7 +189,7 @@ internal static partial class PackageVerification
         }
     }
 
-    internal static async Task<string> PackAsync(
+    internal async Task<string> PackAsync(
         string root,
         string project,
         string feed,
@@ -211,6 +212,6 @@ internal static partial class PackageVerification
         }
 
         var archive = Path.Combine(feed, $"{packageId}.{version}.nupkg");
-        return File.Exists(archive) ? archive : throw new InvalidDataException($"Expected packed archive '{archive}' was not created.");
+        return fileSystem.File.Exists(archive) ? archive : throw new InvalidDataException($"Expected packed archive '{archive}' was not created.");
     }
 }

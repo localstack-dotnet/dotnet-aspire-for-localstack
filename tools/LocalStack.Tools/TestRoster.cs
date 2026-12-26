@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
 
@@ -7,14 +8,14 @@ namespace LocalStack.Tools;
 /// Compares the test reports of a pass with the committed list of modules that must run in it. The list is written by hand:
 /// a list derived from the projects would shrink together with the coverage it guards.
 /// </summary>
-internal static class TestRoster
+internal sealed class TestRoster(IFileSystem fileSystem)
 {
     private const string RosterFile = "tests/test-roster.json";
     private static readonly char[] PathSeparators = ['/', '\\'];
 
-    internal static async Task<int> VerifyAsync(string root, string pass, string results, CancellationToken cancellationToken)
+    internal async Task<int> VerifyAsync(string root, string pass, string results, CancellationToken cancellationToken)
     {
-        var roster = await File.ReadAllTextAsync(Path.Combine(root, RosterFile), cancellationToken).ConfigureAwait(false);
+        var roster = await fileSystem.File.ReadAllTextAsync(Path.Combine(root, RosterFile), cancellationToken).ConfigureAwait(false);
         var passes = JsonNode.Parse(roster)?["passes"]?.AsObject()
             ?? throw new InvalidDataException($"{RosterFile} lists no passes.");
 
@@ -26,7 +27,7 @@ internal static class TestRoster
         var failures = new List<string>();
         var listedProjects = passes.SelectMany(static entry => entry.Value!.AsArray())
             .Select(static module => module!.GetValue<string>().Split('/')[0]).ToHashSet(StringComparer.Ordinal);
-        failures.AddRange(Directory.EnumerateFiles(Path.Combine(root, "tests"), "*.Tests.csproj", SearchOption.AllDirectories)
+        failures.AddRange(fileSystem.Directory.EnumerateFiles(Path.Combine(root, "tests"), "*.Tests.csproj", SearchOption.AllDirectories)
             .Where(project => !listedProjects.Contains(Path.GetFileNameWithoutExtension(project)))
             .Select(project => $"{Path.GetRelativePath(root, project)}: no pass lists this project. Add it to {RosterFile} and to the pass that runs it."));
 
@@ -52,12 +53,12 @@ internal static class TestRoster
         return 0;
     }
 
-    private static async Task<List<ModuleRun>> ReadRunsAsync(string results, CancellationToken cancellationToken)
+    private async Task<List<ModuleRun>> ReadRunsAsync(string results, CancellationToken cancellationToken)
     {
         var runs = new List<ModuleRun>();
-        foreach (var path in Directory.EnumerateFiles(results, "*.trx", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        foreach (var path in fileSystem.Directory.EnumerateFiles(results, "*.trx", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
-            var content = await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
+            var content = await fileSystem.File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
             var document = XDocument.Parse(content);
             var trx = document.Root!.Name.Namespace;
             // The test platform writes the assembly as .../<framework>/<assembly>.dll with the separators of its own system.
