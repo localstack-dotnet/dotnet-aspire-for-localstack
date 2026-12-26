@@ -524,6 +524,10 @@ not an address of real AWS.
 **What to do:** remove the setting. The emulator's address then takes the place of a real one. When a container that is not wired needs AWS, add `WithReference(localStack)`, or `WithAwsConnectionStyle(AwsConnectionStyle.AwsSdk)` when it does
 not have to wait.
 
+**A container with a store of its own,** for example an S3-compatible one that it reaches through an AWS file, takes `WithAwsConnectionStyle(AwsConnectionStyle.Contained)`. It keeps
+`AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE` and its endpoint. Name the profile in the app: the container also gets the keys of the emulator, and they win over a profile from a
+variable. The package removes `AWS_PROFILE`.
+
 If you cannot unset a variable in the shell, overwrite it for the workload:
 
 - **`AWS_ENDPOINT_URL_<SERVICE>`:** give it the emulator's address, for example `WithEnvironment("AWS_ENDPOINT_URL_SQS", localStack.GetEndpoint("http"))`. Do not
