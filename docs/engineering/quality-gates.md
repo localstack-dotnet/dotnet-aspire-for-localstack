@@ -127,8 +127,8 @@ files and the root `LICENSE` change, it runs `check-repository` and nothing else
   ([routes](#trusted-ci-and-publication)).
 
 A preview needs all of them, macOS included. The [stable release workflow](../../.github/workflows/publish-nuget.yml) runs the
-source check, the build, the unit tests and the trusted pair itself, so release only a revision for which this
-workflow passed. The secret-free suites and the trusted runtime pair are not
+source check, the build, the unit tests and the trusted pair itself, and starts only when "CI result" of the same
+commit is green. It prints whether the macOS tests ran, and that stops nothing. The secret-free suites and the trusted runtime pair are not
 interchangeable. Inspect the evidence of each when the contract calls for it.
 
 The [shared build setup](../../.github/actions/setup-build/action.yml) pins and installs
