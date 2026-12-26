@@ -23,6 +23,8 @@ internal sealed class AwsWorkloadEnvironment(EnvironmentCallbackContext context,
     /// <summary>Whether two spellings of a name are one variable for the workload, as for a process on Windows.</summary>
     private bool IgnoresKeyCase => profiles.IgnoresNativeKeyCase && InheritsFromAppHost;
 
+    private StringComparison KeyComparison => IgnoresKeyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
     /// <summary>
     /// Gives a host process the AWS files of the emulator in place of the developer's, and takes every profile from a container. The last step
     /// of an evaluation: the programs of an AppHost share the files, and one of them can change a file while a value is still awaited.
@@ -42,6 +44,11 @@ internal sealed class AwsWorkloadEnvironment(EnvironmentCallbackContext context,
         await RefuseAsync(AwsSdkSettings.AccessKeyId, identity.AccessKeyId).ConfigureAwait(false);
         await RefuseAsync(AwsSdkSettings.SecretAccessKey, identity.SecretAccessKey).ConfigureAwait(false);
         await RefuseAsync(AwsSdkSettings.SessionToken, identity.SessionToken ?? string.Empty).ConfigureAwait(false);
+
+        foreach (var key in Variables.Keys.Where(key => AwsSdkSettings.BringsAnIdentity(key, KeyComparison)).ToArray())
+        {
+            await RefuseAsync(key, string.Empty).ConfigureAwait(false);
+        }
 
         async Task RefuseAsync(string key, string expected)
         {
@@ -91,11 +98,9 @@ internal sealed class AwsWorkloadEnvironment(EnvironmentCallbackContext context,
     /// <summary>LocalStack.Client has one address for every service, so an endpoint for a single service has to be the emulator too.</summary>
     internal async Task RefuseForeignEndpointsAsync()
     {
-        var comparison = IgnoresKeyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-
         foreach (var (key, value) in Variables.ToArray())
         {
-            if (!AwsConnectionSettings.IsEndpointKey(key, comparison) || string.Equals(key, AwsSdkSettings.BedrockAgentCoreEndpoint, comparison))
+            if (!AwsConnectionSettings.IsEndpointKey(key, KeyComparison) || string.Equals(key, AwsSdkSettings.BedrockAgentCoreEndpoint, KeyComparison))
             {
                 continue;
             }

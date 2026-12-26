@@ -27,6 +27,7 @@ The Azure tests are in `tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests`. Tests
 | Aspire | [Links to the real portal](#live-aspire-links-a-deployment-on-an-emulator-to-the-real-azure-portal) | `FlociAzureFunctionsTests` (i) |
 | Aspire | [Azure deployment is not canceled](#live-stopping-the-apphost-does-not-cancel-aspires-in-flight-azure-deployment) | none; try it as the entry says |
 | Aspire | [Generated file, two AppHosts](#live-two-apphosts-cannot-create-the-same-generated-file-at-once) | `EmulatorAwsFilesTests` guards our part; try it as the entry says |
+| Aspire | [An inherited variable stays](#live-a-program-cannot-start-without-one-variable-of-the-apphost) | none; read the source as the entry says |
 | Aspire | [Vulnerable YamlDotNet](#live-aspirehosting-depends-on-a-vulnerable-yamldotnet) | none; a restore without our pin, as the entry says |
 | Aspire | [`aspire add` does not find our packages](#live-aspire-add-does-not-find-our-packages) | none; try it as the entry says |
 | Aspire or `Aspire.Hosting.AWS` | [Template after the build](#live-aws-template-creation-after-apphost-build-needs-isolated-services), [failed provisioning](#live-aws-provisioning-failures-are-not-terminal-to-aspire-waits) | `DetachedResourceBuilderTests`, `CdkBootstrapProvisioningTests` |
@@ -445,6 +446,17 @@ checkout, as the tests of two target frameworks do.
 
 **When it can go.** Take the mutex out of `EmulatorAwsFiles.Create` and run `Two_AppHosts_Can_Start_At_The_Same_Moment` five times on Linux and on Windows. When it passes every time, the
 store has a lock of its own.
+
+## Live: a program cannot start without one variable of the AppHost
+
+**What is broken.** A program that the AppHost starts inherits its whole environment. Aspire 17.0.0 can give a variable another value, or [inherit nothing at all](https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Aspire.Hosting/Dcp/Model/Executable.cs#L127-L139),
+but it cannot take one variable away. An empty value is not the same for everybody: boto3 1.45.7 and the JavaScript SDK 3.1197.0 take an empty `AWS_BEARER_TOKEN_BEDROCK` for a token.
+
+**What a user sees.** With this token in the shell, a boto3 or JavaScript program that calls Bedrock on the emulator [stops with an error](CONFIGURATION.md#an-aws-identity-in-your-shell). boto3 stops with the real token too, because the address of the emulator is HTTP.
+
+**What we do.** `AwsProfileEnvironment` writes the empty value only when the AppHost has the variable, so that the real token never leaves the machine and nobody else is affected.
+
+**When it can go.** Aspire can start a program without a variable that the AppHost has. Look for that in `Dcp/Model/Executable.cs`, and use it in `AwsProfileEnvironment` in place of the empty value.
 
 ## Live: Aspire.Hosting depends on a vulnerable YamlDotNet
 

@@ -30,6 +30,13 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
         Set(AwsSdkSettings.ConfigFile, FindValue(variables, AwsSdkSettings.ConfigFile) ?? files.Config);
         Set(AwsSdkSettings.CredentialsFile, FindValue(variables, AwsSdkSettings.CredentialsFile) ?? files.Credentials);
 
+        // Written only where there is one: boto3 and the JavaScript SDK take an empty value for a Bedrock token too, so it would break the
+        // Bedrock calls of everybody else.
+        foreach (var key in variables.Keys.Concat(inheritedNames).Where(key => AwsSdkSettings.BringsAnIdentity(key, NativeKeyComparison)).ToArray())
+        {
+            variables[key] = string.Empty;
+        }
+
         // The configuration provider folds case and maps "__" to ":", but the process may inherit distinct spellings.
         // Empty each spelling so provider precedence does not depend on environment enumeration order.
         foreach (var key in variables.Keys.Concat(inheritedNames).Where(IsConfigurationKey).ToArray())
@@ -75,8 +82,9 @@ internal sealed class AwsProfileEnvironment(Func<IEnumerable<string>> readInheri
         variables.Remove(AwsSdkSettings.Profile);
     }
 
-    private bool IsSameName(string left, string right) =>
-        string.Equals(left, right, IgnoresNativeKeyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    private StringComparison NativeKeyComparison => IgnoresNativeKeyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    private bool IsSameName(string left, string right) => string.Equals(left, right, NativeKeyComparison);
 
     private static bool IsIgnoreEndpointsKey(string key) =>
         AwsSdkSettings.IsSameConfigurationKey(key, AwsSdkSettings.IgnoreConfiguredEndpointUrlsConfig);
