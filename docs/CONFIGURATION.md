@@ -382,7 +382,7 @@ Before the package writes its settings, it looks at those that the workload alre
 
 - an `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` or `AWS_SESSION_TOKEN` that
   differs from the emulator's identity, or one of the
-  [other names that bring an identity](#an-aws-identity-in-your-shell);
+  [other names that bring an identity](#an-aws-identity-in-your-shell), when it has a value;
 - on `LocalStackClient`, an `AWS_ENDPOINT_URL` or `AWS_ENDPOINT_URL_<service>`
   that points anywhere other than the emulator, except
   `AWS_ENDPOINT_URL_BEDROCK_AGENTCORE`, which the AWS integration sets for a
@@ -493,9 +493,9 @@ have is not written.
 
 | Variable | Who uses it beside our keys | Who has it |
 | --- | --- | --- |
-| `AWS_BEARER_TOKEN_BEDROCK` | Every SDK that calls Bedrock, before any key | Developers who work with Bedrock |
+| `AWS_BEARER_TOKEN_BEDROCK` | Every SDK that calls Bedrock, by default before any key | Developers who work with Bedrock |
 | `AWS_BEARER_TOKEN_…` for another service | boto3 | |
-| `AWS_SECURITY_TOKEN`, the old name of the session token | boto3, in every request | Users of some sign-in tools |
+| `AWS_SECURITY_TOKEN`, the old name of the session token | boto3, in every request that is signed with keys | Users of some sign-in tools |
 | `AWS_WEB_IDENTITY_TOKEN_FILE` | The .NET SDK in version 3, before any key. The JavaScript SDK, when a program names a profile that does not exist | Build agents and development containers in EKS |
 | `AWS_CONTAINER_CREDENTIALS_FULL_URI`, `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` | The JavaScript SDK, when a program names a profile that does not exist | The same in ECS and EKS |
 

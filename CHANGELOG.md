@@ -76,7 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The AppHost no longer [asks real AWS who you are](docs/CONFIGURATION.md#your-own-aws-profiles) at the start. `Aspire.Hosting.AWS` did that when it found a profile.
   - `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true` in your shell no longer [sends programs to real AWS](docs/CONFIGURATION.md#what-each-style-writes).
   - [Variables in your shell that bring a real identity](docs/CONFIGURATION.md#an-aws-identity-in-your-shell) beside our keys reach no program. A Bedrock token, `AWS_BEARER_TOKEN_BEDROCK`, concerns every AWS SDK, which prefers it in its default order. A web identity,
-    `AWS_WEB_IDENTITY_TOKEN_FILE`, concerns build agents and development containers in EKS, with programs that use version 3 of the AWS SDK for .NET. The old session token, `AWS_SECURITY_TOKEN`, concerns boto3.
+    `AWS_WEB_IDENTITY_TOKEN_FILE`, concerns build agents and development containers in EKS, with programs that use version 3 of the AWS SDK for .NET. The old session token, `AWS_SECURITY_TOKEN`, concerns boto3, which sends it with every request that is signed with keys.
   - A CloudFormation or CDK stack that is added too late stops the AppHost instead of being deployed to your AWS account. [One case](docs/CONFIGURATION.md#what-auto-wiring-covers) is not caught.
   - Lambda event sources no longer use the profile and region of the function's `WithReference(awsConfig)`, or a region from your shell.
 - [#24](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/24): The `QueueUrl` that LocalStack returns [works for the caller](docs/CONFIGURATION.md#advertised-addresses), on your machine and in a container.

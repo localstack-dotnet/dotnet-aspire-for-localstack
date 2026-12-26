@@ -60,14 +60,14 @@ internal static class AwsSdkSettings
 
     /// <summary>
     /// Whether an AWS SDK can take an identity of the developer from the variable although the keys of the emulator are set. Every SDK that calls
-    /// Bedrock prefers a bearer token, and boto3 reads one for each service that signs with a token, so the name has only a prefix.
+    /// Bedrock prefers a bearer token by default, and boto3 reads one for each service that signs with a token, so the name has only a prefix.
     /// </summary>
     internal static bool BringsAnIdentity(string key, StringComparison comparison) =>
         key.StartsWith("AWS_BEARER_TOKEN_", comparison) || IdentityKeys.Any(name => string.Equals(name, key, comparison));
 
     private static IReadOnlyList<string> IdentityKeys { get; } =
     [
-        "AWS_SECURITY_TOKEN", // The old name of the session token. boto3 prefers it to the new one and sends it with every request.
+        "AWS_SECURITY_TOKEN", // The old name of the session token. boto3 prefers it to the new one and sends it with every request that it signs with keys.
         "AWS_WEB_IDENTITY_TOKEN_FILE", // The .NET SDK in version 3 prefers it to the keys, JavaScript takes it for a profile that does not exist.
         "AWS_CONTAINER_CREDENTIALS_FULL_URI", // JavaScript takes both addresses for a profile that does not exist.
         "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
