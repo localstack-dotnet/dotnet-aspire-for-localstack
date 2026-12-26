@@ -225,6 +225,7 @@ public class EventSourcePollerAutoWireRuleTests
         await Assert.That(variables["aws:AWSProfileName"]).IsEmpty();
         await Assert.That(variables).DoesNotContainKey("AWS:AWSProfilesLocation");
         await Assert.That(variables).DoesNotContainKey("AWS__ProfilesLocation");
+
         if (OperatingSystem.IsWindows())
         {
             await Assert.That(variables["aws_profile"]).IsEqualTo("default");

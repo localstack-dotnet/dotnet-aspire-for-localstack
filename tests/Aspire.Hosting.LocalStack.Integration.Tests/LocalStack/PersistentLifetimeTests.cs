@@ -211,6 +211,7 @@ public class PersistentLifetimeTests
             .WithContainerName(name).WithLifetime(ContainerLifetime.Persistent);
         var cdk = builder.AddAWSCDKStack("restart-stack", scope => new QueueStack(scope, "RestartQueueStack"));
         await using var app = await builder.BuildAsync(cancellationToken);
+
         if (writeReceipt)
         {
             await ProbeScenario.StartAndRecordImageAsync(app, "cdk-bootstrap-restart", cancellationToken);
@@ -256,6 +257,7 @@ public class PersistentLifetimeTests
             .WithContainerName(name).WithLifetime(ContainerLifetime.Persistent);
         await using var app = await builder.BuildAsync(cancellationToken);
         await app.StartAsync(cancellationToken);
+
         if (createStack)
         {
             await runtime.WriteStartedImageReceiptAsync(app, name, "persistent-restart", cancellationToken);

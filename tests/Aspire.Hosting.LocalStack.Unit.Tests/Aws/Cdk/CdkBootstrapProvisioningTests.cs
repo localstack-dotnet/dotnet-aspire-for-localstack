@@ -93,6 +93,7 @@ public class CdkBootstrapProvisioningTests
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             await notifications.PublishUpdateAsync(localStack, snapshot => snapshot with { State = KnownResourceStates.Running });
             var actual = bootstrap ?? throw new InvalidOperationException("The startup sweep did not create a bootstrap template.");
+
             if (failBootstrap)
             {
                 await AssertFailedDependentsAsync(actual, stacks, operations, notifications, deadline.Token);
@@ -106,6 +107,7 @@ public class CdkBootstrapProvisioningTests
         {
             services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
             await provisioning.CancelAsync();
+
             if (beforeStart is not null)
             {
                 await beforeStart.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -180,6 +182,7 @@ public class CdkBootstrapProvisioningTests
         await Task.WhenAll(stacks.Select(CompletionOf)).WaitAsync(cancellationToken);
 
         List<string> expected = [$"{expectedChangeSet}:CDKBootstrap", "EXECUTE:CDKBootstrap", "CREATE:first", "EXECUTE:first", "CREATE:second", "EXECUTE:second"];
+
         if (existingStatus == "ROLLBACK_COMPLETE")
         {
             expected.Insert(0, "DELETE:CDKBootstrap");

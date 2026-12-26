@@ -291,6 +291,7 @@ public abstract class LambdaFunctionalTests(LambdaPlaygroundFixture fixture)
         while (true)
         {
             var response = await client.ScanAsync(request, timeout.Token);
+
             if (response.Items.Count >= expectedCount)
             {
                 return response;

@@ -31,6 +31,7 @@ public class EmulatorInventoryTests
         var emulator = (IAwsEmulatorBackend)added.Resource;
         await using var app = await builder.BuildAsync(cancellationToken);
         await app.StartAsync(cancellationToken);
+
         if (emulatorName is ProbeScenario.LocalStackName)
         {
             await runtime.WriteStartedImageReceiptAsync(app, "emulator", "inventory", cancellationToken);

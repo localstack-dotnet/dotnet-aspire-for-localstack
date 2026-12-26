@@ -23,6 +23,7 @@ public sealed class TestRosterTests : IDisposable
             ? """{"passes":{"unit":[]}}"""
             : """{"passes":{"unit":["Sample.Tests/net10.0","Sample.Tests/net11.0"]}}""");
         await WriteReportAsync("net10.0.trx", "/build/Release/net10.0/Sample.Tests.dll", executed: 3);
+
         if (defect != "a missing framework")
         {
             await WriteReportAsync("net11.0.trx", @"D:\build\Release\net11.0\Sample.Tests.dll", executed: defect == "a run without tests" ? 0 : 3);

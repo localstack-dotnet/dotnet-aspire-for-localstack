@@ -99,6 +99,7 @@ internal static class ProfileOverrideCheck
         start.Environment["AWS_EC2_METADATA_DISABLED"] = "true";
         start.Environment[alias ?? "AWS__Profile"] = "marker";
         start.Environment["AWS:ProfilesLocation"] = "::profile-location-marker::";
+
         if (alias == "AWS__AWSProfileName")
         {
             start.Environment["AWS__Profile"] = string.Empty;

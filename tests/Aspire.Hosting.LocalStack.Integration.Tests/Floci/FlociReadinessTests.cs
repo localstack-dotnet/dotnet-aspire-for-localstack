@@ -146,18 +146,21 @@ public class FlociReadinessTests
             try
             {
                 using var initResponse = await httpClient.GetAsync(new Uri("/_floci/init", UriKind.Relative), cancellationToken);
+
                 if (!initResponse.IsSuccessStatusCode)
                 {
                     continue;
                 }
 
                 var initJson = await initResponse.Content.ReadFromJsonAsync<JsonNode>(cancellationToken);
+
                 if (initJson?["completed"]?["ready"]?.GetValue<bool>() != true)
                 {
                     continue;
                 }
 
                 var healthJson = await httpClient.GetFromJsonAsync<JsonNode>("/_floci/health", cancellationToken);
+
                 if (healthJson?["services"] is JsonObject services)
                 {
                     return services;

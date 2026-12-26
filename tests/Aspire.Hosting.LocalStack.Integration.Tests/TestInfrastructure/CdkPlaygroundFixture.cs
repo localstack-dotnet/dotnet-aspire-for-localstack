@@ -51,6 +51,7 @@ public abstract class CdkPlaygroundFixture(Type appHost, string emulatorName, Re
     public virtual async ValueTask DisposeAsync()
     {
         _emulatorRegistration?.Dispose();
+
         if (_builder is not null)
         {
             await _builder.DisposeAsync();

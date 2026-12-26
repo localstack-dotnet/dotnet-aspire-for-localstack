@@ -27,6 +27,7 @@ internal static class SesIdentityCommand
         var response = await client.ListIdentitiesAsync(
             new ListIdentitiesRequest { IdentityType = IdentityType.EmailAddress },
             cancellationToken).ConfigureAwait(false);
+
         if (response.Identities.Contains(emailAddress, StringComparer.Ordinal))
         {
             await Console.Out.WriteLineAsync($"found:{emailAddress}".AsMemory(), cancellationToken).ConfigureAwait(false);

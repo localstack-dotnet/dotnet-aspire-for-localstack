@@ -50,6 +50,7 @@ internal static class ProbeScenario
     {
         var runtime = await RuntimeTestConfiguration.ForCurrentProcessAsync(cancellationToken);
         await app.StartAsync(cancellationToken);
+
         if (GetEmulator(app) is LocalStackResource localStack)
         {
             await runtime.WriteStartedImageReceiptAsync(app, localStack.Name, scenarioGroup, cancellationToken);

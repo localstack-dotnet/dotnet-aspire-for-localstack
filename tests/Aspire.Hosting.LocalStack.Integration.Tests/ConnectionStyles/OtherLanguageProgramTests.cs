@@ -146,6 +146,7 @@ public sealed class OtherLanguageProgramTests
             {
                 var ended = await app.ResourceNotifications.WaitForResourceAsync(program.Name,
                     static update => KnownResourceStates.TerminalStates.Contains(update.Snapshot.State?.Text, StringComparer.Ordinal), cancellationToken);
+
                 if (expectedError is not null)
                 {
                     await AssertStoppedAsync(app, program, ended.Snapshot.ExitCode, expectedError, cancellationToken);

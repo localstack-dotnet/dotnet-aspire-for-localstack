@@ -219,6 +219,7 @@ public sealed class LocalStackAtsExportTests
             var project = builder.AddDotnetProject(ProjectName, TestDataBuilders.GetTestProjectPath());
 
             var result = InvokeCorePolyglotWithReference(project, localStack);
+
             if (!ReferenceEquals(result, project))
             {
                 throw new InvalidOperationException("Core polyglot withReference did not return the destination builder.");

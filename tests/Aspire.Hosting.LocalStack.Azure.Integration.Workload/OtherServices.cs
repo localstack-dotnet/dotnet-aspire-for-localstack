@@ -59,6 +59,7 @@ internal static class OtherServices
         {
             // The app on the machine and the one in the container use the same services at the same time.
             var text = $"app{Guid.NewGuid():N}";
+
             if (await service.WriteAndReadAsync(services, text).ConfigureAwait(false) != text)
             {
                 throw new InvalidOperationException($"'{service.Name}' gave back another text.");

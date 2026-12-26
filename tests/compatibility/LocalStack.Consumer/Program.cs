@@ -16,6 +16,7 @@ if (args.Length != 1)
 
 var loadedAssembly = typeof(LocalStackResource).Assembly.Location;
 var loadedHash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(loadedAssembly)));
+
 if (!string.Equals(loadedHash, args[0], StringComparison.OrdinalIgnoreCase))
 {
     return 3;
@@ -26,6 +27,7 @@ var builder = DistributedApplication.CreateBuilder([]);
 // Disabled by configuration: the entry point still returns a builder.
 builder.Configuration["Aspire:Hosting:LocalStack:Enabled"] = "false";
 var disabled = builder.AddLocalStack("disabled");
+
 if (disabled is null || disabled.Resource.IsEnabled)
 {
     return 4;
@@ -33,6 +35,7 @@ if (disabled is null || disabled.Resource.IsEnabled)
 
 // Disabled by callback option: fluent methods stay safe no-ops.
 var disabledByOption = builder.AddLocalStack("disabled-option", options => options.WithEnabled(false));
+
 if (disabledByOption is null || disabledByOption.Resource.IsEnabled
     || !ReferenceEquals(disabledByOption.WithLegacyRuntime(), disabledByOption)
     || !ReferenceEquals(disabledByOption.WithDockerSocket(), disabledByOption))
@@ -51,6 +54,7 @@ var enabled = builder.AddLocalStack("enabled", options => options.WithEnabled(tr
     .WithLogLevel(LogLevel.Information)
     .WithEnvironment("CONSUMER_PROBE", "1");
 enabled.WithEagerServices(AwsEmulatorService.Sqs);
+
 if (!enabled.Resource.IsEnabled)
 {
     return 5;
@@ -60,6 +64,7 @@ var worker = builder.AddExecutable("worker", "dotnet", ".", "--version")
     .WithAwsConnectionStyle(AwsConnectionStyle.AwsSdk);
 var contained = builder.AddExecutable("contained", "dotnet", ".", "--version")
     .WithAwsConnectionStyle(AwsConnectionStyle.Contained);
+
 if (!ReferenceEquals(worker.WithReference(enabled), worker)
     || !ReferenceEquals(worker.WithReference(disabled), worker)
     || !ReferenceEquals(worker.WithReference(disabledByOption), worker))
@@ -76,6 +81,7 @@ if (worker.Resource.Annotations.OfType<WaitAnnotation>().Count(wait => Reference
 
 await using var app = builder.Build();
 var model = app.Services.GetRequiredService<DistributedApplicationModel>();
+
 if (model.Resources.Any(resource => ReferenceEquals(resource, disabled.Resource) || ReferenceEquals(resource, disabledByOption.Resource)))
 {
     return 8;
@@ -99,6 +105,7 @@ var containedState = await notifications.WaitForResourceAsync("contained",
 var endpoint = new Uri(enabled.Resource.PrimaryEndpoint.Url);
 var isLoopback = string.Equals(endpoint.Host, "localhost", StringComparison.OrdinalIgnoreCase)
     || (IPAddress.TryParse(endpoint.Host, out var ip) && IPAddress.IsLoopback(ip));
+
 if (!string.Equals(endpoint.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) || !isLoopback)
 {
     return 9;
@@ -109,6 +116,7 @@ var workerEnv = workerState.Snapshot.EnvironmentVariables.Where(entry => entry.I
 var containedEnv = containedState.Snapshot.EnvironmentVariables.Where(entry => entry.IsFromSpec)
     .ToDictionary(entry => entry.Name, entry => entry.Value ?? string.Empty, StringComparer.Ordinal);
 var expectedEndpoint = endpoint.ToString().TrimEnd('/');
+
 if (workerEnv.GetValueOrDefault("LocalStack__UseLocalStack") != "False"
     || !workerEnv.TryGetValue("AWS_ENDPOINT_URL", out var workerEndpoint)
     || workerEndpoint.TrimEnd('/') != expectedEndpoint
@@ -139,6 +147,7 @@ var received = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
     MaxNumberOfMessages = 1,
     WaitTimeSeconds = 5,
 }, timeout.Token);
+
 if (received.Messages.Count != 1 || !string.Equals(received.Messages[0].Body, payload, StringComparison.Ordinal))
 {
     return 11;

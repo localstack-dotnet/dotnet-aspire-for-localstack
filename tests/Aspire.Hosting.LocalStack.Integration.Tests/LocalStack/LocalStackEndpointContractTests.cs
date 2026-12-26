@@ -157,6 +157,7 @@ public class LocalStackEndpointContractTests
     {
         // The host executable is auto-wired as a host process; the container needs an actual stack reference (not WaitFor alone).
         var marker = Guid.NewGuid().ToString("N");
+
         if (hostPort is int port)
         {
             var shell = OperatingSystem.IsWindows()
@@ -238,6 +239,7 @@ public class LocalStackEndpointContractTests
             var result = await notifications.WaitForResourceAsync(name,
                 update => KnownResourceStates.TerminalStates.Contains(update.Snapshot.State?.Text ?? string.Empty, StringComparer.Ordinal), timeout.Token);
             await Assert.That(result.Snapshot.ExitCode).IsEqualTo(exitCode);
+
             if (settingsByName.TryGetValue(name, out var settings))
             {
                 // The orchestrator reports the environment it actually started the process with.
@@ -250,6 +252,7 @@ public class LocalStackEndpointContractTests
 
         var hostSettings = settingsByName[host.Resource.Name];
         var containerSettings = settingsByName[container.Resource.Name];
+
         if (hostSettings.Count == 0 || containerSettings.Count == 0)
         {
             throw new InvalidOperationException("A consumer was started without LocalStack settings.");

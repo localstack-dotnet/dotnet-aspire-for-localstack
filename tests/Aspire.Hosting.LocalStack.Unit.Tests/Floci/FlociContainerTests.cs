@@ -113,6 +113,7 @@ public class FlociContainerTests
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
         var floci = builder.AddFlociForAws().WithLifetime(lifetime);
+
         if (port is not null)
         {
             floci.WithEndpoint("http", endpoint => endpoint.Port = port);
@@ -135,6 +136,7 @@ public class FlociContainerTests
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var floci = builder.AddFlociForAws();
         AllocateEndpoints(floci.Resource, hostPort: 4593);
+
         if (mountSocket)
         {
             floci.WithDockerSocket();
@@ -145,6 +147,7 @@ public class FlociContainerTests
         var mounts = floci.Resource.Annotations.OfType<ContainerMountAnnotation>().ToArray();
         await Assert.That(variables).DoesNotContainKey("DOCKER_HOST");
         await Assert.That(floci.Resource.Annotations.OfType<ContainerRuntimeArgsCallbackAnnotation>()).IsEmpty();
+
         if (mountSocket)
         {
             var mount = mounts.Single();
@@ -206,6 +209,7 @@ public class FlociContainerTests
 
         await Assert.That(mount.Type).IsEqualTo(ContainerMountType.Volume);
         await Assert.That(mount.Target).IsEqualTo("/app/data");
+
         if (customName is not null)
         {
             await Assert.That(mount.Source).IsEqualTo(customName);

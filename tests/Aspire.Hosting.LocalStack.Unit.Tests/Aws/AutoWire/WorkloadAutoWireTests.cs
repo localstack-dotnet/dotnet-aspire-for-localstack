@@ -273,6 +273,7 @@ public class WorkloadAutoWireTests
         var builder = AwsBridgeTests.CreateRunBuilder();
         var localStack = builder.AddLocalStack("localstack", options => options.ConnectionStyle = global).WithLegacyRuntime();
         var project = builder.AddResource(new ProjectResource("api"));
+
         if (workload is { } style)
         {
             project.WithAwsConnectionStyle(style);

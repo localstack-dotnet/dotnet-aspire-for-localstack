@@ -71,6 +71,7 @@ public sealed class AwsProfileCheckTests
         local.Eventing.Subscribe<BeforeStartEvent>((_, _) => PrepareAsync(local, early.Resource, earlyLog));
         var localConfig = local.AddAWSSDKConfig().WithProfile(Profile).WithRegion(RegionBesideEmulator);
         var localProgram = local.AddExecutable("program", "not-run", ".").WithReference(localConfig);
+
         if (emulator == "floci")
         {
             local.AddFlociForAws("emulator");
@@ -191,6 +192,7 @@ public sealed class AwsProfileCheckTests
             for (var check = 0; check < count; check++)
             {
                 var message = await _checks.Reader.ReadAsync(hang.Token);
+
                 if (!message.Contains(result, StringComparison.Ordinal))
                 {
                     throw new InvalidOperationException($"Expected '{result}', got '{message}'.");
@@ -201,6 +203,7 @@ public sealed class AwsProfileCheckTests
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             var message = formatter(state, exception);
+
             if (message.Contains("AWS SDK config", StringComparison.Ordinal))
             {
                 _checks.Writer.TryWrite(message);

@@ -127,6 +127,7 @@ public class StartupInitScriptTests
             {
                 var scriptPath = Path.Combine(directory.FullName, PassScriptName);
                 await File.WriteAllTextAsync(scriptPath, scriptContents, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
+
                 if (!OperatingSystem.IsWindows())
                 {
                     File.SetUnixFileMode(scriptPath, ExecutableMode);
@@ -196,6 +197,7 @@ public class StartupInitScriptTests
     private static JsonNode ParseInitJson(string logLine)
     {
         var jsonStart = logLine.IndexOf('{', StringComparison.Ordinal);
+
         if (jsonStart < 0)
         {
             throw new InvalidOperationException($"Dependent log line did not contain JSON: {logLine}");

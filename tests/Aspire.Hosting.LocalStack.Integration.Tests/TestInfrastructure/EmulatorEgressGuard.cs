@@ -67,6 +67,7 @@ internal sealed class EmulatorEgressGuard
 
         var target = AmazonServiceClient.ComposeUrl(requestContext.Request);
         var proxy = BindTransport(requestContext, target);
+
         if (proxy is not null && !proxy.IsBypassed(target) && proxy.GetProxy(target) is { } firstHop)
         {
             if (IsEmulator(firstHop))
@@ -89,6 +90,7 @@ internal sealed class EmulatorEgressGuard
         lock (_transportLock)
         {
             var factory = config.HttpClientFactory;
+
             if (_transport is not null && !ReferenceEquals(_transport.Factory, factory))
             {
                 throw Blocked(context, target, "uses a different HttpClientFactory after the first request");
@@ -126,6 +128,7 @@ internal sealed class EmulatorEgressGuard
             lock (ProxyInstallLocks.GetValue(sdkConfig, static _ => new Lock()))
             {
                 var proxy = sdkConfig.GetWebProxy();
+
                 if (proxy is null)
                 {
                     proxy = new PinnedDefaultProxy(HttpClient.DefaultProxy);
@@ -178,6 +181,7 @@ internal sealed class EmulatorEgressGuard
 
                 _disposed = true;
                 var remaining = Emulators[key] - 1;
+
                 if (remaining == 0)
                 {
                     Emulators.Remove(key);

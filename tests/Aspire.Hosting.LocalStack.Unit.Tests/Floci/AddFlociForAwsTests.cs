@@ -205,6 +205,7 @@ public class AddFlociForAwsTests
         var badIdentity = builder.AddContainer("bad-identity", "example/app")
             .WithEnvironment("AWS_ACCESS_KEY_ID", "synthetic-foreign-key");
         var bothReferenced = builder.AddContainer("third-party-both", "example/app");
+
         if (flociEnabled)
         {
             disabledOnly.WithReference(localStack);

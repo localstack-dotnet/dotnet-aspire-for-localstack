@@ -18,6 +18,7 @@ internal static class PublicApiBaseline
         };
         var actual = assembly.GeneratePublicApi(options).ReplaceLineEndings("\n") + "\n";
         var approved = (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, ApprovedFile))).ReplaceLineEndings("\n");
+
         if (string.Equals(approved, actual, StringComparison.Ordinal))
         {
             return;

@@ -218,6 +218,7 @@ public class FlociAzureCaCertificateTests
                 catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException or IOException)
                 {
                     client?.Dispose();
+
                     if (cancellationToken.IsCancellationRequested)
                     {
                         break;
@@ -233,6 +234,7 @@ public class FlociAzureCaCertificateTests
             using (var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true))
             {
                 var requestLine = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+
                 if (string.IsNullOrEmpty(requestLine))
                 {
                     return;
@@ -247,6 +249,7 @@ public class FlociAzureCaCertificateTests
 
                 var parts = requestLine.Split(' ');
                 var path = parts.Length > 1 ? parts[1] : "/";
+
                 if (string.Equals(path, "/_floci/tls-cert", StringComparison.Ordinal))
                 {
                     Interlocked.Increment(ref _caFetchCount);

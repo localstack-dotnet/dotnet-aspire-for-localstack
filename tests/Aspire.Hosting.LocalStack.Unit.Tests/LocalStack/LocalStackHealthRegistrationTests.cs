@@ -14,6 +14,7 @@ public class LocalStackHealthRegistrationTests
     {
         var builder = TestApplicationBuilder.CreateBuilder([]);
         var first = builder.AddLocalStack("first");
+
         if (detachFirst)
         {
             builder.Resources.Remove(first.Resource);

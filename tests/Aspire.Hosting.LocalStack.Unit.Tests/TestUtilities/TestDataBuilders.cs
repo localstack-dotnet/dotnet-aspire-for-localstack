@@ -39,6 +39,7 @@ internal static class TestDataBuilders
         {
             var hit = Directory.EnumerateFiles(dir, "*.csproj", SearchOption.TopDirectoryOnly)
                 .FirstOrDefault();
+
             if (hit is not null)
             {
                 return Path.GetFullPath(hit);

@@ -92,6 +92,7 @@ public class ActivationGuardStartupTests
                 if (update.Resource.Name == name)
                 {
                     latest = update.Snapshot;
+
                     if (latest.State?.Text == state)
                     {
                         return latest;
@@ -120,6 +121,7 @@ public class ActivationGuardStartupTests
             }
 
             snapshots.Add(update.Snapshot);
+
             if (update.Snapshot.State?.Text == KnownResourceStates.FailedToStart)
             {
                 return;
@@ -143,6 +145,7 @@ public class ActivationGuardStartupTests
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             var text = formatter(state, exception) + exception;
+
             if (text.Contains(_guardError, StringComparison.Ordinal))
             {
                 Found.TrySetResult(text);

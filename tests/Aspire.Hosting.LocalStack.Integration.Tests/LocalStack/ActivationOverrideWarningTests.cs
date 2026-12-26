@@ -71,6 +71,7 @@ public class ActivationOverrideWarningTests
 
             var state = update.Snapshot.State?.Text;
             started |= state == KnownResourceStates.Starting;
+
             if (started && state == KnownResourceStates.FailedToStart)
             {
                 return;

@@ -54,6 +54,7 @@ internal static class DataVolumePersistenceCheck
             RedirectStandardError = true,
             UseShellExecute = false,
         });
+
         if (process is not null)
         {
             await process.WaitForExitAsync();

@@ -46,6 +46,7 @@ internal static class EmulatorEndpointGuard
         var destination = new Uri(config.DetermineServiceOperationEndpoint(operation).URL);
         var proxy = config.GetWebProxy();
         Uri firstHop;
+
         if (proxy is null)
         {
             firstHop = destination;
@@ -65,6 +66,7 @@ internal static class EmulatorEndpointGuard
         }
 
         var serviceUrl = config.ServiceURL;
+
         if (!string.IsNullOrEmpty(serviceUrl) && !SameHostAndPort(new Uri(serviceUrl), emulator))
         {
             var configured = new Uri(serviceUrl);

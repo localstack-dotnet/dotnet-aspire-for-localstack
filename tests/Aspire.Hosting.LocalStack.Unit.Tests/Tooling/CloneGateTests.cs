@@ -23,6 +23,7 @@ public sealed class CloneGateTests : IDisposable
     public async Task Passes_Only_When_Every_Scope_Was_Checked_And_Is_Clean(string defect, bool passes)
     {
         Directory.CreateDirectory(Path.Combine(_root.FullName, Path.GetDirectoryName(Detector)!));
+
         if (defect != "no detector")
         {
             await File.WriteAllTextAsync(Path.Combine(_root.FullName, Detector), string.Empty);
@@ -57,6 +58,7 @@ public sealed class CloneGateTests : IDisposable
         var active = arguments[1] == "tests" ? defect : "nothing";
         var config = JsonNode.Parse(await File.ReadAllTextAsync(arguments[arguments.IndexOf("--config") + 1]))!;
         var output = Directory.CreateDirectory(config["output"]!.GetValue<string>()).FullName;
+
         if (active == "no report")
         {
             return new ProcessResult(0, string.Empty, string.Empty);

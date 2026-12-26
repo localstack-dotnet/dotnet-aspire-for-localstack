@@ -144,6 +144,7 @@ public class EmulatorInventoryRowsTests
     internal static async Task<DistributedApplication> StartAsync(Func<string, string, CancellationToken, Task<HttpResponseMessage>> answer, CancellationToken cancellationToken, IInteractionService? person = null)
     {
         var builder = AwsBridgeTests.CreateRunBuilder();
+
         if (person is not null)
         {
             builder.Services.AddSingleton(person);

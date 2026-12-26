@@ -108,6 +108,7 @@ public class AzureBridgeTests
         var disabledBlobs = disabledStorage.AddBlobs("blobs");
         var disabledWorker = disabledBuilder.AddContainer("worker", "unused-image").WithReference(disabledBlobs);
         var isEnabled = false;
+
         if (backendKind == "localstack")
         {
             var handle = disabledBuilder.AddLocalStackForAzure("ls-az", options => options.WithEnabled(false));
@@ -142,6 +143,7 @@ public class AzureBridgeTests
         var publishStorage = publishBuilder.AddAzureStorage("storage");
         var publishBlobs = publishStorage.AddBlobs("blobs");
         var publishWorker = publishBuilder.AddContainer("worker", "unused-image").WithReference(publishBlobs);
+
         if (backendKind == "localstack")
         {
             var handle = publishBuilder.AddLocalStackForAzure("ls-az");

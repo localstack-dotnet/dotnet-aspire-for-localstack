@@ -9,6 +9,7 @@ internal static class DockerCli
     {
         using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var id = await RunAsync(["ps", "-aq", "--filter", $"name=^/{name}$"], cleanup.Token);
+
         if (id.Length > 0)
         {
             await RunAsync(["rm", "--force", "--volumes", id], cleanup.Token);
@@ -29,6 +30,7 @@ internal static class DockerCli
             var error = docker.StandardError.ReadToEndAsync(cancellationToken);
             await docker.WaitForExitAsync(cancellationToken);
             await error;
+
             if (docker.ExitCode != 0)
             {
                 throw new InvalidOperationException($"Docker cleanup command '{args[0]}' failed with exit code {docker.ExitCode}.");

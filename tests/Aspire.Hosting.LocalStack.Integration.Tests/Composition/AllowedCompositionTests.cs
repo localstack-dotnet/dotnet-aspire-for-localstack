@@ -376,6 +376,7 @@ public sealed class AllowedCompositionTests
             await Assert.That(environment["AWS_ENDPOINT_URL"].TrimEnd('/')).IsEqualTo(endpointUrl);
             await Assert.That(environment["AWS_DEFAULT_REGION"]).IsEqualTo(region);
             await Assert.That(environment["AWS_ACCESS_KEY_ID"]).IsEqualTo(accessKeyId);
+
             if (AwsUpstreamTypes.Is(poller, AwsUpstreamTypes.DynamoDbStreamsEventSourceResource))
             {
                 await Assert.That(environment["AWS_ENDPOINT_URL_DYNAMODB"].TrimEnd('/')).IsEqualTo(endpointUrl);

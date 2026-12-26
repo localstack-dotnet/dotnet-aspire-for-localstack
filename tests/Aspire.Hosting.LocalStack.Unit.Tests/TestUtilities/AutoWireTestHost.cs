@@ -70,6 +70,7 @@ internal static class AutoWireTestHost
         {
             // The first batch is the backlog of everything logged before the watch started.
             await using var lines = loggerService.WatchAsync(resource).WithCancellation(timeout.Token).GetAsyncEnumerator();
+
             if (await lines.MoveNextAsync())
             {
                 return [.. lines.Current.Select(static line => line.Content)];

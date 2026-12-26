@@ -408,12 +408,14 @@ public class FlociAzureIdentityAndAddressTests
         {
             var tokens = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var markerIndex = Array.IndexOf(tokens, "ACCESS");
+
             if (markerIndex < 0)
             {
                 continue;
             }
 
             var fields = tokens[(markerIndex + 1)..];
+
             if (fields.Length != 4
                 || !TryExtractField(fields[0], "host=", out var host)
                 || !TryExtractField(fields[1], "method=", out var method)

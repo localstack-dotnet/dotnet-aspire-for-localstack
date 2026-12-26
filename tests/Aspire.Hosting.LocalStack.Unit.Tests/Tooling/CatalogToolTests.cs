@@ -353,6 +353,7 @@ public sealed class CatalogToolTests : IDisposable
         var binding = await ReadCurrentBindingAsync(root);
         var capturePath = Path.Combine(root, CaptureRelativePath(binding));
         var capture = JsonNode.Parse(captureJson)!.AsObject();
+
         if (!capture.ContainsKey("version"))
         {
             capture["version"] = binding["imageTag"]!.GetValue<string>();
