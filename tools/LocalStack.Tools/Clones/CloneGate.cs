@@ -18,7 +18,13 @@ internal static class CloneGate
     /// <summary>
     /// The tests and tools ceilings are their measurement plus 0.25 points, rounded up to the next 0.5 %. They only fall.
     /// </summary>
-    private static readonly CloneScope[] Scopes = [new("src", Ceiling: null), new("tools", 0.5m), new("tests", 7.5m)];
+    private static readonly CloneScope[] Scopes = [new("src", Ceiling: null), new("tools", 0.5m), new("tests", 5.0m)];
+
+    /// <summary>
+    /// The generated file holds one list for each LocalStack image. The lists look alike because the images do, and every new image changes both,
+    /// so an accepted clone would have to be accepted again each time.
+    /// </summary>
+    private const string TwoLikeLists = "**/LocalStackServiceCatalog.cs";
 
     /// <summary>Using directives and one-line argument guards carry no logic, so they never make a clone on their own.</summary>
     private static readonly string[] IgnoredCode =
@@ -147,7 +153,7 @@ internal static class CloneGate
         var config = output + ".config.json";
         await File.WriteAllTextAsync(config, new JsonObject
         {
-            ["ignore"] = new JsonArray("**/bin/**", "**/obj/**", "**/node_modules/**", "**/*.g.cs"),
+            ["ignore"] = new JsonArray("**/bin/**", "**/obj/**", "**/node_modules/**", TwoLikeLists),
             ["ignorePattern"] = new JsonArray([.. IgnoredCode.Select(static pattern => JsonValue.Create(pattern))]),
             ["format"] = new JsonArray("csharp"),
             ["minTokens"] = 50,

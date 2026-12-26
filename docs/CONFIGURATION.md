@@ -612,7 +612,7 @@ LocalStack starts a service when the first request for it arrives. The container
 builder.AddLocalStack().WithEagerServices(AwsEmulatorService.Sqs, AwsEmulatorService.DynamoDb, AwsEmulatorService.S3);
 ```
 
-[`AwsEmulatorService`](../src/Aspire.Hosting.LocalStack/AwsEmulatorService.g.cs) has all values. A second call replaces the first list. A call without
+[`AwsEmulatorService`](../src/Aspire.Hosting.LocalStack/AwsEmulatorService.cs) has all values. A second call replaces the first list. A call without
 services changes nothing.
 
 - **It needs the official image in a version that the package knows.** With a mirror, a digest, another tag or your own image, the start fails. Without
