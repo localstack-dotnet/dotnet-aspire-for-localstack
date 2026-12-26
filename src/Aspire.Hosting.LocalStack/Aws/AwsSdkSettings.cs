@@ -56,7 +56,7 @@ internal static class AwsSdkSettings
     private static string ConfigurationKey(string name) => name.Replace("__", ":", StringComparison.Ordinal);
 
     internal static IReadOnlyList<string> CredentialAndProfileKeys { get; } =
-        [AccessKeyId, SecretAccessKey, SessionToken, Profile];
+        [AccessKeyId, SecretAccessKey, SessionToken, Profile, DefaultProfile, ConfigFile, CredentialsFile];
 
     /// <summary>
     /// Whether an AWS SDK can take an identity of the developer from the variable although the keys of the emulator are set. Every SDK that calls

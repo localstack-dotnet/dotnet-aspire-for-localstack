@@ -514,7 +514,7 @@ to real AWS. When it finds one, the workload does not start: it ends in `FailedT
 
 | Where | What is rejected |
 | --- | --- |
-| A container that is not auto-wired | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, [other names that bring an identity](#an-aws-identity-in-your-shell), `AWS_PROFILE`, `AWS__Profile` and `AWS__AWSProfileName`, even with an empty value. Also a mounted `.aws` folder and a volume named `.aws`: these stop the AppHost. |
+| A container that is not auto-wired | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, [other names that bring an identity](#an-aws-identity-in-your-shell), `AWS_PROFILE`, `AWS_DEFAULT_PROFILE`, `AWS__Profile`, `AWS__AWSProfileName`, `AWS_CONFIG_FILE` and `AWS_SHARED_CREDENTIALS_FILE`, even with an empty value. Also a mounted `.aws` folder and a volume named `.aws`: these stop the AppHost. |
 | Every workload | An address of real AWS (`amazonaws.com`, `amazonaws.com.cn`, `api.aws`) in `AWS_ENDPOINT_URL`, `AWS_ENDPOINT_URL_<SERVICE>` or `AWS__ServiceURL`. |
 | A program on your machine | The same addresses, when it would inherit them from the shell of the AppHost. Unset the variable there. |
 
