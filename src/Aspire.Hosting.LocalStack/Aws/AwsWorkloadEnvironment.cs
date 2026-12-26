@@ -24,11 +24,14 @@ internal sealed class AwsWorkloadEnvironment(EnvironmentCallbackContext context,
     private bool IgnoresKeyCase => profiles.IgnoresNativeKeyCase && InheritsFromAppHost;
 
     /// <summary>
-    /// Writes the AWS files that a host process gets in place of the developer's, once for this evaluation. A program may have changed them since the
-    /// last one. A container inherits no files and gets none.
+    /// Gives a host process the AWS files of the emulator in place of the developer's, and takes every profile from a container. The last step
+    /// of an evaluation: the programs of an AppHost share the files, and one of them can change a file while a value is still awaited.
     /// </summary>
-    internal async Task<EmulatorAwsFiles?> PrepareFilesAsync() =>
-        InheritsFromAppHost ? await EmulatorAwsFiles.WriteAsync(context, emulator.Identity).ConfigureAwait(false) : null;
+    internal async Task ReplaceProfilesAsync()
+    {
+        var files = InheritsFromAppHost ? await WriteFilesAsync().ConfigureAwait(false) : null;
+        profiles.Use(Variables, files);
+    }
 
     internal bool NamesAwsFiles() =>
         profiles.FindValue(Variables, AwsSdkSettings.ConfigFile) is not null || profiles.FindValue(Variables, AwsSdkSettings.CredentialsFile) is not null;
@@ -58,13 +61,14 @@ internal sealed class AwsWorkloadEnvironment(EnvironmentCallbackContext context,
     }
 
     /// <summary>A profile that a program names wins over the emulator's keys, so the developer's files could bring a real key.</summary>
-    internal async Task RefuseForeignFilesAsync(EmulatorAwsFiles? files)
+    internal async Task RefuseForeignFilesAsync()
     {
-        if (files is null)
+        if (!InheritsFromAppHost || !NamesAwsFiles())
         {
             return;
         }
 
+        var files = await WriteFilesAsync().ConfigureAwait(false);
         await RefuseAsync(AwsSdkSettings.ConfigFile, files.Config).ConfigureAwait(false);
         await RefuseAsync(AwsSdkSettings.CredentialsFile, files.Credentials).ConfigureAwait(false);
 
@@ -165,6 +169,8 @@ internal sealed class AwsWorkloadEnvironment(EnvironmentCallbackContext context,
 
     /// <summary>Whether the workload says itself if an AWS SDK ignores endpoints.</summary>
     internal bool HasEndpointChoice() => IgnoreEndpointSpellings().Any(Variables.ContainsKey);
+
+    private Task<EmulatorAwsFiles> WriteFilesAsync() => EmulatorAwsFiles.WriteAsync(context, emulator.Identity);
 
     private async Task RefuseEnabledAsync(string key, string reason)
     {

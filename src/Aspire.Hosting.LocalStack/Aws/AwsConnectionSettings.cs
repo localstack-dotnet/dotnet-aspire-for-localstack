@@ -21,19 +21,18 @@ internal static class AwsConnectionSettings
     {
         var workload = new AwsWorkloadEnvironment(context, emulator, profiles, style);
         await workload.RefuseForeignCredentialsAsync().ConfigureAwait(false);
-        var files = await workload.PrepareFilesAsync().ConfigureAwait(false);
 
         switch (style)
         {
             case AwsConnectionStyle.LocalStackClient:
-                await workload.RefuseForeignFilesAsync(files).ConfigureAwait(false);
+                await workload.RefuseForeignFilesAsync().ConfigureAwait(false);
                 await workload.RefuseForeignEndpointsAsync().ConfigureAwait(false);
                 await workload.RefuseIgnoredEndpointsAsync().ConfigureAwait(false);
                 WriteLocalStackClient(workload.Variables, emulator);
                 WriteEndpoint(workload.Variables, emulator);
                 break;
             case AwsConnectionStyle.AwsSdk:
-                await workload.RefuseForeignFilesAsync(files).ConfigureAwait(false);
+                await workload.RefuseForeignFilesAsync().ConfigureAwait(false);
                 await workload.RefuseLocalStackClientAsync().ConfigureAwait(false);
                 await workload.RefuseForeignGlobalEndpointAsync().ConfigureAwait(false);
                 await workload.RefuseIgnoredEndpointsAsync().ConfigureAwait(false);
@@ -54,7 +53,7 @@ internal static class AwsConnectionSettings
         }
 
         await WriteIdentityAsync(workload, emulator.Identity).ConfigureAwait(false);
-        profiles.Use(workload.Variables, files);
+        await workload.ReplaceProfilesAsync().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -66,12 +65,11 @@ internal static class AwsConnectionSettings
     {
         var tool = new AwsWorkloadEnvironment(context, emulator, profiles, style: null);
         await tool.RefuseForeignCredentialsAsync().ConfigureAwait(false);
-        var files = await tool.PrepareFilesAsync().ConfigureAwait(false);
-        await tool.RefuseForeignFilesAsync(files).ConfigureAwait(false);
+        await tool.RefuseForeignFilesAsync().ConfigureAwait(false);
 
         WriteRegion(tool.Variables, emulator.Identity);
         await WriteIdentityAsync(tool, emulator.Identity).ConfigureAwait(false);
-        profiles.Use(tool.Variables, files);
+        await tool.ReplaceProfilesAsync().ConfigureAwait(false);
     }
 
     /// <summary>
