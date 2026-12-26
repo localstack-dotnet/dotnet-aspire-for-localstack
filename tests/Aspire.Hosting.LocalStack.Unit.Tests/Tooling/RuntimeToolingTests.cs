@@ -182,9 +182,7 @@ public sealed class RuntimeToolingTests
     {
         await WriteEvidenceAsync();
         var recordPath = Path.Combine(_directory.FullName, "profile-run.json");
-        var recordFile = await File.ReadAllTextAsync(recordPath);
-        var record = JsonNode.Parse(recordFile)!;
-
+        var record = JsonNode.Parse(await File.ReadAllTextAsync(recordPath))!;
         switch (defect)
         {
             case "revision": record["revision"] = "another-revision"; break;
@@ -196,8 +194,7 @@ public sealed class RuntimeToolingTests
             case "missing-receipt": File.Delete(Path.Combine(_directory.FullName, "legacy-image-one.json")); break;
             case "wrong-image":
                 var receiptPath = Path.Combine(_directory.FullName, "legacy-image-one.json");
-                var receipt = await File.ReadAllTextAsync(receiptPath);
-                await File.WriteAllTextAsync(receiptPath, receipt.Replace("legacy-tag", "wrong-tag", StringComparison.Ordinal));
+                await File.WriteAllTextAsync(receiptPath, (await File.ReadAllTextAsync(receiptPath)).Replace("legacy-tag", "wrong-tag", StringComparison.Ordinal));
                 break;
             case "wrong-scenario":
                 var reportPath = Path.Combine(_directory.FullName, "runtime.trx");
@@ -205,8 +202,7 @@ public sealed class RuntimeToolingTests
                 break;
             case "unknown-receipt-field":
                 var extraPath = Path.Combine(_directory.FullName, "legacy-image-one.json");
-                var extraFile = await File.ReadAllTextAsync(extraPath);
-                var extraReceipt = JsonNode.Parse(extraFile)!;
+                var extraReceipt = JsonNode.Parse(await File.ReadAllTextAsync(extraPath))!;
                 extraReceipt["unexpected"] = "sensitive-content";
                 await File.WriteAllTextAsync(extraPath, extraReceipt.ToJsonString());
                 break;
@@ -216,10 +212,8 @@ public sealed class RuntimeToolingTests
             case "zero":
             case "duplicate-result":
                 var nativePath = Path.Combine(_directory.FullName, "runtime.trx");
-                var nativeReport = await File.ReadAllTextAsync(nativePath);
-                var native = XDocument.Parse(nativeReport);
+                var native = XDocument.Parse(await File.ReadAllTextAsync(nativePath));
                 var results = native.Descendants().Single(element => element.Name.LocalName == "Results");
-
                 if (defect == "zero")
                 {
                     results.RemoveNodes();
@@ -235,7 +229,6 @@ public sealed class RuntimeToolingTests
 
         await File.WriteAllTextAsync(recordPath, record.ToJsonString());
         await RefreshHashesAsync(_directory.FullName);
-
         if (defect == "missing-report")
         {
             await AssertEvidenceFailureAsync("Required evidence is missing or linked: runtime.trx");
@@ -907,7 +900,6 @@ public sealed class RuntimeToolingTests
             exit.SetResult();
             await reaped.Task;
             await Assert.That(run.IsCompleted).IsFalse();
-
             if (secondaryFailure)
             {
                 sibling.SetException(new IOException("sibling failed"));
@@ -916,7 +908,6 @@ public sealed class RuntimeToolingTests
             {
                 sibling.SetResult(null);
             }
-
             IOException? failure = null;
             try
             {
@@ -926,7 +917,6 @@ public sealed class RuntimeToolingTests
             {
                 failure = exception;
             }
-
             events.Add("rethrown");
             await Assert.That(failure).IsSameReferenceAs(primary);
             await Assert.That(events.ToArray()).IsEquivalentTo(["kill", "reaped", "sibling", "rethrown"], CollectionOrdering.Matching);
@@ -935,8 +925,7 @@ public sealed class RuntimeToolingTests
         {
             exit.TrySetResult();
             sibling.TrySetResult(null);
-            var observed = await Assert.That(observeRun).ThrowsExactly<IOException>();
-            await Assert.That(observed).IsSameReferenceAs(primary);
+            await Assert.That(await Assert.That(observeRun).ThrowsExactly<IOException>()).IsSameReferenceAs(primary);
         }
     }
 
