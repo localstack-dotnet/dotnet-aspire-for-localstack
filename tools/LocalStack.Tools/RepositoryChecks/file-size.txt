@@ -1,4 +1,4 @@
 tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/Azure/AzureProvisioningTests.cs	834
 tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/AwsIdentitySentinelTests.cs	891
-tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackActivationTests.cs	1309
+tests/Aspire.Hosting.LocalStack.Unit.Tests/LocalStack/LocalStackActivationTests.cs	1304
 tests/Aspire.Hosting.LocalStack.Unit.Tests/Tooling/RuntimeToolingTests.cs	1403
