@@ -22,7 +22,7 @@ using OpenTelemetry.Trace;
 
 namespace LocalStack.Lambda.Redirector;
 
-public class Function
+public sealed class Function
 {
     private const string QrRouteKey = "GET /{slug}/qr";
     private const string QrPathSuffix = "/qr";

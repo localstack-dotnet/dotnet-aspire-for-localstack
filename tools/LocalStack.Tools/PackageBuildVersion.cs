@@ -7,10 +7,7 @@ internal static class PackageBuildVersion
     internal static async Task<int> WriteAsync(
         string root, string gitRef, string defaultBranch, string runNumber, string output, CancellationToken cancellationToken)
     {
-        if (!long.TryParse(runNumber, NumberStyles.None, CultureInfo.InvariantCulture, out var run) || run <= 0)
-        {
-            throw new ArgumentException("A positive workflow run number is required.", nameof(runNumber));
-        }
+        RequirePositive(runNumber);
 
         var prefixes = await Task.WhenAll(PackageVerification.All.Select(package =>
             ToolApp.ReadProjectPropertyAsync(Path.Combine(root, package.Project), "VersionPrefix", cancellationToken))).ConfigureAwait(false);
@@ -24,6 +21,14 @@ internal static class PackageBuildVersion
         await File.AppendAllLinesAsync(output, [$"version={prefix}-{channel}.{runNumber}", $"artifact_suffix={channel}-{runNumber}"],
             cancellationToken).ConfigureAwait(false);
         return 0;
+    }
+
+    private static void RequirePositive(string runNumber)
+    {
+        if (!long.TryParse(runNumber, NumberStyles.None, CultureInfo.InvariantCulture, out var run) || run <= 0)
+        {
+            throw new ArgumentException("A positive workflow run number is required.", nameof(runNumber));
+        }
     }
 
     private static string GetChannel(string gitRef, string defaultBranch)

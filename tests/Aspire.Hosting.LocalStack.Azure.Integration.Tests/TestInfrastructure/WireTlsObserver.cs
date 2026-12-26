@@ -3,8 +3,6 @@ using System.Collections.Concurrent;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
 
-internal sealed record CapturedTlsConnection(string TargetPeer, string? TlsServerName);
-
 /// <summary>
 /// Passive loopback TCP pass-through observer that forwards raw TLS bytes unchanged to the target
 /// local peer while recording the actual peer endpoint and parsing RFC 6066 SNI from TLS ClientHello.

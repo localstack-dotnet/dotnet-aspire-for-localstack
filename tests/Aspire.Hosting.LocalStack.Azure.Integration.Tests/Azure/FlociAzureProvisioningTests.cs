@@ -167,7 +167,7 @@ public sealed class FlociAzureProvisioningTests
         await using var rejectApp = await rejectBuilder.BuildAsync(ct);
         var lifetime = rejectApp.Services.GetRequiredService<IHostApplicationLifetime>();
         var stoppingTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var stopReg = lifetime.ApplicationStopping.Register(() => stoppingTcs.TrySetResult());
+        await using var stopReg = lifetime.ApplicationStopping.Register(() => stoppingTcs.TrySetResult());
 
         await rejectApp.StartAsync(ct);
 

@@ -6,9 +6,7 @@ using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Floci;
 using Microsoft.Extensions.Logging;
 
-#pragma warning disable IDE0130
 namespace Aspire.Hosting;
-#pragma warning restore IDE0130
 
 public static partial class FlociAwsResourceBuilderExtensions
 {

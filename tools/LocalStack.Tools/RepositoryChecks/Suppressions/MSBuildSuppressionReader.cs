@@ -8,7 +8,7 @@ namespace LocalStack.Tools.RepositoryChecks.Suppressions;
 /// Reads the suppressions of an MSBuild file: each rule in a warning list, each property that switches analyzers,
 /// their severity or nullable analysis as a whole, and Slopwatch comments. The scope is the condition, so that a wider
 /// condition moves the ledger. A warning list on an item or a task, or one that takes its rules from another property,
-/// is refused.
+/// is refused, and so is an analyzer config that a project names itself.
 /// </summary>
 internal static partial class MSBuildSuppressionReader
 {
@@ -21,6 +21,9 @@ internal static partial class MSBuildSuppressionReader
     ];
 
     private static readonly string[] BuildSwitchPrefixes = ["RunAnalyzers", "AnalysisLevel", "AnalysisMode"];
+
+    /// <summary>The items that bring an analyzer config with any name into the build, past <see cref="AnalyzerConfigFile"/>.</summary>
+    private static readonly string[] ConfigItems = ["GlobalAnalyzerConfigFiles", "EditorConfigFiles"];
 
     internal static IEnumerable<Suppression> Read(RepositoryFile file)
     {
@@ -40,6 +43,10 @@ internal static partial class MSBuildSuppressionReader
             else if (IsWarningList(name) || element.Attributes().Any(static attribute => IsWarningList(attribute.Name.LocalName) || Is(attribute.Name.LocalName, "DisabledWarnings")))
             {
                 throw new InvalidDataException($"{file.Path}:{line}: Suppression ledger: cannot read a warning list on the item or task <{name}>. Set it as a property.");
+            }
+            else if (ConfigItems.Any(item => Is(item, name)))
+            {
+                throw new InvalidDataException($"{file.Path}:{line}: Suppression ledger: <{name}> brings in an analyzer config that the ledger does not read. Move its entries to .editorconfig or .globalconfig.");
             }
         }
 

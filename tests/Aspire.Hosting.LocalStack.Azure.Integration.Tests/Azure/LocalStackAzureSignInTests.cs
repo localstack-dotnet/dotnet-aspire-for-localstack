@@ -50,7 +50,7 @@ public sealed class LocalStackAzureSignInTests
         }
     }
 
-    /// <summary>When this fails, the image gives out a token under its own name, and <c>LocalStackAzureIdentityForwarder</c> can go.</summary>
+    /// <summary>When this fails, look at the answer: a token means that the image can do it now, and <c>LocalStackAzureIdentityForwarder</c> can go.</summary>
     [Test]
     public async Task LocalStack_Gives_Out_No_Token_Under_Its_Own_Name()
     {

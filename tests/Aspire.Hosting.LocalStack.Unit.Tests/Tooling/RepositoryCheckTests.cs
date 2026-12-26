@@ -29,6 +29,8 @@ public sealed class RepositoryCheckTests
     [Arguments(".github/workflows/a.yml", "run: |\n  dotnet build --property NoWarn=CA1000", 2, "warning-list .github/workflows/a.yml [command line] CA1000 = NoWarn")]
     [Arguments(".github/workflows/a.yml", "env:\n  RunAnalyzers: 'false' # faster", 2, "build-switch .github/workflows/a.yml [environment] RunAnalyzers = false")]
     [Arguments(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1000.severity = none # reason", 2, "editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1000.severity = none")]
+    [Arguments(".editorconfig", "[*.cs]\ndotnet_diagnostic.CA1000.severity = default", 2, "editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1000.severity = default")]
+    [Arguments(".globalconfig", "is_global = true\ndotnet_diagnostic.CA1000.severity = none", 2, "editorconfig .globalconfig dotnet_diagnostic.CA1000.severity = none")]
     [Arguments(".editorconfig", "[*.cs]\ncsharp_style_x = true:silent", 2, "editorconfig .editorconfig [*.cs] csharp_style_x = true:silent")]
     [Arguments(".slopwatch/baseline.json", "{ \"entries\": [\n{ \"hash\": \"h1\", \"ruleId\": \"SW004\", \"filePath\": \"src/A.cs\" }] }", 2,
         "slopwatch-baseline .slopwatch/baseline.json [src/A.cs] SW004 = h1")]
@@ -60,6 +62,8 @@ public sealed class RepositoryCheckTests
     [Arguments("src/A.cs", "[SuppressMessage(\"Design\", Rules.Id)] class A;")]
     [Arguments("a.csproj", "<Project><ItemGroup><PackageReference Include=\"A\" NoWarn=\"NU1000\"/></ItemGroup></Project>")]
     [Arguments("a.csproj", "<Project><PropertyGroup><NoWarn>$(MyRules)</NoWarn></PropertyGroup></Project>")]
+    [Arguments("a.csproj", "<Project><ItemGroup><GlobalAnalyzerConfigFiles Include=\"quiet.txt\"/></ItemGroup></Project>")]
+    [Arguments("a.props", "<Project><ItemGroup><EditorConfigFiles Include=\"quiet.txt\"/></ItemGroup></Project>")]
     [Arguments(".slopwatch/config.json", "{}")]
     [Arguments("Rules.RuleSet", "<RuleSet/>")]
     [Arguments("src/.globalconfig", "dotnet_diagnostic.CA1000.severity = none")]

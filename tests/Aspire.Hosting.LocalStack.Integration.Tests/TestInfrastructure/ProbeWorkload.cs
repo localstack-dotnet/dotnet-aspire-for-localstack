@@ -47,9 +47,3 @@ internal static class ProbeWorkload
             .WithHttpEndpoint(env: "ASPNETCORE_HTTP_PORTS").WithHttpHealthCheck(IdentityPath);
     }
 }
-
-/// <summary>What the probe's default AWS SDK chain resolved.</summary>
-internal sealed record ProbeIdentity(string AccessKeyId, bool HasSessionToken, string? Region, string? ServiceUrl);
-
-/// <summary>The probe's S3 round trip.</summary>
-internal sealed record ProbeRoundTrip(string Bucket, string Content, bool BucketExists);

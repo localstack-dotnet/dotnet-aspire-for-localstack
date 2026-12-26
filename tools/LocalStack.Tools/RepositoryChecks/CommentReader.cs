@@ -102,6 +102,3 @@ internal static class CommentReader
     private static IEnumerable<SourceLine> Lines(string text, int firstLine) =>
         text.Split('\n').Select((part, offset) => new SourceLine(firstLine + offset, part.TrimEnd('\r')));
 }
-
-/// <summary>One comment line with its 1-based line number.</summary>
-internal sealed record SourceLine(int Line, string Text);

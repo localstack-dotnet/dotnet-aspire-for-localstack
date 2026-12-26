@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 #if !NET11_0_OR_GREATER
 using System.Net.Http.Json;
 #endif
@@ -102,7 +103,7 @@ internal sealed class LocalStackHealthCheck(IHttpClientFactory httpClientFactory
         if (!initResponse.IsSuccessStatusCode)
         {
             return HealthCheckResult.Unhealthy(
-                $"LocalStack ready-stage init check failed: {Constants.LocalStackReadyInitPath} returned HTTP {(int)initResponse.StatusCode}.");
+                string.Create(CultureInfo.InvariantCulture, $"LocalStack ready-stage init check failed: {Constants.LocalStackReadyInitPath} returned HTTP {(int)initResponse.StatusCode}."));
         }
 
         JsonNode? initJson;

@@ -6,9 +6,7 @@ using Aspire.Hosting.LocalStack.Azure.Bridge;
 using Aspire.Hosting.LocalStack.Azure.Floci;
 using Aspire.Hosting.LocalStack.Shared;
 
-#pragma warning disable IDE0130
 namespace Aspire.Hosting.ApplicationModel;
-#pragma warning restore IDE0130
 
 /// <summary>
 /// A resource that represents a Floci Azure container. It is an endpoint resource: workloads reach
@@ -21,7 +19,6 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     private readonly Lock _caSync = new();
     private readonly bool _showResources;
-    private string? _cachedCaCertificatePem;
     private int _caGeneration;
     private Task? _caFetch;
 
@@ -64,9 +61,11 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         {
             lock (_caSync)
             {
-                return _cachedCaCertificatePem;
+                return field;
             }
         }
+
+        private set;
     }
 
     static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<FlociAzureResource>.TryWithReference<TDestination>(
@@ -147,7 +146,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         {
             _caGeneration++;
             _caFetch = null;
-            _cachedCaCertificatePem = null;
+            CachedCaCertificatePem = null;
         }
     }
 
@@ -167,7 +166,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
             // The replaced certificates are not disposed: Aspire may still be reading them for a workload that is starting.
             CertificateAuthorityCollection.Certificates.Clear();
             CertificateAuthorityCollection.Certificates.Add(X509Certificate2.CreateFromPem(pem));
-            _cachedCaCertificatePem = pem;
+            CachedCaCertificatePem = pem;
         }
     }
 
@@ -203,7 +202,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
             await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
         }
 
-        var timeoutMessage = $"Floci Azure HTTPS endpoint on 127.0.0.1:{allocatedHostPort} did not become ready within 30 seconds.";
+        var timeoutMessage = string.Create(CultureInfo.InvariantCulture, $"Floci Azure HTTPS endpoint on 127.0.0.1:{allocatedHostPort} did not become ready within 30 seconds.");
         throw lastFailure is not null
             ? new DistributedApplicationException(timeoutMessage, lastFailure)
             : new DistributedApplicationException(timeoutMessage);

@@ -20,7 +20,6 @@ internal static class CdkBootstrapManager
     /// <param name="templateDirectory">Optional custom directory path. If null, empty, or not absolute, uses the default temp directory.</param>
     /// <returns>The full path to the valid template file on disk.</returns>
     // Sync for CdkBootstrapTemplate.AddIfNeeded's Aspire callback; WriteFileContent holds a thread-affine named Mutex that must be released on its acquiring thread.
-#pragma warning disable MA0045
     internal static string GetBootstrapTemplatePath(string? templateDirectory = null)
     {
         using var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName)
@@ -111,5 +110,4 @@ internal static class CdkBootstrapManager
             }
         }
     }
-#pragma warning restore MA0045
 }

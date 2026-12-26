@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 #if !NET11_0_OR_GREATER
 using System.Net.Http.Json;
 #endif
@@ -60,7 +61,7 @@ internal sealed class FlociHealthCheck(
 
         if (!response.IsSuccessStatusCode)
         {
-            return HealthCheckResult.Unhealthy($"Floci init endpoint returned HTTP {(int)response.StatusCode}.");
+            return HealthCheckResult.Unhealthy(string.Create(CultureInfo.InvariantCulture, $"Floci init endpoint returned HTTP {(int)response.StatusCode}."));
         }
 
         JsonNode? payload;
@@ -95,7 +96,7 @@ internal sealed class FlociHealthCheck(
 
         if (!response.IsSuccessStatusCode)
         {
-            return HealthCheckResult.Unhealthy($"Floci health endpoint returned HTTP {(int)response.StatusCode}.");
+            return HealthCheckResult.Unhealthy(string.Create(CultureInfo.InvariantCulture, $"Floci health endpoint returned HTTP {(int)response.StatusCode}."));
         }
 
         JsonNode? payload;

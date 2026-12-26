@@ -7,9 +7,7 @@ using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
-#pragma warning disable IDE0130
 namespace Aspire.Hosting;
-#pragma warning restore IDE0130
 
 /// <summary>
 /// Provides extension methods for adding LocalStack Azure emulator resources to an Aspire application model.

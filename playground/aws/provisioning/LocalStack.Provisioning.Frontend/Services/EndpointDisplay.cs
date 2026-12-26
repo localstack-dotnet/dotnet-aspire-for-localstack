@@ -1,3 +1,4 @@
+using System.Globalization;
 using LocalStack.Client.Options;
 
 namespace LocalStack.Provisioning.Frontend.Services;
@@ -17,6 +18,6 @@ internal static class EndpointDisplay
         }
 
         var scheme = options.Config.UseSsl ? "https" : "http";
-        return $"{scheme}://{options.Config.LocalStackHost}:{options.Config.EdgePort} (LocalStack edge)";
+        return string.Create(CultureInfo.InvariantCulture, $"{scheme}://{options.Config.LocalStackHost}:{options.Config.EdgePort} (LocalStack edge)");
     }
 }

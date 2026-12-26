@@ -72,6 +72,3 @@ internal static partial class SnippetReader
     [GeneratedRegex("^ *(?<fence>`{3,}|~{3,})(?<info>[^`]*)$", RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
     private static partial Regex Fence();
 }
-
-/// <summary>One C# example: its page, the 1-based line of its first code line, and its code.</summary>
-internal sealed record Snippet(string Page, int Line, string Code);

@@ -54,7 +54,7 @@ internal static class AzureEndpointTranslator
         if (uri.Port != expectedPort)
         {
             throw new AzureDeploymentRejectedException(
-                $"LocalStack Azure advertised port {uri.Port} for '{expectedAccountName}', which does not match expected local port {expectedPort}.");
+                string.Create(CultureInfo.InvariantCulture, $"LocalStack Azure advertised port {uri.Port} for '{expectedAccountName}', which does not match expected local port {expectedPort}."));
         }
 
         return uri;
@@ -88,7 +88,7 @@ internal static class AzureEndpointTranslator
         if (!string.Equals(currentUri.Host, resolved.Host, StringComparison.OrdinalIgnoreCase) || currentUri.Port != resolved.Port)
         {
             throw new AzureDeploymentRejectedException(
-                $"{backendName} rejected redirect to different authority '{resolved.Host}:{resolved.Port}' (expected '{currentUri.Host}:{currentUri.Port}').");
+                $"{backendName} rejected redirect to different authority '{resolved.Authority}' (expected '{currentUri.Authority}').");
         }
     }
 

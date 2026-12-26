@@ -9,7 +9,6 @@ public abstract class CdkPlaygroundFixture(Type appHost, string emulatorName, Re
     private DistributedApplication? _app;
     private IDisposable? _emulatorRegistration;
     private IDistributedApplicationTestingBuilder? _builder;
-    private CloudFormationStackOutputs? _stackOutputs;
 
     public DistributedApplication App => _app ?? throw new InvalidOperationException("App not initialized");
 
@@ -20,7 +19,11 @@ public abstract class CdkPlaygroundFixture(Type appHost, string emulatorName, Re
     /// </summary>
     public string RegionName { get; } = region.SystemName;
 
-    public CloudFormationStackOutputs StackOutputs => _stackOutputs ?? throw new InvalidOperationException("Stack outputs not initialized");
+    public CloudFormationStackOutputs StackOutputs
+    {
+        get => field ?? throw new InvalidOperationException("Stack outputs not initialized");
+        private set;
+    }
 
     public async Task InitializeAsync()
     {
@@ -45,7 +48,7 @@ public abstract class CdkPlaygroundFixture(Type appHost, string emulatorName, Re
 
         // The emulator is an endpoint resource; tests reach it through its host endpoint.
         _emulatorRegistration = EmulatorEgressGuard.Allow(ProbeScenario.GetEmulatorEndpoint(_app));
-        _stackOutputs = await LocalStackTestHelpers.WaitForStackOutputsAsync(_app.ResourceNotifications, "custom", cts.Token);
+        StackOutputs = await LocalStackTestHelpers.WaitForStackOutputsAsync(_app.ResourceNotifications, "custom", cts.Token);
     }
 
     public virtual async ValueTask DisposeAsync()
@@ -61,7 +64,7 @@ public abstract class CdkPlaygroundFixture(Type appHost, string emulatorName, Re
     }
 
     /// <summary>The settings of the sample besides its emulator.</summary>
-    protected virtual string[] SampleArguments => [];
+    protected virtual IReadOnlyList<string> SampleArguments => [];
 
     /// <summary>Runs before the AppHost is built.</summary>
     protected virtual void OnAppHostCreated(IDistributedApplicationTestingBuilder builder)

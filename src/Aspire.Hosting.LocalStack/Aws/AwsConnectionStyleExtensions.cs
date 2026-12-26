@@ -4,9 +4,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.LocalStack;
 using Aspire.Hosting.LocalStack.Aws.Annotations;
 
-#pragma warning disable IDE0130
 namespace Aspire.Hosting;
-#pragma warning restore IDE0130
 
 /// <summary>Selects the connection style of a workload that the AWS cloud emulator auto-wires.</summary>
 public static class AwsConnectionStyleExtensions

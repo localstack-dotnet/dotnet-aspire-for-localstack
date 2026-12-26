@@ -1,4 +1,3 @@
-#pragma warning disable IDE0130
 // ReSharper disable CheckNamespace
 
 using Microsoft.AspNetCore.Builder;
@@ -100,9 +99,6 @@ public static class LocalStackPlaygroundExtensions
                 {
                     configureTracing(tracing);
                 }
-
-                // Uncomment the following line to enable gRPC instrumentation (requires the OpenTelemetry.Instrumentation.GrpcNetClient package).
-                // tracing.AddGrpcClientInstrumentation();
 
                 tracing.AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation();

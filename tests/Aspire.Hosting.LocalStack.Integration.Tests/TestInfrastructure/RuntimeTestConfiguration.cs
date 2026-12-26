@@ -4,12 +4,6 @@ using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
-internal enum RuntimeTestProfile
-{
-    Current,
-    Legacy,
-}
-
 internal sealed class RuntimeTestConfiguration
 {
     private static readonly Lazy<RuntimeTestConfiguration> ProcessConfiguration = new(() => Read(

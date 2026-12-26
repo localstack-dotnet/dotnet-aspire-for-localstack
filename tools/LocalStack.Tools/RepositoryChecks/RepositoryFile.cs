@@ -1,6 +1,5 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LocalStack.Tools.RepositoryChecks;
 
@@ -44,6 +43,3 @@ internal sealed class RepositoryFile(string path, string text)
     private static SourceRegion Parse(string text, int lineOffset) =>
         new(CSharpSyntaxTree.ParseText(text, ParseOptions).GetCompilationUnitRoot(), lineOffset);
 }
-
-/// <summary>A parsed part of a C# file and the number of file lines before it.</summary>
-internal sealed record SourceRegion(CompilationUnitSyntax Root, int LineOffset);

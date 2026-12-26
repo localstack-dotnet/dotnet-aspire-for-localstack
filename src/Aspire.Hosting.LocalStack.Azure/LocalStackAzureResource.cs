@@ -6,9 +6,7 @@ using Aspire.Hosting.LocalStack.Azure.Bridge;
 using Aspire.Hosting.LocalStack.Azure.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
 
-#pragma warning disable IDE0130
 namespace Aspire.Hosting.ApplicationModel;
-#pragma warning restore IDE0130
 
 /// <summary>
 /// A resource that represents a LocalStack Azure container. It is an endpoint resource: workloads reach

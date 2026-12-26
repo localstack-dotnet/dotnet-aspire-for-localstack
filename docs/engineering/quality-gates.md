@@ -49,7 +49,8 @@ policy globally. A suppression of any kind follows the [suppression policy](slop
 The shared [build properties](../../Directory.Build.props) turn these settings on.
 [Central package management](../../Directory.Packages.props) owns the versions of the analyzers: .NET, Visual
 Studio Threading, Banned API, Roslynator (including formatting), Sonar, and Meziantou.
-[`.editorconfig`](../../.editorconfig) owns rule severity, style, and path overrides.
+[`.editorconfig`](../../.editorconfig) owns rule severity, style, and path overrides. [`.globalconfig`](../../.globalconfig) switches off the few rules that must not run at all. An exception in either file names the
+winner: who or what decides there instead of the rule.
 [`BannedSymbols.txt`](../../BannedSymbols.txt) supplies the configured banned APIs.
 [Test build properties](../../tests/Directory.Build.props) bring in TUnit and
 NSubstitute analyzers through packages. The unit project's
@@ -59,9 +60,9 @@ also directs AppHost model construction through the isolated test builder.
 | Rule area | Mechanical coverage and review responsibility |
 | --- | --- |
 | Size and shape | `CA1501`, `CA1502`, and `CA1505` flag inheritance depth, complexity, and maintainability. `MA0051` has configured method thresholds; it does not enforce class size or collaborator boundaries. The [repository checks](#repository-checks) limit file size; review enforces the rest. |
-| Sealing and static members | `CA1852` covers eligible internal types; `MA0053` is disabled. `CA1822` covers private and internal members without instance use. Review enforces the broader sealing rule, deliberate extensibility, and explicit dependencies. |
-| Files, namespaces, and formatting | `IDE0130` checks namespace placement where enabled. `MA0048` is a suggestion, not a failing one-type-per-file gate. `IDE0055` and the formatting analyzers check the build, and the two `dotnet format` passes of the [completion gate](#completion-gate) check the rest. Review enforces file/type and feature placement, test mirroring, and preservation of shipped namespaces. |
-| Validation and state | Nullable analysis, `IDE0044`, and `CA1510`–`CA1513` catch some null, readonly, and guard-helper issues; `CA1062` is a suggestion. Meziantou's `MA0009` catches regexes missing an explicit timeout in supported forms. Review enforces the actual validation, invariants, tuple and collection shapes, immutability and ownership, and whether a timeout is appropriate. |
+| Sealing and static members | `CA1852` and `MA0053` ask for `sealed` on every class without heirs, public ones included. `CA1822` covers private and internal members without instance use. Review enforces the broader sealing rule, deliberate extensibility, and explicit dependencies. |
+| Files, namespaces, and formatting | `IDE0130` checks that a namespace follows its folder, and `MA0048` that a file holds one type and has its name. `IDE0055` and the formatting analyzers check the build, and the two `dotnet format` passes of the [completion gate](#completion-gate) check the rest. Review enforces file/type and feature placement, test mirroring, and preservation of shipped namespaces. |
+| Validation and state | Nullable analysis, `IDE0044`, and `CA1510`–`CA1513` catch some null, readonly, and guard-helper issues; `CA1062` asks for a guard in the public methods of the packages and the tools. Meziantou's `MA0009` catches regexes missing an explicit timeout in supported forms. Review enforces the actual validation, invariants, tuple and collection shapes, immutability and ownership, and whether a timeout is appropriate. |
 | Cancellation and lifetimes | `CA2016`, `CA2213`, and configured threading rules catch some lost tokens, undisposed fields and unsafe task usage. `CA2007`, `MA0004` and `VSTHRD111` require `ConfigureAwait(false)` in `src/` and `tools/`. Review enforces cancellation, observable failures, and end-to-end resource ownership. |
 | Tests | TUnit and NSubstitute analyzers check supported framework and substitute usage, such as awaiting assertions or substitutable members; the test runner and runtime validator supply execution evidence. Review enforces naming, layout, hermeticity, filesystem policy, fixture/data quality, and whether assertions would detect the wrong behavior. |
 
@@ -267,7 +268,7 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
   and every other file without a test.
 - **Suppression ledger.** `suppressions.txt` lists everything that lowers, silences, or switches off a
   diagnostic, by file and rule: pragmas, attributes, Slopwatch comments and baseline entries, warning lists,
-  build switches, generated-code file names and headers, and `.editorconfig` severities and rule options. It also lists an
+  build switches, generated-code file names and headers, and severities and rule options of `.editorconfig` and `.globalconfig`. It also lists an
   `.editorconfig` section that is declared twice or matches no file, and a rule that one file suppresses twice.
 - **Comment residue.** A comment carries no plan, task, question, or finding code and no document path. A link
   to upstream source is allowed. A test name carries no such code.

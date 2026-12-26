@@ -61,15 +61,7 @@ internal static class CatalogTool
         CancellationToken cancellationToken,
         string? expectedCommit = null)
     {
-        if (!CatalogValidator.IsStableReleaseTag(tag))
-        {
-            throw new ArgumentException($"Invalid catalog release tag '{tag}'; expected vMAJOR.MINOR.PATCH.", nameof(tag));
-        }
-
-        if (expectedCommit is not null && !CatalogValidator.IsValidCommitSha(expectedCommit))
-        {
-            throw new ArgumentException($"Invalid expected commit SHA '{expectedCommit}'.", nameof(expectedCommit));
-        }
+        RequireValidRelease(tag, expectedCommit);
 
         var commit = await ResolveTagToCommitAsync(httpClient, CatalogValidator.ExpectedRepository, tag, cancellationToken).ConfigureAwait(false);
 
@@ -113,6 +105,19 @@ internal static class CatalogTool
         }
 
         return 0;
+    }
+
+    private static void RequireValidRelease(string tag, string? expectedCommit)
+    {
+        if (!CatalogValidator.IsStableReleaseTag(tag))
+        {
+            throw new ArgumentException($"Invalid catalog release tag '{tag}'; expected vMAJOR.MINOR.PATCH.", nameof(tag));
+        }
+
+        if (expectedCommit is not null && !CatalogValidator.IsValidCommitSha(expectedCommit))
+        {
+            throw new ArgumentException($"Invalid expected commit SHA '{expectedCommit}'.", nameof(expectedCommit));
+        }
     }
 
     /// <summary>Checks the files of a pin together with the health capture of the current LocalStack image, which is always the checked-in one.</summary>

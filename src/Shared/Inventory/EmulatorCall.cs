@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aspire.Hosting.ApplicationModel;
 
 namespace Aspire.Hosting.LocalStack.Shared;
@@ -17,7 +18,7 @@ internal sealed record EmulatorCall(HttpClient Client, ICloudEmulator Emulator, 
             var answer = await response.Content.ReadAsStringAsync(CancellationToken).ConfigureAwait(false);
             return response.IsSuccessStatusCode
                 ? read(response, answer)
-                : CommandResults.Failure($"The emulator refused it with status {(int)response.StatusCode}.", EmulatorAnswers.Cut(answer));
+                : CommandResults.Failure(string.Create(CultureInfo.InvariantCulture, $"The emulator refused it with status {(int)response.StatusCode}."), EmulatorAnswers.Cut(answer));
         }
     }
 }

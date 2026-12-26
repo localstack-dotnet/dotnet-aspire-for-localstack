@@ -100,6 +100,3 @@ internal static class ProbeScenario
     private static IAwsEmulatorBackend GetEmulator(DistributedApplication app) =>
         app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<IAwsEmulatorBackend>().Single();
 }
-
-/// <summary>The identity and region that the emulator of a shared scenario gives to every workload.</summary>
-internal sealed record ScenarioEmulator(string AccessKeyId, string Region);

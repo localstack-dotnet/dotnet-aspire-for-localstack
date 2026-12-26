@@ -1,3 +1,4 @@
+using System.Globalization;
 using Amazon.S3;
 using Amazon.S3.Model;
 using LocalStack.Client.Options;
@@ -10,14 +11,9 @@ internal interface IS3UrlService
     public Task<Uri> GetS3UrlAsync(IAmazonS3 amazonS3, string bucket, string key);
 }
 
-internal sealed class S3UrlService : IS3UrlService
+internal sealed class S3UrlService(IOptions<LocalStackOptions> localStackOptions) : IS3UrlService
 {
-    private readonly LocalStackOptions _localStackOptions;
-
-    public S3UrlService(IOptions<LocalStackOptions> localStackOptions)
-    {
-        _localStackOptions = localStackOptions.Value;
-    }
+    private readonly LocalStackOptions _localStackOptions = localStackOptions.Value;
 
     public async Task<Uri> GetS3UrlAsync(IAmazonS3 amazonS3, string bucket, string key)
     {
@@ -25,7 +21,8 @@ internal sealed class S3UrlService : IS3UrlService
         {
             // LocalStack's edge endpoint serves plain HTTP on the local machine; HTTPS is not available there.
 #pragma warning disable S5332
-            return new Uri($"http://{_localStackOptions.Config.LocalStackHost}:{_localStackOptions.Config.EdgePort}/{bucket}/{key}");
+            return new Uri(string.Create(CultureInfo.InvariantCulture,
+                $"http://{_localStackOptions.Config.LocalStackHost}:{_localStackOptions.Config.EdgePort}/{bucket}/{key}"));
 #pragma warning restore S5332
         }
 

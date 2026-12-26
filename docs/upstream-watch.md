@@ -238,7 +238,7 @@ beside the emulator cannot reach. Under its own name the image answers 404. The 
 name of the deployment.
 
 **When it can go.** An image gives out a token under its own name. The test `LocalStack_Gives_Out_No_Token_Under_Its_Own_Name` in
-[`LocalStackAzureSignInTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureSignInTests.cs) fails when that happens, because it expects the 404 there. Then point the app at the emulator itself, delete that part of the script, and run the other tests of that class. The host entries can go when the image gives out a storage address that
+[`LocalStackAzureSignInTests`](../tests/Aspire.Hosting.LocalStack.Azure.Integration.Tests/Azure/LocalStackAzureSignInTests.cs) fails when that happens, because it expects the 404 there. It fails for any other answer too, so look at it first. With a token, point the app at the emulator itself, delete that part of the script, and run the other tests of that class. The host entries can go when the image gives out a storage address that
 another container can use.
 
 ## Live: Key Vault does not work on Floci Azure

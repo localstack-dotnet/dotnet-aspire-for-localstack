@@ -19,7 +19,7 @@ using OpenTelemetry.Trace;
 
 namespace LocalStack.Lambda.Analyzer;
 
-public class Function
+public sealed class Function
 {
     private readonly TracerProvider _traceProvider;
 
