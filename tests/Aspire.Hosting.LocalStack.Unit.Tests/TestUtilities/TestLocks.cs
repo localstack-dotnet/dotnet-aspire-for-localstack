@@ -1,6 +1,9 @@
 namespace Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
 
-/// <summary>What only one test of a host may use at a time: the names for <c>[NotInParallel]</c>. A name with a typing error locks nothing.</summary>
+/// <summary>
+/// What only one test of a host may use at a time: the names for <c>[NotInParallel]</c>. A name with a typing error locks nothing.
+/// The tests published in 13.6.0 keep their text, so they write the same names as text.
+/// </summary>
 internal static class TestLocks
 {
     /// <summary>The machine that runs the emulators and the AppHosts.</summary>

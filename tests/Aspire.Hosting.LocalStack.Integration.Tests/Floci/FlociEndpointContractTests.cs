@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net.Sockets;
+
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Floci;
 
 [NotInParallel(TestLocks.Emulators)]
@@ -179,12 +180,7 @@ public sealed class FlociEndpointContractTests
 
         if (nodePath is null || npmPath is null)
         {
-            if (string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException("Node.js and npm are required on CI to run the JavaScript SQS SDK contract test.");
-            }
-
-            Skip.Test("Node.js or npm is not available on PATH; skipping JavaScript SQS SDK contract test.");
+            throw new InvalidOperationException("This test runs the AWS SDK for JavaScript and finds no Node.js with npm on the PATH. Install Node.js and run it again.");
         }
 
         var fixturePath = TestPaths.Get("SqsJsSdkFixturePath");

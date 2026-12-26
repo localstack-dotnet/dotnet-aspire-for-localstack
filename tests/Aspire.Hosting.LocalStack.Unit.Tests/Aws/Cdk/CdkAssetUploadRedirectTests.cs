@@ -6,7 +6,7 @@ using Amazon.S3.Internal;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Aws.Cdk;
 
-[NotInParallel(TestLocks.AwsSdkPipeline)]
+[NotInParallel("AwsSdkPipelineCustomizer")]
 public sealed class CdkAssetUploadRedirectTests
 {
     [Test]

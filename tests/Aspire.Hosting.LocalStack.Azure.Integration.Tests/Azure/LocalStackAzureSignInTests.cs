@@ -110,19 +110,8 @@ public sealed class LocalStackAzureSignInTests
         }
     }
 
-    private static async Task RemoveStorageContainersAsync(AzureStorageResource storage)
-    {
-        if (!storage.Outputs.TryGetValue("name", out var account))
-        {
-            return;
-        }
-
-        var list = await AzureDockerProcess.RunAsync("docker", ["ps", "-aq", "--filter", $"name={account}"], timeout: TimeSpan.FromSeconds(15));
-        foreach (var id in list.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            await DockerCli.RemoveContainerAsync(id);
-        }
-    }
+    private static Task RemoveStorageContainersAsync(AzureStorageResource storage) =>
+        storage.Outputs.TryGetValue("name", out var account) ? DockerCli.RemoveContainersAsync($"{account}") : Task.CompletedTask;
 
     /// <summary>
     /// Runs the same app on the machine and in a container. A request that wants to leave the machine ends at a closed port. The exceptions are the ones that the guide names.

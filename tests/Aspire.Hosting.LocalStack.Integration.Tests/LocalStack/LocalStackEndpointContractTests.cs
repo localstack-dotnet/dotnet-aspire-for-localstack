@@ -2,7 +2,7 @@ using System.Net.Sockets;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
-[NotInParallel(TestLocks.Emulators)]
+[NotInParallel("IntegrationTests")]
 public sealed class LocalStackEndpointContractTests
 {
     private const string ConsumerImage = "curlimages/curl";

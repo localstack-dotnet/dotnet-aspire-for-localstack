@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using DockerProcess = System.Diagnostics.Process;
 using DockerStart = System.Diagnostics.ProcessStartInfo;
@@ -7,10 +8,19 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 /// <summary>The Docker commands around a test. A cleanup accepts that something is gone already, and reports every other failure.</summary>
 internal static class DockerCli
 {
-    /// <summary>Stops the session before the first test. Each test would otherwise wait for its own time limit.</summary>
-    [Before(TestSession)]
-    public static async Task CheckDockerAsync(CancellationToken cancellationToken)
+    private const string FailedRemovals = "failed removals";
+
+    /// <summary>
+    /// Asks for Docker before the fixture of a class starts. Each test would otherwise wait for its own time limit. The tests of the test infrastructure can run without it.
+    /// </summary>
+    [BeforeEvery(Class)]
+    public static async Task CheckDockerAsync(ClassHookContext context, CancellationToken cancellationToken)
     {
+        if (context.ClassType.Namespace!.EndsWith(".TestInfrastructure", StringComparison.Ordinal))
+        {
+            return;
+        }
+
         try
         {
             await RunAsync(["version", "--format", "{{.Server.Version}}"], cancellationToken);
@@ -30,14 +40,40 @@ internal static class DockerCli
     /// <summary>Removes the volume with exactly this name, if it exists.</summary>
     internal static Task RemoveVolumeAsync(string volume) => RemoveAsync("volume", "rm", "--force", volume);
 
+    /// <summary>Removes each container whose name contains this text.</summary>
+    internal static Task RemoveContainersAsync(string namePart) => RemoveAsync(async token =>
+    {
+        var ids = await RunAsync(["ps", "--all", "--quiet", "--filter", $"name={namePart}"], token);
+        await Task.WhenAll(ids.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(id => RunAsync(["rm", "--force", "--volumes", id], token)));
+    });
+
     /// <summary>With <c>--force</c>, Docker calls a thing that is gone already a success.</summary>
-    private static async Task RemoveAsync(params string[] arguments)
+    private static Task RemoveAsync(params string[] arguments) => RemoveAsync(token => RunAsync(arguments, token));
+
+    private static async Task RemoveAsync(Func<CancellationToken, Task> remove)
     {
         using var cleanup = HangGuard.After(TimeSpan.FromSeconds(30));
-        await RunAsync(arguments, cleanup.Token);
+        try
+        {
+            await remove(cleanup.Token);
+        }
+        catch (Exception failure) when (failure is Win32Exception or InvalidOperationException or OperationCanceledException)
+        {
+            TestContext.Current!.StateBag.GetOrAdd(FailedRemovals, static _ => new ConcurrentQueue<Exception>()).Enqueue(failure);
+        }
     }
 
-    private static async Task RunAsync(string[] arguments, CancellationToken cancellationToken)
+    /// <summary>A removal stands in a <c>finally</c>, where its error would hide the one of the test and end the removals after it. Here both show.</summary>
+    [AfterEvery(Test)]
+    public static void ReportFailedRemovals(TestContext context)
+    {
+        if (context.StateBag.TryGetValue<ConcurrentQueue<Exception>>(FailedRemovals, out var failures))
+        {
+            throw new AggregateException("Docker did not remove everything that this test started.", failures);
+        }
+    }
+
+    internal static async Task<string> RunAsync(string[] arguments, CancellationToken cancellationToken)
     {
         using var docker = DockerProcess.Start(new DockerStart("docker", arguments) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })
             ?? throw new InvalidOperationException("Could not start Docker.");
@@ -46,13 +82,15 @@ internal static class DockerCli
             var output = docker.StandardOutput.ReadToEndAsync(cancellationToken);
             var error = docker.StandardError.ReadToEndAsync(cancellationToken);
             await docker.WaitForExitAsync(cancellationToken);
-            await output;
+            var answer = await output;
             var reason = await error;
 
             if (docker.ExitCode != 0)
             {
-                throw new InvalidOperationException($"'docker {string.Join(' ', arguments)}' failed with exit code {docker.ExitCode}: {reason.Trim()}");
+                throw new InvalidOperationException($"'docker {arguments[0]}' failed with exit code {docker.ExitCode}: {reason.Trim()}");
             }
+
+            return answer.Trim();
         }
         finally
         {

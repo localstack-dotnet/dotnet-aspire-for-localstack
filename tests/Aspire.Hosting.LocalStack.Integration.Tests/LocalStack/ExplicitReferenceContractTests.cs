@@ -4,7 +4,7 @@ using InvalidOperationException = System.InvalidOperationException;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
-[NotInParallel(TestLocks.Emulators)]
+[NotInParallel("IntegrationTests")]
 public sealed class ExplicitReferenceContractTests
 {
     [Test]
