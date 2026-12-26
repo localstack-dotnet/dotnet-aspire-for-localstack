@@ -2,9 +2,6 @@ using System.Collections.Immutable;
 
 namespace Aspire.Hosting.LocalStack.Shared;
 
-/// <summary>One resource inside the emulator. The address is its ARN or its URL.</summary>
-internal sealed record InventoryItem(string Kind, string Name, string Address);
-
 /// <summary>What one service holds. With a failure, the items are what could be listed all the same.</summary>
 internal sealed record ServiceInventory(EmulatorService Service, ImmutableArray<InventoryItem> Items, string? Failure = null)
 {

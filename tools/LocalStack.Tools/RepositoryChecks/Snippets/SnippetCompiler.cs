@@ -111,7 +111,7 @@ internal sealed class SnippetCompiler(IReadOnlyList<MetadataReference> reference
         }
 
         var usings = string.Concat(unit.Usings.Select(directive =>
-            Line(snippet, directive.GetLocation().GetLineSpan().StartLinePosition.Line) + directive.WithoutTrivia() + "\n"));
+            Line(snippet, directive.GetLocation().GetLineSpan().StartLinePosition.Line) + directive.WithoutTrivia().ToString() + "\n"));
         return Tree(snippet, $"{Imports}{usings}#line default\nstatic class Example {{\n{Ambient}static async Task RunAsync() {{\n", new string(body), "\n} }");
     }
 

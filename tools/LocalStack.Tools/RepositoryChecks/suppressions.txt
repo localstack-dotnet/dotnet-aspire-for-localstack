@@ -11,10 +11,11 @@ build-switch Directory.Build.props RunAnalyzersDuringBuild = true
 build-switch Directory.Build.props RunAnalyzersDuringLiveAnalysis = true
 build-switch Directory.Build.props TreatWarningsAsErrors = true
 build-switch tests/compatibility/LocalStack.Consumer/LocalStack.Consumer.csproj Nullable = enable
-duplicate-section .editorconfig [*.cs] declared again
+editorconfig .editorconfig [*.cs] MA0004.report = always
 editorconfig .editorconfig [*.cs] MA0011.exclude_tostring_methods = true
 editorconfig .editorconfig [*.cs] MA0051.maximum_lines_per_method = 80
 editorconfig .editorconfig [*.cs] MA0051.maximum_statements_per_method = 60
+editorconfig .editorconfig [*.cs] MA0053.public_class_should_be_sealed = true
 editorconfig .editorconfig [*.cs] csharp_prefer_simple_using_statement = true:suggestion
 editorconfig .editorconfig [*.cs] csharp_style_expression_bodied_accessors = when_on_single_line:suggestion
 editorconfig .editorconfig [*.cs] csharp_style_expression_bodied_constructors = false:suggestion
@@ -29,88 +30,54 @@ editorconfig .editorconfig [*.cs] csharp_style_prefer_pattern_matching = true:su
 editorconfig .editorconfig [*.cs] csharp_style_prefer_switch_expression = true:suggestion
 editorconfig .editorconfig [*.cs] dotnet_analyzer_diagnostic.category-roslynator.severity = suggestion
 editorconfig .editorconfig [*.cs] dotnet_code_quality.CA1822.api_surface = private, internal
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1008.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1027.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1031.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1040.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1062.severity = suggestion
 editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1308.severity = suggestion
 editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1515.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1716.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1812.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1815.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1819.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA1848.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CA2007.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.CS1591.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.IDE0032.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.IDE0290.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0004.severity = none
 editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0006.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0018.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0038.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0041.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0048.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0053.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0180.severity = suggestion
 editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0181.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0182.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0185.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0186.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0187.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0188.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0189.severity = suggestion
 editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0190.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0191.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0192.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0193.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0194.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0196.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0197.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0198.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0199.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0200.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.MA0203.severity = suggestion
 editorconfig .editorconfig [*.cs] dotnet_diagnostic.RCS1140.severity = suggestion
 editorconfig .editorconfig [*.cs] dotnet_diagnostic.RCS1141.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.S1118.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.S125.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.S2094.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.S2479.severity = suggestion
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.S3925.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.S4457.severity = suggestion
 editorconfig .editorconfig [*.cs] dotnet_diagnostic.S6602.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.VSTHRD111.severity = none
-editorconfig .editorconfig [*.cs] dotnet_diagnostic.VSTHRD200.severity = suggestion
 editorconfig .editorconfig [*.{cs,vb}] dotnet_code_quality_unused_parameters = all
-editorconfig .editorconfig [{src,tools}/**.cs] MA0004.report = always
+editorconfig .editorconfig [playground/**/*.cs] dotnet_diagnostic.CA1062.severity = none
+editorconfig .editorconfig [playground/**/*.cs] dotnet_diagnostic.CA1812.severity = none
+editorconfig .editorconfig [playground/**/*.cs] dotnet_diagnostic.CS1591.severity = none
+editorconfig .editorconfig [playground/**/*.cs] dotnet_diagnostic.MA0048.severity = none
+editorconfig .editorconfig [playground/aws/lambda/**/Function.cs] dotnet_diagnostic.CA1031.severity = none
+editorconfig .editorconfig [playground/aws/lambda/**/Function.cs] dotnet_diagnostic.CA1716.severity = none
+editorconfig .editorconfig [playground/aws/lambda/**/Function.cs] dotnet_diagnostic.VSTHRD200.severity = none
+editorconfig .editorconfig [src/Aspire.Hosting.LocalStack/Aws/Cdk/CdkBootstrapManager.cs] dotnet_diagnostic.MA0045.severity = none
+editorconfig .editorconfig [src/Aspire.Hosting.LocalStack/Aws/CloudFormationExports.cs] dotnet_diagnostic.MA0182.severity = none
+editorconfig .editorconfig [src/Shared/EmulatorHttpClient.cs] dotnet_diagnostic.S2094.severity = none
+editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.CA1062.severity = none
 editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.CA1707.severity = none
-editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.MA0042.severity = none
+editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.CA1812.severity = none
+editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.CA2007.severity = none
+editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.CS1591.severity = none
+editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.MA0004.severity = none
+editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.MA0076.severity = none
+editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.MA0191.severity = none
+editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.VSTHRD111.severity = none
+editorconfig .editorconfig [tests/**/*.cs] dotnet_diagnostic.VSTHRD200.severity = none
+editorconfig .editorconfig [tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/ReadOnlyCloudFormationRecorder.cs] dotnet_diagnostic.MA0053.severity = none
+editorconfig .editorconfig [tests/Aspire.Hosting.LocalStack.Unit.Tests/Tooling/RuntimeToolingTests.cs] dotnet_diagnostic.MA0042.severity = none
+editorconfig .editorconfig [tools/**/*.cs] dotnet_diagnostic.MA0076.severity = none
+editorconfig .editorconfig [tools/LocalStack.Tools/Catalog/CatalogModels.cs] dotnet_diagnostic.MA0048.severity = none
+editorconfig .editorconfig [tools/localstack-tool.cs] dotnet_diagnostic.MA0048.severity = none
+editorconfig .editorconfig [{src/Aspire.Hosting.LocalStack.Azure/Bridge/AzureProvisioningObserver.cs,src/Aspire.Hosting.LocalStack/Aws/Cdk/CdkBootstrapTemplate.cs,tools/LocalStack.Tools/ProcessRunner.cs,tools/LocalStack.Tools/ReportRedaction.cs,tools/LocalStack.Tools/RuntimeRunner.cs,tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkBootstrapProvisioningProcess.cs}] dotnet_diagnostic.CA1031.severity = none
+editorconfig .editorconfig [{src/Aspire.Hosting.LocalStack/Aws/AwsConnectionStyleExtensions.cs,src/Aspire.Hosting.LocalStack/FlociAwsHostingOptionsExtensions.cs,src/Aspire.Hosting.LocalStack/FlociAwsResource.cs,src/Aspire.Hosting.LocalStack/LocalStackHostingOptionsExtensions.cs,src/Aspire.Hosting.LocalStack/LocalStackResource.cs,src/Aspire.Hosting.LocalStack.Azure/FlociAzureHostingOptionsExtensions.cs,src/Aspire.Hosting.LocalStack.Azure/FlociAzureResource.cs,src/Aspire.Hosting.LocalStack.Azure/FlociAzureResourceBuilderExtensions.cs,src/Aspire.Hosting.LocalStack.Azure/LocalStackAzureHostingOptionsExtensions.cs,src/Aspire.Hosting.LocalStack.Azure/LocalStackAzureResource.cs,src/Aspire.Hosting.LocalStack.Azure/LocalStackAzureResourceBuilderExtensions.cs,playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs}] dotnet_diagnostic.IDE0130.severity = none
+editorconfig .globalconfig dotnet_diagnostic.MA0018.severity = none
+editorconfig .globalconfig dotnet_diagnostic.MA0038.severity = none
+editorconfig .globalconfig dotnet_diagnostic.MA0041.severity = none
+editorconfig .globalconfig dotnet_diagnostic.S3925.severity = none
+editorconfig .globalconfig dotnet_diagnostic.VSTHRD010.severity = none
 generated-code src/Aspire.Hosting.LocalStack/AwsEmulatorService.g.cs *
 generated-code src/Aspire.Hosting.LocalStack/Floci/FlociServiceCatalog.g.cs *
 generated-code src/Aspire.Hosting.LocalStack/LocalStack/LocalStackServiceCatalog.g.cs *
-pragma playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs IDE0130
 pragma playground/aws/lambda/LocalStack.Lambda.Redirector/S3UrlService.cs S5332
 pragma src/Aspire.Hosting.LocalStack.Azure/Floci/FlociAzureDeveloperCertificate.cs ASPIRECERTIFICATES001
-pragma src/Aspire.Hosting.LocalStack.Azure/FlociAzureHostingOptionsExtensions.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack.Azure/FlociAzureResource.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack.Azure/FlociAzureResourceBuilderExtensions.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack.Azure/LocalStackAzureHostingOptionsExtensions.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack.Azure/LocalStackAzureResource.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack.Azure/LocalStackAzureResourceBuilderExtensions.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack/Aws/AwsConnectionStyleExtensions.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack/Aws/Cdk/CdkBootstrapManager.cs MA0045
-pragma src/Aspire.Hosting.LocalStack/Floci/FlociAwsResourceBuilderExtensions.Container.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack/FlociAwsHostingOptionsExtensions.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack/FlociAwsResource.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack/FlociAwsResourceBuilderExtensions.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack/LocalStack/LocalStackResourceBuilderExtensions.Container.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack/LocalStackHostingOptionsExtensions.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack/LocalStackResource.cs IDE0130
-pragma src/Aspire.Hosting.LocalStack/LocalStackResourceBuilderExtensions.cs IDE0130
 pragma tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/TestUtilities/AzureTestApplicationBuilder.cs RS0030
 pragma tests/Aspire.Hosting.LocalStack.Unit.Tests/Internal/ConstantsTests.cs TUNITASSERTIONS0005
 pragma tests/Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/TestApplicationBuilder.cs RS0030
-slopwatch-baseline .slopwatch/baseline.json [playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs] SW002 = c81dfb6df30fc6a6
 slopwatch-baseline .slopwatch/baseline.json [playground/aws/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj] SW005 = 61f29ca9066a3c47
 warning-list playground/aws/lambda/LocalStack.Lambda.AppHost/LocalStack.Lambda.AppHost.csproj ASPIRE004 = NoWarn

@@ -3,14 +3,15 @@ using System.Text.RegularExpressions;
 namespace LocalStack.Tools.RepositoryChecks.Suppressions;
 
 /// <summary>
-/// An <c>.editorconfig</c>, read the way Roslyn reads it. Every entry that can lower a diagnostic is a
-/// suppression: a severity of none, silent, refactoring or suggestion, a code-style option with such a suffix,
+/// An <c>.editorconfig</c>, or the <c>.globalconfig</c> of the repository, read the way Roslyn reads it. Every entry that can lower a diagnostic is a
+/// suppression: a severity of none, silent, refactoring or suggestion, or the default of the rule, a code-style option with such a suffix,
 /// generated code, Roslynator switched off, and every rule option, because a looser threshold lowers a rule too. A line
 /// that is no section, entry or comment is refused.
 /// </summary>
 internal sealed partial class AnalyzerConfigFile
 {
-    private static readonly string[] LowSeverities = ["none", "silent", "refactoring", "suggestion"];
+    private const string GlobalConfigPath = ".globalconfig";
+    private static readonly string[] LowSeverities = ["none", "silent", "refactoring", "suggestion", "default"];
 
     private AnalyzerConfigFile(RepositoryFile file) => File = file;
 
@@ -21,7 +22,7 @@ internal sealed partial class AnalyzerConfigFile
 
     private List<(string Section, string Key, string Value, int Line)> Entries { get; } = [];
 
-    internal static bool Is(RepositoryFile file) => Path.GetExtension(file.Path) is ".editorconfig";
+    internal static bool Is(RepositoryFile file) => Path.GetExtension(file.Path) is ".editorconfig" || file.Path == GlobalConfigPath;
 
     internal static AnalyzerConfigFile Parse(RepositoryFile file)
     {
@@ -50,8 +51,8 @@ internal sealed partial class AnalyzerConfigFile
             }
         }
 
-        return config.Entries.Find(static entry => Same(entry.Key, "is_global")) is { Line: > 0 } global
-            ? throw new InvalidDataException($"{file.Path}:{global.Line}: Suppression ledger: this makes the file a global config, which the ledger does not read. Remove it.")
+        return file.Path != GlobalConfigPath && config.Entries.Find(static entry => Same(entry.Key, "is_global")) is { Line: > 0 } global
+            ? throw new InvalidDataException($"{file.Path}:{global.Line}: Suppression ledger: this makes the file a global config. The repository has one, {GlobalConfigPath} at its root. Move the entry there.")
             : config;
     }
 

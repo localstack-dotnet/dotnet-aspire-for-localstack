@@ -2,8 +2,6 @@ using System.Reflection;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
 
-internal sealed record ProcessOutput(int ExitCode, string StandardOutput, string StandardError);
-
 internal static class AzureDockerProcess
 {
     internal const string ContainerDotnetRuntimeImage = "mcr.microsoft.com/dotnet/aspnet:10.0";

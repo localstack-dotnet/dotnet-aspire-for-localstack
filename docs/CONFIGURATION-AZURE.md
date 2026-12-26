@@ -99,7 +99,8 @@ Aspire deploys your Azure resources to the emulator, with its own provisioning. 
   the address of some Azure services. A bare host name in another output can pass, for example `myregistry.azurecr.io` or `myhub.service.signalr.net`, and your app would call it.
 - The health checks of `AddBlobs` and `AddQueues` ask the emulator, not Azure.
 - **Do not name a health check of your own `<resource>_check`** on a resource that runs on the emulator, for example `tables_check` on `AddTables("tables")`. Aspire uses this name for checks that sign in to Azure, so the
-  AppHost stops when it finds one that the package does not know. The message names the check. Any other name is fine.
+  AppHost stops when it finds one that the package does not know. The message names the check. On blobs, queues and what is in them, the
+  package takes such a check for Aspire's and replaces it without a message. Any other name is fine.
 - **Some resources of Aspire stop the AppHost too,** because the package does not know their check:
   - a Kusto cluster or database. Its `RunAsEmulator()` runs it in a container, and then the package leaves it alone.
   - the obsolete `AsAzureSqlDatabase()`, `AsAzurePostgresFlexibleServer()` and `AsAzureRedis()`. The ordinary server without this call runs in a container.

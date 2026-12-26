@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aspire.Hosting.Pipelines;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -77,7 +78,7 @@ internal sealed class LocalDeploymentState(IDeploymentStateManager inner) : IDep
             if (section.Version != currentVersion)
             {
                 throw new InvalidOperationException(
-                    $"Local Azure deployment state version conflict for section '{section.SectionName}' (expected {currentVersion}, got {section.Version}).");
+                    string.Create(CultureInfo.InvariantCulture, $"Local Azure deployment state version conflict for section '{section.SectionName}' (expected {currentVersion}, got {section.Version})."));
             }
 
             section.Version++;

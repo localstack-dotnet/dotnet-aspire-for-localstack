@@ -166,6 +166,6 @@ internal static partial class AzureWorkloadAutoWire
         || string.Equals(resource.Name, AspireDashboardName, StringComparison.Ordinal);
 
     [LoggerMessage(Level = LogLevel.Information,
-        Message = "'{ResourceName}' has no reference to an Azure resource, so its real Azure login is off while the emulator '{EmulatorName}' is on. If it needs real Azure, set AZURE_TOKEN_CREDENTIALS on it in the AppHost, for example to AzureCliCredential.")]
+        Message = "'{ResourceName}' refers to no Azure resource that runs on an emulator of this package, so its real Azure login is off while the emulator '{EmulatorName}' is on. If it needs real Azure, set AZURE_TOKEN_CREDENTIALS on it in the AppHost, for example to AzureCliCredential.")]
     private static partial void LogLoginTaken(ILogger logger, string resourceName, string emulatorName);
 }

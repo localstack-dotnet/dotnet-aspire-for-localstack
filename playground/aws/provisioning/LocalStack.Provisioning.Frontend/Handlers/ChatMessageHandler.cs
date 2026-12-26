@@ -24,8 +24,6 @@ internal sealed partial class ChatMessageHandler(
 {
     public async Task<MessageProcessStatus> HandleAsync(MessageEnvelope<ChatMessage> messageEnvelope, CancellationToken token = default)
     {
-        ArgumentNullException.ThrowIfNull(messageEnvelope);
-
         LogProcessingChatMessage(logger, messageEnvelope.Message.Message, messageEnvelope.Message.Recipient);
 
         try

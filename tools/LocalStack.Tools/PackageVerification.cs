@@ -5,15 +5,6 @@ using System.Xml.Linq;
 
 namespace LocalStack.Tools;
 
-/// <summary>A package of this repository, and what its archive must contain.</summary>
-/// <param name="Name">The name of its cloud, which selects it on the command line.</param>
-/// <param name="Project">The project that packs it.</param>
-/// <param name="Library">The assembly that every target framework folder holds.</param>
-/// <param name="Dependencies">The complete set of package IDs that every dependency group declares.</param>
-/// <param name="Tags">Search tags that must be present.</param>
-/// <param name="IsPreview">The package has no stable version yet, so <c>pack</c> refuses one.</param>
-internal sealed record PackageContract(string Name, string Project, string Library, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Tags, bool IsPreview);
-
 internal static partial class PackageVerification
 {
     internal static readonly PackageContract Aws = new(
@@ -151,20 +142,7 @@ internal static partial class PackageVerification
     /// <summary>Packs one package, or with <c>all</c> every one, for a publication.</summary>
     internal static async Task<int> PackSelectedAsync(string root, string selection, string version, string output, CancellationToken cancellationToken)
     {
-        PackageContract[] selected = [.. All.Where(package => selection is "all" || package.Name == selection)];
-
-        if (selected.Length == 0)
-        {
-            throw new ArgumentException($"Unknown package '{selection}'. Use all, {string.Join(" or ", All.Select(static package => package.Name))}.", nameof(selection));
-        }
-
-        var preview = selected.FirstOrDefault(static package => package.IsPreview);
-
-        if (preview is not null && !version.Contains('-', StringComparison.Ordinal))
-        {
-            throw new ArgumentException($"The package '{preview.Name}' is a preview, so it needs a version of the form 1.2.3-label.1.", nameof(version));
-        }
-
+        var selected = Select(selection, version);
         var packages = new List<(string Project, ProjectMetadata Metadata)>();
         foreach (var project in selected.Select(package => Path.Combine(root, package.Project)))
         {
@@ -180,6 +158,25 @@ internal static partial class PackageVerification
         }
 
         return 0;
+    }
+
+    private static PackageContract[] Select(string selection, string version)
+    {
+        PackageContract[] selected = [.. All.Where(package => selection is "all" || package.Name == selection)];
+
+        if (selected.Length == 0)
+        {
+            throw new ArgumentException($"Unknown package '{selection}'. Use all, {string.Join(" or ", All.Select(static package => package.Name))}.", nameof(selection));
+        }
+
+        var preview = selected.FirstOrDefault(static package => package.IsPreview);
+
+        if (preview is not null && !version.Contains('-', StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"The package '{preview.Name}' is a preview, so it needs a version of the form 1.2.3-label.1.", nameof(version));
+        }
+
+        return selected;
     }
 
     /// <summary>A package says the number that its commit says. Without this, a typing error or an old branch becomes a release that nobody can take back.</summary>

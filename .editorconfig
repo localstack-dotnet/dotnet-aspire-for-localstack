@@ -5,6 +5,10 @@
 #            Roslynator, SonarAnalyzer, VSTHRD, BannedApiAnalyzers,
 #            NSubstitute.Analyzers.CSharp (tests only)
 # =============================================================================
+# Fail-closed: every rule here with the level error or warning stops the build. A rule that is off or a hint has its reason beside it.
+# An exception stands at the end, in a section for its files, and names the winner: what counts more there than the rule.
+# Rules that never run are in .globalconfig.
+# =============================================================================
 # Top-most http://editorconfig.org/ file
 root = true
 
@@ -21,9 +25,6 @@ indent_style = space
 charset = utf-8
 trim_trailing_whitespace = true
 max_line_length = 180
-
-[*.cs]
-indent_size = 4
 
 [*.{xml,config,*proj,nuspec,props,resx,targets,yml,tasks}]
 indent_size = 2
@@ -176,6 +177,7 @@ resharper_wrap_object_and_collection_initializer_style = chop_always
 # SECTION 4: C#-SPECIFIC PREFERENCES
 # =============================================================================
 [*.cs]
+indent_size = 4
 
 # -----------------------------------------------------------------------------
 # 4.1 Namespace Declarations
@@ -219,7 +221,8 @@ csharp_prefer_static_local_function = true:error
 # -----------------------------------------------------------------------------
 # 4.6 Roslynator Configuration
 # -----------------------------------------------------------------------------
-# Enable refactorings and compiler fixes in IDE (no build impact)
+# A hint, because Roslynator is about spelling here: CA, Meziantou and Sonar hold the mistakes. A rule goes to error by its name when a
+# review meets the mistake that it describes, as RCS1181 and RCS1214 have.
 dotnet_analyzer_diagnostic.category-roslynator.severity = suggestion
 roslynator_analyzers.enabled_by_default = true
 roslynator_refactorings.enabled = true
@@ -286,7 +289,7 @@ dotnet_diagnostic.IDE0083.severity = error
 # -----------------------------------------------------------------------------
 # 5.5 Readonly/Static Rules
 # -----------------------------------------------------------------------------
-dotnet_diagnostic.IDE0032.severity = suggestion
+dotnet_diagnostic.IDE0032.severity = error
 dotnet_diagnostic.IDE0044.severity = error
 dotnet_diagnostic.IDE0062.severity = error
 dotnet_diagnostic.IDE0250.severity = error
@@ -303,6 +306,7 @@ dotnet_diagnostic.IDE0241.severity = error
 # -----------------------------------------------------------------------------
 dotnet_diagnostic.IDE1006.severity = error
 dotnet_diagnostic.IDE0130.severity = error
+dotnet_style_namespace_match_folder = true
 
 # -----------------------------------------------------------------------------
 # 5.8 Formatting & Style Rules
@@ -330,7 +334,7 @@ dotnet_diagnostic.IDE0305.severity = error
 # -----------------------------------------------------------------------------
 # 5.10 Primary Constructor & nameof Rules
 # -----------------------------------------------------------------------------
-dotnet_diagnostic.IDE0290.severity = suggestion
+dotnet_diagnostic.IDE0290.severity = error
 dotnet_diagnostic.IDE0280.severity = error
 
 # -----------------------------------------------------------------------------
@@ -346,17 +350,17 @@ dotnet_diagnostic.IDE0270.severity = error
 # -----------------------------------------------------------------------------
 # 6.1 Type Design (CA1000-CA1099)
 # -----------------------------------------------------------------------------
-dotnet_diagnostic.CA1008.severity = suggestion
+# Replaces MA0018
+dotnet_diagnostic.CA1000.severity = error
+dotnet_diagnostic.CA1008.severity = error
 dotnet_diagnostic.CA1012.severity = error
 dotnet_diagnostic.CA1018.severity = error
-# Mark enums with FlagsAttribute [opinionated]
-dotnet_diagnostic.CA1027.severity = none
-# Do not catch general exception types [the hosting callbacks must not fault the AppHost]
-dotnet_diagnostic.CA1031.severity = none
+dotnet_diagnostic.CA1027.severity = error
+dotnet_diagnostic.CA1031.severity = error
 dotnet_diagnostic.CA1032.severity = error
-dotnet_diagnostic.CA1040.severity = suggestion
+dotnet_diagnostic.CA1040.severity = error
 dotnet_diagnostic.CA1047.severity = error
-dotnet_diagnostic.CA1062.severity = suggestion
+dotnet_diagnostic.CA1062.severity = error
 dotnet_diagnostic.CA1063.severity = error
 dotnet_diagnostic.CA1064.severity = error
 dotnet_diagnostic.CA1068.severity = error
@@ -364,12 +368,12 @@ dotnet_diagnostic.CA1069.severity = error
 
 # -----------------------------------------------------------------------------
 # 6.2 Globalization (CA1300-CA1399)
-# [OVERLAP GROUP] - CA culture rules vs MA0001/MA0011/MA0074
-# Both kept for maximum strictness - review if too noisy
+# [OVERLAP GROUP] - CA culture rules vs MA0001/MA0011/MA0074/MA0075/MA0076
 # -----------------------------------------------------------------------------
 dotnet_diagnostic.CA1304.severity = error
 dotnet_diagnostic.CA1305.severity = error
 dotnet_diagnostic.CA1307.severity = error
+# A hint. Where we make a text lower case, somebody else demands the small letters: the AWS SDK, NuGet, Azure Storage.
 dotnet_diagnostic.CA1308.severity = suggestion
 dotnet_diagnostic.CA1309.severity = error
 dotnet_diagnostic.CA1310.severity = error
@@ -389,13 +393,14 @@ dotnet_diagnostic.CA1511.severity = error
 dotnet_diagnostic.CA1512.severity = error
 dotnet_diagnostic.CA1513.severity = error
 dotnet_diagnostic.CA1514.severity = error
+# Off. It only looks at programs, and our packages are libraries. Tests must be public (TUnit0051).
 dotnet_diagnostic.CA1515.severity = none
 
 # -----------------------------------------------------------------------------
 # 6.4 Naming (CA1700-CA1799)
 # -----------------------------------------------------------------------------
 dotnet_diagnostic.CA1707.severity = error
-dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1716.severity = error
 dotnet_diagnostic.CA1725.severity = error
 dotnet_diagnostic.CA1727.severity = error
 
@@ -407,13 +412,10 @@ dotnet_diagnostic.CA1802.severity = error
 dotnet_diagnostic.CA1805.severity = error
 dotnet_diagnostic.CA1806.severity = error
 dotnet_diagnostic.CA1810.severity = error
-# CA1812 has high false-positive rate for DI/reflection/source-generator/framework-created types.
-# Keep it as an IDE hint, not as a CI gate.
-dotnet_diagnostic.CA1812.severity = suggestion
+dotnet_diagnostic.CA1812.severity = error
 dotnet_diagnostic.CA1813.severity = error
-dotnet_diagnostic.CA1815.severity = none
-# Properties should not return arrays [shipping API trade-off]
-dotnet_diagnostic.CA1819.severity = suggestion
+dotnet_diagnostic.CA1815.severity = error
+dotnet_diagnostic.CA1819.severity = error
 dotnet_diagnostic.CA1820.severity = error
 dotnet_diagnostic.CA1821.severity = error
 dotnet_diagnostic.CA1822.severity = error
@@ -442,7 +444,7 @@ dotnet_diagnostic.CA1844.severity = error
 dotnet_diagnostic.CA1845.severity = error
 dotnet_diagnostic.CA1846.severity = error
 dotnet_diagnostic.CA1847.severity = error
-dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1848.severity = error
 dotnet_diagnostic.CA1849.severity = error
 dotnet_diagnostic.CA1850.severity = error
 dotnet_diagnostic.CA1851.severity = error
@@ -475,7 +477,7 @@ dotnet_diagnostic.CA1872.severity = error
 # -----------------------------------------------------------------------------
 # 7.1 Task/Async Usage (CA2007-CA2016)
 # -----------------------------------------------------------------------------
-dotnet_diagnostic.CA2007.severity = suggestion
+dotnet_diagnostic.CA2007.severity = error
 dotnet_diagnostic.CA2008.severity = error
 dotnet_diagnostic.CA2009.severity = error
 dotnet_diagnostic.CA2011.severity = error
@@ -527,10 +529,9 @@ dotnet_diagnostic.VSTHRD101.severity = error
 dotnet_diagnostic.VSTHRD103.severity = error
 dotnet_diagnostic.VSTHRD107.severity = error
 dotnet_diagnostic.VSTHRD110.severity = error
-# ConfigureAwait in library code [conflicts with modern guidance]
-dotnet_diagnostic.VSTHRD111.severity = none
+dotnet_diagnostic.VSTHRD111.severity = error
 dotnet_diagnostic.VSTHRD114.severity = error
-dotnet_diagnostic.VSTHRD200.severity = suggestion
+dotnet_diagnostic.VSTHRD200.severity = error
 
 # =============================================================================
 # SECTION 10: MEZIANTOU.ANALYZER (MAxxxx)
@@ -542,22 +543,30 @@ dotnet_diagnostic.VSTHRD200.severity = suggestion
 MA0051.maximum_lines_per_method = 80
 MA0051.maximum_statements_per_method = 60
 MA0011.exclude_tostring_methods = true
+MA0004.report = always
+MA0053.public_class_should_be_sealed = true
+
 # -----------------------------------------------------------------------------
 # 10.2 String/Culture Rules
-# [OVERLAP GROUP] - Also enforced by CA1304-CA1311
-# Keeping both for stricter checking - disable MA if too noisy
+# [OVERLAP GROUP] - Also enforced by CA1304-CA1311; MA0075 and MA0076 see numbers and dates inside a text, which CA does not
 # -----------------------------------------------------------------------------
 # MA0001 ≈ CA1307, CA1309, CA1310 (StringComparison)
 # MA0011 ≈ CA1304, CA1305, CA1311 (IFormatProvider/CultureInfo)
 # MA0074 ≈ CA1307, CA1309 (Equals StringComparison)
+dotnet_diagnostic.MA0001.severity = error
+# A hint. The operator == compares two strings letter by letter, so there is no mistake behind it.
 dotnet_diagnostic.MA0006.severity = suggestion
+dotnet_diagnostic.MA0011.severity = error
+dotnet_diagnostic.MA0074.severity = error
+dotnet_diagnostic.MA0075.severity = error
+dotnet_diagnostic.MA0076.severity = error
 
 # -----------------------------------------------------------------------------
 # 10.3 Async Rules
 # [OVERLAP GROUP] - Also enforced by VSTHRD and CA
 # MA0045 overlaps with CA1849/VSTHRD103 - keeping for extra coverage
 # -----------------------------------------------------------------------------
-dotnet_diagnostic.MA0004.severity = none
+dotnet_diagnostic.MA0004.severity = error
 dotnet_diagnostic.MA0022.severity = error
 dotnet_diagnostic.MA0042.severity = error
 dotnet_diagnostic.MA0045.severity = error
@@ -580,96 +589,152 @@ dotnet_diagnostic.MA0111.severity = error
 # -----------------------------------------------------------------------------
 # 10.5 Design Rules
 # -----------------------------------------------------------------------------
-dotnet_diagnostic.MA0048.severity = suggestion
+dotnet_diagnostic.MA0048.severity = error
 dotnet_diagnostic.MA0052.severity = error
-# Make class sealed [public/package API compatibility]
-dotnet_diagnostic.MA0053.severity = none
+dotnet_diagnostic.MA0053.severity = error
 dotnet_diagnostic.MA0067.severity = error
 dotnet_diagnostic.MA0102.severity = error
 dotnet_diagnostic.MA0110.severity = error
 
 # -----------------------------------------------------------------------------
-# 10.6 Disabled Rules (overlap with CA - using CA versions)
+# 10.6 Meziantou 3.x Rules
 # -----------------------------------------------------------------------------
-dotnet_diagnostic.MA0038.severity = none
-dotnet_diagnostic.MA0041.severity = none
-dotnet_diagnostic.MA0018.severity = none
-
-# -----------------------------------------------------------------------------
-# 10.7 Meziantou 3.x Rules
-# -----------------------------------------------------------------------------
-dotnet_diagnostic.MA0180.severity = suggestion
+dotnet_diagnostic.MA0180.severity = error
+# Off. A wrong cast fails at once and names both types; the "as" that the rule asks for hides it.
 dotnet_diagnostic.MA0181.severity = none
-dotnet_diagnostic.MA0182.severity = suggestion
+dotnet_diagnostic.MA0182.severity = error
 dotnet_diagnostic.MA0183.severity = error
 dotnet_diagnostic.MA0184.severity = error
-dotnet_diagnostic.MA0185.severity = suggestion
-dotnet_diagnostic.MA0186.severity = suggestion
-dotnet_diagnostic.MA0187.severity = none
-dotnet_diagnostic.MA0188.severity = suggestion
-dotnet_diagnostic.MA0189.severity = suggestion
+dotnet_diagnostic.MA0185.severity = error
+dotnet_diagnostic.MA0186.severity = error
+dotnet_diagnostic.MA0187.severity = error
+dotnet_diagnostic.MA0188.severity = error
+dotnet_diagnostic.MA0189.severity = error
+# A hint. A property in place of a method for a generated regular expression is another spelling of the same thing.
 dotnet_diagnostic.MA0190.severity = suggestion
-dotnet_diagnostic.MA0191.severity = suggestion
-dotnet_diagnostic.MA0192.severity = suggestion
-dotnet_diagnostic.MA0193.severity = suggestion
-dotnet_diagnostic.MA0194.severity = suggestion
+dotnet_diagnostic.MA0191.severity = error
+dotnet_diagnostic.MA0192.severity = error
+dotnet_diagnostic.MA0193.severity = error
+dotnet_diagnostic.MA0194.severity = error
 dotnet_diagnostic.MA0195.severity = error
-dotnet_diagnostic.MA0196.severity = suggestion
-dotnet_diagnostic.MA0197.severity = none
-dotnet_diagnostic.MA0198.severity = suggestion
-dotnet_diagnostic.MA0199.severity = suggestion
-dotnet_diagnostic.MA0200.severity = suggestion
+dotnet_diagnostic.MA0196.severity = error
+dotnet_diagnostic.MA0197.severity = error
+dotnet_diagnostic.MA0198.severity = error
+dotnet_diagnostic.MA0199.severity = error
+dotnet_diagnostic.MA0200.severity = error
 dotnet_diagnostic.MA0201.severity = error
 dotnet_diagnostic.MA0202.severity = error
-dotnet_diagnostic.MA0203.severity = suggestion
+dotnet_diagnostic.MA0203.severity = error
 
 # =============================================================================
 # SECTION 11: ROSLYNATOR (RCSxxxx)
 # =============================================================================
 dotnet_diagnostic.RCS1214.severity = error
 dotnet_diagnostic.RCS1181.severity = error
+# Hints. A comment does not repeat the signature.
 dotnet_diagnostic.RCS1140.severity = suggestion
 dotnet_diagnostic.RCS1141.severity = suggestion
 
 # =============================================================================
 # SECTION 12: SONARANALYZER (Sxxxx)
 # =============================================================================
-dotnet_diagnostic.S125.severity = suggestion
-dotnet_diagnostic.S2094.severity = suggestion
-dotnet_diagnostic.S2437.severity = warning
-dotnet_diagnostic.S2479.severity = suggestion
-dotnet_diagnostic.S3925.severity = none
-# Utility classes are static in this repo; keep disabled defensively
-dotnet_diagnostic.S1118.severity = none
+dotnet_diagnostic.S125.severity = error
+dotnet_diagnostic.S2094.severity = error
+dotnet_diagnostic.S2437.severity = error
+dotnet_diagnostic.S2479.severity = error
+dotnet_diagnostic.S1118.severity = error
 dotnet_diagnostic.S3963.severity = error
-dotnet_diagnostic.S4457.severity = suggestion
+dotnet_diagnostic.S4457.severity = error
+# Off. LINQ asks an array, a list and a sequence the same way.
 dotnet_diagnostic.S6602.severity = none
 
 # =============================================================================
 # SECTION 13: COMPILER DIAGNOSTICS (CSxxxx)
 # =============================================================================
-dotnet_diagnostic.CS1591.severity = none
+dotnet_diagnostic.CS1591.severity = error
 
 # =============================================================================
-# SECTION 14: TEST PROJECT OVERRIDES
+# SECTION 14: TESTS
 # =============================================================================
 [tests/**/*.cs]
+# Winner: a test has a sentence as its name, and those of 13.6.0 stay.
 dotnet_diagnostic.CA1707.severity = none
+# Winner: nobody reads XML comments of a test in an editor.
+dotnet_diagnostic.CS1591.severity = none
+# Winner: a test runs without a synchronization context.
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.MA0004.severity = none
+dotnet_diagnostic.VSTHRD111.severity = none
+# Winner: TUnit calls the public methods, never a user.
+dotnet_diagnostic.CA1062.severity = none
+# Winner: JSON and the container create these types.
+dotnet_diagnostic.CA1812.severity = none
+# Winner: a test passes null on purpose.
+dotnet_diagnostic.MA0191.severity = none
+# Winner: the text is for people on the machine that runs the test.
+dotnet_diagnostic.MA0076.severity = none
+# Winner: tests of 13.6.0 call the helpers by their names.
+dotnet_diagnostic.VSTHRD200.severity = none
 
-# TUnit Assert.That reports false positives for MA0042 because the analyzer cannot model the assertion API shape.
+# Winner: the test is from 13.6.0 and keeps its text.
+[tests/Aspire.Hosting.LocalStack.Unit.Tests/Tooling/RuntimeToolingTests.cs]
 dotnet_diagnostic.MA0042.severity = none
 
-# =============================================================================
-# SECTION 15: PRODUCT AND TOOL OVERRIDES
-# =============================================================================
-# A caller can have a synchronization context that this code must not capture. Three rules check it, because each misses
-# some forms. Tests and playgrounds run without such a context.
-[{src,tools}/**.cs]
-dotnet_diagnostic.CA2007.severity = error
-dotnet_diagnostic.MA0004.severity = error
-MA0004.report = always
-dotnet_diagnostic.VSTHRD111.severity = error
+# Winner: DispatchProxy, which derives from the class.
+[tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/ReadOnlyCloudFormationRecorder.cs]
+dotnet_diagnostic.MA0053.severity = none
 
-# Users of the packages read the XML comments in their editor. Tests, tools and samples have no such readers.
-[src/**.cs]
-dotnet_diagnostic.CS1591.severity = error
+# =============================================================================
+# SECTION 15: SAMPLES AND TOOLS
+# =============================================================================
+[playground/**/*.cs]
+# Winner: a sample is read in one go, and its readers read the code.
+dotnet_diagnostic.MA0048.severity = none
+dotnet_diagnostic.CS1591.severity = none
+# Winner: ASP.NET Core and the Functions worker call the public methods, never a user.
+dotnet_diagnostic.CA1062.severity = none
+# Winner: JSON, the options and the container create these types.
+dotnet_diagnostic.CA1812.severity = none
+
+[playground/aws/lambda/**/Function.cs]
+# Winner: the AWS template, whose names stand in the handler text of the AppHost.
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.VSTHRD200.severity = none
+# Winner: the function reports the failure in its log and answers.
+dotnet_diagnostic.CA1031.severity = none
+
+[tools/**/*.cs]
+# Winner: the text is for people on the machine that runs the tool.
+dotnet_diagnostic.MA0076.severity = none
+
+# Winner: the page that shows the JSON documents of the catalog in one place.
+[tools/LocalStack.Tools/Catalog/CatalogModels.cs]
+dotnet_diagnostic.MA0048.severity = none
+
+# Winner: the compiler, which names the type of a file-based app Program. The file has the name of the command.
+[tools/localstack-tool.cs]
+dotnet_diagnostic.MA0048.severity = none
+
+# =============================================================================
+# SECTION 16: SINGLE FILES
+# =============================================================================
+# Winner: each place reports the failure, whatever it is.
+[{src/Aspire.Hosting.LocalStack.Azure/Bridge/AzureProvisioningObserver.cs,src/Aspire.Hosting.LocalStack/Aws/Cdk/CdkBootstrapTemplate.cs,tools/LocalStack.Tools/ProcessRunner.cs,tools/LocalStack.Tools/ReportRedaction.cs,tools/LocalStack.Tools/RuntimeRunner.cs,tests/Aspire.Hosting.LocalStack.Unit.Tests/Aws/Cdk/CdkBootstrapProvisioningProcess.cs}]
+dotnet_diagnostic.CA1031.severity = none
+
+# Winner: the namespaces of others, where their users look: Aspire.Hosting for methods, Aspire.Hosting.ApplicationModel for resources, and
+# Microsoft.Extensions.Hosting for the service defaults, as in Aspire's template.
+[{src/Aspire.Hosting.LocalStack/Aws/AwsConnectionStyleExtensions.cs,src/Aspire.Hosting.LocalStack/FlociAwsHostingOptionsExtensions.cs,src/Aspire.Hosting.LocalStack/FlociAwsResource.cs,src/Aspire.Hosting.LocalStack/LocalStackHostingOptionsExtensions.cs,src/Aspire.Hosting.LocalStack/LocalStackResource.cs,src/Aspire.Hosting.LocalStack.Azure/FlociAzureHostingOptionsExtensions.cs,src/Aspire.Hosting.LocalStack.Azure/FlociAzureResource.cs,src/Aspire.Hosting.LocalStack.Azure/FlociAzureResourceBuilderExtensions.cs,src/Aspire.Hosting.LocalStack.Azure/LocalStackAzureHostingOptionsExtensions.cs,src/Aspire.Hosting.LocalStack.Azure/LocalStackAzureResource.cs,src/Aspire.Hosting.LocalStack.Azure/LocalStackAzureResourceBuilderExtensions.cs,playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs}]
+dotnet_diagnostic.IDE0130.severity = none
+
+# Winner: Aspire, which reads the class through its attribute.
+[src/Aspire.Hosting.LocalStack/Aws/CloudFormationExports.cs]
+dotnet_diagnostic.MA0182.severity = none
+
+# Winner: the callback of Aspire, which is not async, and a named mutex, which must be released on the thread that took it.
+[src/Aspire.Hosting.LocalStack/Aws/Cdk/CdkBootstrapManager.cs]
+dotnet_diagnostic.MA0045.severity = none
+
+# Winner: the container, which needs a type of its own to know that the client is registered.
+[src/Shared/EmulatorHttpClient.cs]
+dotnet_diagnostic.S2094.severity = none

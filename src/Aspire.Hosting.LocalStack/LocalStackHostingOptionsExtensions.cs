@@ -2,9 +2,7 @@
 
 using Aspire.Hosting.LocalStack;
 
-#pragma warning disable IDE0130
 namespace Aspire.Hosting;
-#pragma warning restore IDE0130
 
 /// <summary>
 /// Fluent extension methods for <see cref="LocalStackHostingOptions"/>.

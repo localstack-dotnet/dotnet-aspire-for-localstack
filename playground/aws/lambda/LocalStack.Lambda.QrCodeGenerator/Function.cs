@@ -20,7 +20,7 @@ using OpenTelemetry.Trace;
 
 namespace LocalStack.Lambda.QrCodeGenerator;
 
-public class Function
+public sealed class Function
 {
     private const string InsertEventName = "INSERT";
     private readonly TracerProvider _traceProvider;

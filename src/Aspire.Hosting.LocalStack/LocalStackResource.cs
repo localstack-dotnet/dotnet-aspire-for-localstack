@@ -7,9 +7,7 @@ using Aspire.Hosting.LocalStack.LocalStack;
 using Aspire.Hosting.LocalStack.Shared;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-#pragma warning disable IDE0130
 namespace Aspire.Hosting.ApplicationModel;
-#pragma warning restore IDE0130
 
 /// <summary>
 /// A resource that represents a LocalStack container. It is an endpoint resource: workloads reach it through its
@@ -23,7 +21,6 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
     /// </summary>
     internal const string PrimaryEndpointName = "http";
 
-    private EndpointReference? _primaryEndpoint;
     private readonly string? _configuredRegion;
     private readonly string _accessKeyId;
     private readonly string _secretAccessKey;
@@ -102,7 +99,7 @@ public sealed class LocalStackResource : ContainerResource, IAwsEmulatorBackend,
     /// <summary>
     /// Gets the primary endpoint for the LocalStack edge port.
     /// </summary>
-    public EndpointReference PrimaryEndpoint => _primaryEndpoint ??= new EndpointReference(this, PrimaryEndpointName);
+    public EndpointReference PrimaryEndpoint => field ??= new EndpointReference(this, PrimaryEndpointName);
 
     static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<LocalStackResource>.TryWithReference<TDestination>(
         IResourceBuilder<TDestination> builder,

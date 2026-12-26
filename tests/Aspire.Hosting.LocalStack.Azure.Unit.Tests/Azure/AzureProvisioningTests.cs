@@ -270,7 +270,7 @@ public sealed class AzureProvisioningTests
 
             var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
             var stopObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var stopReg = lifetime.ApplicationStopping.Register(() => stopObserved.TrySetResult());
+            await using var stopReg = lifetime.ApplicationStopping.Register(() => stopObserved.TrySetResult());
 
             // Earlier resource already succeeded and published outputs.
             var tcs1 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

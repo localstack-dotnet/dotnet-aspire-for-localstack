@@ -6,9 +6,7 @@ using Aspire.Hosting.LocalStack.Aws;
 using Aspire.Hosting.LocalStack.Floci;
 using Aspire.Hosting.LocalStack.Shared;
 
-#pragma warning disable IDE0130
 namespace Aspire.Hosting.ApplicationModel;
-#pragma warning restore IDE0130
 
 /// <summary>
 /// A resource that represents a Floci AWS emulator container. It is an endpoint resource: workloads reach it through its
@@ -19,7 +17,6 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
 {
     internal const string PrimaryEndpointName = "http";
 
-    private EndpointReference? _primaryEndpoint;
     private readonly string? _configuredRegion;
     private readonly string _accessKeyId;
     private readonly string _secretAccessKey;
@@ -74,7 +71,7 @@ public sealed class FlociAwsResource : ContainerResource, IAwsEmulatorBackend, I
     /// <summary>
     /// Gets the primary endpoint for the Floci AWS edge port.
     /// </summary>
-    public EndpointReference PrimaryEndpoint => _primaryEndpoint ??= new EndpointReference(this, PrimaryEndpointName);
+    public EndpointReference PrimaryEndpoint => field ??= new EndpointReference(this, PrimaryEndpointName);
 
     static IResourceBuilder<TDestination>? IResourceWithCustomWithReference<FlociAwsResource>.TryWithReference<TDestination>(
         IResourceBuilder<TDestination> builder, IResourceBuilder<IResource> source, string? connectionName, bool optional, string? name) =>

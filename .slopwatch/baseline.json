@@ -2,17 +2,8 @@
   "version": 2,
   "createdAt": "2026-11-28T16:47:18.0226297+00:00",
   "updatedAt": "2026-11-28T16:47:18.0241948+00:00",
-  "description": "Reviewed deviations: Aspire public namespaces, ServiceDefaults extension namespace and Lambda project metadata.",
+  "description": "Reviewed deviation: Lambda project metadata.",
   "entries": [
-    {
-      "hash": "c81dfb6df30fc6a6",
-      "ruleId": "SW002",
-      "filePath": "playground/LocalStack.Playground.ServiceDefaults/LocalStackPlaygroundExtensions.cs",
-      "lineNumber": 1,
-      "codeSnippet": "#pragma warning disable IDE0130",
-      "message": "#pragma warning disable for warnings IDE0130 without matching restore in same scope",
-      "baselinedAt": "2026-11-28T16:47:18.0241947+00:00"
-    },
     {
       "hash": "61f29ca9066a3c47",
       "ruleId": "SW005",

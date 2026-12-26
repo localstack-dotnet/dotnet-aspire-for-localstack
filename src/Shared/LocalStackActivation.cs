@@ -1,17 +1,8 @@
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Aspire.Hosting.LocalStack.Shared;
-
-internal sealed record LocalStackRuntimeImage(string Registry, string Image, string? Tag, string? Digest);
-
-/// <summary>A LocalStack emulator, whose current image needs an activation token.</summary>
-internal interface IActivatedLocalStack : IResource
-{
-    public LocalStackActivation Activation { get; }
-}
 
 /// <summary>Gives a LocalStack container its activation token, and stops one that needs a token and has none.</summary>
 /// <param name="resource">The emulator.</param>
@@ -170,33 +161,4 @@ internal sealed partial class LocalStackActivation(ContainerResource resource, s
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Emulator} resource '{ResourceName}' replaces the {Variable} value set with WithEnvironment by the activation token from WithAuthToken or AppHost configuration. Remove the WithEnvironment call.")]
     private static partial void LogRawTokenReplaced(ILogger logger, string emulator, string resourceName, string variable);
-}
-
-/// <summary>Reads the image that Aspire will start, after everybody has changed it. That image decides about the token.</summary>
-internal sealed class LocalStackActivationImageCapture(DistributedApplicationModel model) : IHostedService
-{
-    internal static void Register(IServiceCollection services)
-    {
-        if (services.Any(descriptor => descriptor.ServiceType == typeof(LocalStackActivationImageCapture)))
-        {
-            return;
-        }
-
-        services.AddSingleton<LocalStackActivationImageCapture>();
-        PreOrchestratorHostedService.Add<LocalStackActivationImageCapture>(services);
-    }
-
-    public Task StartAsync(CancellationToken cancellationToken)
-    {
-        // Every StartingAsync has completed; no resource allocation or restart updates this snapshot.
-        foreach (var emulator in model.Resources.OfType<IActivatedLocalStack>())
-        {
-            emulator.TryGetContainerImageName(out var reference);
-            emulator.Activation.PreparedImageReference = reference;
-        }
-
-        return Task.CompletedTask;
-    }
-
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

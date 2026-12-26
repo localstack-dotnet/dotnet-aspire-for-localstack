@@ -133,9 +133,8 @@ Some code breaks these rules today. It is open work, decided class by class, and
 - **A test project mirrors the layout of the project under test**: the folder path of a
   subject predicts the folder path of its tests ([testing style](testing-style.md#test-layout) owns the
   rule).
-- File = type (MA0048). Folder = namespace is the default for every type that no release published. This page
-  adds the *placement* discipline analyzers cannot see. `MA0048` is a suggestion here today, because some files
-  still hold several types; splitting them is open work, and a new file holds one.
+- File = type (MA0048), and folder = namespace (IDE0130) for every type that no release published. This page
+  adds the *placement* discipline analyzers cannot see. Two places hold several types on purpose: the samples, and `CatalogModels.cs`, which shows the JSON documents of the catalog.
 - **Split before it hurts:** a class approaching a few hundred lines, or a folder
   flattening into dozens of siblings, is a slice asking to be verticalized. Growth is
   handled by extraction and sub-foldering at the moment of pressure, not by a rewrite

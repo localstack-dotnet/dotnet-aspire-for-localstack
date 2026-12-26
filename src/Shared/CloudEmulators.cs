@@ -111,10 +111,3 @@ internal static partial class CloudEmulators
         Message = "{EmulatorStatus}; {Outcome}. Dropped waits: {DroppedWaits}.")]
     private static partial void LogDisabledEmulators(ILogger logger, string emulatorStatus, string outcome, string droppedWaits);
 }
-
-internal sealed class CloudEmulatorRegistration<T> where T : class, ICloudEmulator
-{
-    internal List<T> Emulators { get; } = [];
-
-    internal bool ServicesRegistered { get; set; }
-}

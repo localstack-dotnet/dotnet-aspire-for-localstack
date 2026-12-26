@@ -22,7 +22,7 @@ using OpenTelemetry.Trace;
 
 namespace LocalStack.Lambda.UrlShortener;
 
-public class Function
+public sealed class Function
 {
     private readonly TracerProvider _traceProvider;
 

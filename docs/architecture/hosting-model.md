@@ -542,10 +542,10 @@ The requests of the package itself trust only this certificate and check the hos
 ### The health checks of Storage
 
 Aspire's health checks of `AddBlobs` and `AddQueues` and of a container or queue in them sign in with `DefaultAzureCredential` inside the AppHost: that is a real login.
-`AzureAdoptedHealthCheckPostConfigure` replaces the check named `<resource>_check` on these four types, when their account is marked. The new one asks the emulator, with a token of the emulator.
+`AzureAdoptedHealthCheckPostConfigure` replaces the check named `<resource>_check` on these four types, when Aspire would deploy their account (`AzureModelClassifier.IsEligible`). It does not wait for the mark. The new one asks the emulator, with a token of the emulator.
 
 **Every other check that can sign in stops the AppHost** before the first container (`AzurePreOrchestratorGuard`). We have no right check to put in its place, because ours asks a question of Storage. This counts for a
-marked resource and for everything below it, and a check is refused when one of these is true:
+resource that Aspire would deploy and for everything below it, and a check is refused when one of these is true:
 
 - it has the name `<resource>_check`, which Aspire gives its Azure checks. The user can give a check of their own any other name, and then it stays.
 - one of Aspire's Azure packages, `Aspire.Hosting.Azure` or `Aspire.Hosting.Azure.*`, creates it in its own code, as the Kusto package does, whatever its name. A user cannot create one.

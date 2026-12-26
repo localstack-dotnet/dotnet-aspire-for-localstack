@@ -26,7 +26,7 @@ public static class ToolApp
 
     /// <summary>The pass leaves out by category and chooses nothing by name, so a new test class without a category runs with every pull request.</summary>
     private static readonly TestSuite[] AzureFlociSuites =
-        [new(AzureIntegrationProject, "Floci Azure integration tests", "testResults-azure-floci", ["--treenode-filter", "/*/*/*/*[(Category!=LocalStackAzure)&(Category!=ByHand)]"])];
+        [new(AzureIntegrationProject, "Floci Azure integration tests", "testResults-azure-floci", ["--treenode-filter", "/*/*/*/*[Category!=LocalStackAzure]"])];
 
     private static readonly TestSuite[] AzureLocalStackSuites =
         [new(AzureIntegrationProject, "LocalStack Azure integration tests", "testResults-azure-localstack", ["--treenode-filter", "/*/*/*/*[Category=LocalStackAzure]"])];

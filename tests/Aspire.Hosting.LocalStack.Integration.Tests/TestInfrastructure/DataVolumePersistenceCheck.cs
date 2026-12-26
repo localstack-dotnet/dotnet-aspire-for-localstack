@@ -4,22 +4,6 @@ using Amazon.S3.Model;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
-internal sealed record DataVolumeMarker(string Bucket, string Key, string Body, string QueueName, string TableName)
-{
-    internal static DataVolumeMarker CreateUnique(string prefix)
-    {
-        var suffix = Guid.NewGuid().ToString("N")[..12];
-        return new DataVolumeMarker(
-            $"{prefix}-{suffix}",
-            "marker.txt",
-            $"{prefix}-persistent-marker-bytes",
-            $"{prefix}-q-{suffix}",
-            $"{prefix}-t-{suffix}");
-    }
-}
-
-internal sealed record DataVolumeExpectation(string MountTarget, string EnvironmentKey, string EnvironmentValue);
-
 internal static class DataVolumePersistenceCheck
 {
     internal static async Task RunAsync(

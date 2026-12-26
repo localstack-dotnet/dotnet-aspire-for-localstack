@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 using Aspire.Hosting.ApplicationModel;
 
@@ -18,7 +19,8 @@ internal static class EmulatorAnswers
 
     internal static ExecuteCommandResult Show(string text) => CommandResults.Success(string.Empty, text, CommandResultFormat.Text, displayImmediately: true);
 
-    internal static string Cut(string text, int length = MaxShownResultLength) => text.Length <= length ? text : $"{text[..length]}\n(cut here: {length} of {text.Length} characters)";
+    internal static string Cut(string text, int length = MaxShownResultLength) =>
+        text.Length <= length ? text : string.Create(CultureInfo.InvariantCulture, $"{text[..length]}\n(cut here: {length} of {text.Length} characters)");
 
     internal static ExecuteCommandResult ShowMessages(string queue, int count, ImmutableArray<QueueMessage> messages)
     {

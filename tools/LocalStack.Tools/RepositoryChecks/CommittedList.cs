@@ -25,6 +25,3 @@ internal sealed class CommittedList(string path, string text)
 
     private sealed record Line(int Number, string Text);
 }
-
-/// <summary>One entry of a <see cref="CommittedList"/> with its 1-based line.</summary>
-internal sealed record CommittedEntry(int Line, IReadOnlyList<string> Fields);

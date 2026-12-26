@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Aspire.Hosting.ApplicationModel;
@@ -44,7 +46,7 @@ internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emula
             using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             return response.IsSuccessStatusCode
                 ? HealthCheckResult.Healthy($"'{childResource.Name}' answers on '{emulator.Name}'.")
-                : HealthCheckResult.Unhealthy($"'{childResource.Name}' on '{emulator.Name}' returned HTTP {(int)response.StatusCode}.");
+                : HealthCheckResult.Unhealthy(string.Create(CultureInfo.InvariantCulture, $"'{childResource.Name}' on '{emulator.Name}' returned HTTP {(int)response.StatusCode}."));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or JsonException)
         {
@@ -65,9 +67,9 @@ internal sealed class AdoptedStorageChildHealthCheck(IAzureEmulatorBackend emula
             : throw new InvalidOperationException("The emulator returned an empty access token.");
     }
 
-    internal static bool TryExtractServiceUri(string? connectionString, out Uri serviceUri)
+    internal static bool TryExtractServiceUri(string? connectionString, [NotNullWhen(true)] out Uri? serviceUri)
     {
-        serviceUri = null!;
+        serviceUri = null;
 
         if (string.IsNullOrWhiteSpace(connectionString))
         {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 
@@ -13,7 +14,7 @@ internal static class FlociAzureCaTrust
     {
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
-        var uri = new Uri($"http://127.0.0.1:{allocatedHostPort}{FlociAzureConfigurationKeys.TlsCertificatePath}");
+        var uri = new Uri(string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{allocatedHostPort}{FlociAzureConfigurationKeys.TlsCertificatePath}"));
         using var response = await client.GetAsync(uri, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 

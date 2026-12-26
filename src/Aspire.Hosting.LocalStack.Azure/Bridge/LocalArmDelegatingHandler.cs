@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 
@@ -59,7 +60,7 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
             || requestUri.Port != _expectedArmEndpoint.Port)
         {
             throw new AzureDeploymentRejectedException(
-                $"{_backendDisplayName} blocked outbound ARM request to unexpected authority '{requestUri.Host}:{requestUri.Port}' (expected '{_expectedArmEndpoint.Host}:{_expectedArmEndpoint.Port}').");
+                $"{_backendDisplayName} blocked outbound ARM request to unexpected authority '{requestUri.Authority}' (expected '{_expectedArmEndpoint.Authority}').");
         }
     }
 
@@ -76,7 +77,7 @@ internal sealed class LocalArmDelegatingHandler : DelegatingHandler
 
         var location = response.Headers.Location
             ?? throw new AzureDeploymentRejectedException(
-                $"{_backendDisplayName} rejected ARM redirect response {(int)response.StatusCode} without a Location header.");
+                string.Create(CultureInfo.InvariantCulture, $"{_backendDisplayName} rejected ARM redirect response {(int)response.StatusCode} without a Location header."));
 
         AzureEndpointTranslator.ValidateRedirectTarget(currentUri, location, _backendDisplayName);
     }
