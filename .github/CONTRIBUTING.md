@@ -156,7 +156,7 @@ observed. That is a suppression, so it needs the maintainer's approval like any 
 
 ## Rules for every change
 
-- **Generated code changes through the generator.** The service catalog and the `*.g.cs` files come from
+- **Generated code changes through the generator.** The service catalog, `AwsEmulatorService.cs` and the two `*ServiceCatalog.cs` files come from
   `update-catalog` ([how](../docs/engineering/quality-gates.md#verify-the-pinned-aws-service-catalog)). Change
   the input or the generator, never its output.
 - **A fix or a new behavior is proven.** Show that a test, or another check, fails without your change.

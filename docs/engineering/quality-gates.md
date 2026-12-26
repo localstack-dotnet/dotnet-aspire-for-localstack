@@ -185,7 +185,7 @@ unrelated check is not passing evidence. Review enforces selection and acceptanc
 ### Clone gate
 
 `verify-clones` runs the pinned [jscpd](../../tools/jscpd/package.json) over `src/`, `tools/` and
-`tests/`. A clone has at least 50 tokens. Generated `*.g.cs` files are left out. Using directives
+`tests/`. A clone has at least 50 tokens. Generated `LocalStackServiceCatalog.cs` is left out: its two lists look alike because the two images do. Using directives
 and one-line argument guards never make a clone on their own.
 
 The gate fails when:
@@ -309,7 +309,7 @@ and tag, that its hashed health capture reports that same tag as its `version`, 
 revision using the Ledger's rule (at least one coverage key, no unexpected keys other than `pinpoint`; the names of
 other clouds and of app emulators, which the image reports too, do not count),
 checks schema compatibility, and confirms that the generated files
-(`AwsEmulatorService.g.cs`, `LocalStackServiceCatalog.g.cs`, and `FlociServiceCatalog.g.cs`) match fresh
+(`AwsEmulatorService.cs`, `LocalStackServiceCatalog.cs`, and `FlociServiceCatalog.cs`) match fresh
 offline generation byte-for-byte. Maintainers refresh the pinned ledger tag over the network with
 `dotnet tools/localstack-tool.cs -- update-catalog <tag> [<expected-commit>]`, which peels annotated
 tags, verifies `SHA256SUMS` against the commit-addressed blob, validates everything and compares the enum with the
@@ -333,7 +333,7 @@ change without regeneration.
    `imageRegistry`, `imageName`, `imageTag`, `coverageRevision` (matching `ledger.json` and
    `sources/sources.lock.json`), `captureFile`, `captureSha256`, and `capturedAt` (`YYYY-MM-DD`).
    Run `update-catalog` with the Ledger release tag for that revision (reuse the pinned Ledger tag
-   if only the image changed). This regenerates `LocalStackServiceCatalog.g.cs`, including
+   if only the image changed). This regenerates `LocalStackServiceCatalog.cs`, including
    `CurrentImageTag`. One test name in `.github/scripts/common_runtime_tests.json` contains the tag; change it there
    too. Run `check-catalog`, the unit test suite and `run-runtime current`.
 

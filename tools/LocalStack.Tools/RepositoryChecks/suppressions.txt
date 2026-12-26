@@ -71,9 +71,6 @@ editorconfig .globalconfig dotnet_diagnostic.MA0038.severity = none
 editorconfig .globalconfig dotnet_diagnostic.MA0041.severity = none
 editorconfig .globalconfig dotnet_diagnostic.S3925.severity = none
 editorconfig .globalconfig dotnet_diagnostic.VSTHRD010.severity = none
-generated-code src/Aspire.Hosting.LocalStack/AwsEmulatorService.g.cs *
-generated-code src/Aspire.Hosting.LocalStack/Floci/FlociServiceCatalog.g.cs *
-generated-code src/Aspire.Hosting.LocalStack/LocalStack/LocalStackServiceCatalog.g.cs *
 pragma playground/aws/lambda/LocalStack.Lambda.Redirector/S3UrlService.cs S5332
 pragma src/Aspire.Hosting.LocalStack.Azure/Floci/FlociAzureDeveloperCertificate.cs ASPIRECERTIFICATES001
 pragma tests/Aspire.Hosting.LocalStack.Azure.Unit.Tests/TestUtilities/AzureTestApplicationBuilder.cs RS0030
