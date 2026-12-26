@@ -38,6 +38,20 @@ public sealed class ToolCommandTests
         await Assert.That(result).IsEqualTo(1);
     }
 
+    [Test]
+    [Arguments("aws", "")]
+    [Arguments("all", "-preview.1")]
+    public async Task Pack_Refuses_A_Number_That_The_Source_Does_Not_Say(string package, string label)
+    {
+        var next = typeof(LocalStackResource).Assembly.GetName().Version!.Major + 1;
+        var output = Path.Combine(_directory.FullName, "packages");
+
+        var result = await ToolApp.RunAsync(["pack", package, $"{next}.0.0{label}", output]);
+
+        await Assert.That(Directory.Exists(output)).IsFalse();
+        await Assert.That(result).IsEqualTo(1);
+    }
+
     [After(Test)]
     public void DeleteFiles() => _directory.Delete(recursive: true);
 }

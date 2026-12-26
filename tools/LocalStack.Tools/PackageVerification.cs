@@ -165,14 +165,30 @@ internal static partial class PackageVerification
             throw new ArgumentException($"The package '{preview.Name}' is a preview, so it needs a version of the form 1.2.3-label.1.", nameof(version));
         }
 
-        var directory = ToolApp.NewOutput(output);
+        var packages = new List<(string Project, ProjectMetadata Metadata)>();
         foreach (var project in selected.Select(package => Path.Combine(root, package.Project)))
         {
             var metadata = await ReadProjectMetadataAsync(project, cancellationToken).ConfigureAwait(false);
+            RequireNumberOfSource(version, metadata);
+            packages.Add((project, metadata));
+        }
+
+        var directory = ToolApp.NewOutput(output);
+        foreach (var (project, metadata) in packages)
+        {
             await PackAsync(root, project, directory, metadata.PackageId, version, directory, cancellationToken).ConfigureAwait(false);
         }
 
         return 0;
+    }
+
+    /// <summary>A package says the number that its commit says. Without this, a typing error or an old branch becomes a release that nobody can take back.</summary>
+    private static void RequireNumberOfSource(string version, ProjectMetadata metadata)
+    {
+        if (version.Split('-', 2)[0] != metadata.VersionPrefix)
+        {
+            throw new ArgumentException($"The version '{version}' does not belong to this commit: the project of {metadata.PackageId} says {metadata.VersionPrefix}.", nameof(version));
+        }
     }
 
     internal static async Task<string> PackAsync(
@@ -188,7 +204,7 @@ internal static partial class PackageVerification
         timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var info = ProcessRunner.Create("dotnet", root,
         [
-            "pack", project, "--configuration", ToolApp.Configuration, "--output", feed, $"/p:PackageVersion={version}", "-nodeReuse:false",
+            "pack", project, "--configuration", ToolApp.Configuration, "--output", feed, $"/p:Version={version}", "-nodeReuse:false",
         ]);
         var result = await ProcessRunner.RunAsync(info, null, Path.Combine(output, "pack.log"), echo: true, timeout.Token).ConfigureAwait(false);
 

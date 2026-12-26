@@ -32,13 +32,25 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   DOTNET_NOLOGO: true
 
+# What a job without a list of its own gets.
+permissions:
+  contents: read
+
 jobs:
   verify-ci:
     name: "Verify CI for this revision"
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
-      # The result of the run itself does not count: it is a failure when GitHub had no macOS runner.
+      # "Run workflow" offers every branch, and NuGet.org only unlists a wrong package, it never deletes one.
+      - name: "Refuse NuGet.org for another branch than master"
+        if: inputs.package-source == 'nuget' && github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::A package goes to NuGet.org only from master, and this run is on $GITHUB_REF."
+          exit 1
+
+      # The result of the run itself does not count: it is a failure when GitHub had no macOS runner. A run for a change of Markdown has a
+      # passing CI result too, but it built nothing, so the lint job has to pass as well.
       - name: "Require a passing CI result"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -48,11 +60,11 @@ jobs:
           jobs=
           if [ -n "$run" ]; then
             jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name == "CI result" or .name == "Build & Test (macOS)") | [.name, .conclusion // "pending"] | @tsv')
+              --jq '.jobs[] | select(.name == "CI result" or .name == "Lint" or .name == "Build & Test (macOS)") | [.name, .conclusion // "pending"] | @tsv')
             printf 'CI run %s:\n%s\n' "$run" "$jobs"
           fi
-          if ! grep -qx $'CI result\tsuccess' <<< "$jobs"; then
-            echo "::error::The newest CI run of this commit has no passing CI result. Start CI/CD Pipeline by hand on $GITHUB_SHA and wait for its CI result job to pass."
+          if ! grep -qx $'CI result\tsuccess' <<< "$jobs" || ! grep -qx $'Lint\tsuccess' <<< "$jobs"; then
+            echo "::error::The newest CI run of this commit did not build it, or has no passing CI result. Start CI/CD Pipeline by hand on $GITHUB_SHA and wait for its CI result job to pass."
             exit 1
           fi
 
@@ -145,7 +157,7 @@ jobs:
       - name: "NuGet.org login (OIDC)"
         id: nuget-login
         if: ${{ github.event.inputs.package-source == 'nuget' }}
-        uses: NuGet/login@v1
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: localstack-dotnet
 

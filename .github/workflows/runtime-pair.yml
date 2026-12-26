@@ -12,6 +12,10 @@ on:
       LOCALSTACK_CI_AZURE_AUTH_TOKEN:
         required: false
 
+# What a job without a list of its own gets.
+permissions:
+  contents: read
+
 env:
   RUNTIME_RESULTS_DIR: artifacts/runtime
 
@@ -48,10 +52,13 @@ jobs:
       - uses: ./.github/actions/setup-build
         with:
           integration: 'true'
+      # A limit is at least twice the longest run so far.
       - name: "Run trusted legacy profile"
+        timeout-minutes: 60
         run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$RUNTIME_RESULTS_DIR/legacy/${{ matrix.framework }}" "${{ matrix.framework }}"
       - name: "Run trusted current profile"
         if: success() || failure()
+        timeout-minutes: 65
         env:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_CI_AUTH_TOKEN }}
           MSBUILDDISABLENODEREUSE: '1'
@@ -64,6 +71,7 @@ jobs:
       # The reports stay on the runner, and the test host gets no summary file, because nothing here removes the token from them.
       - name: "Run LocalStack Azure integration suite"
         if: inputs.publish-azure && (success() || failure()) && strategy.job-index == 0
+        timeout-minutes: 20
         env:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_CI_AZURE_AUTH_TOKEN }}
         run: |

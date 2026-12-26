@@ -177,7 +177,7 @@ records the corresponding package integrity. To install it and make `cdk`
 available to integration-test child processes on macOS or Linux:
 
 ```bash
-npm ci --prefix tools/cdk
+npm ci --prefix tools/cdk --ignore-scripts
 export PATH="$PWD/tools/cdk/node_modules/.bin:$PATH"
 dotnet tools/localstack-tool.cs -- check-cdk-template
 ```
