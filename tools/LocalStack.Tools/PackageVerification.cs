@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace LocalStack.Tools;
@@ -13,7 +14,7 @@ namespace LocalStack.Tools;
 /// <param name="IsPreview">The package has no stable version yet, so <c>pack</c> refuses one.</param>
 internal sealed record PackageContract(string Name, string Project, string Library, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Tags, bool IsPreview);
 
-internal static class PackageVerification
+internal static partial class PackageVerification
 {
     internal static readonly PackageContract Aws = new(
         "aws", "src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj",
@@ -26,7 +27,7 @@ internal static class PackageVerification
     /// <summary>Every package that this repository publishes. The checks, the version and the publication read this list.</summary>
     internal static readonly PackageContract[] All = [Aws, Azure];
 
-    private static readonly string[] RequiredAssets = ["README.md", "LICENSE", "localstack-dotnet-square.png"];
+    private static readonly string[] RequiredAssets = ["README.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "localstack-dotnet-square.png"];
 
     internal static async Task VerifyArchiveAsync(
         string archive, PackageContract contract, string packageId, string version, IReadOnlyList<string> frameworks, CancellationToken cancellationToken)
@@ -38,6 +39,13 @@ internal static class PackageVerification
         if (requiredEntries.FirstOrDefault(entry => package.GetEntry(entry) is null) is { } missingEntry)
         {
             throw new InvalidDataException($"The packed archive is missing '{missingEntry}'.");
+        }
+
+        var readme = await ReadTextAsync(package.GetEntry("README.md")!, cancellationToken).ConfigureAwait(false);
+
+        if (LinkTarget().Matches(readme).Select(static link => link.Groups["target"].Value).FirstOrDefault(IsRelative) is { } relativeLink)
+        {
+            throw new InvalidDataException($"The packed README.md has the relative link '{relativeLink}'. nuget.org shows it without a target.");
         }
 
         var metadata = await ReadNuspecMetadataAsync(package, cancellationToken).ConfigureAwait(false);
@@ -66,6 +74,18 @@ internal static class PackageVerification
 
         VerifyDependencies(metadata, contract.Dependencies, frameworks);
     }
+
+    private static async Task<string> ReadTextAsync(ZipArchiveEntry entry, CancellationToken cancellationToken)
+    {
+        using var reader = new StreamReader(await entry.OpenAsync(cancellationToken).ConfigureAwait(false));
+        return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether a link is neither an address nor a heading of the same page.</summary>
+    private static bool IsRelative(string target) => target is not ['#', ..] && !Uri.IsWellFormedUriString(target, UriKind.Absolute);
+
+    [GeneratedRegex(@"\]\((?<target>[^)]*)\)", RegexOptions.NonBacktracking, matchTimeoutMilliseconds: Timeout.Infinite)]
+    private static partial Regex LinkTarget();
 
     private static void VerifyDependencies(XElement metadata, IReadOnlyList<string> expected, IReadOnlyList<string> frameworks)
     {

@@ -31,6 +31,8 @@ public sealed class PackageVerificationTests
     [Arguments("ok", null)]
     [Arguments("missing-framework", "The packed archive is missing 'lib/net11.0/Aspire.Hosting.LocalStack.dll'.")]
     [Arguments("missing-asset", "The packed archive is missing 'localstack-dotnet-square.png'.")]
+    [Arguments("missing-notices", "The packed archive is missing 'THIRD-PARTY-NOTICES.md'.")]
+    [Arguments("relative-link", "The packed README.md has the relative link 'docs/CONFIGURATION.md#azure'. nuget.org shows it without a target.")]
     [Arguments("extra-dependency", "The packed nuspec must depend on exactly Aspire.Hosting, Aspire.Hosting.AWS for net11.0, but it lists: Aspire.Hosting, Aspire.Hosting.AWS, LocalStack.Client.")]
     [Arguments("missing-dependency", "The packed nuspec must depend on exactly Aspire.Hosting, Aspire.Hosting.AWS for net11.0, but it lists: Aspire.Hosting.")]
     [Arguments("extra-group", "The packed nuspec must have dependency groups for exactly net10.0, net11.0, but it lists: net10.0, net11.0, net9.0.")]
@@ -42,10 +44,21 @@ public sealed class PackageVerificationTests
         await using (var zip = await ZipFile.OpenAsync(archive, ZipArchiveMode.Create))
         {
             string[] frameworks = defect == "missing-framework" ? ["net10.0"] : ["net10.0", "net11.0"];
-            string[] assets = defect == "missing-asset" ? ["README.md", "LICENSE"] : ["README.md", "LICENSE", "localstack-dotnet-square.png"];
-            foreach (var name in frameworks.Select(framework => $"lib/{framework}/Aspire.Hosting.LocalStack.dll").Concat(assets))
+            string?[] assets =
+            [
+                "LICENSE",
+                defect == "missing-notices" ? null : "THIRD-PARTY-NOTICES.md",
+                defect == "missing-asset" ? null : "localstack-dotnet-square.png",
+            ];
+            foreach (var name in frameworks.Select(framework => $"lib/{framework}/Aspire.Hosting.LocalStack.dll").Concat(assets.OfType<string>()))
             {
                 zip.CreateEntry(name);
+            }
+
+            await using (var readme = new StreamWriter(await zip.CreateEntry("README.md").OpenAsync()))
+            {
+                var guide = defect == "relative-link" ? "docs/CONFIGURATION.md#azure" : "https://github.com/a/b/blob/0123abc/docs/CONFIGURATION.md#azure";
+                await readme.WriteAsync($"[Install](#installation), [badge](http://localhost) and the [guide]({guide})");
             }
 
             var tags = defect switch

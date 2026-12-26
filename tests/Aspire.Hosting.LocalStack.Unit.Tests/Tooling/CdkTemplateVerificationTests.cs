@@ -23,10 +23,16 @@ public sealed class CdkTemplateVerificationTests
         var template = Path.Combine(_directory.FullName, "src", "Aspire.Hosting.LocalStack", "Aws", "Cdk", "cdk-bootstrap.template");
         await File.WriteAllBytesAsync(template, [1, 2, 4]);
 
-        var error = await Assert.That(async () => { await CdkTemplateVerification.VerifyAsync(_directory.FullName, CancellationToken.None); })
-            .ThrowsExactly<InvalidDataException>();
+        await Assert.That(await ReadRejectionAsync()).Contains("bootstrap template differs");
+    }
 
-        await Assert.That(error!.Message).Contains("bootstrap template differs");
+    [Test]
+    public async Task Rejects_Notices_That_Name_Another_Version_Of_The_Template()
+    {
+        await CreateFixtureAsync();
+        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "THIRD-PARTY-NOTICES.md"), "package `aws-cdk` 42.3.10\n");
+
+        await Assert.That(await ReadRejectionAsync()).StartsWith("THIRD-PARTY-NOTICES.md must name `aws-cdk` 42.3.1,");
     }
 
     [Test]
@@ -36,10 +42,7 @@ public sealed class CdkTemplateVerificationTests
         var manifest = Path.Combine(_directory.FullName, "tools", "cdk", "node_modules", "aws-cdk", "package.json");
         await File.WriteAllTextAsync(manifest, """{"name":"aws-cdk","version":"42.3.2"}""");
 
-        var error = await Assert.That(async () => { await CdkTemplateVerification.VerifyAsync(_directory.FullName, CancellationToken.None); })
-            .ThrowsExactly<InvalidDataException>();
-
-        await Assert.That(error!.Message).Contains("does not match the exact pin");
+        await Assert.That(await ReadRejectionAsync()).Contains("does not match the exact pin");
     }
 
     [Test]
@@ -57,6 +60,14 @@ public sealed class CdkTemplateVerificationTests
     [After(Test)]
     public void DeleteFiles() => _directory.Delete(recursive: true);
 
+    private async Task<string> ReadRejectionAsync()
+    {
+        var error = await Assert.That(async () => { await CdkTemplateVerification.VerifyAsync(_directory.FullName, CancellationToken.None); })
+            .ThrowsExactly<InvalidDataException>();
+
+        return error!.Message;
+    }
+
     private async Task CreateFixtureAsync()
     {
         var tooling = _directory.CreateSubdirectory("tools/cdk");
@@ -67,5 +78,6 @@ public sealed class CdkTemplateVerificationTests
         await File.WriteAllTextAsync(Path.Combine(package.FullName, "package.json"), """{"name":"aws-cdk","version":"42.3.1"}""");
         await File.WriteAllBytesAsync(Path.Combine(upstream.FullName, "bootstrap-template.yaml"), [1, 2, 3]);
         await File.WriteAllBytesAsync(Path.Combine(embedded.FullName, "cdk-bootstrap.template"), [1, 2, 3]);
+        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "THIRD-PARTY-NOTICES.md"), "package `aws-cdk` 42.3.1\n");
     }
 }

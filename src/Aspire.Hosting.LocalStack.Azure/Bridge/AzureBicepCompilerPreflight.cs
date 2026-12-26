@@ -102,7 +102,8 @@ internal sealed class AzureBicepCompilerPreflight
 
         try
         {
-            // Match Aspire 17.0.0 PathLookupHelper.cs:226-252 at 2d325b13.
+            // The same rule as Aspire's, so that both find the same program:
+            // https://github.com/microsoft/aspire/blob/2d325b13709752ba6d9a943635c5e2940a2530c0/src/Shared/PathLookupHelper.cs#L226-L252
             const UnixFileMode executeBits = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
             return (File.GetUnixFileMode(path) & executeBits) != UnixFileMode.None;
         }
