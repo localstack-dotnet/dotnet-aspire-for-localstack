@@ -19,14 +19,22 @@ public sealed class TestRosterTests
     [Arguments("a second report", "Sample.Tests/net11.0: more than one report")]
     [Arguments("an unlisted project", "Forgotten.Tests.csproj: no pass lists this project")]
     [Arguments("an empty pass", "lists no modules for the pass 'unit'")]
+    [Arguments("a module twice", "Sample.Tests/net11.0: the pass 'unit' lists this module 2 times")]
+    [Arguments("an unknown pass", "nothing reads 'units'")]
+    [Arguments("an unknown member", "nothing reads 'pases'")]
     public async Task Accepts_Only_The_Listed_Modules_With_Executed_Tests(string defect, string? expectedError)
     {
         var results = _root.CreateSubdirectory("results");
         var project = defect == "an unlisted project" ? "Forgotten.Tests" : "Sample.Tests";
         await _fileSystem.File.WriteAllTextAsync(Path.Combine(_root.CreateSubdirectory($"tests/{project}").FullName, $"{project}.csproj"), "<Project />");
-        await _fileSystem.File.WriteAllTextAsync(Path.Combine(_root.FullName, "tests/test-roster.json"), defect == "an empty pass"
-            ? """{"passes":{"unit":[]}}"""
-            : """{"passes":{"unit":["Sample.Tests/net10.0","Sample.Tests/net11.0"]}}""");
+        await _fileSystem.File.WriteAllTextAsync(Path.Combine(_root.FullName, "tests/test-roster.json"), defect switch
+        {
+            "an empty pass" => """{"passes":{"unit":[]}}""",
+            "a module twice" => """{"passes":{"unit":["Sample.Tests/net10.0","Sample.Tests/net11.0","Sample.Tests/net11.0"]}}""",
+            "an unknown pass" => """{"passes":{"unit":["Sample.Tests/net10.0","Sample.Tests/net11.0"],"units":[]}}""",
+            "an unknown member" => """{"passes":{"unit":["Sample.Tests/net10.0","Sample.Tests/net11.0"]},"pases":{}}""",
+            _ => """{"passes":{"unit":["Sample.Tests/net10.0","Sample.Tests/net11.0"]}}""",
+        });
         await WriteReportAsync("net10.0.trx", "/build/Release/net10.0/Sample.Tests.dll", executed: 3);
 
         if (defect != "a missing framework")
