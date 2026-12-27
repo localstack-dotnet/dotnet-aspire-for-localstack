@@ -1,4 +1,4 @@
-# Quality gates
+# Engineering Quality Gates
 
 Date: 2026-12-26
 
@@ -7,44 +7,227 @@ performance evidence, and completion claims.
 
 ## Assurance posture
 
-The repository is defensive and fail-closed by default. Guard public preconditions, assert internal
-invariants, and fail loudly rather than guess or return a valid-looking default. Do not turn that posture
-into a second validator for rules that Aspire, an SDK, or the emulator owns.
+The repository is defensive and fail-closed by default. Guard public preconditions and local
+representability, assert internal invariants, and fail loudly rather than guess. Do not turn that
+posture into a second validator for rules that Aspire, an SDK or the emulator owns.
 
 Assurance intensity follows blast radius:
 
-1. The shipped packages receive the strongest evidence for endpoints, identities, credentials, and behavior,
-   on every target framework and backend.
-2. Generated output is protected by regeneration, the analyzer wall, the recorded public API, and a consumer
-   that is built from the packages.
-3. Repository tooling internals receive targeted evidence for their actual consumers and known
-   lossy seams. Every additional mechanism must name a consumer or a concrete failure it prevents.
+1. The shipped packages receive the strongest endpoint, identity, credentials, multi-TFM, and
+   behavioral evidence, on every backend.
+2. Committed generated output is protected by reviewed diffs, the analyzer wall, regeneration,
+   public-API locks, and contract tests.
+3. Repository tooling internals receive targeted evidence for their actual consumers and known lossy
+   seams. Every additional mechanism must name a consumer or a concrete failure it prevents.
 
-The testing posture is deliberately strict: observation-based gates, deterministic tests, fakes
-only for published contracts, TUnit on Microsoft.Testing.Platform, a real AppHost and a real emulator where
-they are the product, and three operating systems. A flaky test is fixed at its root cause. It is never
-retried, given a wider bound, or quarantined.
+The testing posture is deliberately strict: observation-based gates, deterministic tests, fakes only
+for published contracts, TUnit on Microsoft.Testing.Platform, a real AppHost and a real emulator
+where they are the product, and three operating systems. A flaky test is fixed at its root cause. It
+is never retried, given a wider bound, or quarantined.
 
 ## Analyzer policy
 
-The analyzer wall is fail-closed and final. The build owns compiler, SDK, third-party analyzer, and
-build-enforceable style diagnostics; the style formatter owns the rules that a build cannot enforce, and the
-order of imports. Do not relitigate or broadly weaken either side to make a change pass. Redundant rules are
-deliberate where their coverage differs or supplies defense in depth. When a rule misfires on valid code, use
-a narrowly scoped arbitration per rule whose comment names the winning rule or contract; never roll back the
-policy globally. A suppression of any kind follows the [suppression policy](slop-review.md#suppression-policy).
+The analyzer wall is fail-closed and final. Build owns compiler, SDK CA, third-party analyzer,
+source-generator, and build-enforceable IDE diagnostics; the warning-level style formatter owns
+Roslyn rules classified `EnforceOnBuild.Never` plus deterministic import organization. Do not
+relitigate or broadly weaken either side to make a change pass. Redundant rules are deliberate where
+their coverage differs or supplies defense in depth. When a rule misfires on valid code, use a
+narrowly scoped per-rule arbitration comment that names the winning rule or contract; never roll
+back the policy globally. `.editorconfig` contains the established pattern. A suppression of any
+kind follows the suppression policy in `slop-review.md`.
 
-- `LangVersion` and `AnalysisLevel` are deliberate numeric pins, so a new SDK does not bring its new rules
-  along. Never replace either with `latest`; raise it in its own change.
-- Analyzer package currency is manual. The build does not warn reliably when a pinned analyzer package falls
-  behind the SDK; deliberate analyzer-package updates own that comparison explicitly.
-- Repository-wide analyzer packages inherit into every project, and compiler, code-analysis, and MSBuild
-  warnings all escalate. `WarningsNotAsErrors` is not an escape.
-- Product code and tools use `ConfigureAwait(false)`, enforced by `CA2007`, `MA0004`, and `VSTHRD111`. Tests are
-  exempt.
-- `CA1502` attributes local functions declared in top-level statements to the compiler-generated `Main`, so a
-  top-level `Program.cs` accumulates every mode's complexity onto one method. Split the dispatch into a named
-  class instead of arbitrating the rule.
+- A rule that cannot fire here but still costs build time is switched off compilation-wide in the
+  repository-root `.globalconfig`, with the same winner-naming reason and a removal trigger. A
+  file-scoped `.editorconfig` severity hides the diagnostic, but the analyzer still runs: Roslyn
+  skips an analyzer only when all its diagnostics are off for the whole compilation.
+- `LangVersion` and `AnalysisLevel` in `Directory.Build.props` are deliberate numeric pins, so a new
+  SDK does not bring its new rules along. Never replace either with `latest`; raise it in a change
+  of its own.
+- `GenerateDocumentationFile=true` is load-bearing because CLI builds do not report IDE0005
+  consistently without it.
+- Analyzer package currency is manual. Since SDK 9, the build does not warn reliably when the pinned
+  NetAnalyzers package falls behind the SDK; deliberate analyzer-package updates own that comparison
+  explicitly.
+- Repository-wide analyzer packages inherit into every project, and global warning escalation has no
+  `WarningsNotAsErrors` escape. The few project `NoWarn` rows apply equally to build and format, so
+  build mechanically owns enabled warning/error diagnostics from every third-party analyzer.
+- MSBuild task warnings escalate too (`MSBuildTreatWarningsAsErrors`): `TreatWarningsAsErrors`
+  reaches only the compiler, so a warning a target or task raises, such as SourceLink's missing
+  commit, would otherwise pass.
+- Product code and tools use `ConfigureAwait(false)`, triple-enforced by CA2007, MA0004, and
+  VSTHRD111. Tests are exempt from all three rules.
+- `CA1502` attributes local functions declared in top-level statements to the compiler-generated
+  `Main`, so a top-level `Program.cs` accumulates every mode's dispatch complexity onto one method.
+  Split the dispatch into a named class instead of arbitrating the rule.
+
+## Completion gate
+
+"Builds" and "works" are different claims. A pull request is ready when the CI it triggers is green:
+its jobs run every step of the full gate (What CI runs, below). The change is complete when the run
+of its merge commit is green too. Which changes skip those jobs, and what a merge requires, are in
+`workflow.md`.
+
+Before a pull request opens, run the local check from the repository root. It catches failures
+before they cost a CI run. A current handoff may add scope-specific checks but cannot weaken it.
+
+1. The static steps: slopwatch, both format passes and the Release build, the repository checks, the
+   package checks, and the clone gate, in the order below.
+2. All unit tests.
+3. The container suites that the change needs (Choose checks for the diff, below).
+
+```sh
+dotnet tools/localstack-tool.cs -- check-source
+dotnet restore
+dotnet format whitespace --verify-no-changes --no-restore
+dotnet format style --verify-no-changes --no-restore --severity warn
+dotnet build --configuration Release --no-restore
+dotnet tools/localstack-tool.cs -- check-repository
+dotnet tools/localstack-tool.cs -- check-export artifacts/gate/export-contract
+dotnet tools/localstack-tool.cs -- verify-clones
+dotnet tools/localstack-tool.cs -- run-unit artifacts/gate/unit
+```
+
+Each output directory must be new or empty.
+
+The full gate runs locally only when a handoff asks for it or a CI failure needs reproducing. Any
+local test run, check or gate, runs on an otherwise idle machine: several real-process tests have
+wall-clock bounds, and a concurrent build, package install or second gate on the same machine can
+turn them red without any change to the code. A red result is recorded before any rerun.
+
+A change limited to Markdown, `LICENSE`, and the files under `.github/` other than build inputs
+(workflows, issue and pull request templates) needs no local check (`workflow.md`).
+
+A fresh clone or worktree is prepared once before its first local check or gate.
+`dotnet tool restore` makes the repository's local tools, slopwatch among them, available:
+
+```bash
+dotnet tool restore
+npm ci --prefix tools/jscpd --ignore-scripts
+```
+
+The last line installs the clone detector: `verify-clones` runs it.
+
+Then run the container suites that [the diff needs](#choose-checks-for-the-diff). They need Docker, the
+[CDK tooling](../../.github/CONTRIBUTING.md#cdk-tooling-and-bootstrap-template), for `run-azure-floci` the Bicep compiler and the
+[Azure Functions Core Tools 4](https://github.com/Azure/azure-functions-core-tools), and for the programs in other languages
+`python3` with `pip` and `venv` (`python3-venv` on Debian and Ubuntu), version 2 of the AWS CLI, Node.js with `npm`, Go 1.26,
+and access to PyPI, the npm registry and the Go module proxy:
+
+```sh
+dotnet tools/localstack-tool.cs -- run-azure-floci artifacts/gate/azure-floci
+dotnet tools/localstack-tool.cs -- run-azure-localstack artifacts/gate/azure-localstack
+dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/gate/legacy
+dotnet tools/localstack-tool.cs -- check-apphosts artifacts/gate/apphosts
+```
+
+`run-azure-localstack` and `run-runtime current` need `LOCALSTACK_AUTH_TOKEN` in the environment. LocalStack gives out CI tokens for one product each, so a CI token for AWS does not start the Azure
+emulator. In CI the two steps have a token each.
+
+`check-source` compares `catalog/` and the generated files too. This runs that part alone:
+
+```bash
+dotnet tools/localstack-tool.cs -- check-catalog
+```
+
+Slopwatch excludes upstream checkouts because they are not repository-authored product surface. A
+failed, skipped, weakened, or unrun gate must be reported honestly.
+
+Agent sessions also get Slopwatch's verdict while they edit. A Claude Code `PostToolUse` hook in
+`.claude/settings.json` and an opencode plugin in `.opencode/plugins/slopwatch-gate.ts` both run the
+manifest's Slopwatch in `--hook` mode after each completed edit with the harness's own edit tools (a
+file that a shell command changes waits for the next one; opencode has to start in the root of the
+repository), and hand its report to the model. That report covers every uncommitted change, so an
+earlier violation keeps reappearing until it is fixed. Neither one blocks the edit or replaces the
+gate above.
+
+The build is the semantic analyzer wall: compiler diagnostics, build-enforceable IDE rules, SDK CA
+rules, third-party analyzers, and source-generator diagnostics run there for every target
+compilation. The local gate builds with the wall on. A pull request runs it once, in the lint job's
+Linux build; the three OS legs build with `RunAnalyzers=false`. Every OS compiles the same
+LF-normalized sources for the same targets. The whitespace pass separately retains UTF-8, LF,
+final-newline, trailing-whitespace, and syntax-whitespace enforcement. The warning-level style pass
+retains deterministic import organization and every configured Roslyn style error, including rules
+classified `EnforceOnBuild.Never`, without rerunning the SDK CA and third-party analyzer set. It
+deliberately uses no diagnostic allow-list so future warning/error style rules remain covered
+automatically.
+
+Each of the four passes `unit`, `legacy`, `azure-floci` and `azure-localstack` is asserted against
+the committed `tests/test-roster.json`: the `verify-test-roster` tool command fails the job unless
+every module the roster lists for the pass has a TRX in the pass's results directory that executed
+at least one test, with no unexpected or duplicate modules, and with a pass for every `*.Tests`
+project. The trusted pair has a validator of its own (`validate-runtime`). The list is deliberately
+explicit rather than derived — it cannot shrink together with the coverage it guards — so adding or
+removing a test project or a test target framework updates it in the same change.
+
+A test host in which no test finishes for 3 minutes, or 15 minutes in the runtime suite, is taken as
+hung. The test platform's hang extension runs in a process of its own. It names the tests that are
+still running, ends the host and fails the run. It writes no dump: a dump holds the environment of
+the test host, which carries CI credentials, and CI uploads the results.
+
+## Clone gate
+
+Each scope's jscpd run is bounded to 10 minutes and fails the gate naming the scope if exceeded;
+cancelling the tool cancels that run.
+
+The detector ignores using directives and three anchored argument-guard lines: the one-field
+constructor assignment `_name = name ?? throw new ArgumentNullException(nameof(name));`,
+`ArgumentNullException.ThrowIfNull(name);` and `ArgumentException.ThrowIfNullOrWhiteSpace(name);`.
+They carry no logic, so a guard prelude alone is never a clone, while a duplicated body around it
+still is. jscpd skips an ignore pattern it cannot compile (it rejects backreferences) without
+failing, so each pattern needs a test with the pinned detector. We have none yet: until then,
+whoever changes a pattern shows in the pull request that it takes effect in a real run. A baseline
+entry that matches no clone fails the gate like a new clone does.
+
+The lint job runs `dotnet tools/localstack-tool.cs -- verify-clones`: the pinned jscpd in
+`tools/jscpd/`, at a 50-token minimum. Hand-written `src/`, `tools/` and `tests/` are gated against
+the committed baselines in `tools/jscpd/`: a clone a baseline does not hold fails the job, and so
+does a higher share of duplicated lines in `tools/` or `tests/` than the ceiling in `CloneGate.cs`.
+A ceiling is the measurement plus 0.25 points, rounded up to the next 0.5%, and it only ever falls:
+a change that removes clones lowers it to that value when it is lower than the current ceiling.
+`LocalStackServiceCatalog.cs` is left out: it holds one list for each LocalStack image, and they
+look alike because the images do. A failure names each new clone with its two `file:line` ranges.
+
+`verify-clones --update-baseline` rewrites the baselines, mechanically. A pull request whose
+baseline gains a fingerprint or a higher count accounts for each gain in its body, the same way a
+new suppression is called out. A duplicate that existed before and that the change only moved,
+renamed or re-tokened maps to the old fingerprint it replaces, with the fragments' locations before
+and after. Any other gain is a new clone: the body names the reason it stays and the change that
+will remove it. A shrinking baseline needs no reason. The gate finds copied text, not a copied rule:
+when two copies hold one rule, give it one owner.
+
+## Package compatibility
+
+The lint job packs every package with validation on for every code pull request, and the release
+workflow's pack is the final check. Cross-asset validation checks compatible target frameworks even
+without a baseline. There is no baseline until 17.0.0 is stable. What else holds the packages stands
+below (Package and runtime evidence).
+
+## Performance
+
+Performance is a standing concern weighted by artifact. Shipped hot paths target speed and zero
+avoidable allocation; tooling also avoids obvious redundant parsing, copying, buffering, and
+enumeration. Do not speculate: performance claims are settled by benchmarks with `MemoryDiagnoser`
+enabled. The repository has no benchmark project: whoever makes a claim writes the benchmark, and
+this section holds for it.
+
+Performance changes carry exact before/after evidence. Intentional contract costs, such as the wait
+for the certificate of Floci before a workload starts, are not disguised as optimization
+opportunities. A better number never costs a promise to the user.
+
+A claim about allocation quotes exact allocated bytes, not a rounded `KB`. Every `GlobalSetup`
+refuses a fixture that does not take the path it claims to measure, such as an AppHost whose
+emulator is on and not one whose emulator is off. A cold-start class (its own
+`RunStrategy.ColdStart` job, one fresh process per launch) checks its fixture after the measured
+call, since setup must not warm the path, and reports first-use time only: BenchmarkDotNet measures
+allocation in a later, warm invocation. For a run with `--job short`, its exact allocation columns
+are the before/after comparison, and its timings are indicative only — never quoted as evidence.
+Before/after runs measure the same operation, path and framework on one machine, and allocation is
+the primary comparison. Numbers for a framework come from a run on that framework. Benchmarks run on
+the host's own power plan; a host that needs a stable plan for a measurement window sets it itself.
+
+A run with a failed case, or with a case that gave no measurement, is no evidence.
+
+## Rules of this repository
 
 The shared [build properties](../../Directory.Build.props) turn these settings on.
 [Central package management](../../Directory.Packages.props) owns the versions of the analyzers: .NET, Visual
@@ -70,7 +253,7 @@ also directs AppHost model construction through the isolated test builder.
 
 Check the applicable project and path before claiming a diagnostic is enforced.
 
-## Choose checks for the diff
+### Choose checks for the diff
 
 | Change | Evidence to review |
 | --- | --- |
@@ -83,77 +266,9 @@ Use the runner and filters in the [root test instructions](../../AGENTS.md#quali
 Read the reported totals and case names as well as the exit code. Record what ran and
 which coverage is still missing.
 
-## Completion gate
-
-"Builds" and "works" are different claims. A change is complete when the CI its pull request triggers is
-green and the full diff was reviewed ([workflow](workflow.md#commits-and-ci)).
-
-Before a pull request opens, run the local check below. It catches failures before they cost a CI run. A
-handoff may add checks for its scope but cannot weaken it. A change limited to Markdown, `LICENSE`, and the
-files under `.github/` other than build inputs needs only `check-repository`, and any command it adds or
-changes.
-
-Any local test run is made on an otherwise idle machine: several tests start real processes, and a concurrent
-build, package install, or second gate can turn them red without any change to the code. Record a red result
-before any rerun. Report a failed, skipped, weakened, or unrun step honestly, with the actual command, target
-frameworks, revision, emulator images, and result. Neither a badge nor a fixed test count in prose proves that
-a revision passed.
-
-Prepare a fresh clone or worktree once. The second command needs Node.js and installs the clone detector:
-
-```sh
-dotnet tool restore
-npm ci --prefix tools/jscpd --ignore-scripts
-```
-
-Run the static checks and the unit tests from the repository root, in this order. Each output
-directory must be new or empty:
-
-```sh
-dotnet tools/localstack-tool.cs -- check-source
-dotnet restore
-dotnet format whitespace --verify-no-changes --no-restore
-dotnet format style --verify-no-changes --no-restore --severity warn
-dotnet build --configuration Release --no-restore
-dotnet tools/localstack-tool.cs -- check-repository
-dotnet tools/localstack-tool.cs -- check-export artifacts/gate/export-contract
-dotnet tools/localstack-tool.cs -- verify-clones
-dotnet tools/localstack-tool.cs -- run-unit artifacts/gate/unit
-```
-
-Then run the container suites that [the diff needs](#choose-checks-for-the-diff). They need Docker, the
-[CDK tooling](../../.github/CONTRIBUTING.md#cdk-tooling-and-bootstrap-template), for `run-azure-floci` the Bicep compiler and the
-[Azure Functions Core Tools 4](https://github.com/Azure/azure-functions-core-tools), and for the programs in other languages
-`python3` with `pip` and `venv` (`python3-venv` on Debian and Ubuntu), version 2 of the AWS CLI, Node.js with `npm`, Go 1.26,
-and access to PyPI, the npm registry and the Go module proxy:
-
-```sh
-dotnet tools/localstack-tool.cs -- run-azure-floci artifacts/gate/azure-floci
-dotnet tools/localstack-tool.cs -- run-azure-localstack artifacts/gate/azure-localstack
-dotnet tools/localstack-tool.cs -- run-runtime legacy artifacts/gate/legacy
-dotnet tools/localstack-tool.cs -- check-apphosts artifacts/gate/apphosts
-```
-
-`run-azure-localstack` and `run-runtime current` need `LOCALSTACK_AUTH_TOKEN` in the environment. LocalStack gives out CI tokens for one product each, so a CI token for AWS does not start the Azure
-emulator. In CI the two steps have a token each.
-
-What the steps cover:
-
-- **Source:** [Slopwatch and the service catalog](#run-slopwatch-for-code-changes).
-- **Format:** the first pass checks encoding, line endings and whitespace. The second checks the
-  import order and every code style rule of warning level or higher, including rules that the
-  build cannot enforce. To fix what they report, run the same commands without
-  `--verify-no-changes`, then review the diff.
-- **Build:** the [analyzers](#analyzer-policy), with 0 warnings.
-- **Repository:** the [repository checks](#repository-checks).
-- **Packages:** the [archives, package validation and exports](#package-and-runtime-evidence).
-- **Clones:** the [clone gate](#clone-gate).
-- **Tests:** the suites and the [test roster](#test-roster-and-hung-tests).
-
 ### What CI runs
 
-The [build workflow](../../.github/workflows/ci-cd.yml) runs for every pull request and for every push to
-`master` and `release/**`. When only Markdown files and the root `LICENSE` change, it runs `check-repository` and nothing else, and it publishes nothing.
+The [build workflow](../../.github/workflows/ci-cd.yml) runs for every pull request to `master` or `release/**` and for every push to them. When only Markdown files and the root `LICENSE` change, it runs `check-repository` in place of the build and test jobs, and it publishes nothing.
 
 - **Lint** runs the static checks above once, on Linux, and builds with the analyzers. It also packs both packages and runs `verify-consumer` on them.
 - **Build & Test** builds without analyzers and runs the unit tests on Windows, Linux and macOS.
@@ -161,16 +276,13 @@ The [build workflow](../../.github/workflows/ci-cd.yml) runs for every pull requ
 - **Legacy integration** runs the secret-free legacy profile, one job per target framework.
 - **Test report** publishes the results per operating system. For Linux it also checks that the
   legacy suite ran on every target framework.
-- **CI result** passes when every job that the change needs passed. It is the only check that a branch
-  rule needs to require. When GitHub has no runner for the macOS job, the result passes with a warning,
+- **CI result** passes when every job above that the change needs passed. It is the only check that a branch rule needs to require. The trusted pair, the publication and the dependency review stand outside it. When GitHub has no runner for the macOS job, the result passes with a warning,
   and the macOS tests must run on a Mac or in a rerun before the merge. A macOS job that started and did
   not finish fails the result.
 - **Trusted current and legacy runtime evidence** runs on trusted revisions only
   ([routes](#trusted-ci-and-publication)).
 
-The automatic preview needs all of them, macOS included. The [manual release workflow](../../.github/workflows/publish-nuget.yml) runs the
-source check, the build, the unit tests and the trusted pair itself, and starts only when "CI result" and "Lint" of the newest CI run of the same
-commit are green. It sends a package to NuGet.org only from `master`, and `pack` refuses a version whose number is not the one of the projects. It prints whether the macOS tests ran, and that stops nothing. The Azure package has no stable version yet, so `pack` refuses one. The secret-free suites and the trusted runtime pair are not
+The automatic preview needs all of them, macOS included. The [manual release workflow](../../.github/workflows/publish-nuget.yml) runs the source check, the build, the unit tests and the trusted pair itself. Its first job stops the release unless "CI result" and "Lint" are green in the newest CI run of the same commit from a push or a manual start. It sends a package to NuGet.org only from `master`, and `pack` refuses a version whose number is not the one of the projects. It prints whether the macOS tests ran, and that stops nothing. The Azure package has no stable version yet, so `pack` refuses one. The secret-free suites and the trusted runtime pair are not
 interchangeable. Inspect the evidence of each when the contract calls for it.
 
 The [shared build setup](../../.github/actions/setup-build/action.yml) pins and installs
@@ -184,75 +296,9 @@ dependency-review result is not a build or a docs rendering check. Record the re
 or lanes, targets, executed cases, and material omissions in the PR. A failed, skipped, unrun, or
 unrelated check is not passing evidence. Review enforces selection and acceptance.
 
-### Clone gate
+### Repository checks
 
-`verify-clones` runs the pinned [jscpd](../../tools/jscpd/package.json) over `src/`, `tools/` and
-`tests/`. A clone has at least 50 tokens. Generated `LocalStackServiceCatalog.cs` is left out: its two lists look alike because the two images do. Using directives
-and one-line argument guards never make a clone on their own.
-
-The gate fails when:
-
-- a scope has a clone that its committed baseline in `tools/jscpd/` does not hold. The message
-  gives both `file:line` ranges;
-- a baseline entry accepts more clones than exist, so the baseline only shrinks;
-- `tools/` or `tests/` has a higher percentage of duplicated lines than its ceiling;
-- the detector analyzed no file.
-
-[`CloneGate`](../../tools/LocalStack.Tools/Clones/CloneGate.cs) owns the ceilings. Each is the
-measured percentage plus 0.25 points, rounded up to the next 0.5 %. A ceiling only falls: a change
-that removes clones lowers it when the same calculation gives a lower value.
-
-`verify-clones --update-baseline` rewrites the baselines and prints the file ranges of every entry they
-gain. The pull request lists them with an explanation. For a clone that only moved or changed its tokens, name the old entry it replaces. For
-any other gain, give the reason it stays and the change that will remove it.
-`verify-clones <new-output-directory>` keeps the detector's reports.
-
-The gate finds copied text, not a copied rule. Review compares new or changed logic with nearby
-owners and sibling slices, including workflow conditions and fixture arrangements. If two copies
-encode one policy, give it one owner. If similar-looking code needs to evolve independently or is
-fixed by a compatibility contract, explain why it stays separate.
-
-### Test roster and hung tests
-
-[`tests/test-roster.json`](../../tests/test-roster.json) lists, for each test pass, every test
-project and target framework that must run. It is written by hand, because a list derived from the
-projects would shrink together with the coverage it guards. `run-unit`, `run-azure-floci` and `run-azure-localstack`
-compare their reports with it, and `verify-test-roster <pass> <results-directory>` does so for reports that
-separate jobs produced. The check fails on a missing, unexpected or duplicate module, on a module
-that executed no test, and on a `*.Tests` project that no pass lists. It proves that each module ran at least one test, not that
-every test of it ran. Update the list in the change that adds or removes a test project or a target framework.
-
-A test host in which no test finishes for 3 minutes, or 15 minutes in the runtime suite, is taken as hung. The
-test platform's hang extension runs in a process of its own. It names the tests that are still
-running, ends the host and fails the run. It writes no dump: a dump holds the environment of the
-test host, which carries CI credentials, and CI uploads the results.
-
-## Run Slopwatch for code changes
-
-For changes to code, project files, catalog inputs, or tests, restore the tools from the repository
-manifest and run the required scan from the repository root:
-
-```sh
-dotnet tool restore
-dotnet tools/localstack-tool.cs -- check-source
-```
-
-`check-source` runs the manifest-pinned Slopwatch scan followed by the offline catalog verification
-(`check-catalog`). Review any findings using the [slop review rubric](slop-review.md#rubric).
-The [tool entry point](../../tools/localstack-tool.cs) gives local runs and the CI source
-step one command. The reviewed baseline covers Slopwatch findings, not every rule in
-the rubric.
-
-Agent sessions also get the findings while they edit. A Claude Code hook in
-[`.claude/settings.json`](../../.claude/settings.json) and an OpenCode plugin in
-[`.opencode/plugins/`](../../.opencode/plugins/slopwatch-gate.ts) run the manifest's Slopwatch
-after each file edit and hand its report to the model. The report covers every uncommitted
-change, so an earlier violation keeps reappearing until it is fixed. Neither one undoes the edit or replaces
-the gate.
-
-## Repository checks
-
-Run them from the repository root after a change to code, tests, build files, or documentation:
+They are a step of the local check, and CI runs them for a change of only Markdown too:
 
 ```sh
 dotnet tools/localstack-tool.cs -- check-repository
@@ -263,37 +309,31 @@ and prints all findings at once. It needs NuGet, and an error that stops it, suc
 compile, hides the findings. Each finding names the file, the line, and the fix. The committed lists are in
 [`RepositoryChecks/`](../../tools/LocalStack.Tools/RepositoryChecks/).
 
-- **File size.** No C# file is longer than 800 lines. `file-size.txt` lists the files that already were, with
-  their size.
+- **File size.** The limit for a C# file is 800 lines. `file-size.txt` lists the files that were longer already, with their exact size, which only falls.
 - **Test infrastructure.** `test-infrastructure.txt` holds the ceiling for the lines of C# under `tests/` that
   carry no test of the product: the `TestInfrastructure`, `TestUtilities`, `Fixtures`, and `Support` folders,
   and every other file without a test.
-- **Test rules.** Three [rules for tests](testing-style.md#5-tunit-mechanics) are checked: an assertion about a collection says whether the order
-  counts, an assertion says more than "false" when it fails, and no real clock decides a test. `test-rules.txt` holds the number of older places for
-  each file and rule. The check compares each file with its number. A higher number in the list passes, so the reviewer refuses one that rises. The tests published in 13.6.0 and the helpers that they call stay on it with their text.
-- **Suppression ledger.** `suppressions.txt` lists everything that lowers, silences, or switches off a
-  diagnostic, by file and rule: pragmas, attributes, Slopwatch comments and baseline entries, warning lists,
+- **Test rules.** The check looks for the usual forms that break three [rules for tests](testing-style.md#rules-of-this-repository): `IsEquivalentTo` without an order, a question about a collection that is asserted as true or false, and a wait or a limit on the real clock. The reviewer holds the rest. `test-rules.txt` holds the number of older places for
+  each file and rule. The number has to be exact. A new place with a higher number in the list passes, so the reviewer refuses a number that rises. The tests published in 13.6.0 and the helpers that they call stay on it with their text.
+- **Suppression ledger.** `suppressions.txt` lists what lowers, silences, or switches off a diagnostic, by file and rule, in the forms that the check knows: pragmas, attributes, Slopwatch comments and baseline entries, warning lists,
   build switches, generated-code file names and headers, `jscpd:ignore-start`, and severities and rule options of `.editorconfig` and
-  `.globalconfig`. Three things hide a suppression and cannot be listed: an `.editorconfig` section that is declared twice, one that matches
-  no file, and a rule that one file suppresses in two ways. A file that suppresses API breaks and an item that removes a package or an
-  analyzer are refused. The reviewer looks for what the check cannot see: a build file that `.gitignore` leaves out and somebody adds by
-  force, and a copy of code with other names.
+  `.globalconfig`. Three things hide a suppression and cannot be listed: an `.editorconfig` section that is declared twice, one that names a file or a folder and matches none, and a rule that one file suppresses in two ways. A file that suppresses API breaks and an item that removes a package or an
+  analyzer are refused. The reviewer looks for what the check cannot see: a form that it does not know, and a copy of code with other names.
 - **Comment residue.** A comment carries no plan, task, question, or finding code and no document path. A link
   to upstream source is allowed. A test name carries no such code.
 - **Feature table.** Each row of the [feature table](../feature-table.md) has a valid state for every backend,
   each note is defined and used, a `Proven` backend names its proof, and each named test exists.
 - **Switched-off tests.** No test and no row carries `[Skip]`, `[Explicit]`, or `Skip = "..."`, and no method under
-  `tests/` calls `Skip.Test` without a condition. The check accepts `Skip.Test` inside an `if`. That is only what the check can see: the rule in [testing style](testing-style.md#7-anti-patterns-never) stands, and both branches assert.
+  `tests/` calls `Skip.Test` without a condition. The check accepts `Skip.Test` inside an `if`. The rule in [testing style](testing-style.md#7-anti-patterns-never) asks for a condition of the operating system, and the reviewer sees whether it is one.
 - **Runtime tests.** `common_runtime_tests.json` names every test of the AWS integration project and no other. Its rows and
   its scenario groups are checked by a complete run only.
 - **Documentation examples.** Every `csharp` fence compiles against the packages as they are now, except in the
   changelog and in `.github/`. `<!-- snippet: fragment -->` on the line above keeps a deliberate fragment out; use it only where no complete form exists.
   `<!-- snippet: 13.x -->` does the same for an old example, in the upgrade guide only.
 
-### Move a committed list
+#### Move a committed list
 
-The lists only shrink. When a file gets shorter, a suppression goes, or an entry
-matches nothing any more, the check fails until the list says so; its message gives the new line. Raising a file
+The lists are there to shrink. When a listed file gets shorter, a suppression goes, or an entry matches nothing any more, the check fails until the list says so; its message gives the new line. The ceiling for test infrastructure has to follow when the lines fall more than 100 below it. Raising a file
 size and adding a suppression are the maintainer's decisions
 ([approval rules](../../AGENTS.md#autonomy-and-approval)). A pull request that raises the test infrastructure
 ceiling gives the reason.
@@ -302,7 +342,7 @@ An example may use the names that [`SnippetCompiler`](../../tools/LocalStack.Too
 declares, such as `builder` and `localStack`, and the packages that
 [`LocalStack.Snippets`](../../tools/LocalStack.Snippets/LocalStack.Snippets.csproj) references.
 
-## Verify the pinned AWS service catalog
+### Verify the pinned AWS service catalog
 
 Run the offline catalog check directly without network access:
 
@@ -323,7 +363,7 @@ offline generation byte-for-byte. Maintainers refresh the pinned ledger tag over
 tags, verifies `SHA256SUMS` against the commit-addressed blob, validates everything and compares the enum with the
 previous pin, and only then writes the first file.
 
-### Re-binding the current LocalStack image
+#### Re-binding the current LocalStack image
 
 Repeat this step when the pinned current image's registry, name, or tag changes, or when a Ledger
 update changes the `localstack-current` coverage revision. `check-catalog` rejects a stale binding.
@@ -349,14 +389,14 @@ The capture qualifies the mapping against the exact image using the license avai
 run. It can omit coverage keys. A reported key, including one listed as Ultimate-only in the
 coverage index, does not prove plan entitlement, eager-loading success, or operation support.
 
-## Verify compatibility claims
+### Verify compatibility claims
 
 For compatibility-sensitive claims, check the pinned upstream source and reproduce the
 consumer behavior at the advertised boundary. Support a public claim with evidence for
 the frameworks, runtime profiles, and call paths it covers. Follow the
 [sources and routing in `AGENTS.md`](../../AGENTS.md#task-routing).
 
-## Package and runtime evidence
+### Package and runtime evidence
 
 Report which route ran. Secret-free PR checks and the authenticated
 [runtime pair](#run-the-current-and-legacy-pair) provide different evidence.
@@ -410,8 +450,7 @@ archive: `AllTargetFrameworks` assets, required files, tags and the exact set of
 CI runs it for both packages in `check-export`, which packs into a temporary directory and publishes nothing, and on every archive that it
 publishes.
 
-The [packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) runs the
-archive check on each package in the directory. For the Azure package it then builds
+The [packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) runs the archive check on each of our two packages that lies in the directory. It needs at least one, and refuses two files of the same package. For the Azure package it then builds
 [an AppHost](../../tests/compatibility/LocalStack.Aspire.Hosting.Azure.Consumer/Program.cs) on every target framework and does not start it; `check-apphosts` starts
 both packages. For the AWS package it builds the
 [17.0 consumer fixture](../../tests/compatibility/LocalStack.Consumer/Program.cs) against the
@@ -448,7 +487,7 @@ Keep failing diagnostics available through the route's report handling. Review t
 and the case inventory before signing off. Use [workflow](workflow.md#delivery-and-release)
 for the delivery decision and [slop review](slop-review.md#how-review-uses-this) for the diff review.
 
-### Run the current and legacy pair
+#### Run the current and legacy pair
 
 A `current` or `legacy` run executes the whole integration project on each framework in `AllTargetFrameworks`:
 
@@ -469,7 +508,7 @@ dotnet tools/localstack-tool.cs -- validate-runtime artifacts/runtime/current ar
 - With a token, every report is masked and then checked for the token before it leaves the private folder of the run. If the tool cannot read a report safely, the
   run fails.
 
-### Trusted CI and publication
+#### Trusted CI and publication
 
 The CI and dependency review workflows cover PRs targeting `master` and `release/**`.
 The CI build, unit tests and legacy integration suite
@@ -501,8 +540,7 @@ The trust decision is the owner's: a manual run names the exact SHA, and master
 receives only what the owner merges. The environment's protection rules are not an
 additional approval gate.
 
-The CI tokens are secrets of the organization and of the repository, so GitHub supplies them to every workflow run in
-this repository except fork pull requests. A pull request from a branch of this
+The CI tokens are secrets of the organization and of the repository, so every workflow run in this repository can ask for them, except the run of a pull request from a fork or from Dependabot. Our workflows hand them to the steps in the table only. A pull request from a branch of this
 repository runs its own edited workflow files and can therefore read them. The model
 assumes that only the owner has write access; giving others write access requires
 moving the tokens to environment-only secrets first.
@@ -520,7 +558,7 @@ the same run reuses the version, and the package push skips duplicates. Pull req
 The environment and its protection rules are repository settings, and the CI tokens are
 secrets; the owner maintains both.
 
-## Watch for newer LocalStack releases
+### Watch for newer LocalStack releases
 
 The [weekly image drift workflow](../../.github/workflows/image-drift.yml) reads Docker
 Hub's public tag list and fails when a newer date-based release exists. GitHub runs it from
@@ -534,7 +572,7 @@ Run the same check locally with:
 dotnet tools/localstack-tool.cs -- check-image-drift
 ```
 
-## Keep integration tests off real AWS
+### Keep integration tests off real AWS
 
 A test run never needs real AWS, and the AWS hosting integration can reach for it on its
 own: it validates a visible AWS profile against the real STS endpoint when AWS
@@ -563,7 +601,7 @@ A developer's own `~/.aws` files must stay invisible to every test run.
   session's files afterwards. They never register AWS provisioning or a Lambda function
   while they do.
 
-### Stop traffic that leaves for another host
+#### Stop traffic that leaves for another host
 
 The empty profile files close one known path to AWS. The in-process guard checks
 AWS SDK requests before they leave the process.
@@ -594,10 +632,3 @@ AWS SDK requests before they leave the process.
   without a packet leaving the machine. Code that catches the exception hides it: the AWS
   integration's profile validation does. The empty profile files therefore stop that
   call from being attempted, and the guard stops it from leaving if they fail.
-
-## Performance
-
-Performance is a standing concern, not a gate: no benchmark runs in CI. A performance change carries
-before-and-after evidence from comparable runs on the affected path, with inputs, runtime, and environment
-recorded, and its commit type is `perf`. Measure the property claimed: elapsed time, allocations, startup, or
-another specific cost. Do not trade away a contract to improve the number.
