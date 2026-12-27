@@ -63,6 +63,7 @@ sized to need:
   statements, or an embedded fixture plus additional shaping); or the situation carries
   durable domain/landmark identity used across slices. The promoted shape:
 
+  <!-- snippet: fragment -->
   ```csharp
   [InheritsTests]
   [NotInParallel(TestLocks.Emulators)]
