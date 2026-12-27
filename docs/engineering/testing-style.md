@@ -89,10 +89,10 @@ sized to need:
   namespaces follow test folders, so a test folder named like a BCL type shadows it there: tests
   under `Environment/` would have to qualify `System.Environment`. Two source types never project
   onto one test path.
-- A helper or fixture used by one slice lives in that slice's `Support/` or `Fixtures/`. Helpers and
-  fixtures used by several slices stay in the test project's root `TestUtilities/` or
-  `TestInfrastructure/`. Files another test project links are compiled through explicit links. There
-  is no separate test-support project.
+- A helper used by one slice lives in that slice's folder, and a small app that a container test
+  starts in the slice's `Fixtures/`. Helpers and fixtures used by several slices stay in the test
+  project's root `TestUtilities/` or `TestInfrastructure/`. Files another test project links are
+  compiled through explicit links. There is no separate test-support project.
 - Where a test helper earns its own test (above), the mirror rule applies: `TestInfrastructure/X.cs`
   is tested in `TestInfrastructure/XTests.cs`. A subject with several test files keeps those files
   beside the subject.
@@ -124,10 +124,9 @@ and stays):
 **Raw JSON/XML/string-literal dumps pasted inline in test methods are forbidden.** A
 test body states *intent*; the data it runs on lives in one of three sanctioned homes:
 
-1. **Embedded fixture files** — in the `Fixtures/` folder of the slice that uses them, or the test
-   project's root `Fixtures/` when several slices share them, loaded through a resource-loader
-   helper by name. The default for wire-shaped data: one small file per quirk, named for the
-   construct it isolates, reviewable on its own.
+1. **Fixture files** — beside the test that uses them, or in the root of the test project when
+   several slices share them. The default for wire-shaped data: one small file per quirk, named for
+   the construct it isolates, reviewable on its own.
 2. **Typed builders** — for variation families where files would multiply: red tests composing a
    valid base plus exactly one offending construct through the builder. The variation reads as a
    domain statement in the test body, not as a diff between two pasted strings.

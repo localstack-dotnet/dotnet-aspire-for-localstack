@@ -69,6 +69,7 @@ internal static partial class DockerHubReleaseDrift
             ? release
             : null;
 
+    // The tag comes from Docker Hub, so the limit stays although the pattern is simple.
     [GeneratedRegex(@"\A[0-9]{4}\.[0-9]{1,2}\.[0-9]+\z", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex ReleaseTag();
 }

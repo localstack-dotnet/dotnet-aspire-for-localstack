@@ -9,6 +9,9 @@ namespace LocalStack.Tools;
 
 internal static partial class ReportRedaction
 {
+    // The three patterns read reports that hold whatever a test printed. The limit ends a search that takes too long,
+    // and the run then fails instead of publishing a report that nobody checked.
+
     /// <summary>
     /// Matches TUnit's gzip/base64 report JSON, which visible-text masking cannot protect.
     /// </summary>
