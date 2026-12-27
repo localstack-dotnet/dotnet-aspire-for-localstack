@@ -84,7 +84,7 @@ npm ci --prefix tools/jscpd --ignore-scripts
 ```
 
 `dotnet tool restore` installs the repository's local tools. The last line installs the clone
-detector.
+detector. The build fetches the matching Aspire CLI itself, so you install none.
 
 No test needs an account at AWS or Azure. Every test host drops the cloud settings of your shell and
 starts with empty AWS files. In the AWS container tests a guard also refuses an AWS SDK request of

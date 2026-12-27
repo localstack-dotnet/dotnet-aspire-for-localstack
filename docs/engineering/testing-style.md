@@ -286,6 +286,7 @@ anyone relies on them.
 
 ### How a test is written and run
 
+- A test changes neither the checkout, the home folder nor the output of another test, and does not depend on another test's state.
 - **One layer.** Test what the package alone decides once, when both backends run the same code. Test what depends on the
   emulator once per backend, with the real container; the feature table asks for that proof.
 - A model test builds its own AppHost model and runs no playground entry point. Keep the condition being varied and its

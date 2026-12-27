@@ -40,8 +40,9 @@ kind follows the suppression policy in `slop-review.md`.
   repository-root `.globalconfig`, with the same winner-naming reason and a removal trigger. A
   file-scoped `.editorconfig` severity hides the diagnostic, but the analyzer still runs: Roslyn
   skips an analyzer only when all its diagnostics are off for the whole compilation.
-- `LangVersion` and `AnalysisLevel` in `Directory.Build.props` are deliberate numeric pins. Never
-  replace either with `latest`.
+- `LangVersion` and `AnalysisLevel` in `Directory.Build.props` are deliberate numeric pins, so a new
+  SDK does not bring its new rules along. Never replace either with `latest`; raise it in a change
+  of its own.
 - `GenerateDocumentationFile=true` is load-bearing because CLI builds do not report IDE0005
   consistently without it.
 - Analyzer package currency is manual. Since SDK 9, the build does not warn reliably when the pinned
@@ -186,12 +187,13 @@ a change that removes clones lowers it to that value when it is lower than the c
 `LocalStackServiceCatalog.cs` is left out: it holds one list for each LocalStack image, and they
 look alike because the images do. A failure names each new clone with its two `file:line` ranges.
 
-`verify-clones --update-baseline` rewrites the baselines, mechanically. A pull request whose baseline
-gains a fingerprint or a higher count accounts for each gain in its body, the same way a new
-suppression is called out. A duplicate that existed before and that the change only moved, renamed
-or re-tokened maps to the old fingerprint it replaces, with the fragments' locations before and
-after. Any other gain is a new clone: the body names the reason it stays and the change that will
-remove it. A shrinking baseline needs no reason.
+`verify-clones --update-baseline` rewrites the baselines, mechanically. A pull request whose
+baseline gains a fingerprint or a higher count accounts for each gain in its body, the same way a
+new suppression is called out. A duplicate that existed before and that the change only moved,
+renamed or re-tokened maps to the old fingerprint it replaces, with the fragments' locations before
+and after. Any other gain is a new clone: the body names the reason it stays and the change that
+will remove it. A shrinking baseline needs no reason. The gate finds copied text, not a copied rule:
+when two copies hold one rule, give it one owner.
 
 ## Package compatibility
 
@@ -210,7 +212,7 @@ this section holds for it.
 
 Performance changes carry exact before/after evidence. Intentional contract costs, such as the wait
 for the certificate of Floci before a workload starts, are not disguised as optimization
-opportunities.
+opportunities. A better number never costs a promise to the user.
 
 A claim about allocation quotes exact allocated bytes, not a rounded `KB`. Every `GlobalSetup`
 refuses a fixture that does not take the path it claims to measure, such as an AppHost whose

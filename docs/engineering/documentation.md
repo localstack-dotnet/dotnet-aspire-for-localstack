@@ -117,6 +117,7 @@ These roles stand beside those of [Document roles](#document-roles):
 | Upstream defects | `docs/upstream-watch.md` | Which upstream defects affect the packages, and what closes them |
 | Package, SDK, framework, image and CI values | `global.json`, `Directory.Build.props`, `Directory.Packages.props`, the project files, the `*ContainerImageTags.cs` files, the workflows | The value itself. Prose names one only where the reader needs it to act, and changes with it |
 
+- Prefer the existing owner of a subject to a new document.
 - A change that makes the roadmap untrue corrects it there, in the same working session.
 - Add dated evidence to `localstack-dotnet/localstack-internal` under that repository's ingestion
   policy, in the same working session as the change it supports, and name it `YYYY-MM-DD-<topic>.md`;

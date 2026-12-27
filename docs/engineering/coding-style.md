@@ -57,7 +57,8 @@ for a pile of static steps.
 - **DI-first composition.** Every executable has exactly one composition root: a `ServiceCollection`
   that registers each collaborator behind its seam. Commands and services receive dependencies
   through constructors — no service locators, no static mutable state, and no behavior on static
-  classes beyond the stateless policies above. The executable's static composition-root factory is
+  classes beyond the stateless policies above. The packages look a service up only where Aspire or a
+  registration hands them the service provider. The executable's static composition-root factory is
   wiring only: it may construct/register concrete adapters but performs no I/O itself. A
   `playground/` app shows the shape a consumer writes, with the package's calls in view: a console
   sample is exempt from this composition rule, and an app keeps its host's DI but need not extract
