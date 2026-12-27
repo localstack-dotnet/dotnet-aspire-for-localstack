@@ -8,6 +8,7 @@ internal static class SuppressionChannels
     internal const string SuppressMessage = "suppress-message";
     internal const string SlopwatchSuppress = "slopwatch-suppress";
     internal const string SlopwatchIgnore = "slopwatch-ignore";
+    internal const string CloneIgnore = "clone-ignore";
     internal const string SlopwatchBaseline = "slopwatch-baseline";
     internal const string GeneratedCode = "generated-code";
     internal const string EditorConfig = "editorconfig";

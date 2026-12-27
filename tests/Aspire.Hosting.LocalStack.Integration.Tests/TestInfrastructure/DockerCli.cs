@@ -40,12 +40,16 @@ internal static class DockerCli
     /// <summary>Removes the volume with exactly this name, if it exists.</summary>
     internal static Task RemoveVolumeAsync(string volume) => RemoveAsync("volume", "rm", "--force", volume);
 
-    /// <summary>Removes each container whose name contains this text.</summary>
-    internal static Task RemoveContainersAsync(string namePart) => RemoveAsync(async token =>
+    /// <summary>Removes each container whose name contains this text. An empty text would match every container of the machine.</summary>
+    internal static Task RemoveContainersAsync(string namePart)
     {
-        var ids = await RunAsync(["ps", "--all", "--quiet", "--filter", $"name={namePart}"], token);
-        await Task.WhenAll(ids.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(id => RunAsync(["rm", "--force", "--volumes", id], token)));
-    });
+        ArgumentException.ThrowIfNullOrWhiteSpace(namePart);
+        return RemoveAsync(async token =>
+        {
+            var ids = await RunAsync(["ps", "--all", "--quiet", "--filter", $"name={namePart}"], token);
+            await Task.WhenAll(ids.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(id => RunAsync(["rm", "--force", "--volumes", id], token)));
+        });
+    }
 
     /// <summary>With <c>--force</c>, Docker calls a thing that is gone already a success.</summary>
     private static Task RemoveAsync(params string[] arguments) => RemoveAsync(token => RunAsync(arguments, token));

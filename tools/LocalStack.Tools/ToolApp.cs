@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO.Abstractions;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Xml;
 using LocalStack.Tools.Catalog;
@@ -44,8 +45,10 @@ public static class ToolApp
     public static async Task<int> RunAsync(string[] args)
     {
         using var cancellation = new CancellationTokenSource();
-        ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.CancelAfter(TimeSpan.Zero); };
-        Console.CancelKeyPress += handler;
+        // Ctrl+C, what `timeout` and a container that stops send, and Ctrl+Break on Windows. Without them, a run that is ended leaves its programs and folders.
+        using var interrupted = PosixSignalRegistration.Create(PosixSignal.SIGINT, Cancel);
+        using var terminated = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Cancel);
+        using var broken = PosixSignalRegistration.Create(PosixSignal.SIGQUIT, Cancel);
         try
         {
             var root = FindRoot();
@@ -111,9 +114,11 @@ public static class ToolApp
             await Console.Error.WriteLineAsync(ReportRedaction.Mask(error.Message, secret)).ConfigureAwait(false);
             return 1;
         }
-        finally
+
+        void Cancel(PosixSignalContext signal)
         {
-            Console.CancelKeyPress -= handler;
+            signal.Cancel = true;
+            cancellation.CancelAfter(TimeSpan.Zero);
         }
     }
 

@@ -7,7 +7,7 @@ namespace LocalStack.Tools.RepositoryChecks.Suppressions;
 
 /// <summary>
 /// Reads the suppressions a C# file declares, inactive <c>#if</c> regions included: pragmas (one without rules counts
-/// as <c>*</c>), <c>#nullable disable</c>, suppression attributes, Slopwatch comments, what marks a file as generated,
+/// as <c>*</c>), <c>#nullable disable</c>, suppression attributes, comments for Slopwatch and for the clone detector, what marks a file as generated,
 /// and the <c>#:property</c> directives of a file-based app. A form the ledger cannot read is refused: a rule that is
 /// not a string literal, and a suppression for a whole assembly or module.
 /// </summary>
@@ -18,7 +18,7 @@ internal static partial class CSharpSuppressionReader
     private static readonly string[] GeneratedNames = [".g.cs", ".g.i.cs", ".generated.cs", ".designer.cs"];
 
     internal static IEnumerable<Suppression> Read(RepositoryFile file) =>
-        Generated(file).Concat(file.Regions.SelectMany(region => Read(file, region))).Concat(HeaderProperties(file)).Concat(SlopwatchComments(file));
+        Generated(file).Concat(file.Regions.SelectMany(region => Read(file, region))).Concat(HeaderProperties(file)).Concat(Comments(file));
 
     /// <summary>Analyzers, Slopwatch and the clone gate leave a file out when its name or its header calls it generated.</summary>
     private static IEnumerable<Suppression> Generated(RepositoryFile file)
@@ -101,8 +101,10 @@ internal static partial class CSharpSuppressionReader
         _ => string.Empty,
     };
 
-    private static IEnumerable<Suppression> SlopwatchComments(RepositoryFile file) =>
-        CommentReader.Read(file).SelectMany(comment => SlopwatchIgnores(file, comment));
+    private static IEnumerable<Suppression> Comments(RepositoryFile file) =>
+        CommentReader.Read(file).SelectMany(comment => comment.Text.Contains("jscpd:ignore-start", StringComparison.OrdinalIgnoreCase)
+            ? [new Suppression(SuppressionChannels.CloneIgnore, file.Path, comment.Line, string.Empty, EveryRule, string.Empty)]
+            : SlopwatchIgnores(file, comment));
 
     internal static IEnumerable<Suppression> SlopwatchIgnores(RepositoryFile file, SourceLine comment) =>
         SlopwatchIgnore().Matches(comment.Text).Select(match => new Suppression(

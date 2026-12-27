@@ -3,15 +3,20 @@ using System.Globalization;
 namespace LocalStack.Tools.RepositoryChecks.Suppressions;
 
 /// <summary>
-/// Compares every suppression in the repository with the committed ledger. The ledger also records what hides a
-/// suppression: a section declared twice, a section that matches no file, and a rule that one file suppresses twice.
+/// Compares every suppression in the repository with the committed ledger. What hides a suppression is a mistake and cannot be
+/// listed: a section declared twice, a section that matches no file, and a rule that one file suppresses twice.
 /// </summary>
 internal static class SuppressionLedgerCheck
 {
     internal static IEnumerable<Finding> Find(IReadOnlyList<RepositoryFile> files, CommittedList ledger)
     {
-        var suppressions = SuppressionReader.Read(files).ToList();
-        suppressions.AddRange(SuppressionShape.Find(files, suppressions));
+        var suppressions = SuppressionReader.Read(files).ToArray();
+        foreach (var hidden in SuppressionShape.Find(files, suppressions))
+        {
+            yield return new Finding(hidden.File, hidden.Line,
+                $"Suppression ledger: '{hidden.Entry}' hides a suppression, and no line in {ledger.Path} allows it. Keep one section, delete the one without a file, or suppress the rule in one way only.");
+        }
+
         var actual = suppressions.ToLookup(static suppression => suppression.Entry, StringComparer.Ordinal);
         var listed = ledger.Entries.ToLookup(static entry => entry.Fields[0], StringComparer.Ordinal);
 
