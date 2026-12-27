@@ -76,6 +76,7 @@ public sealed class RepositoryCheckTests
     [Arguments("a.props", "<Project><ItemGroup><EditorConfigFiles Include=\"quiet.txt\"/></ItemGroup></Project>")]
     [Arguments(".slopwatch/config.json", "{}")]
     [Arguments("Rules.RuleSet", "<RuleSet/>")]
+    [Arguments("Directory.Build.rsp", "-p:TreatWarningsAsErrors=false")]
     [Arguments("src/CompatibilitySuppressions.xml", "<Suppressions/>")]
     [Arguments("a.csproj", "<Project><ItemGroup><PackageReference Remove=\"Meziantou.Analyzer\"/></ItemGroup></Project>")]
     [Arguments("a.csproj", "<Project><ItemGroup><PackageReference Include=\"Meziantou.Analyzer\"><ExcludeAssets>build;analyzers</ExcludeAssets></PackageReference></ItemGroup></Project>")]
