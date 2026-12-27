@@ -13,7 +13,7 @@ using InvalidOperationException = System.InvalidOperationException;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class PersistentLifetimeTests
 {
     [Test]

@@ -11,7 +11,7 @@ using InvalidOperationException = System.InvalidOperationException;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Composition;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class AllowedCompositionTests
 {
     [Test]

@@ -1,4 +1,3 @@
-using System.Reflection;
 using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles;
@@ -7,7 +6,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles;
 /// Programs that are not written in .NET. They get no setting of their own, so each one shows what its SDK makes of the
 /// settings that the package writes for every program of the AppHost.
 /// </summary>
-[NotInParallel(["IntegrationTests", "ambient-identity"])]
+[NotInParallel([TestLocks.Emulators, TestLocks.AmbientIdentity])]
 public sealed class OtherLanguageProgramTests
 {
     private const string Region = "eu-central-1";
@@ -205,8 +204,7 @@ public sealed class OtherLanguageProgramTests
     }
 
     private static string FixturePath(string metadataKey, string folder = "") =>
-        Path.Combine(typeof(OtherLanguageProgramTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(attribute => attribute.Key == metadataKey).Value ?? throw new InvalidOperationException($"{metadataKey} is missing."), folder);
+        Path.Combine(TestPaths.Get(metadataKey), folder);
 
     private static void CopyFiles(string source, string destination)
     {

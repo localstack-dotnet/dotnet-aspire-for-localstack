@@ -4,7 +4,7 @@ using Aspire.Hosting.LocalStack.Shared;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Inventory;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class EmulatorInventoryTests
 {
     private const string Region = "eu-central-1";

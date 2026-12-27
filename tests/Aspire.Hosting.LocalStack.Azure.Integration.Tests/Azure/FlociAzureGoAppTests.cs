@@ -1,9 +1,8 @@
-using System.Reflection;
 using Aspire.Hosting.Testing;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class FlociAzureGoAppTests
 {
     /// <summary>Go's Azure library refuses an identity setting that is present and empty. The other languages take it as missing.</summary>
@@ -15,7 +14,7 @@ public sealed class FlociAzureGoAppTests
         await using var builder = await CreateAppHostAsync(ct);
         builder.AddFlociForAzure("floci-azure");
         var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
-        var fixture = typeof(FlociAzureGoAppTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(static attribute => attribute.Key is "GoBlobFixture").Value!;
+        var fixture = TestPaths.Get("GoBlobFixture");
         var app = builder.AddExecutable("go-app", "go", fixture, "run", ".").WithReference(blobs);
 
         await using var host = await builder.BuildAsync(ct);

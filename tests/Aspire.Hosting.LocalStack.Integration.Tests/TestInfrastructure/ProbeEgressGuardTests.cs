@@ -13,7 +13,7 @@ public sealed class ProbeEgressGuardTests
     public async Task Probe_Should_Stop_A_Request_To_A_Non_Emulator_Host_Before_Any_Network_Io(CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add(ProbeWorkload.AssemblyPath);
+        start.ArgumentList.Add(TestPaths.Get("ProbeAssemblyPath"));
         start.ArgumentList.Add("--egress-guard-check");
         using var probe = Process.Start(start) ?? throw new InvalidOperationException("Could not start the probe.");
 

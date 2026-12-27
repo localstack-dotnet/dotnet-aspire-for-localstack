@@ -7,7 +7,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.LocalStack;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class StartupInitScriptTests
 {
     private const string Region = "eu-central-1";
@@ -145,7 +145,7 @@ public sealed class StartupInitScriptTests
                 exec dotnet "$1" --check-ses-identity "$2"
                 """;
             var dependent = builder.AddExecutable("dependent", ResolveShell(), directory.FullName,
-                    "-c", dependentCommand, "--", ProbeWorkload.AssemblyPath, EmailIdentity)
+                    "-c", dependentCommand, "--", TestPaths.Get("ProbeAssemblyPath"), EmailIdentity)
                 .WaitFor(localStack);
 
             await using var app = await builder.BuildAsync(cancellationToken);

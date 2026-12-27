@@ -1,4 +1,3 @@
-using System.Reflection;
 using Amazon.Runtime;
 using Amazon.SQS;
 using Aspire.Hosting.AWS.CloudFormation;
@@ -59,7 +58,7 @@ public sealed class FlociAzureWithAwsTests
         // A queue of its own, because two readers of one queue take each other's messages.
         var containerQueue = builder.AddAWSCloudFormationTemplate(ContainerQueue, Path.Combine(builder.AppHostDirectory, "queue.template"));
         KeepAwayFromRealClouds(builder.AddContainer("archiver-container", AzureDockerProcess.ContainerDotnetRuntimeImage))
-            .WithBindMount(Metadata("ArchiverOutput"), "/app", isReadOnly: true)
+            .WithBindMount(TestPaths.Get("ArchiverOutput"), "/app", isReadOnly: true)
             .WithArgs("dotnet", "/app/LocalStack.SqsToBlob.Archiver.dll")
             .WithReference(containerQueue)
             .WithReference(blobs);
@@ -136,9 +135,6 @@ public sealed class FlociAzureWithAwsTests
             return blob.Value.Content.ToString();
         }));
     }
-
-    private static string Metadata(string key) => typeof(FlociAzureWithAwsTests).Assembly
-        .GetCustomAttributes<AssemblyMetadataAttribute>().Single(attribute => string.Equals(attribute.Key, key, StringComparison.Ordinal)).Value!;
 
     /// <summary>The AppHost of the sample before it is built, its app, and the blobs that the app writes.</summary>
     internal sealed record SqsToBlobSample(

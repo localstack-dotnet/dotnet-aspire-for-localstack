@@ -9,12 +9,12 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 /// <remarks>
 /// Shares the ambient-identity constraint, because that scenario group replaces both variables for its own duration.
 /// </remarks>
-[NotInParallel("ambient-identity")]
-public sealed class AwsProfileIsolationTests
+[NotInParallel(TestLocks.AmbientIdentity)]
+public sealed class ShellEnvironmentTests
 {
     [Test]
-    [Arguments(AwsProfileIsolation.CredentialsFileVariable)]
-    [Arguments(AwsProfileIsolation.ConfigFileVariable)]
+    [Arguments(ShellEnvironment.CredentialsFileVariable)]
+    [Arguments(ShellEnvironment.ConfigFileVariable)]
     public async Task Session_Should_Pin_The_Profile_File_To_An_Empty_File_In_Its_Own_Directory(string variable)
     {
         var path = Environment.GetEnvironmentVariable(variable) ?? string.Empty;
@@ -23,14 +23,14 @@ public sealed class AwsProfileIsolationTests
         await Assert.That(File.Exists(path)).IsTrue().Because($"{variable} does not name an existing file");
         await Assert.That(File.Exists(path) ? new FileInfo(path).Length : 0L).IsEqualTo(0L)
             .Because($"{variable} points at a non-empty file, which may hold a developer's profile");
-        await Assert.That(IsDirectlyInSessionDirectory(path)).IsTrue()
-            .Because($"{variable} points outside the directory this test session owns");
+        await Assert.That(string.Equals(path, ShellEnvironment.ProfileFile, StringComparison.Ordinal)).IsTrue()
+            .Because($"{variable} names another file than the one this test session owns");
     }
 
     [Test]
     public async Task Session_Should_Select_The_Empty_Credentials_File_As_The_SDK_Profiles_Location()
     {
-        var selected = string.Equals(AWSConfigs.AWSProfilesLocation, AwsProfileIsolation.CredentialsFile, StringComparison.Ordinal);
+        var selected = string.Equals(AWSConfigs.AWSProfilesLocation, ShellEnvironment.ProfileFile, StringComparison.Ordinal);
 
         await Assert.That(selected).IsTrue()
             .Because("AWSConfigs.AWSProfilesLocation is not the empty credentials file of this test session");
@@ -44,8 +44,4 @@ public sealed class AwsProfileIsolationTests
         await Assert.That(profiles.Count).IsEqualTo(0)
             .Because("the SDK lists a profile, and the AWS integration validates the default profile against the real STS endpoint");
     }
-
-    private static bool IsDirectlyInSessionDirectory(string path) =>
-        AwsProfileIsolation.DirectoryPath is { } directory
-        && string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), directory, StringComparison.Ordinal);
 }

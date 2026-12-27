@@ -1,4 +1,4 @@
-using System.Reflection;
+using Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
 
@@ -76,41 +76,16 @@ internal static class AzureDockerProcess
         return new ProcessOutput(process.ExitCode, stdout, stderr);
     }
 
-    internal static async Task<string> DockerAsync(
-        IEnumerable<string> arguments,
-        IReadOnlyDictionary<string, string?>? environmentVariables = null,
-        TimeSpan? timeout = null,
-        CancellationToken cancellationToken = default)
-    {
-        var result = await RunAsync("docker", arguments, environmentVariables, timeout, cancellationToken).ConfigureAwait(false);
-
-        if (result.ExitCode != 0)
-        {
-            throw new InvalidOperationException(
-                $"docker command failed (exit {result.ExitCode}): {result.StandardError.Trim()} {result.StandardOutput.Trim()}");
-        }
-
-        return result.StandardOutput.Trim();
-    }
-
     internal static async Task<int> GetMappedHostPortAsync(string containerId, int containerPort, CancellationToken cancellationToken)
     {
-        var output = await DockerAsync(["port", containerId, $"{containerPort}/tcp"], cancellationToken: cancellationToken).ConfigureAwait(false);
+        var output = await DockerCli.RunAsync(["port", containerId, $"{containerPort}/tcp"], cancellationToken).ConfigureAwait(false);
         var firstLine = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[0];
         var portSegment = firstLine.Split(':')[^1];
         return int.Parse(portSegment, CultureInfo.InvariantCulture);
     }
 
-    internal static int ReserveEphemeralLoopbackPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
     /// <summary>The workload of the same build as this test. Another configuration can hold an older one.</summary>
-    internal static string WorkloadOutputDirectory { get; } = typeof(AzureDockerProcess).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-        .Single(static metadata => metadata.Key is "WorkloadOutput").Value!;
+    internal static string WorkloadOutputDirectory { get; } = TestPaths.Get("WorkloadOutput");
 
     internal static async Task<string> CreateDecoyAzCliDirectoryAsync(string parentDirectory, string markerFilePath, CancellationToken cancellationToken)
     {
@@ -122,23 +97,10 @@ internal static class AzureDockerProcess
 
         if (!OperatingSystem.IsWindows())
         {
-            File.SetUnixFileMode(
-                azPath,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            File.SetUnixFileMode(azPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
         return binDir;
-    }
-
-    internal static string CreateSelfSignedWrongCaPem()
-    {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest("CN=wrong-untrusted-ca", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: true, hasPathLengthConstraint: false, pathLengthConstraint: 0, critical: true));
-        using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-        return cert.ExportCertificatePem();
     }
 
     internal static async Task WaitUntilAsync(
@@ -149,41 +111,16 @@ internal static class AzureDockerProcess
         CancellationToken cancellationToken)
     {
         using var deadline = HangGuard.After(timeout, cancellationToken);
-
-        if (await predicate(deadline.Token).ConfigureAwait(false))
-        {
-            return;
-        }
-
         using var timer = new PeriodicTimer(interval);
-        while (await timer.WaitForNextTickAsync(deadline.Token).ConfigureAwait(false))
+        do
         {
             if (await predicate(deadline.Token).ConfigureAwait(false))
             {
                 return;
             }
         }
+        while (await timer.WaitForNextTickAsync(deadline.Token).ConfigureAwait(false));
 
         throw new TimeoutException($"Timed out waiting for {description}.");
-    }
-
-    internal static async Task RemoveContainerQuietlyAsync(string? containerId)
-    {
-        if (string.IsNullOrWhiteSpace(containerId))
-        {
-            return;
-        }
-
-        _ = await RunAsync("docker", ["rm", "-f", "-v", containerId], timeout: TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-    }
-
-    internal static async Task RemoveNetworkQuietlyAsync(string? networkName)
-    {
-        if (string.IsNullOrWhiteSpace(networkName))
-        {
-            return;
-        }
-
-        _ = await RunAsync("docker", ["network", "rm", networkName], timeout: TimeSpan.FromSeconds(30)).ConfigureAwait(false);
     }
 }

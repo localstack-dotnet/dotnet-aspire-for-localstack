@@ -5,7 +5,7 @@ using NSubstitute;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class FlociAzureCommandsTests
 {
     [Test]

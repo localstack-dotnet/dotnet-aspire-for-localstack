@@ -9,7 +9,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.ConnectionStyles;
 /// the stack and Lambda scenarios run without it, because the AWS integration validates a visible profile against
 /// real STS once AWS provisioning is registered.
 /// </summary>
-[NotInParallel(["IntegrationTests", "ambient-identity"])]
+[NotInParallel([TestLocks.Emulators, TestLocks.AmbientIdentity])]
 public sealed class ConnectionStyleScenarioTests
 {
     /// <summary>Lists buckets only through the emulator's container-network endpoint; exits 64 before any request otherwise.</summary>

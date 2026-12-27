@@ -1,6 +1,6 @@
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Floci;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class StartupSampleTests
 {
     /// <summary>Runs the startup-init sample. Its script and its one-time program each create an email identity on Floci.</summary>
@@ -12,7 +12,7 @@ public sealed class StartupSampleTests
             ["Playground:Emulator=floci", "DcpPublisher:EnableDashboard=false"], cancellationToken);
         var floci = builder.CreateResourceBuilder<FlociAwsResource>("floci");
         // The sample checks what its program created. This app checks what its script created.
-        builder.AddExecutable("script-check", "dotnet", ".", ProbeWorkload.AssemblyPath, "--check-ses-identity", "init-script@example.com").WaitFor(floci);
+        builder.AddExecutable("script-check", "dotnet", ".", TestPaths.Get("ProbeAssemblyPath"), "--check-ses-identity", "init-script@example.com").WaitFor(floci);
 
         await using var app = await builder.BuildAsync(cancellationToken);
         await app.StartAsync(cancellationToken);

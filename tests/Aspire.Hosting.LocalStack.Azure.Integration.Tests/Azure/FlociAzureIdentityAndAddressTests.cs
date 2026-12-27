@@ -1,6 +1,7 @@
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Eventing;
 using Aspire.Hosting.LocalStack.Azure.Integration.Tests.TestInfrastructure;
+using Aspire.Hosting.LocalStack.Integration.Tests.TestInfrastructure;
 using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Azure.Integration.Tests.Azure;
@@ -27,7 +28,7 @@ public sealed class FlociAzureIdentityAndAddressTests
             var azMarker = Path.Combine(tempDir.FullName, "az-invoked.log");
             var decoyBin = await AzureDockerProcess.CreateDecoyAzCliDirectoryAsync(tempDir.FullName, azMarker, ct);
 
-            await AzureDockerProcess.DockerAsync(["network", "create", "--internal", networkName], cancellationToken: ct);
+            await DockerCli.RunAsync(["network", "create", "--internal", networkName], ct);
 
             const string emulatorName = "floci-azure";
             var wired = await WireWorkloadsThroughAppHostAsync(emulatorName, ct);
@@ -67,9 +68,9 @@ public sealed class FlociAzureIdentityAndAddressTests
         }
         finally
         {
-            await AzureDockerProcess.RemoveContainerQuietlyAsync(secondContainer);
-            await AzureDockerProcess.RemoveContainerQuietlyAsync(firstContainer);
-            await AzureDockerProcess.RemoveNetworkQuietlyAsync(networkName);
+            await DockerCli.RemoveContainerAsync(secondContainer);
+            await DockerCli.RemoveContainerAsync(firstContainer);
+            await DockerCli.RemoveNetworkAsync(networkName);
             tempDir.Delete(recursive: true);
         }
     }
@@ -105,7 +106,7 @@ public sealed class FlociAzureIdentityAndAddressTests
 
         try
         {
-            var closedIssuerPort = AzureDockerProcess.ReserveEphemeralLoopbackPort();
+            var closedIssuerPort = ReserveEphemeralLoopbackPort();
             var workloadDll = Path.Combine(
                 AzureDockerProcess.WorkloadOutputDirectory,
                 "Aspire.Hosting.LocalStack.Azure.Integration.Workload.dll");
@@ -164,7 +165,7 @@ public sealed class FlociAzureIdentityAndAddressTests
         string accountName,
         CancellationToken ct)
     {
-        var logs = await AzureDockerProcess.DockerAsync(["logs", containerId], cancellationToken: ct);
+        var logs = await DockerCli.RunAsync(["logs", containerId], ct);
         var entries = ParseAccessLogs(logs);
         var hostAuthority = $"127.0.0.1:{hostObservedPort}";
         var containerAuthority = $"{emulatorName}:{FlociAzureContainerImageTags.DefaultContainerPort}";
@@ -217,7 +218,7 @@ public sealed class FlociAzureIdentityAndAddressTests
         await RunHostWorkloadAndAssertAsync(
             workloadDll, resolved2.HostEnv, caFile2, accountName2, "box-p2", "from-host-p2.bin", "host-seed-p2", decoyBin, azMarker, ct);
 
-        var logs2 = await AzureDockerProcess.DockerAsync(["logs", container], cancellationToken: ct);
+        var logs2 = await DockerCli.RunAsync(["logs", container], ct);
         var authority2 = $"127.0.0.1:{port2}";
         var workloadEntries2 = ParseAccessLogs(logs2)
             .Where(e => string.Equals(e.Host, authority2, StringComparison.Ordinal)
@@ -317,7 +318,7 @@ public sealed class FlociAzureIdentityAndAddressTests
 
     private static async Task VerifyWrongCaRejectedAsync(int port, CancellationToken ct)
     {
-        var wrongCaPem = AzureDockerProcess.CreateSelfSignedWrongCaPem();
+        var wrongCaPem = CreateSelfSignedWrongCaPem();
         using var wrongHandler = FlociAzureCaTrust.CreateScopedTlsHandler(wrongCaPem);
         using var wrongClient = new HttpClient(wrongHandler) { Timeout = TimeSpan.FromSeconds(10) };
         await Assert.ThrowsAsync<HttpRequestException>(() =>
@@ -402,6 +403,22 @@ public sealed class FlociAzureIdentityAndAddressTests
         await Assert.That(doc.RootElement.GetProperty("crossReadHash").GetString()).IsEqualTo(expectedHostHash);
     }
 
+    private static int ReserveEphemeralLoopbackPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static string CreateSelfSignedWrongCaPem()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=wrong-untrusted-ca", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: true, hasPathLengthConstraint: false, pathLengthConstraint: 0, critical: true));
+        using var cert = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        return cert.ExportCertificatePem();
+    }
+
     private static AccessLogEntry[] ParseAccessLogs(string logs)
     {
         List<AccessLogEntry> parsed = [];
@@ -454,7 +471,7 @@ public sealed class FlociAzureIdentityAndAddressTests
         CancellationToken cancellationToken)
     {
         var image = $"{FlociAzureContainerImageTags.Image}:{FlociAzureContainerImageTags.Tag}";
-        await AzureDockerProcess.DockerAsync(
+        await DockerCli.RunAsync(
             [
                 "run", "-d", "--name", container,
                 "-p", $"127.0.0.1:0:{FlociAzureContainerImageTags.DefaultContainerPort}",
@@ -467,7 +484,7 @@ public sealed class FlociAzureIdentityAndAddressTests
                 image,
             ],
             cancellationToken: cancellationToken).ConfigureAwait(false);
-        await AzureDockerProcess.DockerAsync(
+        await DockerCli.RunAsync(
             ["network", "connect", "--alias", $"{alias}.dev.internal", networkName, container],
             cancellationToken: cancellationToken).ConfigureAwait(false);
     }

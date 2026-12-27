@@ -45,6 +45,10 @@
   <ItemGroup>
     <!-- One source for all test projects. -->
     <Compile Include="../Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/HangGuard.cs" Link="TestUtilities/HangGuard.cs"/>
+    <Compile Include="../Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/ShellEnvironment.cs" Link="TestUtilities/ShellEnvironment.cs"/>
+    <Compile Include="../Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/TestLocks.cs" Link="TestUtilities/TestLocks.cs"/>
+    <Compile Include="../Aspire.Hosting.LocalStack.Unit.Tests/TestUtilities/TestPaths.cs" Link="TestUtilities/TestPaths.cs"/>
+    <Compile Include="../Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/DockerCli.cs" Link="TestInfrastructure/DockerCli.cs"/>
     <Using Include="Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities"/>
   </ItemGroup>
 

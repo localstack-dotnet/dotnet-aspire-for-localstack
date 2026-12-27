@@ -1,10 +1,9 @@
 using System.Diagnostics;
 using System.Net.Sockets;
-using System.Reflection;
 
 namespace Aspire.Hosting.LocalStack.Integration.Tests.Floci;
 
-[NotInParallel("IntegrationTests")]
+[NotInParallel(TestLocks.Emulators)]
 public sealed class FlociEndpointContractTests
 {
     private const string ConsumerImage = "curlimages/curl";
@@ -181,18 +180,10 @@ public sealed class FlociEndpointContractTests
 
         if (nodePath is null || npmPath is null)
         {
-            if (string.Equals(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"), "true", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException("Node.js and npm are required on CI to run the JavaScript SQS SDK contract test.");
-            }
-
-            Skip.Test("Node.js or npm is not available on PATH; skipping JavaScript SQS SDK contract test.");
+            throw new InvalidOperationException("This test runs the AWS SDK for JavaScript and finds no Node.js with npm on the PATH. Install Node.js and run it again.");
         }
 
-        var fixturePath = typeof(FlociEndpointContractTests).Assembly
-            .GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(static attribute => attribute.Key == "SqsJsSdkFixturePath")
-            .Value ?? throw new InvalidOperationException("SqsJsSdkFixturePath assembly metadata is missing.");
+        var fixturePath = TestPaths.Get("SqsJsSdkFixturePath");
         var directory = Directory.CreateTempSubdirectory("floci-js-sdk-");
         try
         {
