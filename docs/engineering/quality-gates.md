@@ -122,7 +122,7 @@ dotnet tools/localstack-tool.cs -- check-apphosts artifacts/gate/apphosts
 `run-azure-localstack` and `run-runtime current` need `LOCALSTACK_AUTH_TOKEN` in the environment. LocalStack gives out CI tokens for one product each, so a CI token for AWS does not start the Azure
 emulator. In CI the two steps have a token each.
 
-Changes to `catalog/`, its generator or generated output also run:
+`check-source` compares `catalog/` and the generated files too. This runs that part alone:
 
 ```bash
 dotnet tools/localstack-tool.cs -- check-catalog
@@ -132,29 +132,31 @@ Slopwatch excludes upstream checkouts because they are not repository-authored p
 failed, skipped, weakened, or unrun gate must be reported honestly.
 
 Agent sessions also get Slopwatch's verdict while they edit. A Claude Code `PostToolUse` hook in
-`.claude/settings.json` and an opencode plugin in `.opencode/plugins/slopwatch-gate.ts` both run
-the manifest's Slopwatch in `--hook` mode after every file edit, and hand its report to the model.
-That report covers every uncommitted change, so an earlier violation keeps reappearing until it is
-fixed. Neither one blocks the edit or replaces the gate above.
+`.claude/settings.json` and an opencode plugin in `.opencode/plugins/slopwatch-gate.ts` both run the
+manifest's Slopwatch in `--hook` mode after each completed edit with the harness's own edit tools (a
+file that a shell command changes waits for the next one; opencode has to start in the root of the
+repository), and hand its report to the model. That report covers every uncommitted change, so an
+earlier violation keeps reappearing until it is fixed. Neither one blocks the edit or replaces the
+gate above.
 
 The build is the semantic analyzer wall: compiler diagnostics, build-enforceable IDE rules, SDK CA
 rules, third-party analyzers, and source-generator diagnostics run there for every target
-compilation. The local gate builds with the wall on. CI runs it once, in the lint job's Linux build;
-the three OS legs build with `RunAnalyzers=false`. Every OS compiles the same LF-normalized sources
-for the same targets. The whitespace pass separately retains UTF-8, LF, final-newline,
-trailing-whitespace, and syntax-whitespace enforcement. The warning-level style pass retains
-deterministic import organization and every configured Roslyn style error, including rules
+compilation. The local gate builds with the wall on. A pull request runs it once, in the lint job's
+Linux build; the three OS legs build with `RunAnalyzers=false`. Every OS compiles the same
+LF-normalized sources for the same targets. The whitespace pass separately retains UTF-8, LF,
+final-newline, trailing-whitespace, and syntax-whitespace enforcement. The warning-level style pass
+retains deterministic import organization and every configured Roslyn style error, including rules
 classified `EnforceOnBuild.Never`, without rerunning the SDK CA and third-party analyzer set. It
 deliberately uses no diagnostic allow-list so future warning/error style rules remain covered
 automatically.
 
-Each CI test pass is asserted against the committed `tests/test-roster.json`: the
-`verify-test-roster` tool command fails the job unless every module the roster lists for the pass
-has a TRX in the pass's results directory that executed at least one test, with no unexpected or
-duplicate modules, and with a pass for every `*.Tests` project. The trusted pair has a validator of
-its own (`validate-runtime`). The list is deliberately explicit rather than derived — it cannot
-shrink together with the coverage it guards — so adding or removing a test project or a test target
-framework updates it in the same change.
+Each of the four passes `unit`, `legacy`, `azure-floci` and `azure-localstack` is asserted against
+the committed `tests/test-roster.json`: the `verify-test-roster` tool command fails the job unless
+every module the roster lists for the pass has a TRX in the pass's results directory that executed
+at least one test, with no unexpected or duplicate modules, and with a pass for every `*.Tests`
+project. The trusted pair has a validator of its own (`validate-runtime`). The list is deliberately
+explicit rather than derived — it cannot shrink together with the coverage it guards — so adding or
+removing a test project or a test target framework updates it in the same change.
 
 A test host in which no test finishes for 3 minutes, or 15 minutes in the runtime suite, is taken as
 hung. The test platform's hang extension runs in a process of its own. It names the tests that are
@@ -171,8 +173,9 @@ constructor assignment `_name = name ?? throw new ArgumentNullException(nameof(n
 `ArgumentNullException.ThrowIfNull(name);` and `ArgumentException.ThrowIfNullOrWhiteSpace(name);`.
 They carry no logic, so a guard prelude alone is never a clone, while a duplicated body around it
 still is. jscpd skips an ignore pattern it cannot compile (it rejects backreferences) without
-failing, so whoever changes a pattern shows in the pull request that it takes effect in a real run.
-A baseline entry that matches no clone fails the gate like a new clone does.
+failing, so each pattern needs a test with the pinned detector. We have none yet: until then,
+whoever changes a pattern shows in the pull request that it takes effect in a real run. A baseline
+entry that matches no clone fails the gate like a new clone does.
 
 The lint job runs `dotnet tools/localstack-tool.cs -- verify-clones`: the pinned jscpd in
 `tools/jscpd/`, at a 50-token minimum. Hand-written `src/`, `tools/` and `tests/` are gated against
@@ -202,7 +205,8 @@ below (Package and runtime evidence).
 Performance is a standing concern weighted by artifact. Shipped hot paths target speed and zero
 avoidable allocation; tooling also avoids obvious redundant parsing, copying, buffering, and
 enumeration. Do not speculate: performance claims are settled by benchmarks with `MemoryDiagnoser`
-enabled.
+enabled. The repository has no benchmark project: whoever makes a claim writes the benchmark, and
+this section holds for it.
 
 Performance changes carry exact before/after evidence. Intentional contract costs, such as the wait
 for the certificate of Floci before a workload starts, are not disguised as optimization
@@ -262,8 +266,7 @@ which coverage is still missing.
 
 ### What CI runs
 
-The [build workflow](../../.github/workflows/ci-cd.yml) runs for every pull request and for every push to
-`master` and `release/**`. When only Markdown files and the root `LICENSE` change, it runs `check-repository` and nothing else, and it publishes nothing.
+The [build workflow](../../.github/workflows/ci-cd.yml) runs for every pull request to `master` or `release/**` and for every push to them. When only Markdown files and the root `LICENSE` change, it runs `check-repository` in place of the build and test jobs, and it publishes nothing.
 
 - **Lint** runs the static checks above once, on Linux, and builds with the analyzers. It also packs both packages and runs `verify-consumer` on them.
 - **Build & Test** builds without analyzers and runs the unit tests on Windows, Linux and macOS.
@@ -271,16 +274,13 @@ The [build workflow](../../.github/workflows/ci-cd.yml) runs for every pull requ
 - **Legacy integration** runs the secret-free legacy profile, one job per target framework.
 - **Test report** publishes the results per operating system. For Linux it also checks that the
   legacy suite ran on every target framework.
-- **CI result** passes when every job that the change needs passed. It is the only check that a branch
-  rule needs to require. When GitHub has no runner for the macOS job, the result passes with a warning,
+- **CI result** passes when every job above that the change needs passed. It is the only check that a branch rule needs to require. The trusted pair, the publication and the dependency review stand outside it. When GitHub has no runner for the macOS job, the result passes with a warning,
   and the macOS tests must run on a Mac or in a rerun before the merge. A macOS job that started and did
   not finish fails the result.
 - **Trusted current and legacy runtime evidence** runs on trusted revisions only
   ([routes](#trusted-ci-and-publication)).
 
-The automatic preview needs all of them, macOS included. The [manual release workflow](../../.github/workflows/publish-nuget.yml) runs the
-source check, the build, the unit tests and the trusted pair itself, and starts only when "CI result" and "Lint" of the newest CI run of the same
-commit are green. It sends a package to NuGet.org only from `master`, and `pack` refuses a version whose number is not the one of the projects. It prints whether the macOS tests ran, and that stops nothing. The Azure package has no stable version yet, so `pack` refuses one. The secret-free suites and the trusted runtime pair are not
+The automatic preview needs all of them, macOS included. The [manual release workflow](../../.github/workflows/publish-nuget.yml) runs the source check, the build, the unit tests and the trusted pair itself. Its first job stops the release unless "CI result" and "Lint" are green in the newest CI run of the same commit from a push or a manual start. It sends a package to NuGet.org only from `master`, and `pack` refuses a version whose number is not the one of the projects. It prints whether the macOS tests ran, and that stops nothing. The Azure package has no stable version yet, so `pack` refuses one. The secret-free suites and the trusted runtime pair are not
 interchangeable. Inspect the evidence of each when the contract calls for it.
 
 The [shared build setup](../../.github/actions/setup-build/action.yml) pins and installs
@@ -296,7 +296,7 @@ unrelated check is not passing evidence. Review enforces selection and acceptanc
 
 ### Repository checks
 
-Run them from the repository root after a change to code, tests, build files, or documentation:
+They are a step of the local check, and CI runs them for a change of only Markdown too:
 
 ```sh
 dotnet tools/localstack-tool.cs -- check-repository
@@ -307,27 +307,22 @@ and prints all findings at once. It needs NuGet, and an error that stops it, suc
 compile, hides the findings. Each finding names the file, the line, and the fix. The committed lists are in
 [`RepositoryChecks/`](../../tools/LocalStack.Tools/RepositoryChecks/).
 
-- **File size.** No C# file is longer than 800 lines. `file-size.txt` lists the files that already were, with
-  their size.
+- **File size.** The limit for a C# file is 800 lines. `file-size.txt` lists the files that were longer already, with their exact size, which only falls.
 - **Test infrastructure.** `test-infrastructure.txt` holds the ceiling for the lines of C# under `tests/` that
   carry no test of the product: the `TestInfrastructure`, `TestUtilities`, `Fixtures`, and `Support` folders,
   and every other file without a test.
-- **Test rules.** Three [rules for tests](testing-style.md#5-tunit-mechanics) are checked: an assertion about a collection says whether the order
-  counts, an assertion says more than "false" when it fails, and no real clock decides a test. `test-rules.txt` holds the number of older places for
-  each file and rule. The check compares each file with its number. A higher number in the list passes, so the reviewer refuses one that rises. The tests published in 13.6.0 and the helpers that they call stay on it with their text.
-- **Suppression ledger.** `suppressions.txt` lists everything that lowers, silences, or switches off a
-  diagnostic, by file and rule: pragmas, attributes, Slopwatch comments and baseline entries, warning lists,
+- **Test rules.** The check looks for the usual forms that break three [rules for tests](testing-style.md#rules-of-this-repository): `IsEquivalentTo` without an order, a question about a collection that is asserted as true or false, and a wait or a limit on the real clock. The reviewer holds the rest. `test-rules.txt` holds the number of older places for
+  each file and rule. The number has to be exact. A new place with a higher number in the list passes, so the reviewer refuses a number that rises. The tests published in 13.6.0 and the helpers that they call stay on it with their text.
+- **Suppression ledger.** `suppressions.txt` lists what lowers, silences, or switches off a diagnostic, by file and rule, in the forms that the check knows: pragmas, attributes, Slopwatch comments and baseline entries, warning lists,
   build switches, generated-code file names and headers, `jscpd:ignore-start`, and severities and rule options of `.editorconfig` and
-  `.globalconfig`. Three things hide a suppression and cannot be listed: an `.editorconfig` section that is declared twice, one that matches
-  no file, and a rule that one file suppresses in two ways. A file that suppresses API breaks and an item that removes a package or an
-  analyzer are refused. The reviewer looks for what the check cannot see: a build file that `.gitignore` leaves out and somebody adds by
-  force, and a copy of code with other names.
+  `.globalconfig`. Three things hide a suppression and cannot be listed: an `.editorconfig` section that is declared twice, one that names a file or a folder and matches none, and a rule that one file suppresses in two ways. A file that suppresses API breaks and an item that removes a package or an
+  analyzer are refused. The reviewer looks for what the check cannot see: a form that it does not know, and a copy of code with other names.
 - **Comment residue.** A comment carries no plan, task, question, or finding code and no document path. A link
   to upstream source is allowed. A test name carries no such code.
 - **Feature table.** Each row of the [feature table](../feature-table.md) has a valid state for every backend,
   each note is defined and used, a `Proven` backend names its proof, and each named test exists.
 - **Switched-off tests.** No test and no row carries `[Skip]`, `[Explicit]`, or `Skip = "..."`, and no method under
-  `tests/` calls `Skip.Test` without a condition. The check accepts `Skip.Test` inside an `if`. That is only what the check can see: the rule in [testing style](testing-style.md#7-anti-patterns-never) asks for a condition of the operating system.
+  `tests/` calls `Skip.Test` without a condition. The check accepts `Skip.Test` inside an `if`. The rule in [testing style](testing-style.md#7-anti-patterns-never) asks for a condition of the operating system, and the reviewer sees whether it is one.
 - **Runtime tests.** `common_runtime_tests.json` names every test of the AWS integration project and no other. Its rows and
   its scenario groups are checked by a complete run only.
 - **Documentation examples.** Every `csharp` fence compiles against the packages as they are now, except in the
@@ -336,8 +331,7 @@ compile, hides the findings. Each finding names the file, the line, and the fix.
 
 #### Move a committed list
 
-The lists are there to shrink. When a file gets shorter, a suppression goes, or an entry
-matches nothing any more, the check fails until the list says so; its message gives the new line. Raising a file
+The lists are there to shrink. When a listed file gets shorter, a suppression goes, or an entry matches nothing any more, the check fails until the list says so; its message gives the new line. The ceiling for test infrastructure has to follow when the lines fall more than 100 below it. Raising a file
 size and adding a suppression are the maintainer's decisions
 ([approval rules](../../AGENTS.md#autonomy-and-approval)). A pull request that raises the test infrastructure
 ceiling gives the reason.
@@ -454,8 +448,7 @@ archive: `AllTargetFrameworks` assets, required files, tags and the exact set of
 CI runs it for both packages in `check-export`, which packs into a temporary directory and publishes nothing, and on every archive that it
 publishes.
 
-The [packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) runs the
-archive check on each package in the directory. For the Azure package it then builds
+The [packed-consumer check](../../tools/LocalStack.Tools/ConsumerVerification.cs) runs the archive check on each of our two packages that lies in the directory. It needs at least one, and refuses two files of the same package. For the Azure package it then builds
 [an AppHost](../../tests/compatibility/LocalStack.Aspire.Hosting.Azure.Consumer/Program.cs) on every target framework and does not start it; `check-apphosts` starts
 both packages. For the AWS package it builds the
 [17.0 consumer fixture](../../tests/compatibility/LocalStack.Consumer/Program.cs) against the
@@ -545,8 +538,7 @@ The trust decision is the owner's: a manual run names the exact SHA, and master
 receives only what the owner merges. The environment's protection rules are not an
 additional approval gate.
 
-The CI tokens are secrets of the organization and of the repository, so GitHub supplies them to every workflow run in
-this repository except fork pull requests. A pull request from a branch of this
+The CI tokens are secrets of the organization and of the repository, so every workflow run in this repository can ask for them, except the run of a pull request from a fork or from Dependabot. Our workflows hand them to the steps in the table only. A pull request from a branch of this
 repository runs its own edited workflow files and can therefore read them. The model
 assumes that only the owner has write access; giving others write access requires
 moving the tokens to environment-only secrets first.

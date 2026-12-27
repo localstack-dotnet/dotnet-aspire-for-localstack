@@ -73,7 +73,8 @@ by convenience.
 ## Rules of this repository
 
 - The endpoint, region and credentials that the emulator needs are not a departure that level 0 speaks
-  of: [`AGENTS.md`](../../AGENTS.md#universal-rules) allows them, and they need no decision.
+  of: [`AGENTS.md`](../../AGENTS.md#universal-rules) allows them, and they need no decision. That holds for what the
+  configuration guides describe. A new rule for one of them is a departure.
 - No level grants approval that [`AGENTS.md`](../../AGENTS.md#autonomy-and-approval) reserves for the
   maintainer.
 

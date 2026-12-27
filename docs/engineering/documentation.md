@@ -98,10 +98,11 @@ live Git and GitHub, then deleted when the follow-up ships or a newer handoff su
   previews.
 - The README shows its status through BadgeSmith (`api.localstackfor.net`): one test-result badge
   per CI operating system, and one nuget.org badge and one GitHub Packages badge per package a
-  consumer installs, each with `?prerelease=true` while its feed carries only prereleases. CI posts
-  each operating system's test counts from `master` pushes through BadgeSmith's pinned
-  `update-test-badge` action, and a failed post never fails CI; the workflow's comments own the
-  mechanics. Each badge URL is checked live before it is committed.
+  consumer installs, or "Not yet" for a feed that has no version of it, each with `?prerelease=true`
+  while its feed carries only prereleases. CI posts each operating system's test counts from
+  `master` pushes through BadgeSmith's pinned `update-test-badge` action, and a failed post never
+  fails CI; the workflow's comments own the mechanics. Each badge URL is checked live before it is
+  committed.
 - Consumer documentation names Aspire or an emulator where its behaviour matters, but never sends a
   reader to upstream's code, issues or documentation to learn how these packages behave; what a
   consumer needs is stated here.
@@ -114,7 +115,7 @@ These roles stand beside those of [Document roles](#document-roles):
 |---|---|---|
 | Definition of done | `docs/feature-table.md` | Which capability works on which backend, and what proves it |
 | Upstream defects | `docs/upstream-watch.md` | Which upstream defects affect the packages, and what closes them |
-| Package, SDK, framework, image and CI values | `global.json`, `Directory.Build.props`, `Directory.Packages.props`, the project files, the `*ContainerImageTags.cs` files, the workflows | The value itself, never a copy in prose |
+| Package, SDK, framework, image and CI values | `global.json`, `Directory.Build.props`, `Directory.Packages.props`, the project files, the `*ContainerImageTags.cs` files, the workflows | The value itself. Prose names one only where the reader needs it to act, and changes with it |
 
 - A change that makes the roadmap untrue corrects it there, in the same working session.
 - Add dated evidence to `localstack-dotnet/localstack-internal` under that repository's ingestion
@@ -128,7 +129,7 @@ These roles stand beside those of [Document roles](#document-roles):
 - Write short, plain sentences for the reader who needs the fact. Keep a table cell to a phrase; a
   paragraph belongs below the table.
 - Review checks what an example claims, and that a changed command, link and anchor works.
-- In `docs/UPGRADING.md`, `<!-- snippet: 13.x -->` on the line above keeps an example of the previous
+- The second exception to the rule about examples: in `docs/UPGRADING.md`, `<!-- snippet: 13.x -->` on the line above keeps an example of the previous
   major version out of the compilation.
 - A merged change is not a published package. Check the actual package feed before claiming that a
   version is published.

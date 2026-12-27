@@ -19,7 +19,8 @@ review your changes yourself before you submit them, and be ready to explain the
    branch for you.
 2. **Change one thing.** A pull request that does one thing is reviewed sooner.
 3. **Run the check that applies.**
-   - A change to only Markdown files or `LICENSE` needs no local check.
+   - A change to only Markdown files or `LICENSE` needs no local check. Try a command that you add
+     or change.
    - Any other change needs the local check: see [Build and test](#build-and-test).
 4. **Open the pull request against the current integration branch, `release/17.0`.** `master` holds
    the last release. Fill in the [pull request template](PULL_REQUEST_TEMPLATE.md): what changed and
@@ -36,10 +37,11 @@ Then:
 - **Merge.** When its `CI result` check is green and the review found nothing blocking, the pull
   request can merge. [Commits and CI](../docs/engineering/workflow.md#commits-and-ci) has the exact
   rules. The change is complete when the CI run of the merge commit is green. A merge of only
-  Markdown and `LICENSE` runs the repository checks and no build.
+  Markdown and `LICENSE` skips the build and test jobs and runs the repository checks.
 
-For anything larger than a small fix, open an issue first, so that the approach is agreed before you
-spend the time. Issues with the
+For anything larger than a small fix, start a discussion under
+[Ideas](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/ideas)
+first, so that the approach is agreed before you spend the time. Issues with the
 [`good first issue`](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/labels/good%20first%20issue)
 label, when there are any, are small, self-contained, and do not require reading the hosting model
 to start.
@@ -50,11 +52,12 @@ own backlog is in the public
 
 To ask a question, use the
 [Q&A discussions](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/q-a).
-To report a bug or propose a feature,
-[open an issue](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/new): for a
-bug, with a small AppHost that shows it, the emulator and its version; for a feature, with what you
-want to do. To report a vulnerability, follow [SECURITY.md](SECURITY.md); never open a public issue
-for one.
+To propose a feature, start a discussion under
+[Ideas](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/discussions/categories/ideas)
+with what you want to do. To report a bug, use the
+[bug form](https://github.com/localstack-dotnet/dotnet-aspire-for-localstack/issues/new/choose),
+with a small AppHost that shows it, the emulator and its version. To report a vulnerability, follow
+[SECURITY.md](SECURITY.md); never open a public issue for one.
 
 ## Set up for a code change
 
@@ -83,18 +86,20 @@ npm ci --prefix tools/jscpd --ignore-scripts
 `dotnet tool restore` installs the repository's local tools. The last line installs the clone
 detector.
 
-The integration tests run without real AWS credentials: the session starts with empty AWS files, and
-a guard stops an AWS request that would leave your machine
+No test needs an account at AWS or Azure. Every test host drops the cloud settings of your shell and
+starts with empty AWS files. In the AWS container tests a guard also refuses an AWS SDK request of
+the test process that would go anywhere but to an emulator
 ([how](../docs/engineering/quality-gates.md#keep-integration-tests-off-real-aws)). The tests against
-the current LocalStack image also need the environment variable `LOCALSTACK_AUTH_TOKEN`. CI runs
-them for you.
+the current LocalStack image need the environment variable `LOCALSTACK_AUTH_TOKEN`. A pull request
+does not run them; CI runs them after the merge. For a pull request it runs the older LocalStack,
+which needs no token, and Floci.
 
 `external/` holds read-only upstream checkouts. Never edit them by hand.
 
 ## Build and test
 
-Build, then run the tests you are working on. This runs every test class whose name contains
-`HealthCheck`:
+Build, then run the tests you are working on. This runs every AWS unit test class whose name
+contains `HealthCheck`:
 
 ```bash
 dotnet build --configuration Release
@@ -130,7 +135,8 @@ error CA2007: Consider calling ConfigureAwait on the awaited task
 Other ids come from the .NET SDK's analyzers (`CA`, `IDE`), Meziantou (`MA`), Roslynator (`RCS`),
 Sonar (`S`), Visual Studio Threading (`VSTHRD`), the System.IO.Abstractions analyzers (`IO`), and,
 in tests, TUnit and NSubstitute (`NS`). The tools and their tests reach the file system through an
-`IFileSystem` that they are given, not through `File` or `Directory` directly.
+`IFileSystem` that they are given, not through `File` or `Directory` directly;
+[testing style](../docs/engineering/testing-style.md#2-filesystem-rule) names the exceptions.
 
 When a rule fires:
 
@@ -140,8 +146,8 @@ When a rule fires:
    that names its reason.
 3. **Do not silence the rule yourself.** A suppression of any kind (`#pragma warning disable`,
    `[SuppressMessage]`, `<NoWarn>`, a severity in `.editorconfig` or `.globalconfig`) needs the
-   maintainer's approval and is named in the pull request description. `check-repository` counts
-   every suppression in the repository, so one that is not recorded fails that check.
+   maintainer's approval and is named in the pull request description. `check-repository` compares
+   the suppressions with a committed list, so one that is not recorded fails that check.
 
 Two failures that are not analyzers:
 

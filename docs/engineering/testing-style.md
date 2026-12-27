@@ -106,16 +106,18 @@ and stays):
 
 - Tests of the tools: `Testably.Abstractions.Testing.MockFileSystem`, which the test hands to the
   command.
-- Two subjects stay on the disk. The classes that start the runtime test runs and read their reports
-  (`RuntimeRunner`, `RuntimeEvidence`, `ReportRedaction`, `ProcessRunner`), and the tests of the
-  packages, which are about real profiles, programs and paths. A test that writes there uses a
-  temporary directory of its own, which it removes. `.editorconfig` names each file and folder. A
-  catalog test may read the committed files.
+- Three subjects stay on the disk: the classes that start the runtime test runs and read their
+  reports (`RuntimeRunner`, `RuntimeEvidence`, `ReportRedaction`, `ProcessRunner`) with their tests;
+  `ToolCommandTests`, which runs whole commands; and the tests of the packages, which are about real
+  profiles, programs and paths. A test that writes there uses a temporary directory of its own,
+  which it removes. `.editorconfig` names each file and folder. A catalog test may read the
+  committed files.
 - Raw `System.IO` appears in the tools and in their tests at no other place, and no second
   filesystem fake is ever introduced — one canonical fake per repository. Fault injection decorates
   that fake: an NSubstitute `IFileSystem` that delegates to the Testably double and fails the chosen
   calls is the same fake with a failure, not a second one.
-- Shipped code carries no filesystem-abstraction dependency.
+- Shipped code carries no filesystem-abstraction dependency: a new file access sits behind an
+  internal seam of its own. The places that do not are named in `coding-style.md`.
 
 ## 3. Test data policy — no inline dumps
 
@@ -173,11 +175,12 @@ observed fixture count rather than projecting completeness onto it.
   (the public API surface lock, the recorded TypeScript and Go exports, and the suppression ledger);
   behavior tests never snapshot.
 - Parallel keys and `[NotInParallel]` order tests inside one host only, and their names come from
-  `TestLocks`. The commands of `tools/` run the hosts of one run — one per project and target
-  framework — one after the other; a plain `dotnet test` does not. A resource two hosts must not use
-  at once takes a lock that works between processes and that the operating system releases with a
-  dead holder. A test whose load a runner cannot carry beside another host's timed tests runs in a
-  pass of its own (`quality-gates.md`): the suites that start containers.
+  `TestLocks`; a published test writes the same name as text. The commands of `tools/` run the hosts
+  of one run — one per project and target framework — one after the other; a plain `dotnet test`
+  does not. A resource two hosts must not use at once takes a lock that works between processes and
+  that the operating system releases with a dead holder. A test whose load a runner cannot carry
+  beside another host's timed tests runs in a pass of its own (`quality-gates.md`): the suites that
+  start containers.
 - A test releases every thread, handle, process and container it starts, directly or through a
   fixture.
 - A test does not block a thread-pool thread on a release that another pool item must perform; it
@@ -206,8 +209,10 @@ that true; the fixture hands the boundary to the process or container it starts.
   or `DisposeAsync` of the test class: TUnit drops an exception from there without a word, and the
   run stays green. A temporary directory that cannot be deleted fails the run.
 - **An owned process or container never outlives its fixture.** Teardown ends every one its test
-  started and waits for each to be finished before it removes the directories they use. Its owner
-  knows its name before the start, so that a start that fails halfway leaves nothing behind.
+  started and waits for each to be finished before it removes the directories they use. Finished
+  means that the process has closed its handles: on Windows the exit code is set before a killed
+  process closes its files. Its owner knows its name before the start, so that a start that fails
+  halfway leaves nothing behind.
 - **The event decides a verdict, never the clock.** A test whose verdict rests on a product bound
   passing, or not passing, runs that bound on a controlled time provider, which moves only when the
   test moves it, and moves it only after the event the verdict rests on. A test that needs the bound
@@ -218,9 +223,8 @@ that true; the fixture hands the boundary to the process or container it starts.
   is the one reported.
 - **Fail fast, never skip.** A missing Docker engine, a missing token, or a contaminated environment
   is an instructive error, not a skipped test.
-- **Another emulator, the same boundary.** The shared contract scenarios run the same bodies and
-  assertions against each supported backend. A capability that only one backend has gets a test of
-  its own; a common assertion is never relaxed for a backend.
+- **Another emulator, the same boundary.** The shared contract scenarios run against each supported
+  backend ([how](#share-scenarios-across-supported-backends)).
 
 ## 7. Anti-patterns (never)
 
@@ -231,7 +235,9 @@ that true; the fixture hands the boundary to the process or container it starts.
   turns every legitimate refresh into noise.
 - `Skip`, except under a condition of the operating system, when the subject or the program of the
   test exists on that system only. The call names the reason, and `check-repository` refuses a skip
-  without a condition. A missing prerequisite is an instructive failure (§6).
+  without a condition. A missing prerequisite is an instructive failure (§6). Where both systems
+  have something to show, the test does not skip: it asserts the arm the platform can reach, names
+  the branch it took, and both branches assert.
 - Retrying, widening a bound for, or quarantining a flaky test. A flaky test is fixed at its root
   cause; a test is deleted only with evidence that its subject is gone, that another test proves the
   same thing, or that it protects nothing §1 names.
@@ -283,20 +289,20 @@ anyone relies on them.
   expected outcome visible in the test. A test spanning several features belongs with the scenario or entry point it protects.
 - Assert a call when it is part of the behaviour, especially the absence of a side effect on rejection.
 - **A request of a test never reaches the real cloud.** `EmulatorEgressGuard` stands in the pipeline of every AWS SDK client
-  of the test process and the probe, and rejects a target that is neither loopback nor a registered emulator. A test that
+  of the AWS container tests and the probe, and rejects a target that is neither loopback nor a registered emulator, unless the SDK sends the request through a proxy that is one. A test that
   breaks the rule in between is a wrong result in the sense of §8.
 - **An assertion about a collection says whether the order counts:** `CollectionOrdering.Matching`, or `.Any` when no order is promised. TUnit ignores
   the order by default, so a wrong one would pass.
 - **An assertion says more than "false" when it fails.** `Assert.That(list.Contains(x)).IsTrue()` prints only "found False";
   `Assert.That(list).Contains(x)` names the missing item. TUnit prints the whole list only for `IsEmpty`. Where a new run is expensive, the test adds
   it: `.Because($"the list holds {string.Join(", ", list)}")`.
-- A limit that only ends a hang comes from `HangGuard.After`. `check-repository` holds this rule and the two above it. `test-rules.txt` counts the older
-  places, and the published tests keep theirs.
+- A limit that only ends a hang comes from `HangGuard.After`. `check-repository` finds the usual forms that break this rule and the two above it; the reviewer holds the rest.
+  `test-rules.txt` counts the older places, and the published tests keep theirs.
 - A removal with Docker accepts that something is gone already. It may stand in a `finally`: `DockerCli` keeps its failure and reports it after
   the test, beside the failure of the test itself, and the removals after it still run.
 - Each class of the two container projects asks Docker before its fixture starts (`DockerCli`). Without an engine its tests end with one error that
   says what to do. The classes in `TestInfrastructure` are not asked.
-- The only thing a developer exports for a run is the LocalStack token, which activates the current image. A test can inject a
+- The one exception to "exports nothing" in §6 is the LocalStack token, which activates the current image. A test can inject a
   competing sentinel where precedence is the subject.
 - Bind to local, dynamically allocated ports. A fixed port is right only when it is the subject.
 - The runtime suite rejects a skipped result, so every case in it must run where that suite runs. A process check for another

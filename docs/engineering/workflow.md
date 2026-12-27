@@ -34,8 +34,11 @@ What one part of them does not offer, another part often does. Check all of thes
 5. the vendor's own integration, samples and tools: how they meet the same need;
 6. a real run: try it. If the other places gave nothing to try, say so.
 
-Read upstream source at the version that `Directory.Packages.props` pins;
-`.agents/skills/aspire-source-navigation/SKILL.md` says how.
+Read the source of the one that the claim is about, at the version that the repository pins:
+`Directory.Packages.props` for Aspire, its integrations and the SDKs
+(`.agents/skills/aspire-source-navigation/SKILL.md` says how), and the four `*ContainerImageTags.cs`
+files for the images of LocalStack and Floci. Where a source is not public, a run at the pin takes
+its place.
 
 Where the claim is first made, write the result of each place. Later text links to that record
 instead of repeating it. Until every place is checked, write only where you looked, for example "not
@@ -76,15 +79,19 @@ was asked for. Scratch notes, session messages, and review reports are evidence,
 ## Dependency refresh
 
 Versions live in `Directory.Packages.props`, the SDK in `global.json`, and repository tools in
-`.config/dotnet-tools.json`. A refresh takes the latest stable versions; a prerelease arrives only
-with the work that needs it. It lands as one pull request with one commit per class, in this order,
-so a class can be reverted alone, and the pull request passes the full completion gate:
+`.config/dotnet-tools.json`; the emulator images, the AWS CDK, the clone detector and the tools that
+CI installs each stand in the file that pins them (`*ContainerImageTags.cs`, `tools/cdk/`,
+`tools/jscpd/`, `.github/actions/setup-build/`). A refresh takes the latest stable versions; a
+prerelease arrives only with the work that needs it. It lands as one pull request with one commit
+per class, in this order, so a class can be reverted alone, and the pull request passes the full
+completion gate:
 
 1. **Servicing and shipped dependencies** — the SDK feature band, the runtime's servicing packages,
    and Aspire with its integrations. The CHANGELOG names every raised dependency floor of a shipped
    package and the security fixes it carries; the entries of `../upstream-watch.md` for that
    dependency are read again: one may close now.
-2. **Generator and tooling** — `check-catalog` stays byte-identical.
+2. **Generator and tooling** — `check-catalog` stays green, and the generated catalog files stay
+   byte-identical.
 3. **Analyzers** — every new diagnostic is decided per rule under the analyzer policy in
    `quality-gates.md`, never by a blanket suppression.
 4. **Test stack** — last, so a test-host regression is the last commit; a snapshot format change is
@@ -120,7 +127,8 @@ single-owner rules.
   the code as it was merged. After the merge, the work is done when that run is green, and a red one
   is fixed or reverted before the next merge. A merge of only Markdown and `LICENSE` runs
   `check-repository` and publishes nothing. Every other merge into `release/17.0` publishes a
-  preview to GitHub Packages.
+  preview to GitHub Packages, once the trusted pair, the macOS tests and the packed-consumer check
+  of that run are green.
 - CI runs on every pull request to `master` and `release/**`. A change whose paths are all Markdown
   or `LICENSE` passes without the build and test jobs. A push is classified in the same way, against
   the commit that the branch had before it. Never put `[skip ci]` in a pull request's commits: the
@@ -130,7 +138,8 @@ single-owner rules.
 
 - [`tools/LocalStack.Tools`](../../tools/LocalStack.Tools) owns the reusable build, test and package logic. GitHub Actions
   owns event selection, runners, permissions, credential delivery and artifact transport. A workflow step calls a tool
-  command.
+  command, or one of the standard .NET commands.
+- Fix a defect that you find inside your change. When the revision changes after a review or a proof, read the new difference and refresh the evidence that it touches.
 - The minimums that a consumer gets do not move with a refresh. Raising one is a decision of the maintainer, and the
   changelog then names it.
 - An upstream defect and its closing trigger go to [Upstream Watch](../upstream-watch.md).

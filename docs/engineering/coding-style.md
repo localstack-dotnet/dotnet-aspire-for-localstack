@@ -55,20 +55,21 @@ for a pile of static steps.
   performs I/O or takes a collaborator outside this home is a defect to fix, not a pattern to
   follow.
 - **DI-first composition.** Every executable has exactly one composition root: a `ServiceCollection`
-  that registers each collaborator behind its seam, handed to the CLI framework through its DI
-  registrar. Commands and services receive dependencies through constructors — no service locators,
-  no static mutable state, and no behavior on static classes beyond the stateless policies above.
-  The executable's static composition-root factory is wiring only: it may construct/register
-  concrete adapters but performs no I/O itself. A `playground/` app shows the shape a consumer
-  writes, with the package's calls in view: a console sample is exempt from this composition rule,
-  and an app keeps its host's DI but need not extract policies for readability's sake.
+  that registers each collaborator behind its seam. Commands and services receive dependencies
+  through constructors — no service locators, no static mutable state, and no behavior on static
+  classes beyond the stateless policies above. The executable's static composition-root factory is
+  wiring only: it may construct/register concrete adapters but performs no I/O itself. A
+  `playground/` app shows the shape a consumer writes, with the package's calls in view: a console
+  sample is exempt from this composition rule, and an app keeps its host's DI but need not extract
+  policies for readability's sake.
 
 - **CLI composition is full-battery, not skeletal.** The single root owns configuration and mutable
   invocation options where needed, every external seam (`IFileSystem`, console, process/network
   collaborators), Microsoft.Extensions.Logging providers, application services, and interceptors.
-  Tool logging uses MEL end to end: structured `ILogger<T>` consumption. Tests start from the same
-  production registration path and replace seams after composition; they never reproduce the
-  registration list in a parallel test-only root.
+  Tool logging uses MEL end to end: structured `ILogger<T>` consumption. The tool writes to the
+  console today; the last section names it. Tests start from the same production registration path
+  and replace seams after composition; they never reproduce the registration list in a parallel
+  test-only root.
 - **Cross-cutting CLI options live in one place** (logging verbosity, global options), never
   copy-pasted per command. The composition root registers one exception handler for refusal output
   and exit mapping; commands do not catch refusals. `ToolApp` owns the subscription to Ctrl+C and to
@@ -76,7 +77,7 @@ for a pile of static steps.
 - **Statics never perform outside-world operations.** The composition root may instantiate and
   register adapters; actual filesystem, console, time, environment, process, and network work occurs
   only through injected seams. In the tools, the TestableIO analyzer refuses `File`, `Directory` and
-  `FileInfo`; review holds the rest.
+  `FileInfo`, except in the four files that `.editorconfig` names; review holds the rest.
 
 ## 3. Signature hygiene
 
@@ -113,10 +114,11 @@ for a pile of static steps.
 - Machinery used by one slice lives in that slice; only what several slices share lives above them.
 - **A test project mirrors the layout of the project under test**: the folder path of a SUT predicts
   the folder path of its tests (`testing-style.md` owns the rule).
-- File = type (MA0048) is mechanical everywhere except in the samples under `playground/` and in
-  `CatalogModels.cs`, which shows the JSON documents of the catalog; folder = namespace (IDE0130) is
-  mechanical for every type whose namespace no release published. This document adds the *placement*
-  discipline analyzers cannot see.
+- File = type (MA0048) is mechanical everywhere except in the samples under `playground/`, in
+  `CatalogModels.cs`, which shows the JSON documents of the catalog, and in the file-based tool.
+  Folder = namespace (IDE0130) is mechanical except for the files that `.editorconfig` names: a type
+  that a release published, or that its users look for in a namespace of Aspire or .NET. This
+  document adds the *placement* discipline analyzers cannot see.
 - **Split before it hurts:** a class approaching a few hundred lines, or a folder flattening into
   dozens of siblings, is a slice asking to be verticalized. Growth is handled by extraction and
   sub-foldering at the moment of pressure, not by a rewrite after the pain.

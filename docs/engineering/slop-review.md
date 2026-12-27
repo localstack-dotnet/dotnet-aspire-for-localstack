@@ -146,7 +146,8 @@ catches. Each item is pass, fail or not applicable, and a fail names its reason.
   tests that pin behaviour a rewrite keeps are proven by a named mutant instead of T2's
   red-then-green.
 - **T3. Assertions state intent and print a useful failure.** A collection assertion names what is
-  wrong, such as the missing item; `Assert.That(x.Any(…)).IsTrue()` reports only `false`.
+  wrong, such as the missing item, and says what the collection held where a new run is expensive;
+  `Assert.That(x.Any(…)).IsTrue()` reports only `false`.
 - **T4. Arrange goes through builders.**
 - **T5. Existing assertions are not weakened** in a fix without a recorded decision and the upstream
   evidence that the old expectation was wrong.
@@ -178,9 +179,12 @@ A suppression silences a gate, so it is rare, visible and counted:
   - `[SlopwatchSuppress]` and `slopwatch-ignore`;
   - `#pragma warning disable`;
   - `[SuppressMessage]`;
-  - `.editorconfig` severities, `.globalconfig` and `<NoWarn>`.
-- **It is counted.** The suppression ledger check fails on any change the ledger does not show, so
-  the ledger moves in the same pull request as the suppression.
+  - `.editorconfig` severities, `.globalconfig` and `<NoWarn>`;
+  - what else `quality-gates.md` lists under Repository checks, such as a build switch or a clone
+    that is ignored.
+- **It is counted.** The suppression ledger check fails on a suppression that the ledger does not
+  list, and on a line without a suppression, so the ledger moves in the same pull request as the
+  suppression.
 - **A best-effort swallow** is a failure the caller cannot act on, such as cleanup after the outcome
   is already decided. It uses a reason-bearing `slopwatch-ignore: SW003` comment that says where the
   failure is observed. A discarded `Try…` result is not a substitute.
@@ -265,5 +269,5 @@ Without a second model family there is no bulk deletion.
 
 ### In a review
 
-A finding names the file, the line, the impact and the smallest correction. A review of a design also names the
+A finding names the file, the line, the impact and the smallest correction, and the report starts with the most severe one. A review of a design also names the
 rows of `../feature-table.md` that it serves.

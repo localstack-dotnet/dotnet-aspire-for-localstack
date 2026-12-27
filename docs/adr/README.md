@@ -6,7 +6,7 @@ Decision records for this repository. Each ADR is a standalone file named `NNNN-
 numbered sequentially — scan the directory for the highest number and increment. No index is
 maintained here; the directory listing is the index.
 
-Layering: `docs/architecture/`, `docs/engineering/` and the configuration guide carry current
+Layering: `docs/architecture/`, `docs/engineering/` and the two configuration guides carry current
 normative rules. An ADR is the canonical record of one accepted decision - its context, trade-off,
 rationale, consequences, and reversal triggers where they exist. Dated evidence lives in the private
 companion repository and is cited inline as prose, not promoted into current policy. `AGENTS.md`
