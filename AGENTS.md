@@ -98,6 +98,9 @@ protocol.
 ## Rules of this repository
 
 - Check Git status before editing. Preserve changes and deletions you did not make.
+- When intent is ambiguous, look in the code, the pinned upstream source, and the accepted decisions first; ask once,
+  in plain words.
+- An example in a request points at a goal; it is not the scope.
 
 The repository builds two packages: `LocalStack.Aspire.Hosting` for AWS and `LocalStack.Aspire.Hosting.Azure` for
 Azure. Each has a LocalStack and a Floci backend; `docs/feature-table.md` says what works on which. They must stay

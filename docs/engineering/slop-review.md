@@ -196,12 +196,12 @@ The preferred order is the code fix, then a narrow per-rule arbitration that nam
 
 ## How review uses this
 
-- A review of a design, a plan or a feature first compares it with `../VISION.md`: which operations or
-  upstream behaviour it serves, and what it leaves out without saying so.
+- A review of a design, a plan or a feature first compares it with `../VISION.md`: which rows of the
+  feature table or which upstream behaviour it serves, and what it leaves out without saying so.
 - Every review also answers "what can be deleted?". A finding that asks for one more guard or test
   names the realistic failure it prevents.
-- A reviewer judges independently before reading the pull request description, cites catalog IDs
-  and rubric items, and flags only what is above a confidence bar.
+- A reviewer judges independently before reading the pull request description, cites catalog IDs and
+  rubric items, and flags only what is above a confidence bar.
 - A reviewer from a different model family than the author's reviews every change that a model
   drafted.
 - Every finding the change does not fix gets a record (`workflow.md`, Findings).

@@ -38,8 +38,8 @@ for a pile of static steps.
 
 - **Interfaces exist at seams**: filesystem, process, network, console, clock, environment, any
   external system, and cross-module boundaries — the places a test substitutes (NSubstitute) or a
-  composition swaps. A seam's interface lives in the owning slice's `Abstractions/` folder, next to
-  what it abstracts.
+  composition swaps. A seam's interface lives in the folder of the slice that owns it, next to what
+  it abstracts.
 - **Everything else is a `sealed class`.** Pure logic a test can construct directly gets no
   interface ceremony — no `IThing` for a single implementation nobody substitutes. The analyzer wall
   already enforces sealed-by-default (MA0053).
@@ -105,10 +105,9 @@ for a pile of static steps.
 
 - **Vertical feature slices as folders**: a feature's types live together under its folder
   (`Aws/Cdk/`, `Aws/AutoWire/`, …), never in horizontal type-kind buckets spanning the project.
-- **Within a slice, conventional groups**: `Models/` (or the slice's domain-record folder) for data
-  shapes, `Abstractions/` for its seams, `Internal/` for the slice's implementation where the slice
-  also has a public surface. Similar things sit together; a reader predicts where a type lives
-  before opening the tree.
+- **Within a slice, conventional groups**: `Annotations/` for the annotations of its resources,
+  `Internal/` for the slice's implementation where the slice also has a public surface. Similar
+  things sit together; a reader predicts where a type lives before opening the tree.
 - **Namespaces are API surface and folders are placement:** a public type keeps the namespace that a
   release gave it wherever its file lives, so moving a file never changes a public namespace.
 - Machinery used by one slice lives in that slice; only what several slices share lives above them.

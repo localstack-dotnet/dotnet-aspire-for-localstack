@@ -283,6 +283,9 @@ anyone relies on them.
 - a refusal with a message for the user;
 - an upstream detail that a workaround relies on, or a limitation that `../upstream-watch.md` tracks;
 - the only proof of a row in the feature table.
+
+### How a test is written and run
+
 - **One layer.** Test what the package alone decides once, when both backends run the same code. Test what depends on the
   emulator once per backend, with the real container; the feature table asks for that proof.
 - A model test builds its own AppHost model and runs no playground entry point. Keep the condition being varied and its
