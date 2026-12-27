@@ -172,6 +172,15 @@ csharp_using_directive_placement = outside_namespace:error
 # 3.7 Wrapping (ReSharper)
 # -----------------------------------------------------------------------------
 resharper_wrap_object_and_collection_initializer_style = chop_always
+# Parameters stay on one line when they fit max_line_length. A wrapped chain of calls has its receiver on a line of its own, and each call on the next.
+resharper_csharp_keep_existing_declaration_parens_arrangement = false
+resharper_csharp_wrap_parameters_style = wrap_if_long
+resharper_csharp_wrap_after_declaration_lpar = false
+resharper_csharp_wrap_before_declaration_rpar = false
+resharper_csharp_wrap_chained_method_calls = chop_if_long
+resharper_csharp_wrap_before_first_method_call = true
+resharper_csharp_align_multiline_calls_chain = false
+resharper_csharp_outdent_dots = false
 
 # =============================================================================
 # SECTION 4: C#-SPECIFIC PREFERENCES

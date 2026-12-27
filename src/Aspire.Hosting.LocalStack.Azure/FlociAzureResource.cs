@@ -50,6 +50,9 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
 
     internal CertificateAuthorityCollection CertificateAuthorityCollection { get; }
 
+    /// <summary>The clock that ends the wait for HTTPS. A test gives the resource one that it moves.</summary>
+    internal TimeProvider Clock { get; set; } = TimeProvider.System;
+
     /// <summary>Gets the name that Aspire gives the container in its network. A developer certificate contains it, and not the bare name.</summary>
     internal string ContainerHostName => $"{Name}.dev.internal";
 
@@ -170,15 +173,15 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
         }
     }
 
-    private static async Task WaitForHttpsReadyAsync(int allocatedHostPort, string caPem, CancellationToken cancellationToken)
+    private async Task WaitForHttpsReadyAsync(int allocatedHostPort, string caPem, CancellationToken cancellationToken)
     {
         using var handler = FlociAzureCaTrust.CreateScopedTlsHandler(caPem);
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(3) };
         var healthUri = new Uri(string.Create(CultureInfo.InvariantCulture, $"https://127.0.0.1:{allocatedHostPort}/_floci/health"));
-        var started = TimeProvider.System.GetTimestamp();
+        var started = Clock.GetTimestamp();
         Exception? lastFailure = null;
 
-        while (TimeProvider.System.GetElapsedTime(started) < TimeSpan.FromSeconds(30))
+        while (Clock.GetElapsedTime(started) < TimeSpan.FromSeconds(30))
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -199,7 +202,7 @@ public sealed class FlociAzureResource : ContainerResource, IAzureEmulatorBacken
                 lastFailure = ex;
             }
 
-            await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false);
+            await Task.Delay(TimeSpan.FromMilliseconds(200), Clock, cancellationToken).ConfigureAwait(false);
         }
 
         var timeoutMessage = string.Create(CultureInfo.InvariantCulture, $"Floci Azure HTTPS endpoint on 127.0.0.1:{allocatedHostPort} did not become ready within 30 seconds.");

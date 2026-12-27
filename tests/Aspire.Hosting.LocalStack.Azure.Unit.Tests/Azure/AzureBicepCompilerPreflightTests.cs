@@ -272,7 +272,7 @@ public sealed class AzureBicepCompilerPreflightTests
             .GetMethod("ProbeAzureCliBicepWithoutInstallAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
         return new AzureBicepCompilerPreflight(
             cmd => AzureBicepCompilerPreflight.FindExecutableInSearchPath(cmd, searchPath, OperatingSystem.IsWindows()),
-            (azPath, ct) => (Task<bool>)probeMethod.Invoke(null, [azPath, ct])!);
+            (azPath, ct) => (Task<bool>)probeMethod.Invoke(null, [azPath, TimeProvider.System, ct])!);
     }
 
     private static async Task RunWithProbeProxyAsync(string proxy, string noProxy, Func<Task> probe)

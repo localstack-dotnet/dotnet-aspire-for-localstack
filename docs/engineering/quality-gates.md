@@ -51,7 +51,9 @@ The shared [build properties](../../Directory.Build.props) turn these settings o
 Studio Threading, Banned API, Roslynator (including formatting), Sonar, and Meziantou.
 [`.editorconfig`](../../.editorconfig) owns rule severity, style, and path overrides. [`.globalconfig`](../../.globalconfig) switches off the few rules that must not run at all. An exception in either file names the
 winner: who or what decides there instead of the rule.
-[`BannedSymbols.txt`](../../BannedSymbols.txt) supplies the configured banned APIs.
+[`BannedSymbols.txt`](../../BannedSymbols.txt) supplies the configured banned APIs. The two packages have a second list,
+[`BannedSymbols.Clock.txt`](../../BannedSymbols.Clock.txt): a delay, a time limit and a reading of the time take a `TimeProvider` there, so that a test can move it.
+A `PeriodicTimer`, the timeout of an `HttpClient` and the wait on the mutex in `CdkBootstrapManager` are not on it.
 [Test build properties](../../tests/Directory.Build.props) bring in TUnit and
 NSubstitute analyzers through packages. The unit project's
 [banned API list](../../tests/Aspire.Hosting.LocalStack.Unit.Tests/BannedSymbols.txt)

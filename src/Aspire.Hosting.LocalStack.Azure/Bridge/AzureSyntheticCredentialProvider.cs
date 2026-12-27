@@ -43,7 +43,8 @@ internal sealed class AzureSyntheticCredentialProvider : TokenCredential, IToken
                 $"Local Azure synthetic credential rejected unexpected token scope(s): '{requested}'. Allowed scopes: '{_allowedArmScope}', '{GraphPrincipalScope}'.");
         }
 
-        return new AccessToken(_jwt, DateTimeOffset.UtcNow.AddHours(1));
+        // The token names no end, and the emulators check none.
+        return new AccessToken(_jwt, DateTimeOffset.MaxValue);
     }
 
     private static string EncodeSegment<T>(T value) =>

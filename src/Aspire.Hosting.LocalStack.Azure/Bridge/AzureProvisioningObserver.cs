@@ -22,10 +22,10 @@ internal sealed partial class AzureProvisioningObserver : IDisposable
     private Uri? _configuredArmEndpoint;
     private HttpClient? _armHttpClient;
 
-    internal AzureProvisioningObserver(IAzureEmulatorBackend emulator, AzureBicepCompilerPreflight? compilerPreflight = null)
+    internal AzureProvisioningObserver(IAzureEmulatorBackend emulator, AzureBicepCompilerPreflight compilerPreflight)
     {
         _emulator = emulator;
-        _compilerPreflight = compilerPreflight ?? new AzureBicepCompilerPreflight();
+        _compilerPreflight = compilerPreflight;
     }
 
     public void Dispose() => _armHttpClient?.Dispose();
