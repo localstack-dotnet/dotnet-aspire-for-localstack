@@ -106,6 +106,7 @@ internal static class AzureIdentitySentinel
 
     internal static bool IsForbiddenPublicAzureHost(string host)
     {
+        host = host.TrimEnd('.');
         if (IPAddress.TryParse(host, out var address) && address.GetAddressBytes() is [169, 254, ..])
         {
             // An Azure machine gives out its real identity at a link-local address.
