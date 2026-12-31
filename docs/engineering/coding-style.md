@@ -189,7 +189,7 @@ It is open work, decided class by class, and new code does not add to it:
   - They send requests: `AwsCommands`, `AzureCommands`, `EmulatorCommands`, `EmulatorRequest`, `EmulatorDetails`, `EmulatorInventory`,
     `LocalStackInventory`, `FlociInventory`, `AzureInventory`, `FlociAzureCaTrust`, and
     `LocalStackAzureIdentityForwarder`.
-  - `CdkBootstrapManager` writes a file.
+  - `CdkBootstrapManager` writes a file, and `CdkFileUploadClient` looks for one.
   - `AzureIdentitySentinel` and `WorkloadIdentity` read the environment of the AppHost.
 
 ### Evolve public APIs deliberately

@@ -184,6 +184,22 @@ public sealed class CdkBootstrapWiringTests
     }
 
     [Test]
+    public async Task A_Template_With_A_Cdk_File_List_Waits_For_The_Bootstrap()
+    {
+        var folder = Directory.CreateTempSubdirectory("cdk-template-");
+        await File.WriteAllTextAsync(Path.Combine(folder.FullName, "stack.assets.json"), "{}");
+        var builder = AwsBridgeTests.CreateRunBuilder();
+        builder.AddLocalStack("localstack").WithLegacyRuntime();
+        var stack = builder.AddAWSCloudFormationTemplate("stack", Path.Combine(folder.FullName, "stack.template.json")).Resource;
+        await using var app = builder.Build();
+
+        await AwsBridgeTests.PublishBeforeStartAsync(app);
+
+        await stack.ShouldWaitFor(app.GetResource<ICloudFormationTemplateResource>("CDKBootstrap"));
+        folder.Delete(recursive: true);
+    }
+
+    [Test]
     public async Task A_User_Stack_Implementation_Does_Not_Activate_The_Bootstrap()
     {
         var builder = AwsBridgeTests.CreateRunBuilder();

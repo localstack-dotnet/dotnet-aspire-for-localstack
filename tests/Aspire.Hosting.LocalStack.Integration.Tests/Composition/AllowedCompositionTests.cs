@@ -1,9 +1,12 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
+using Amazon.CDK.AWS.Lambda;
 using Amazon.CloudFormation;
 using Amazon.Runtime;
 using Aspire.Hosting.AWS;
 using Aspire.Hosting.AWS.Lambda;
 using Aspire.Hosting.LocalStack.Aws;
+using Aspire.Hosting.LocalStack.Aws.Inventory;
 using LocalStack.Lambda.AppHost;
 using LocalStack.Provisioning.CDK.AppHost;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
@@ -108,8 +111,17 @@ public sealed class AllowedCompositionTests
         var stack = builder.AddAWSCDKStack("custom", scope => new CustomStack(scope, "Aspire-custom-reverse"))
             .WithReference(awsConfig);
         stack.AddOutput("ChatMessagesQueueUrl", s => s.ChatMessagesQueue.QueueUrl);
+        var code = Directory.CreateTempSubdirectory("cdk-function-");
+        await File.WriteAllTextAsync(Path.Combine(code.FullName, "index.js"), "exports.handler = async () => 'from a file';", cancellationToken);
+        var archive = code.FullName + ".zip";
+        await ZipFile.CreateFromDirectoryAsync(code.FullName, archive, cancellationToken);
+        stack.AddConstruct("function", scope => new Function(scope, "Function",
+            new FunctionProps { FunctionName = "from-a-file", Runtime = Runtime.NODEJS_22_X, Handler = "index.handler", Code = Code.FromAsset(archive) }));
+        File.Delete(archive);
+        code.Delete(recursive: true);
         var frontend = builder.AddProbeProject("frontend").WithReference(stack);
         AddEmulatorLast(runtime, builder, emulatorName, region, awsConfig);
+        builder.Resources.OfType<LocalStackResource>().ToList().ForEach(resource => builder.CreateResourceBuilder(resource).WithDockerSocket());
 
         await using var app = await builder.BuildAsync(cancellationToken);
         await ProbeScenario.StartAndRecordImageAsync(app, "allowed-composition-cdk-reverse", cancellationToken);
@@ -120,6 +132,15 @@ public sealed class AllowedCompositionTests
         var endpoint = app.GetEndpoint(emulatorName, "http");
         using var egress = EmulatorEgressGuard.Allow(endpoint);
         await AssertFrontendUsesStackInEmulatorAsync(app, frontend.Resource, "custom", "ChatMessagesQueueUrl", region, cancellationToken);
+
+        // Floci has no Docker socket here: with it, the CDK bootstrap leaves a container behind. Its stack needs the file too.
+        if (emulatorName is ProbeScenario.LocalStackName)
+        {
+            using var client = app.CreateHttpClient(emulatorName, "http");
+            var answer = await EmulatorRequest.SendAsync(client, EmulatorRequest.Post(new AwsEmulatorIdentity(region, "test", "test", SessionToken: null), "lambda",
+                "/2015-03-31/functions/from-a-file/invocations", "{}", "application/json"), cancellationToken);
+            await Assert.That(answer).IsEqualTo("\"from a file\"");
+        }
     }
 
     [Test]

@@ -173,8 +173,14 @@ await builder.addExecutable('app', 'node', './app', ['main.js'])
 
 - **The path** of the template starts at the folder of the AppHost.
 - **With the emulator off,** AWS's package deploys the stack with the AWS profile and region of the shell that starts the AppHost, such as `AWS_PROFILE` and `AWS_REGION`.
-- **A CDK stack** has no method in these languages. A stack without files can take this way: run `cdk synth` and add the template that it writes. Its synthesizer needs
-  `new DefaultStackSynthesizer({ generateBootstrapVersionRule: false })`. With the rule, the template asks for a CDK bootstrap, which the emulator does not have, and the stack fails.
+- **A CDK stack** has no method of its own in these languages. Let the CDK write it to a folder, in the AppHost or with `cdk synth`, and add the template from there. Its [files](#files-of-a-cdk-stack)
+  and the [CDK bootstrap](#cdk-bootstrap) come with it on the emulator. **With the emulator off, deploy such a stack with `cdk deploy`:** AWS's package does not upload its files.
+
+  ```typescript
+  const app = new App(); // from aws-cdk-lib
+  new OrdersStack(app, 'orders');
+  await builder.addCloudFormationTemplate('orders', `${app.synth().directory}/orders.template.json`);
+  ```
 
 ## Supported Combinations
 
@@ -224,8 +230,8 @@ The emulator has no connection string. AppHost code that needs its address uses 
 
 ### CDK bootstrap
 
-With an enabled emulator and an `AddAWSCDKStack`, the package adds one CloudFormation template named `CDKBootstrap`, and every CDK stack waits for
-it. Do not use this name for a stack of your own. When you publish, nothing is added.
+With an enabled emulator and an `AddAWSCDKStack`, or a template that the CDK wrote to a folder, the package adds one CloudFormation template named `CDKBootstrap`, and
+every CDK stack waits for it. Do not use this name for a stack of your own, and add no second bootstrap. When you publish, nothing is added.
 
 If the bootstrap fails, the CDK stacks stop waiting and fail too. It runs once per start of the AppHost; a restart of the emulator alone does not
 repeat it.
@@ -233,6 +239,15 @@ repeat it.
 When the emulator's container [stays between two runs](#keeping-data-between-runs), its bootstrap stays too. It is reused while the template is the
 same, updated when a new package version brings another template, and created again when it had failed. If the last run ended in the middle of it, the
 start can fail with a message about an invalid state. Remove the emulator's container then, so that it starts empty.
+
+### Files of a CDK stack
+
+The files of a stack, such as the code of a Lambda function with `Code.FromAsset`, are uploaded to the emulator before the stack is deployed. On LocalStack, a Lambda function inside the emulator
+also needs the [Docker socket](#docker-socket-access).
+
+- **A stack that builds a Docker image fails** with a message that says so, like a file that a command has to make first. Use an image from a registry.
+- **The files go to the bucket of the default bootstrap.** A stack with a bucket name, an account or a region of its own fails when that bucket is not in the emulator. The message names it.
+- **With the emulator off,** `Aspire.Hosting.AWS` 17.0.0 [does not upload the files](upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack), and the stack fails on AWS.
 
 ### Lambda event sources outside us-east-1
 
@@ -263,39 +278,6 @@ log of the AppHost. It names the event source, the version and the line above. B
 
 [Upstream Watch](upstream-watch.md#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1)
 has the cause and says when the line can go.
-
-### A CDK stack with files fails with "The specified key does not exist"
-
-A stack that brings files, for example a Lambda function with `Code.FromAsset` or a `BucketDeployment`, ends in
-`Failed to Provision`. Its log says `CREATE_FAILED` and `The specified key does not exist`. A stack that only has an
-`Asset` deploys, but the address in its output points to nothing.
-
-`Aspire.Hosting.AWS` 17.0.0 [does not upload the files](upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack).
-Until it does, upload them yourself between two stacks. You need the AWS CLI on your machine and a `function.zip` that you have built. The first stack owns the bucket, the AWS CLI uploads the file, and
-the stack with the function waits for that upload and reads the code from the bucket. The name `my-code` is enough for an
-emulator; for real AWS choose one that is unique in the world:
-
-```csharp
-using Amazon.CDK.AWS.Lambda;
-using Amazon.CDK.AWS.S3;
-using Aspire.Hosting.AWS.CDK;
-
-var store = builder.AddAWSCDKStack("store");
-store.AddConstruct("bucket", scope => new Bucket(scope, "Bucket", new BucketProps { BucketName = "my-code" }));
-
-var upload = builder.AddExecutable("upload", "aws", ".", "s3", "cp", "function.zip", "s3://my-code/function.zip")
-    .WaitFor(store);
-
-var functions = builder.AddAWSCDKStack("functions").WaitForCompletion(upload);
-functions.AddConstruct("hello", scope => new Function(scope, "Hello", new FunctionProps
-{
-    Runtime = Runtime.NODEJS_22_X,
-    Handler = "index.handler",
-    Code = Code.FromBucket(Bucket.FromBucketName(scope, "Source", "my-code"), "function.zip"),
-}));
-```
-
-On LocalStack, a Lambda function inside the emulator also needs the [Docker socket](#docker-socket-access).
 
 ## Connection Styles
 

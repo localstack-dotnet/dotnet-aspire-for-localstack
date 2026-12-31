@@ -1,0 +1,8 @@
+{
+  "files": {
+    "layer": {
+      "source": { "path": "layer", "packaging": "zip" },
+      "destinations": { "local": { "bucketName": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}", "objectKey": "layer.zip" } }
+    }
+  }
+}

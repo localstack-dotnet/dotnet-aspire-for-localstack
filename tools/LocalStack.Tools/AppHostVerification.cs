@@ -7,7 +7,7 @@ namespace LocalStack.Tools;
 internal sealed class AppHostVerification(IFileSystem fileSystem)
 {
     private const string Fixtures = "tests/compatibility/AppHosts";
-    private const string Template = "queue.yaml";
+    private const string Stack = "stack";
     private const string EmptyAwsFile = "empty-aws";
     private const string BlobApp = "Aspire.Hosting.LocalStack.Azure.Integration.Workload";
     private static readonly (string Emulator, string[] Apps)[] Runs = [("localstack", ["app"]), ("floci", ["app", "blob-app"])];
@@ -35,7 +35,7 @@ internal sealed class AppHostVerification(IFileSystem fileSystem)
             {
                 var appHost = Path.Combine(scratch.FullName, directory);
                 ProcessRunner.CopyDirectory(Path.Combine(root, Fixtures, directory), appHost);
-                fileSystem.File.Copy(Path.Combine(root, Fixtures, Template), Path.Combine(appHost, Template));
+                ProcessRunner.CopyDirectory(Path.Combine(root, Fixtures, Stack), Path.Combine(appHost, Stack));
                 var config = new JsonObject
                 {
                     ["appHost"] = new JsonObject { ["path"] = file, ["language"] = language },

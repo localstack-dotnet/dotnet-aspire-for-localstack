@@ -98,7 +98,7 @@ An emulator that cannot start is an error and never a switch to the real cloud.
 - **DynamoDB Local** cannot run beside an AWS emulator. See [supported combinations](docs/CONFIGURATION.md#supported-combinations).
 - **Lambda event sources outside `us-east-1`** need one more line in the AppHost: those of DynamoDB Streams on both emulators, those of SQS on Floci. The package warns about it. See
   [the line](docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1).
-- **The files of a CDK stack,** such as the code of a Lambda function, are not uploaded. See [the way around it](docs/CONFIGURATION.md#a-cdk-stack-with-files-fails-with-the-specified-key-does-not-exist).
+- **With the emulator off,** `Aspire.Hosting.AWS` 17.0.0 does not upload [the files of a CDK stack](docs/CONFIGURATION.md#files-of-a-cdk-stack) to AWS. In TypeScript and Go, deploy such a stack [with `cdk deploy`](docs/CONFIGURATION.md#a-cloudformation-template-in-typescript-or-go).
 - **An app with keys or an address of its own** does not start beside an emulator. See [conflicting settings](docs/CONFIGURATION.md#conflicting-settings-stop-the-workload).
 
 ## Examples

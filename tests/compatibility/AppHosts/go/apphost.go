@@ -14,8 +14,10 @@ func main() {
 	}
 
 	region := aspire.StringPtr("eu-central-1")
-	services := []aspire.AwsEmulatorService{aspire.AwsEmulatorServiceCloudFormation, aspire.AwsEmulatorServiceSqs}
-	stack := builder.AddCloudFormationTemplate("stack", "queue.yaml").WithTemplateParameter("QueueName", "orders")
+	services := []aspire.AwsEmulatorService{aspire.AwsEmulatorServiceCloudFormation, aspire.AwsEmulatorServiceIam, aspire.AwsEmulatorServiceKms,
+		aspire.AwsEmulatorServiceLambda, aspire.AwsEmulatorServiceS3, aspire.AwsEmulatorServiceSqs, aspire.AwsEmulatorServiceSsm}
+	// What `cdk synth` writes: the template, and beside it the list of files that have to be in the emulator first.
+	stack := builder.AddCloudFormationTemplate("stack", "stack/queue.template.json").WithTemplateParameter("QueueName", "orders")
 
 	// The app fails unless the stack is on the emulator and its outputs arrive. With this proxy, a program that misses its emulator
 	// fails instead of calling AWS.

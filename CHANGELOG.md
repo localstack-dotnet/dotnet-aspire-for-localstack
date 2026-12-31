@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Azure Storage, also when an app created them. The row of the emulator shows [its version, activation and address](docs/CONFIGURATION.md#in-the-dashboard).
 - **Commands** list resources, create a queue or a bucket, look at messages without taking them, send, upload and invoke. They work [in the dashboard, on the command line and for AI agents](docs/CONFIGURATION.md#work-with-what-is-inside-the-emulator). Only the
   dashboard can empty a queue.
-- **AppHosts in TypeScript and Go** can declare [all four emulators](docs/CONFIGURATION.md#apphosts-in-typescript-and-go) and [deploy a CloudFormation template](docs/CONFIGURATION.md#a-cloudformation-template-in-typescript-or-go).
+- **AppHosts in TypeScript and Go** can declare [all four emulators](docs/CONFIGURATION.md#apphosts-in-typescript-and-go) and [deploy a CloudFormation template or the output of the CDK](docs/CONFIGURATION.md#a-cloudformation-template-in-typescript-or-go).
+- **The files of a CDK stack,** such as the code of a Lambda function, [are uploaded to the emulator](docs/CONFIGURATION.md#files-of-a-cdk-stack).
 - **Methods on the builder** that `AddLocalStack` returns: `WithReference(awsConfig)`, `WithAuthToken(secretParameter)`, `WithLegacyRuntime()`, `WithEagerServices(...)`, `WithDockerSocket()` and `WithLogLevel(...)`. `Resource.IsEnabled` says whether the emulator is on.
 - **`AwsEmulatorService`** is the typed list of services for [`WithEagerServices`](docs/CONFIGURATION.md#service-loading-strategy).
 - Outside `us-east-1`, the package [warns](docs/CONFIGURATION.md#lambda-event-sources-outside-us-east-1) when the installed Lambda test tool is too old for an event source.
