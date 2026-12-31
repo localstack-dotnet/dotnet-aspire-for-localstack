@@ -123,7 +123,8 @@ which it removes `Profile` and `Region`.
 ## Live: Aspire.Hosting.AWS has no CloudFormation methods for TypeScript and Go
 
 **What is broken.** `Aspire.Hosting.AWS` 17.0.0 gives AppHosts in TypeScript and Go its methods for Lambda, API Gateway, DynamoDB Local and the AWS configuration, but none for CloudFormation or
-CDK. Its [design](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/docs/polyglot-design.md) says that these types have no clean form in TypeScript. Reported as
+CDK. Its [design](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/docs/polyglot-design.md) gives a reason only for the event source methods that take
+CDK and CloudFormation types: these have no clean form in TypeScript. It does not mention the methods that deploy a stack. Reported as
 [aws/integrations-on-dotnet-aspire-for-aws#262](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/issues/262).
 
 **What a user sees.** Without our methods, `addAWSCloudFormationTemplate` does not exist in these languages.
