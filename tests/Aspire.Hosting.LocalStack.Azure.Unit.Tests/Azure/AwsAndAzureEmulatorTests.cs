@@ -34,6 +34,10 @@ public sealed class AwsAndAzureEmulatorTests
             // Without these, an app that no emulator touches would pass too.
             await Assert.That(fromAws.Length > 0).IsEqualTo(app is not "container-with-blobs");
             await Assert.That(fromAzure.Length > 0).IsEqualTo(app is not "program-without-reference");
+            // The cloud without an emulator can be the real one, so its settings stay as the AppHost wrote them.
+            await Assert.That(onlyAws[app].Where(static setting => !IsForAws(setting.Key)))
+                .IsEquivalentTo(neither[app].Where(static setting => !IsForAws(setting.Key)), CollectionOrdering.Any);
+            await Assert.That(onlyAzure[app].Keys.Where(IsForAws)).IsEmpty();
         }
     }
 
@@ -48,6 +52,7 @@ public sealed class AwsAndAzureEmulatorTests
             declare();
         }
 
+        var stack = builder.AddAWSCloudFormationTemplate("stack", "not-read.template");
         var blobs = builder.AddAzureStorage("storage").AddBlobs("blobs");
         IResource[] apps =
         [
@@ -59,6 +64,11 @@ public sealed class AwsAndAzureEmulatorTests
 
         await using var host = builder.Build();
         await AzureTestApplicationBuilder.PublishBeforeStartAsync(host);
+
+        // A stack that waits for the emulator is deployed there. An Azure resource that is not adopted goes to Azure with Aspire's own login.
+        await Assert.That(stack.Resource.HasAnnotationOfType<WaitAnnotation>()).IsEqualTo(awsEnabled);
+        await Assert.That(AzureModelClassifier.IsAdopted(blobs.Resource.Parent)).IsEqualTo(azureEnabled);
+        await Assert.That(host.Services.GetRequiredService<ITokenCredentialProvider>() is AzureSyntheticCredentialProvider).IsEqualTo(azureEnabled);
 
         var settings = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         foreach (var app in apps)
@@ -77,6 +87,8 @@ public sealed class AwsAndAzureEmulatorTests
 
         return settings;
     }
+
+    private static bool IsForAws(string setting) => setting.StartsWith("AWS", StringComparison.Ordinal) || setting.StartsWith("LocalStack__", StringComparison.Ordinal);
 
     private static void AddAws(IDistributedApplicationBuilder builder, string vendor, bool enabled)
     {
