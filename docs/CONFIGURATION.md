@@ -216,6 +216,9 @@ AWS resource, and another package adds a stack during the start, AWS's package c
 
 The dashboard shows no link to the AWS console for these resources, because they are not there.
 
+**When only the emulator restarts, its content is gone and no stack is deployed again.** An app then does not find its queue. Restart the AppHost instead.
+[A data volume on Floci](#the-container-is-replaced) keeps the content; `ContainerLifetime.Persistent` does not.
+
 The emulator has no connection string. AppHost code that needs its address uses `GetEndpoint("http")` on the builder, and a test uses
 `app.GetEndpoint("localstack", "http")`.
 
