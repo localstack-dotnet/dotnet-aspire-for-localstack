@@ -85,7 +85,7 @@ List any new dependencies or version changes.
 - [ ] Security implications
 - [ ] Performance impact
 - [ ] Breaking changes
-- [ ] Test coverage
+- [ ] Tests and checks: first which new one can go, then a real defect that nothing catches
 - [ ] Documentation completeness
 - [ ] Aspire integration patterns
 - [ ] LocalStack compatibility
