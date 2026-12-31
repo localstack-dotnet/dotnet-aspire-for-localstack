@@ -125,7 +125,7 @@ tests but breaks one of those is still a defect.
 | Contributions and pull requests | `.github/CONTRIBUTING.md` |
 | Security disclosure or support window | `.github/SECURITY.md` |
 | Dated research, plans, specs or handoffs | `products/aspire-hosting/` in the private `localstack-dotnet/localstack-internal` |
-| A C# symbol's declaration or meaning | Rider MCP semantic tools while Rider is running, then the harness's headless LSP. Text search is for docs, manifests, comments, and literal strings. |
+| A C# symbol's declaration or meaning | Roslynk semantic tools, then the harness's headless LSP. Text search is for docs, manifests, comments, and literal strings. |
 
 `docs/feature-table.md` is the definition of done for the next release. `CLAUDE.md` and the skill relay under
 `.claude/` point here; they hold no policy of their own.
