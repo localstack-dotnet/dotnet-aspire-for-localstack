@@ -71,9 +71,9 @@ public sealed class EmulatorCommandsTests
             question = call.ArgAt<string>(1);
             return InteractionResult.Ok(yes);
         });
-        await using var app = await EmulatorInventoryRowsTests.StartAsync((path, body, _) =>
+        await using var app = await EmulatorInventoryRowsTests.StartAsync((path, _, _) =>
         {
-            emptied += body.StartsWith("{\"QueueUrl\"", StringComparison.Ordinal) ? 1 : 0;
+            emptied += path is "/AmazonSQS.PurgeQueue" ? 1 : 0;
             return EmulatorInventoryRowsTests.Answer(path is "/_localstack/health"
                 ? """{"services":{"sqs":"running"}}"""
                 : """{"QueueUrls":["http://localhost/000000000000/orders"],"QueueUrl":"http://localhost/000000000000/orders"}""");
