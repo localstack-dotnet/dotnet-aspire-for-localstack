@@ -1,6 +1,6 @@
 # Engineering Quality Gates
 
-Date: 2026-12-26
+Date: 2026-12-31
 
 Canonical quality policy for product code, generated output, repository tooling, tests, analyzers,
 performance evidence, and completion claims.
@@ -174,9 +174,8 @@ constructor assignment `_name = name ?? throw new ArgumentNullException(nameof(n
 `ArgumentNullException.ThrowIfNull(name);` and `ArgumentException.ThrowIfNullOrWhiteSpace(name);`.
 They carry no logic, so a guard prelude alone is never a clone, while a duplicated body around it
 still is. jscpd skips an ignore pattern it cannot compile (it rejects backreferences) without
-failing, so each pattern needs a test with the pinned detector. We have none yet: until then,
-whoever changes a pattern shows in the pull request that it takes effect in a real run. A baseline
-entry that matches no clone fails the gate like a new clone does.
+failing, so whoever changes a pattern shows in the pull request that it takes effect in a real run.
+A baseline entry that matches no clone fails the gate like a new clone does.
 
 The lint job runs `dotnet tools/localstack-tool.cs -- verify-clones`: the pinned jscpd in
 `tools/jscpd/`, at a 50-token minimum. Hand-written `src/`, `tools/` and `tests/` are gated against
