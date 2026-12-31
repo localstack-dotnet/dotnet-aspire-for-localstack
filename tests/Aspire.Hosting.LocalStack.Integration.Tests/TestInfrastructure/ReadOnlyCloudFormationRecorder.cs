@@ -24,9 +24,11 @@ public class ReadOnlyCloudFormationRecorder : DispatchProxy
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         ArgumentNullException.ThrowIfNull(targetMethod);
+
         if (targetMethod.Name.EndsWith("Async", StringComparison.Ordinal))
         {
             Operations.Enqueue(targetMethod.Name);
+
             if (!string.Equals(targetMethod.Name, "DescribeStacksAsync", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("An imported stack must never apply infrastructure changes.");

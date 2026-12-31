@@ -1,16 +1,18 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
-using TUnit.Assertions.Enums;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
-using global::LocalStack.Tools;
+using LocalStack.Tools;
+using TUnit.Assertions.Enums;
 
 namespace Aspire.Hosting.LocalStack.Unit.Tests.Tooling;
 
-public sealed class RuntimeToolingTests : IDisposable
+public sealed class RuntimeToolingTests
 {
     private const string Secret = "synthetic-report-secret";
+    private const string FixtureFramework = "net42.0";
+    private const string OtherFramework = "net43.0";
     private readonly List<string> _scratch = [];
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("localstack-tools-tests-");
 
@@ -19,10 +21,133 @@ public sealed class RuntimeToolingTests : IDisposable
     {
         await WriteEvidenceAsync();
 
-        var observed = await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images());
+        var observed = await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images(), FixtureFramework);
 
         await Assert.That(observed.Count).IsEqualTo(1);
         await Assert.That(observed).Contains(("Example.Tests", "Works", null));
+    }
+
+    [Test]
+    public async Task Runtime_Evidence_Belongs_To_The_Framework_That_Ran()
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            var frameworkOption = info.ArgumentList.IndexOf("--framework");
+            await Assert.That(frameworkOption).IsGreaterThanOrEqualTo(0);
+            await Assert.That(info.ArgumentList[frameworkOption + 1]).IsEqualTo(OtherFramework);
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        }, framework: OtherFramework);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+        var (_, images) = await RuntimeEvidence.ReadInputsAsync(Path.Combine(_directory.FullName, "root"));
+        var observed = await RuntimeEvidence.ValidateAsync(Output(), "legacy", "revision", Manifest(), images, OtherFramework);
+        await Assert.That(observed).Contains(("Example.Tests", "Works", null));
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(Output(), "legacy", "revision", Manifest(), images, FixtureFramework); })
+            .ThrowsExactly<InvalidDataException>();
+    }
+
+    [Test]
+    [Arguments("current", LocalStackContainerImageTags.Tag)]
+    [Arguments("legacy", LocalStackContainerImageTags.LegacyTag)]
+    public async Task Evidence_Inputs_Use_The_Owned_Image_Without_An_Image_File(string runtime, string tag)
+    {
+        Directory.CreateDirectory(Path.Combine(_directory.FullName, ".github/scripts"));
+        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, ".github/scripts/common_runtime_tests.json"), Manifest().ToJsonString());
+
+        var (_, images) = await RuntimeEvidence.ReadInputsAsync(_directory.FullName);
+        var expected = new JsonObject
+        {
+            ["registry"] = LocalStackContainerImageTags.Registry,
+            ["image"] = LocalStackContainerImageTags.Image,
+            ["tag"] = tag,
+            ["digest"] = null,
+        };
+
+        await Assert.That(JsonNode.DeepEquals(images["images"]?[runtime], expected)).IsTrue();
+    }
+
+    [Test]
+    public async Task Runtime_Child_Inherits_The_Parent_Path()
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            await Assert.That(info.Environment["PATH"]).IsEqualTo(Environment.GetEnvironmentVariable("PATH"));
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        });
+
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments("AWS_SHARED_CREDENTIALS_FILE")]
+    [Arguments("AWS_CONFIG_FILE")]
+    public async Task Runtime_Child_Reads_An_Empty_AWS_Profile_File_Owned_By_The_Run(string variable)
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            var scratch = Path.GetDirectoryName(info.Environment["GITHUB_STEP_SUMMARY"]!)!;
+            var path = info.Environment.TryGetValue(variable, out var value) ? value ?? string.Empty : string.Empty;
+
+            await Assert.That(path).IsNotEmpty();
+            await Assert.That(Path.GetDirectoryName(path)).IsEqualTo(scratch);
+            await Assert.That(File.Exists(path)).IsTrue();
+            await Assert.That(new FileInfo(path).Length).IsEqualTo(0L);
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        });
+
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Runtime_Child_Does_Not_Inherit_Other_AWS_Variables()
+    {
+        const string sentinel = "AWS_SYNTHETIC_INHERITED_CHECK";
+        var startInfo = new ProcessStartInfo();
+        startInfo.Environment[sentinel] = "synthetic";
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            await Assert.That(info.Environment.ContainsKey(sentinel)).IsFalse();
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        }, startInfo: startInfo);
+
+        await Assert.That(exitCode).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Rejects_A_Successful_Test_Command_Without_A_Report()
+    {
+        var failure = await Assert.That(() => RunFixtureAsync((_, _) => Task.FromResult((0, string.Empty))))
+            .ThrowsExactly<InvalidDataException>();
+
+        await Assert.That(failure?.Message).Contains("runtime.trx");
+        var recordFile = await File.ReadAllTextAsync(Path.Combine(Output(), "profile-run.json"));
+        var record = JsonNode.Parse(recordFile)!;
+        await Assert.That(record["status"]!.GetValue<string>()).IsEqualTo("failed");
+    }
+
+    [Test]
+    public async Task Step_Limit_Leaves_Room_For_The_Build_After_The_Session_Limit()
+    {
+        await Assert.That(RuntimeRunner.StepLimit - RuntimeRunner.SessionLimit).IsGreaterThanOrEqualTo(TimeSpan.FromMinutes(10));
+    }
+
+    [Test]
+    public async Task Runs_Dotnet_Test_Directly_With_The_Standard_Session_Timeout()
+    {
+        var exitCode = await RunFixtureAsync(async (info, _) =>
+        {
+            await Assert.That(info.FileName).IsEqualTo("dotnet");
+            await Assert.That(info.ArgumentList[0]).IsEqualTo("test");
+            await Assert.That(info.ArgumentList[info.ArgumentList.IndexOf("--timeout") + 1]).IsEqualTo("45m");
+            await EmitReportsAsync(info);
+            return (0, string.Empty);
+        });
+
+        await Assert.That(exitCode).IsEqualTo(0);
     }
 
     [Test]
@@ -35,7 +160,7 @@ public sealed class RuntimeToolingTests : IDisposable
         await File.WriteAllTextAsync(path, Report().Replace("outcome=\"Passed\"", $"outcome=\"{outcome}\"", StringComparison.Ordinal));
 
         await RefreshHashesAsync(_directory.FullName);
-        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images()); })
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images(), FixtureFramework); })
             .Throws<InvalidDataException>();
     }
 
@@ -110,7 +235,7 @@ public sealed class RuntimeToolingTests : IDisposable
             return;
         }
 
-        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images()); })
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images(), FixtureFramework); })
             .Throws<InvalidDataException>();
     }
 
@@ -221,7 +346,7 @@ public sealed class RuntimeToolingTests : IDisposable
             File.CreateSymbolicLink(path, path + ".original");
         }
 
-        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(directory, "legacy", "revision", Manifest(), Images()); })
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(directory, "legacy", "revision", Manifest(), Images(), FixtureFramework); })
             .Throws<InvalidDataException>();
     }
 
@@ -254,8 +379,61 @@ public sealed class RuntimeToolingTests : IDisposable
             images = Images();
         }
 
-        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", manifest, images); })
+        await Assert.That(async () => { await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", manifest, images, FixtureFramework); })
             .Throws<InvalidDataException>();
+    }
+
+    [Test]
+    public async Task Rejects_An_Observed_Identity_Without_A_Manifest_Entry()
+    {
+        await WriteEvidenceAsync();
+        await WriteReportWithExtraTestAsync(_directory.FullName);
+
+        await AssertEvidenceFailureAsync("Unexpected native test identity: (Example.Tests, Extra, Extra(1)).");
+    }
+
+    [Test]
+    public async Task Accepts_An_Explicitly_Excluded_Identity()
+    {
+        await WriteEvidenceAsync();
+        await WriteReportWithExtraTestAsync(_directory.FullName);
+
+        var observed = await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision",
+            ManifestWithExclusion(), Images(), FixtureFramework);
+
+        await Assert.That(observed.OrderBy(identity => identity.Method, StringComparer.Ordinal))
+            .IsEquivalentTo([("Example.Tests", "Extra", "Extra(1)"), ("Example.Tests", "Works", null)],
+                CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [Arguments("missing reason")]
+    [Arguments("duplicate")]
+    [Arguments("required identity")]
+    public async Task Rejects_An_Invalid_Exclusion(string defect)
+    {
+        await WriteEvidenceAsync();
+        await WriteReportWithExtraTestAsync(_directory.FullName);
+        var manifest = ManifestWithExclusion();
+        var exclusions = manifest["exclusions"]!.AsArray();
+        var entry = exclusions[0]!;
+        switch (defect)
+        {
+            case "missing reason":
+                entry["reason"] = " ";
+                break;
+            case "duplicate":
+                exclusions.Add(entry.DeepClone());
+                break;
+            case "required identity":
+                manifest["scenarios"]!.AsArray().Add(entry.DeepClone());
+                break;
+        }
+
+        var failure = await Assert.That(async () => await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision",
+            manifest, Images(), FixtureFramework)).ThrowsExactly<InvalidDataException>();
+        await Assert.That(failure!.Message)
+            .IsEqualTo("Native test exclusion must have a reason, be unique, and not be required: (Example.Tests, Extra, Extra(1)).");
     }
 
     [Test]
@@ -284,24 +462,14 @@ public sealed class RuntimeToolingTests : IDisposable
         await RefreshHashesAsync(legacy);
         if (extraCurrentTest)
         {
-            var report = XDocument.Parse(Report());
-            var ns = report.Root!.Name.Namespace;
-            report.Root.Element(ns + "TestDefinitions")!.Add(new XElement(ns + "UnitTest", new XAttribute("id", "two"),
-                new XElement(ns + "TestMethod", new XAttribute("className", "Example.Tests"), new XAttribute("name", "Extra"))));
-            report.Root.Element(ns + "Results")!.Add(new XElement(ns + "UnitTestResult", new XAttribute("testId", "two"),
-                new XAttribute("testName", "Extra"), new XAttribute("outcome", "Passed")));
-            var counters = report.Descendants(ns + "Counters").Single();
-            counters.SetAttributeValue("total", 2);
-            counters.SetAttributeValue("executed", 2);
-            counters.SetAttributeValue("passed", 2);
-            await File.WriteAllTextAsync(Path.Combine(current, "runtime.trx"), report.ToString());
-            await RefreshHashesAsync(current);
-            await Assert.That(async () => { await RuntimeEvidence.ValidatePairAsync(current, legacy, "revision", Manifest(), Images()); })
-                .Throws<InvalidDataException>();
+            await WriteReportWithExtraTestAsync(current);
+            var failure = await Assert.That(async () => await RuntimeEvidence.ValidatePairAsync(current, legacy, "revision",
+                ManifestWithExclusion(), Images(), FixtureFramework)).ThrowsExactly<InvalidDataException>();
+            await Assert.That(failure!.Message).IsEqualTo("The current and legacy runs executed different test sets.");
         }
         else
         {
-            await Assert.That(await RuntimeEvidence.ValidatePairAsync(current, legacy, "revision", Manifest(), Images())).IsEqualTo(1);
+            await Assert.That(await RuntimeEvidence.ValidatePairAsync(current, legacy, "revision", Manifest(), Images(), FixtureFramework)).IsEqualTo(1);
         }
     }
 
@@ -547,11 +715,16 @@ public sealed class RuntimeToolingTests : IDisposable
     [Test]
     public async Task Test_Platform_Pipes_Stay_In_The_System_Temp_Directory()
     {
-        string? temp = null;
+        var tempVariables = new[] { "TMPDIR", "TEMP", "TMP" };
         string? pipes = null;
         await RunFixtureAsync(async (info, _) =>
         {
-            temp = info.Environment["TMPDIR"];
+            foreach (var name in tempVariables)
+            {
+                info.Environment.TryGetValue(name, out var actual);
+                await Assert.That(actual).IsEqualTo(Environment.GetEnvironmentVariable(name));
+            }
+
             pipes = info.Environment.TryGetValue("TESTINGPLATFORM_PIPE_DIRECTORY", out var value) ? value : null;
             await EmitReportsAsync(info);
             return (0, "");
@@ -560,14 +733,13 @@ public sealed class RuntimeToolingTests : IDisposable
         // Unix domain socket paths are limited to 103 bytes on macOS, whose system temp path is
         // already about 50 bytes long, so the test platform's pipes must not follow the redirect.
         await Assert.That(pipes).IsNotNull();
-        await Assert.That(temp).StartsWith(Path.GetTempPath());
         await Assert.That(pipes).StartsWith(Path.GetTempPath());
         // The 103-byte limit applies to Unix domain sockets; Windows pipes are not file paths, and
         // there the random directory name is also longer.
         var unixSocketBudget = OperatingSystem.IsWindows() ? int.MaxValue : Path.GetTempPath().Length + 53;
         await Assert.That(Path.Combine(pipes!, "MONITORTOHOST_" + new string('0', 32)).Length)
             .IsLessThanOrEqualTo(unixSocketBudget);
-        await Assert.That(pipes.StartsWith(Path.GetDirectoryName(temp)!, StringComparison.Ordinal)).IsFalse();
+        await Assert.That(pipes.StartsWith(_scratch.Single() + Path.DirectorySeparatorChar, StringComparison.Ordinal)).IsFalse();
         await Assert.That(Directory.Exists(pipes)).IsFalse();
     }
 
@@ -761,10 +933,12 @@ public sealed class RuntimeToolingTests : IDisposable
         TaskCompletionSource reaped, bool secondaryFailure, CancellationToken token)
     {
         await waitForExit(token);
+
         if (!token.CanBeCanceled)
         {
             events.Add("reaped");
             reaped.SetResult();
+
             if (secondaryFailure)
             {
                 throw new IOException("reap failed");
@@ -961,19 +1135,17 @@ public sealed class RuntimeToolingTests : IDisposable
 
     private async Task<int> RunFixtureAsync(Func<ProcessStartInfo, CancellationToken, Task<(int, string)>> execute,
         string? destination = null, Func<string[], Task<string>>? git = null, TimeSpan? stepLimit = null,
-        CancellationToken cancellationToken = default)
+        string framework = FixtureFramework, ProcessStartInfo? startInfo = null, CancellationToken cancellationToken = default)
     {
         var root = _directory.CreateSubdirectory("root").FullName;
         Directory.CreateDirectory(Path.Combine(root, ".github/scripts"));
-        Directory.CreateDirectory(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure"));
         await File.WriteAllTextAsync(Path.Combine(root, ".github/scripts/common_runtime_tests.json"), Manifest().ToJsonString(), cancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(root, "tests/Aspire.Hosting.LocalStack.Integration.Tests/TestInfrastructure/runtime-images.json"), Images().ToJsonString(), cancellationToken);
-        return await RuntimeRunner.RunAsync(root, "legacy", Output(), Secret, destination, (info, token) =>
+        return await RuntimeRunner.RunAsync(root, "legacy", Output(), framework, Secret, destination, async (info, token) =>
         {
             _scratch.Add(Path.GetDirectoryName(info.Environment["GITHUB_STEP_SUMMARY"]!)!);
-            return execute(info, token);
-        }, git ?? (args => Task.FromResult(args[0] == "rev-parse" ? "revision" : "")),
-            stepLimit ?? RuntimeRunner.StepLimit, cancellationToken);
+            var (exitCode, output) = await execute(info, token);
+            return new ProcessResult(exitCode, output, string.Empty);
+        }, git ?? (args => Task.FromResult(args[0] == "rev-parse" ? "revision" : "")), stepLimit ?? RuntimeRunner.StepLimit, startInfo, cancellationToken);
     }
 
     private static async Task EmitReportsAsync(ProcessStartInfo info)
@@ -982,15 +1154,22 @@ public sealed class RuntimeToolingTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(reports, "runtime.trx"), Report());
         Directory.CreateDirectory(Path.Combine(reports, "nested"));
         var receipt = JsonNode.Parse("""
-            {"schema_version":2,"runtime_id":"legacy","scenario_group":"lambda","image":{"registry":"docker.io","image":"localstack/localstack","tag":"legacy-tag","digest":null}}
+            {"schema_version":2,"runtime_id":"legacy","scenario_group":"lambda"}
             """)!;
         receipt["execution_id"] = info.Environment["LOCALSTACK_TEST_EXECUTION_ID"];
+        receipt["image"] = new JsonObject
+        {
+            ["registry"] = LocalStackContainerImageTags.Registry,
+            ["image"] = LocalStackContainerImageTags.Image,
+            ["tag"] = LocalStackContainerImageTags.LegacyTag,
+            ["digest"] = null,
+        };
         await File.WriteAllTextAsync(Path.Combine(reports, "nested", "legacy-image-one.json"), receipt.ToJsonString());
     }
 
     private async Task AssertEvidenceFailureAsync(string message)
     {
-        var failure = await Assert.That(async () => await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images()))
+        var failure = await Assert.That(async () => await RuntimeEvidence.ValidateAsync(_directory.FullName, "legacy", "revision", Manifest(), Images(), FixtureFramework))
             .ThrowsExactly<InvalidDataException>();
         await Assert.That(failure!.Message).IsEqualTo(message);
     }
@@ -998,12 +1177,14 @@ public sealed class RuntimeToolingTests : IDisposable
     private static async Task RefreshHashesAsync(string directory)
     {
         var path = Path.Combine(directory, "profile-run.json");
-        var record = JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+        var recordFile = await File.ReadAllTextAsync(path);
+        var record = JsonNode.Parse(recordFile)!;
         var hashes = new JsonObject();
         foreach (var artifact in Directory.EnumerateFiles(directory, "*-image-*.json", SearchOption.AllDirectories)
                      .Concat(Directory.EnumerateFiles(directory, "runtime.trx")))
         {
-            hashes[Path.GetRelativePath(directory, artifact).Replace('\\', '/')] = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(artifact)));
+            var content = await File.ReadAllBytesAsync(artifact);
+            hashes[Path.GetRelativePath(directory, artifact).Replace('\\', '/')] = Convert.ToHexString(SHA256.HashData(content));
         }
 
         record["artifact_sha256"] = hashes;
@@ -1022,21 +1203,20 @@ public sealed class RuntimeToolingTests : IDisposable
             + Convert.ToBase64String(compressed.ToArray()) + "</script></html>";
     }
 
-    public void Dispose()
+    [After(Test)]
+    public void DeleteFiles()
     {
-        foreach (var path in _scratch.Where(Directory.Exists))
+        foreach (var path in _scratch.Where(Directory.Exists).Append(_directory.FullName))
         {
             Directory.Delete(path, recursive: true);
         }
-
-        _directory.Delete(recursive: true);
     }
 
     private async Task WriteEvidenceAsync()
     {
         await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "runtime.trx"), Report());
-        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "profile-run.json"), """
-            {"schema_version":2,"runtime_id":"legacy","revision":"revision","source_clean":true,"configuration":"Release/net10.0","status":"passed","execution_id":"execution-one","artifact_sha256":{}}
+        await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "profile-run.json"), $$$"""
+            {"schema_version":2,"runtime_id":"legacy","revision":"revision","source_clean":true,"configuration":"Release/{{{FixtureFramework}}}","status":"passed","execution_id":"execution-one","artifact_sha256":{}}
             """);
         await File.WriteAllTextAsync(Path.Combine(_directory.FullName, "legacy-image-one.json"), """
             {"schema_version":2,"runtime_id":"legacy","scenario_group":"lambda","execution_id":"execution-one","image":{"registry":"docker.io","image":"localstack/localstack","tag":"legacy-tag","digest":null}}
@@ -1047,6 +1227,31 @@ public sealed class RuntimeToolingTests : IDisposable
     private static JsonNode Manifest() => JsonNode.Parse("""
         {"schema_version":1,"scenarios":[{"class":"Example.Tests","method":"Works","case":null}],"scenario_groups":["lambda"]}
         """)!;
+
+    private static JsonNode ManifestWithExclusion()
+    {
+        var manifest = Manifest();
+        manifest["exclusions"] = JsonNode.Parse("""
+            [{"class":"Example.Tests","method":"Extra","case":"Extra(1)","reason":"Not a shared runtime scenario."}]
+            """);
+        return manifest;
+    }
+
+    private static async Task WriteReportWithExtraTestAsync(string directory)
+    {
+        var report = XDocument.Parse(Report());
+        var ns = report.Root!.Name.Namespace;
+        report.Root.Element(ns + "TestDefinitions")!.Add(new XElement(ns + "UnitTest", new XAttribute("id", "two"),
+            new XElement(ns + "TestMethod", new XAttribute("className", "Example.Tests"), new XAttribute("name", "Extra"))));
+        report.Root.Element(ns + "Results")!.Add(new XElement(ns + "UnitTestResult", new XAttribute("testId", "two"),
+            new XAttribute("testName", "Extra(1)"), new XAttribute("outcome", "Passed")));
+        var counters = report.Descendants(ns + "Counters").Single();
+        counters.SetAttributeValue("total", 2);
+        counters.SetAttributeValue("executed", 2);
+        counters.SetAttributeValue("passed", 2);
+        await File.WriteAllTextAsync(Path.Combine(directory, "runtime.trx"), report.ToString());
+        await RefreshHashesAsync(directory);
+    }
 
     private static JsonNode Images() => JsonNode.Parse("""
         {"schema_version":1,"images":{"legacy":{"registry":"docker.io","image":"localstack/localstack","tag":"legacy-tag","digest":null},"current":{"registry":"docker.io","image":"localstack/localstack","tag":"current-tag","digest":null}}}

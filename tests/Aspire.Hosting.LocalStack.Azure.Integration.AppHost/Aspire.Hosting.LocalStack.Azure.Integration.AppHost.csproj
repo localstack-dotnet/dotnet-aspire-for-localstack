@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>$(AllTargetFrameworks)</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost"/>
+    <ProjectReference Include="../../src/Aspire.Hosting.LocalStack.Azure/Aspire.Hosting.LocalStack.Azure.csproj" IsAspireProjectResource="false"/>
+  </ItemGroup>
+</Project>

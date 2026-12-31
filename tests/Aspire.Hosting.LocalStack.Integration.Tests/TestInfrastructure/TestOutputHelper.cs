@@ -16,18 +16,4 @@ internal static class TestOutputHelper
             await context.OutputWriter.WriteLineAsync(message);
         }
     }
-
-    /// <summary>
-    /// Safely writes a line to the test output using an interpolated string.
-    /// Does nothing if TestContext.Current is null.
-    /// </summary>
-    /// <param name="handler">The interpolated string handler.</param>
-    public static async Task WriteLineAsync(FormattableString handler)
-    {
-        if (TestContext.Current is { } context)
-        {
-            await context.OutputWriter.WriteLineAsync(handler.ToString(CultureInfo.InvariantCulture));
-        }
-    }
 }
-

@@ -1,0 +1,20 @@
+is_global = true
+
+# Rules that must not run at all. Roslyn skips an analyzer only when every rule that it reports is off for the whole compilation; a section
+# of .editorconfig hides a finding and does not skip the work. Every other exception belongs into .editorconfig.
+
+# VSTHRD010 (invoke single-threaded types on the main thread) cannot fire here: it reports only the types that a file
+# vs-threading.MembersRequiringMainThread.txt or vs-threading.MainThreadAssertingMethods.txt names. The package brings only the Dispatcher
+# of WPF, and no project has WPF or the SDK of Visual Studio.
+# Winner: the absence of such types. Remove this entry when one of them comes in.
+dotnet_diagnostic.VSTHRD010.severity = none
+
+# Their author has retired these rules.
+# Winner: CA1000 for MA0018, and CA1822 for MA0038 and MA0041. Remove the entries when Meziantou.Analyzer no longer has the rules.
+dotnet_diagnostic.MA0018.severity = none
+dotnet_diagnostic.MA0038.severity = none
+dotnet_diagnostic.MA0041.severity = none
+
+# S3925 asks an exception for the constructors of binary serialization.
+# Winner: .NET, which has marked them as obsolete (SYSLIB0051). Remove the entry when Sonar no longer has the rule.
+dotnet_diagnostic.S3925.severity = none

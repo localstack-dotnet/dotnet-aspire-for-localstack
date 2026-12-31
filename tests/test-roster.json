@@ -1,0 +1,22 @@
+{
+  "passes": {
+    "unit": [
+      "Aspire.Hosting.LocalStack.Azure.Unit.Tests/net10.0",
+      "Aspire.Hosting.LocalStack.Azure.Unit.Tests/net11.0",
+      "Aspire.Hosting.LocalStack.Unit.Tests/net10.0",
+      "Aspire.Hosting.LocalStack.Unit.Tests/net11.0"
+    ],
+    "legacy": [
+      "Aspire.Hosting.LocalStack.Integration.Tests/net10.0",
+      "Aspire.Hosting.LocalStack.Integration.Tests/net11.0"
+    ],
+    "azure-floci": [
+      "Aspire.Hosting.LocalStack.Azure.Integration.Tests/net10.0",
+      "Aspire.Hosting.LocalStack.Azure.Integration.Tests/net11.0"
+    ],
+    "azure-localstack": [
+      "Aspire.Hosting.LocalStack.Azure.Integration.Tests/net10.0",
+      "Aspire.Hosting.LocalStack.Azure.Integration.Tests/net11.0"
+    ]
+  }
+}

@@ -6,7 +6,7 @@ namespace Aspire.Hosting.LocalStack.Integration.Tests.Playground.Lambda;
 /// </summary>
 [NotInParallel("IntegrationTests")]
 [ClassDataSource<LocalStackLambdaFixture>(Shared = SharedType.PerTestSession)]
-public class LocalStackLambdaResourceTests(LocalStackLambdaFixture fixture)
+public sealed class LocalStackLambdaResourceTests(LocalStackLambdaFixture fixture)
 {
     [Test]
     public async Task LocalStack_Should_Be_Healthy(CancellationToken cancellationToken)
@@ -51,7 +51,7 @@ public class LocalStackLambdaResourceTests(LocalStackLambdaFixture fixture)
         var bucketName = fixture.StackOutputs.GetOutput("QrBucketName")
                          ?? throw new InvalidOperationException("QrBucketName output not found");
 
-        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackConnectionString, fixture.RegionName);
+        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackEndpoint, fixture.RegionName);
 
         var s3Client = session.CreateClientByImplementation<AmazonS3Client>();
         var doesS3BucketExist = await AmazonS3Util.DoesS3BucketExistV2Async(s3Client, bucketName);
@@ -66,7 +66,7 @@ public class LocalStackLambdaResourceTests(LocalStackLambdaFixture fixture)
         var tableName = fixture.StackOutputs.GetOutput("UrlsTableName")
                         ?? throw new InvalidOperationException("UrlsTableName output not found");
 
-        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackConnectionString, fixture.RegionName);
+        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackEndpoint, fixture.RegionName);
 
         var dynamoDbClient = session.CreateClientByImplementation<AmazonDynamoDBClient>();
         var tableResponse = await dynamoDbClient.DescribeTableAsync(tableName, cancellationToken);
@@ -85,7 +85,7 @@ public class LocalStackLambdaResourceTests(LocalStackLambdaFixture fixture)
         var queueUrl = fixture.StackOutputs.GetOutput("AnalyticsQueueUrl")
                        ?? throw new InvalidOperationException("AnalyticsQueueUrl output not found");
 
-        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackConnectionString, fixture.RegionName);
+        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackEndpoint, fixture.RegionName);
 
         var sqsClient = session.CreateClientByImplementation<AmazonSQSClient>();
         var queueAttributesResponse = await sqsClient.GetQueueAttributesAsync(queueUrl, ["QueueArn"], cancellationToken);
@@ -105,7 +105,7 @@ public class LocalStackLambdaResourceTests(LocalStackLambdaFixture fixture)
         var tableName = fixture.StackOutputs.GetOutput("AnalyticsTableName")
                         ?? throw new InvalidOperationException("AnalyticsTableName output not found");
 
-        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackConnectionString, fixture.RegionName);
+        var session = LocalStackTestHelpers.CreateLocalStackSession(fixture.LocalStackEndpoint, fixture.RegionName);
 
         var dynamoDbClient = session.CreateClientByImplementation<AmazonDynamoDBClient>();
         var tableResponse = await dynamoDbClient.DescribeTableAsync(tableName, cancellationToken);

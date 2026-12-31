@@ -1,19 +1,16 @@
 name: "CI/CD Pipeline"
 
 on:
+  # No path filter: a required check of a skipped workflow never reports, so a Markdown pull request could not merge. A push that changes only
+  # Markdown runs the documentation checks and publishes nothing.
   push:
-    paths-ignore:
-      - "**.md"
-      - LICENSE
     branches:
       - "master"
+      - "release/**"
   pull_request:
-    paths-ignore:
-      - "**.md"
-      - LICENSE
     branches:
       - master
-      - "feature/*"
+      - "release/**"
   workflow_dispatch:
     inputs:
       trusted_revision:
@@ -25,24 +22,140 @@ on:
         type: boolean
         default: false
 
+# What a job without a list of its own gets.
+permissions:
+  contents: read
+
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   DOTNET_NOLOGO: true
 
+# A new commit of a pull request stops the run of the one that it replaces. A push has a group of its own, because GitHub drops a
+# waiting run when a newer one joins its group, and the run of a push publishes the preview.
+concurrency:
+  group: "${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Every other job needs this one. Deleting a branch is a push too, and its run stands on the default branch.
+  changes:
+    name: "Changes"
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      build: ${{ steps.compare.outputs.build }}
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # A pull request is checked out as its merge commit, whose first parent is the base.
+
+      - name: "Find a change that needs the build"
+        id: compare
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=
+          if [ "$EVENT" = pull_request ]; then
+            base=HEAD^1
+          elif [ "$EVENT" = push ] && git fetch --quiet --depth=1 origin "$BEFORE"; then
+            base=$BEFORE # Missing for a new branch, which then needs the build.
+          fi
+          if [ -n "$base" ] && git diff --quiet "$base" HEAD -- . ':(exclude)*.md' ':(exclude)LICENSE'; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The lint job runs the same checks for every other change.
+  documentation:
+    name: "Documentation checks"
+    needs: changes
+    if: needs.changes.outputs.build == 'false'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-build
+
+      - name: "Check the repository"
+        run: dotnet tools/localstack-tool.cs -- check-repository
+
+  # The checks that give the same result on every operating system run once, here. Every system compiles the same sources for
+  # the same targets, so one build with the analyzers covers the jobs that build without them.
+  lint:
+    name: "Lint"
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      LINT_RESULTS_DIR: artifacts/lint
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-build
+        with:
+          check-source: 'true'
+          clone-detector: 'true'
+
+      - name: "Restore Dependencies"
+        run: dotnet restore
+
+      - name: "Verify formatting"
+        run: dotnet format whitespace --verify-no-changes --no-restore
+
+      - name: "Verify code style"
+        run: dotnet format style --verify-no-changes --no-restore --severity warn
+
+      - name: "Build with analyzers"
+        run: dotnet build --configuration Release --no-restore
+
+      - name: "Check the repository"
+        run: dotnet tools/localstack-tool.cs -- check-repository
+
+      - name: "Verify the package archives and their exports for TypeScript and Go"
+        run: dotnet tools/localstack-tool.cs -- check-export "$LINT_RESULTS_DIR/export-contract"
+
+      - name: "Verify that a program can use the packed packages"
+        run: |
+          number=$(dotnet msbuild src/Aspire.Hosting.LocalStack -getProperty:VersionPrefix)
+          dotnet tools/localstack-tool.cs -- pack all "$number-lint.0" "$RUNNER_TEMP/packages"
+          dotnet tools/localstack-tool.cs -- verify-consumer "$RUNNER_TEMP/packages" "$LINT_RESULTS_DIR/consumer"
+
+      - name: "Verify clones"
+        run: dotnet tools/localstack-tool.cs -- verify-clones "$LINT_RESULTS_DIR/clones"
+
+      - name: "Upload lint reports"
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: lint-reports-${{ github.event.pull_request.number || github.run_number }}
+          path: ${{ env.LINT_RESULTS_DIR }}
+          if-no-files-found: ignore
+          retention-days: 7
+
   build-and-test:
     name: "Build & Test (${{ matrix.name }})"
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
-      checks: write
-    env:
-      NUGET_PACKAGES: ${{ contains(matrix.os, 'windows') && format('{0}\.nuget\packages', github.workspace) || format('{0}/.nuget/packages', github.workspace) }}
-      BASE_TEST_RESULTS_DIR: ${{ contains(matrix.os, 'windows') && format('{0}\artifacts\test-results', github.workspace) || format('{0}/artifacts/test-results', github.workspace) }}
-      UNIT_TEST_PROJECT_PATH: ${{ contains(matrix.os, 'windows') && format('{0}\tests\Aspire.Hosting.LocalStack.Unit.Tests\Aspire.Hosting.LocalStack.Unit.Tests.csproj', github.workspace) || format('{0}/tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj', github.workspace) }}
-      INTEGRATION_TEST_PROJECT_PATH: ${{ contains(matrix.os, 'windows') && format('{0}\tests\Aspire.Hosting.LocalStack.Integration.Tests\Aspire.Hosting.LocalStack.Integration.Tests.csproj', github.workspace) || format('{0}/tests/Aspire.Hosting.LocalStack.Integration.Tests/Aspire.Hosting.LocalStack.Integration.Tests.csproj', github.workspace) }}
-      BADGE_API_ENDPOINT: "https://api.localstackfor.net"
+    env: &build-and-test-env
+      BASE_TEST_RESULTS_DIR: artifacts/test-results
+      # MSBuild reads this as a property in every build of the job. The lint job builds with the analyzers.
+      RunAnalyzers: 'false'
     strategy:
       fail-fast: false
       matrix:
@@ -53,41 +166,16 @@ jobs:
           - os: ubuntu-24.04
             name: "Linux"
 
-          - os: macos-15
-            name: "macOS"
-
-    steps:
+    steps: &build-and-test-steps
       - name: "Checkout"
         uses: actions/checkout@v7
         with:
           fetch-depth: 0 # Full history for better caching
 
-      - name: "Setup .NET SDK"
-        uses: actions/setup-dotnet@v5
+      - uses: ./.github/actions/setup-build
         with:
-          global-json-file: global.json
-          # global.json selects the SDK; these only add the net8.0 and net9.0 runtimes.
-          dotnet-version: |
-            8.0.x
-            9.0.x
-
-      - name: "Setup Node.js"
-        if: runner.os == 'Linux'
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-
-      - name: "Install AWS CDK CLI"
-        if: runner.os == 'Linux'
-        run: npm install -g aws-cdk@2.1148.0
-
-      - name: "Cache NuGet packages"
-        uses: actions/cache@v6
-        with:
-          path: ${{ runner.os == 'Windows' && format('{0}\.nuget\packages', github.workspace) || format('{0}/.nuget/packages', github.workspace) }}
-          key: ${{ runner.os }}-nugetv2-${{ hashFiles('**/Directory.Packages.props') }}-${{ hashFiles('**/*.csproj') }}-${{ hashFiles('**/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-nugetv2-
+          integration: ${{ runner.os == 'Linux' }}
+          azure-functions: ${{ runner.os == 'Linux' }}
 
       - name: "Build"
         run: dotnet build --configuration Release
@@ -100,20 +188,152 @@ jobs:
             core.exportVariable('ACTIONS_RESULTS_URL', process.env['ACTIONS_RESULTS_URL']);
             core.exportVariable('TUNIT_ARTIFACT_RETENTION_DAYS', '7');
 
+      # Takes up to 12 minutes. Without a limit, a run that hangs outside the tests blocks the job for hours and loses its log.
       - name: "Run Unit Tests"
-        uses: ./.github/actions/run-dotnet-tests
+        timeout-minutes: 30
+        run: dotnet tools/localstack-tool.cs -- run-unit "${{ env.BASE_TEST_RESULTS_DIR }}/unit"
+
+      # A limit on a step that starts containers lies above the limits inside the tool: the tool ends a run that hangs and says where.
+      - name: "Run secret-free Floci Azure integration suite"
+        if: runner.os == 'Linux'
+        timeout-minutes: 25 # Two sessions of 10 minutes.
+        run: |
+          # Floci serves the developer certificate only where the machine trusts it. OpenSSL finds that trust through this folder.
+          export SSL_CERT_DIR="$HOME/.aspnet/dev-certs/trust:/etc/ssl/certs"
+          dotnet dev-certs https --trust
+          dotnet tools/localstack-tool.cs -- run-azure-floci "$BASE_TEST_RESULTS_DIR/azure-floci"
+
+      - name: "Run the TypeScript and Go AppHosts"
+        if: runner.os == 'Linux'
+        timeout-minutes: 35 # Six waits of 3 minutes, and the starts and stops around them.
+        run: dotnet tools/localstack-tool.cs -- check-apphosts "$BASE_TEST_RESULTS_DIR/apphosts"
+
+      - name: "Upload Test Artifacts"
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
         with:
-          project-path: ${{ env.UNIT_TEST_PROJECT_PATH }}
-          results-dir: ${{ runner.os == 'Windows' && format('{0}\unit', env.BASE_TEST_RESULTS_DIR) || format('{0}/unit',  env.BASE_TEST_RESULTS_DIR) }}
-          configuration: "Release"
+          name: test-results-${{ matrix.name }}-${{ github.event.pull_request.number || github.run_number }}
+          # A restarted job uploads the same name again, and the report would take the higher ID, which can be the older one.
+          overwrite: true
+          path: |
+            ${{ env.BASE_TEST_RESULTS_DIR }}/**/*
+          retention-days: 7
+
+  # Its own job, so that the CI result can tell a failed test from a run for which GitHub had no macOS runner.
+  build-and-test-macos:
+    name: "Build & Test (${{ matrix.name }})"
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: macos-15
+    permissions:
+      contents: read
+    env: *build-and-test-env
+    strategy:
+      matrix:
+        name: ["macOS"]
+    steps: *build-and-test-steps
+
+  frameworks:
+    name: "Target frameworks"
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      frameworks: ${{ steps.read.outputs.frameworks }}
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+
+      - id: read
+        uses: ./.github/actions/target-frameworks
+
+  legacy-integration:
+    name: "Legacy integration (${{ matrix.framework }})"
+    needs: frameworks
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      BASE_TEST_RESULTS_DIR: artifacts/test-results
+      RunAnalyzers: 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: ${{ fromJSON(needs.frameworks.outputs.frameworks) }}
+
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-build
+        with:
+          integration: 'true'
+
+      - name: "Enable TUnit HTML report artifact upload"
+        uses: actions/github-script@v9
+        with:
+          script: |
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env['ACTIONS_RUNTIME_TOKEN']);
+            core.exportVariable('ACTIONS_RESULTS_URL', process.env['ACTIONS_RESULTS_URL']);
+            core.exportVariable('TUNIT_ARTIFACT_RETENTION_DAYS', '7');
 
       - name: "Run secret-free legacy integration suite"
-        if: runner.os == 'Linux'
-        run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/integration"
+        timeout-minutes: 80 # The tool stops after 60 minutes, not counting the pull of the images.
+        run: dotnet tools/localstack-tool.cs -- run-runtime legacy "$BASE_TEST_RESULTS_DIR/legacy/${{ matrix.framework }}" "${{ matrix.framework }}"
+
+      - name: "Upload Test Artifacts"
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: test-results-Linux-legacy-${{ matrix.framework }}-${{ github.event.pull_request.number || github.run_number }}
+          overwrite: true
+          path: |
+            ${{ env.BASE_TEST_RESULTS_DIR }}/**/*
+          retention-days: 7
+
+  # One report and one badge per operating system, over the results of every job that tested on it.
+  test-report:
+    name: "Test report (${{ matrix.name }})"
+    needs: [changes, build-and-test, build-and-test-macos, legacy-integration]
+    if: ${{ !cancelled() && needs.changes.outputs.build == 'true' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
+    env:
+      BASE_TEST_RESULTS_DIR: artifacts/test-results
+      BADGE_API_ENDPOINT: "https://api.localstackfor.net"
+    strategy:
+      fail-fast: false
+      matrix:
+        # A macOS job that did not end on its own has no results to report.
+        name: ${{ fromJSON(contains(fromJSON('["success", "failure"]'), needs.build-and-test-macos.result) && '["Windows", "Linux", "macOS"]' || '["Windows", "Linux"]') }}
+
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+
+      - name: "Download Test Artifacts"
+        uses: actions/download-artifact@v8
+        with:
+          pattern: test-results-${{ matrix.name }}-*
+          path: ${{ env.BASE_TEST_RESULTS_DIR }}
+          merge-multiple: true
+
+      - uses: ./.github/actions/setup-build
+        if: matrix.name == 'Linux'
+
+      - name: "Verify that the legacy suite ran on every target framework"
+        if: matrix.name == 'Linux'
+        run: dotnet tools/localstack-tool.cs -- verify-test-roster legacy "$BASE_TEST_RESULTS_DIR/legacy"
 
       - name: "Publish Test Results"
         id: test-results
-        uses: dorny/test-reporter@v3
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         if: success() || failure()
         # Allow fork PRs to fail gracefully (permission error) without breaking the workflow
         continue-on-error: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
@@ -155,40 +375,64 @@ jobs:
           api_base_url: ${{ env.BADGE_API_ENDPOINT }}
           hmac_secret: ${{ secrets.TESTDATASECRET }}
 
-      - name: "Upload Test Artifacts"
-        uses: actions/upload-artifact@v7
-        if: always()
-        continue-on-error: true
-        with:
-          name: test-results-${{ matrix.name }}-${{ github.event.pull_request.number || github.run_number }}
-          path: |
-            ${{ env.BASE_TEST_RESULTS_DIR }}/**/*
-          retention-days: 7
+  # The one check that a branch rule requires. It reports for every pull request, whichever jobs the change needs.
+  ci-result:
+    name: "CI result"
+    needs: [changes, documentation, lint, build-and-test, build-and-test-macos, legacy-integration, test-report]
+    if: ${{ always() && !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    permissions: {} # The jobs of a public repository can be read without a permission.
+    steps:
+      # Without a runner, the job's conclusion is "cancelled" and its result here is "abandoned", which GitHub does not document.
+      # A job that exceeds its time limit is cancelled too, so the API has to say that no runner took the job. It says 0, and null when only
+      # other jobs were restarted.
+      - name: "Accept a macOS job without a result only if GitHub had no runner for it"
+        if: contains(fromJSON('["cancelled", "abandoned"]'), needs.build-and-test-macos.result)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          without_runner=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name == "Build & Test (macOS)" and (.runner_id // 0) == 0 and .conclusion == "cancelled")] | length')
+          if [ "$without_runner" != 1 ]; then
+            echo "::error title=macOS stopped early::The macOS job had a runner and did not finish."
+            exit 1
+          fi
+          echo "::warning title=macOS did not run::GitHub had no macOS runner. Run the tests on a Mac, or rerun the job, before you merge."
+
+      - name: "Require the result of every job that the change needs"
+        env:
+          PASSED: >-
+            ${{ needs.changes.result == 'success' &&
+            ((needs.changes.outputs.build == 'false' && needs.documentation.result == 'success') ||
+            (needs.changes.outputs.build == 'true' && needs.lint.result == 'success' &&
+            needs.build-and-test.result == 'success' && needs.legacy-integration.result == 'success' &&
+            needs.test-report.result == 'success' && contains(fromJSON('["success", "cancelled", "abandoned"]'), needs.build-and-test-macos.result))) }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: '[ "$PASSED" = true ]'
 
   runtime-pair:
     name: "Trusted current and legacy runtime evidence"
+    needs: changes
     permissions:
       contents: read
     # A manual run is an explicit approval of this exact revision, not a PR checkout with a secret.
     if: >-
-      github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+      github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' && needs.changes.outputs.build == 'true' &&
+      ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/'))) ||
        (github.event_name == 'workflow_dispatch' && inputs.trusted_revision == github.sha))
     uses: ./.github/workflows/runtime-pair.yml
+    with:
+      publish-azure: true
     secrets:
       LOCALSTACK_CI_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+      LOCALSTACK_CI_AZURE_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AZURE_AUTH_TOKEN }}
 
   continuous-deployment:
     name: "Continuous Deployment"
     runs-on: ubuntu-24.04
-    needs: [build-and-test, runtime-pair]
-    if: |
-      github.repository == 'localstack-dotnet/dotnet-aspire-for-localstack' &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
-       (github.event_name == 'workflow_dispatch' && inputs.trusted_revision == github.sha && inputs.publish_packages))
-    env:
-      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
-
+    needs: [lint, build-and-test, build-and-test-macos, legacy-integration, test-report, runtime-pair]
+    # The required runtime-pair job owns the trusted ref / SHA check for both jobs.
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_packages)
     permissions:
       contents: read
       packages: write
@@ -199,22 +443,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: "Setup .NET SDK"
-        uses: actions/setup-dotnet@v5
-        with:
-          global-json-file: global.json
-          # global.json selects the SDK; these only add the net8.0 and net9.0 runtimes.
-          dotnet-version: |
-            8.0.x
-            9.0.x
-
-      - name: "Cache NuGet packages"
-        uses: actions/cache@v6
-        with:
-          path: ${{ github.workspace }}/.nuget/packages
-          key: ${{ runner.os }}-nugetv2-${{ hashFiles('**/Directory.Packages.props') }}-${{ hashFiles('**/*.csproj') }}-${{ hashFiles('**/packages.lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-nugetv2-
+      - uses: ./.github/actions/setup-build
 
       - name: "Restore Dependencies"
         run: dotnet restore
@@ -223,60 +452,19 @@ jobs:
         run: dotnet build --configuration Release --no-restore
 
       - name: "Run Unit Tests"
-        uses: ./.github/actions/run-dotnet-tests
-        with:
-          project-path: tests/Aspire.Hosting.LocalStack.Unit.Tests/Aspire.Hosting.LocalStack.Unit.Tests.csproj
-          results-dir: artifacts/publication-unit-results
-          configuration: Release
+        run: dotnet tools/localstack-tool.cs -- run-unit artifacts/publication-unit-results
 
       - name: "Determine Package Version"
         id: version
-        run: |
-          # Extract base version from project file
-          PROJECT_FILE="src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj"
-          BASE_VERSION=$(grep -oP '<Version>\K[^<]+' "$PROJECT_FILE")
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: dotnet tools/localstack-tool.cs -- package-version "$GITHUB_REF" "$DEFAULT_BRANCH" "$GITHUB_RUN_NUMBER" "$GITHUB_OUTPUT"
 
-          if [ -z "$BASE_VERSION" ]; then
-            echo "❌ Could not extract version from $PROJECT_FILE"
-            exit 1
-          fi
-
-          echo "📦 Base Version: $BASE_VERSION"
-
-          # Generate build metadata
-          RUN_NUMBER="${{ github.run_number }}"     # monotonic
-          COMMIT_SHA=$(printf '%s' "${{ github.sha }}" | cut -c1-8)
-
-          if [[ "$GITHUB_REF_NAME" != "master" ]]; then
-            # Feature branches: 9.5.0-feature-name.buildnumber (NuGet SemVer 2.0.0)
-            BRANCH_NAME="$GITHUB_REF_NAME"
-            # Sanitize branch name for use in version and artifact names
-            SAFE_BRANCH=$(printf '%s' "$BRANCH_NAME" | sed 's/[^a-zA-Z0-9]/-/g' | tr '[:upper:]' '[:lower:]')
-            VERSION="${BASE_VERSION}-${SAFE_BRANCH}.${RUN_NUMBER}"
-            ARTIFACT_SUFFIX="${SAFE_BRANCH}-${RUN_NUMBER}"
-          else
-            # Master CI builds: 9.5.0-ci.buildnumber (NuGet SemVer 2.0.0 pre-release)
-            VERSION="${BASE_VERSION}-ci.${RUN_NUMBER}"
-            ARTIFACT_SUFFIX="ci-${RUN_NUMBER}"
-          fi
-
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-          echo "artifact_suffix=${ARTIFACT_SUFFIX}" >> $GITHUB_OUTPUT
-          echo "📦 Final Package Version: ${VERSION}"
-          echo "📦 Artifact Suffix: ${ARTIFACT_SUFFIX}"
-
-      - name: "Pack NuGet Package"
-        run: |
-          echo "📦 Packing LocalStack.Aspire.Hosting package..."
-          dotnet pack src/Aspire.Hosting.LocalStack/Aspire.Hosting.LocalStack.csproj \
-            --configuration Release \
-            --no-build \
-            --output ./artifacts \
-            /p:PackageVersion=${{ steps.version.outputs.version }} \
-            /p:PackageId=LocalStack.Aspire.Hosting
+      - name: "Pack NuGet Packages"
+        run: dotnet tools/localstack-tool.cs -- pack all "${{ steps.version.outputs.version }}" artifacts/packages
 
       - name: "Verify packed consumer compatibility"
-        run: dotnet tools/localstack-tool.cs -- verify-consumer "$GITHUB_WORKSPACE/artifacts" "$GITHUB_WORKSPACE/artifacts/compatibility"
+        run: dotnet tools/localstack-tool.cs -- verify-consumer artifacts/packages artifacts/compatibility
 
       # Added only for the push: a second package source makes restores under central package
       # management fail with NU1507, so the consumer check above must run without it.
@@ -292,7 +480,7 @@ jobs:
       - name: "Push to GitHub Packages"
         run: |
           echo "📦 Publishing to GitHub Packages..."
-          dotnet nuget push ./artifacts/*.nupkg \
+          dotnet nuget push ./artifacts/packages/*.nupkg \
             --source github-packages \
             --api-key ${{ secrets.GITHUB_TOKEN }} \
             --skip-duplicate
@@ -302,23 +490,16 @@ jobs:
         with:
           name: "packages-${{ steps.version.outputs.artifact_suffix }}"
           path: |
-            artifacts/*.nupkg
-            artifacts/*.snupkg
+            artifacts/packages/*.nupkg
+            artifacts/packages/*.snupkg
           retention-days: 7
 
       - name: "Generate Build Summary"
         run: |
           echo "📦 Generating build summary..."
-          if [[ "$GITHUB_REF_NAME" != "master" ]]; then
-            BRANCH_OR_REF="$GITHUB_REF_NAME"
-          else
-            BRANCH_OR_REF="$GITHUB_REF_NAME"
-          fi
-
           echo "## 📦 Package Build Summary" >> $GITHUB_STEP_SUMMARY
-          echo "- **Package**: LocalStack.Aspire.Hosting" >> $GITHUB_STEP_SUMMARY
-          echo "- **Version**: ${{ steps.version.outputs.version }} (NuGet SemVer 2.0.0)" >> $GITHUB_STEP_SUMMARY
-          echo "- **Branch/Ref**: $BRANCH_OR_REF" >> $GITHUB_STEP_SUMMARY
+          for package in artifacts/packages/*.nupkg; do echo "- **Package**: $(basename "$package" .nupkg)" >> $GITHUB_STEP_SUMMARY; done
+          echo "- **Branch/Ref**: $GITHUB_REF_NAME" >> $GITHUB_STEP_SUMMARY
           echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Published to**: GitHub Packages" >> $GITHUB_STEP_SUMMARY
           echo "- **Artifact**: packages-${{ steps.version.outputs.artifact_suffix }}" >> $GITHUB_STEP_SUMMARY

@@ -1,0 +1,16 @@
+global using System.Diagnostics;
+global using System.Globalization;
+global using System.Net;
+global using System.Net.Http.Json;
+global using System.Net.Sockets;
+global using System.Security.Cryptography;
+global using System.Security.Cryptography.X509Certificates;
+global using System.Text;
+global using System.Text.Json;
+global using Aspire.Hosting.ApplicationModel;
+global using Aspire.Hosting.LocalStack.Azure.Bridge;
+global using Aspire.Hosting.LocalStack.Azure.Floci;
+global using Azure.Core.Pipeline;
+global using Azure.Storage.Blobs;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Diagnostics.HealthChecks;

@@ -1,0 +1,167 @@
+// ReSharper disable CheckNamespace
+
+using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.LocalStack;
+using Aspire.Hosting.LocalStack.Aws;
+using Aspire.Hosting.LocalStack.LocalStack;
+using Microsoft.Extensions.Logging;
+
+namespace Aspire.Hosting;
+
+public static partial class LocalStackResourceBuilderExtensions
+{
+    /// <summary>Binds a secret parameter as the LocalStack activation token without resolving its value.</summary>
+    /// <param name="builder">The LocalStack resource builder.</param>
+    /// <param name="authToken">The secret parameter that supplies <c>LOCALSTACK_AUTH_TOKEN</c>.</param>
+    /// <returns>The LocalStack resource builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="authToken"/> is <see langword="null"/> on an enabled resource.</exception>
+    /// <exception cref="ArgumentException"><paramref name="authToken"/> is not a secret parameter.</exception>
+    /// <remarks>
+    /// The parameter wins over AppHost configuration and is bound in run mode only. It also replaces a
+    /// <c>LOCALSTACK_AUTH_TOKEN</c> value set with <c>WithEnvironment</c>, and the resource log records a warning
+    /// that does not include the value.
+    /// On a disabled resource the call does nothing.
+    /// </remarks>
+    [AspireExport]
+    public static IResourceBuilder<LocalStackResource> WithAuthToken(
+        this IResourceBuilder<LocalStackResource> builder, IResourceBuilder<ParameterResource> authToken)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        if (builder.Resource.IsEnabled)
+        {
+            ArgumentNullException.ThrowIfNull(authToken);
+
+            if (!authToken.Resource.Secret)
+            {
+                throw new ArgumentException("The LocalStack activation parameter must be secret.", nameof(authToken));
+            }
+
+            if (builder.ApplicationBuilder.ExecutionContext.IsRunMode)
+            {
+                builder.Resource.Activation.Parameter = authToken;
+            }
+        }
+
+        return builder;
+    }
+
+    /// <summary>Selects the qualified legacy LocalStack image, which needs no activation token.</summary>
+    /// <param name="builder">The LocalStack resource builder.</param>
+    /// <returns>The LocalStack resource builder.</returns>
+    /// <remarks>
+    /// Registry, image, tag and digest set with Aspire's <c>WithImage*</c> methods win in either call order.
+    /// On a disabled resource the call does nothing.
+    /// </remarks>
+    [AspireExport]
+    public static IResourceBuilder<LocalStackResource> WithLegacyRuntime(this IResourceBuilder<LocalStackResource> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        // Aspire's own methods can set the image before or after this call, and win.
+        if (builder.Resource.IsEnabled && builder.Resource.TryGetLastAnnotation<ContainerImageAnnotation>(out var image)
+            && image.SHA256 is null && string.Equals(image.Tag, LocalStackContainerImageTags.Tag, StringComparison.Ordinal))
+        {
+            builder.WithImageTag(LocalStackContainerImageTags.LegacyTag);
+        }
+
+        return builder;
+    }
+
+    /// <summary>Eagerly loads the requested AWS services on LocalStack and requires them to be running.</summary>
+    /// <param name="builder">The LocalStack resource builder.</param>
+    /// <param name="services">AWS services from <see cref="AwsEmulatorService"/> to pre-load and require in health checks.</param>
+    /// <returns>The LocalStack resource builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/> on an enabled resource.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An element of <paramref name="services"/> is not a defined <see cref="AwsEmulatorService"/> value on an enabled resource.</exception>
+    /// <remarks>
+    /// Sets <c>EAGER_SERVICE_LOADING=1</c> and <c>SERVICES</c> from the selected LocalStack runtime's ledger mapping
+    /// (deduplicating external keys), and requires each mapped status key to report <c>running</c> before the resource is healthy.
+    /// Services not mapped for the selected LocalStack runtime or an unmatched custom image are rejected before startup.
+    /// A nonempty call replaces the previous list; an empty call leaves it unchanged. Setting either variable with
+    /// <c>WithEnvironment</c> as well fails environment evaluation, whichever call came first.
+    /// On a disabled resource the call does nothing.
+    /// </remarks>
+    [AspireExport]
+    public static IResourceBuilder<LocalStackResource> WithEagerServices(
+        this IResourceBuilder<LocalStackResource> builder, params AwsEmulatorService[] services)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        if (!builder.Resource.IsEnabled)
+        {
+            return builder;
+        }
+
+        AwsServiceRequirements.ValidateArguments(services);
+
+        if (services.Length > 0)
+        {
+            if (!builder.Resource.EagerServicesCallbackRegistered)
+            {
+                builder.Resource.EagerServicesCallbackRegistered = true;
+                // Inspect bindings after the AppHost has added its model callbacks, whichever call came first.
+                builder.ApplicationBuilder.Eventing.Subscribe<BeforeStartEvent>((_, _) =>
+                {
+                    builder.WithEnvironment(context => ApplyEagerServices(builder.Resource, context));
+                    return Task.CompletedTask;
+                });
+            }
+
+            builder.Resource.SetRequiredServices([.. services]);
+        }
+
+        return builder;
+    }
+
+    private static void ApplyEagerServices(LocalStackResource resource, EnvironmentCallbackContext context)
+    {
+        var variables = context.EnvironmentVariables;
+        var keys = new[] { LocalStackConfigurationKeys.Services, LocalStackConfigurationKeys.EagerServiceLoading };
+
+        if (Array.Find(keys, variables.ContainsKey) is { } key)
+        {
+            throw new InvalidOperationException(
+                $"Cannot set '{key}' when using WithEagerServices. This environment variable is managed automatically.");
+        }
+
+        variables[LocalStackConfigurationKeys.Services] = string.Join(',', resource.ResolveEagerLoadingNames());
+        variables[LocalStackConfigurationKeys.EagerServiceLoading] = "1";
+    }
+
+    /// <summary>Mounts the host Docker socket for LocalStack container-based features such as Lambda.</summary>
+    /// <param name="builder">The LocalStack resource builder.</param>
+    /// <returns>The LocalStack resource builder.</returns>
+    /// <remarks>
+    /// Bind mounts the socket and sets <c>DOCKER_HOST</c>; neither is set without this call.
+    /// On a disabled resource the call does nothing.
+    /// </remarks>
+    [AspireExport]
+    public static IResourceBuilder<LocalStackResource> WithDockerSocket(this IResourceBuilder<LocalStackResource> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        const string socket = "/var/run/docker.sock";
+        return builder.Resource.IsEnabled
+            ? builder.WithBindMount(socket, socket).WithEnvironment(LocalStackConfigurationKeys.DockerHost, "unix://" + socket)
+            : builder;
+    }
+
+    /// <summary>Sets the LocalStack container log level through <c>LS_LOG</c>.</summary>
+    /// <param name="builder">The LocalStack resource builder.</param>
+    /// <param name="level">The standard .NET log level written to <c>LS_LOG</c>; <see cref="LogLevel.Error"/> by default.</param>
+    /// <returns>The LocalStack resource builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is <see cref="LogLevel.Critical"/>, <see cref="LogLevel.None"/>, or not a defined <see cref="LogLevel"/> value on an enabled resource.</exception>
+    /// <remarks>
+    /// Use <c>WithEnvironment("LS_LOG", "trace-internal")</c> for LocalStack-only levels. The last call wins.
+    /// On a disabled resource the call does nothing.
+    /// </remarks>
+    [AspireExport]
+    public static IResourceBuilder<LocalStackResource> WithLogLevel(
+        this IResourceBuilder<LocalStackResource> builder, LogLevel level)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.Resource.IsEnabled
+            ? builder.WithEnvironment(LocalStackConfigurationKeys.LogLevel, level.ToEnvironmentValue())
+            : builder;
+    }
+}

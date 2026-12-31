@@ -1,0 +1,9 @@
+<Project>
+  <!-- Tests start the integration AppHost and probe builds as separate processes and read their paths from this metadata. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="ProfileAppHostAssemblyPath"
+                      Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)Aspire.Hosting.LocalStack.Integration.AppHost/bin/$(Configuration)/$(TargetFramework)/Aspire.Hosting.LocalStack.Integration.AppHost.dll'))"/>
+    <AssemblyMetadata Include="ProbeAssemblyPath"
+                      Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)Aspire.Hosting.LocalStack.Integration.Probe/bin/$(Configuration)/$(DefaultTargetFramework)/Aspire.Hosting.LocalStack.Integration.Probe.dll'))"/>
+  </ItemGroup>
+</Project>

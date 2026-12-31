@@ -1,15 +1,11 @@
-#pragma warning disable IDE0130
 // ReSharper disable CheckNamespace
 
-using AWS.Messaging.Telemetry.OpenTelemetry;
-using LocalStack.Playground.ServiceDefaults.ActivitySources;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
-using OpenTelemetry.Instrumentation.AWSLambda;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
@@ -104,17 +100,8 @@ public static class LocalStackPlaygroundExtensions
                     configureTracing(tracing);
                 }
 
-                // Uncomment the following line to enable gRPC instrumentation (requires the OpenTelemetry.Instrumentation.GrpcNetClient package).
-                // tracing.AddGrpcClientInstrumentation();
-
                 tracing.AddAspNetCoreInstrumentation()
-                    .AddHttpClientInstrumentation()
-                    .AddAWSInstrumentation()
-                    .AddAWSLambdaConfigurations(options => options.DisableAwsXRayContextExtraction = true)
-                    .AddAWSMessagingInstrumentation()
-                    .AddSource(UrlShortenerActivitySource.ActivitySourceName)
-                    .AddSource(QrCodeGeneratorActivitySource.ActivitySourceName)
-                    .AddSource(RedirectorActivitySource.ActivitySourceName);
+                    .AddHttpClientInstrumentation();
 
                 foreach (var configureTracing in options.TracingAfterDefaults)
                 {
@@ -168,7 +155,7 @@ public static class LocalStackPlaygroundExtensions
 }
 
 /// <summary>
-/// Optional host-specific configuration for the Lambda playground service defaults.
+/// Optional host-specific configuration for the service defaults of the examples.
 /// </summary>
 public sealed class LocalStackPlaygroundServiceDefaultsOptions
 {

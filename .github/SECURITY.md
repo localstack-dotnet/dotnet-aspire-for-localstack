@@ -2,11 +2,11 @@
 
 ## Supported Versions
 
-We maintain a versioning strategy aligned with .NET Aspire releases. Security patches are released based on the CVSS v3.0 Rating:
+Security fixes target the Aspire 17 integration. The 13.x line no longer receives patches.
 
 ### Security Patch Policy
 
-| CVSS v3.0 | v13.x (Current) |
+| CVSS v3.0 | Aspire 17 line |
 | --------- | -------------- |
 | 9.0-10.0  | ✅ All releases within previous 3 months |
 | 4.0-8.9   | ✅ Most recent release |

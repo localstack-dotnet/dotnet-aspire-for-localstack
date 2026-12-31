@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project>
   <PropertyGroup>
-    <DefaultTargetFramework>net10.0</DefaultTargetFramework>
-    <AllTargetFrameworks>$(DefaultTargetFramework);net8.0;net9.0</AllTargetFrameworks>
-    <LangVersion>latest</LangVersion>
+    <AllTargetFrameworks>net10.0;net11.0</AllTargetFrameworks>
+    <DefaultTargetFramework>$(AllTargetFrameworks.Split(';')[0])</DefaultTargetFramework>
+    <LangVersion>15</LangVersion>
+    <AspireCliInvocationMode>DnxPinned</AspireCliInvocationMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Authors>LocalStack.NET, Deniz İrgin</Authors>
@@ -19,26 +20,26 @@
     <CheckEolTargetFramework>true</CheckEolTargetFramework>
     <TargetLatestRuntimePatch>true</TargetLatestRuntimePatch>
 
-    <AspireAppHostSdkVersion>13.6.5</AspireAppHostSdkVersion>
-
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnablePackageValidation>true</EnablePackageValidation>
 
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- TreatWarningsAsErrors covers the compiler and NuGet; this one covers warnings from MSBuild and its targets. -->
+    <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <RunAnalyzersDuringBuild>true</RunAnalyzersDuringBuild>
     <RunAnalyzersDuringLiveAnalysis>true</RunAnalyzersDuringLiveAnalysis>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
     <ReportAnalyzer>true</ReportAnalyzer>
-    <AnalysisLevel>latest</AnalysisLevel>
+    <!-- A number, so that moving to a new major SDK and taking its new analysis level are two separate changes. -->
+    <AnalysisLevel>11.0</AnalysisLevel>
     <AnalysisMode>All</AnalysisMode>
     <Features>strict</Features>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
-    <NoWarn>$(NoWarn)</NoWarn>
-    <NoError>$(NoError)</NoError>
 
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
@@ -50,17 +51,9 @@
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)LICENSE" Visible="False" Pack="true" PackagePath=""/>
     <None Include="$(MSBuildThisFileDirectory)README.md" Visible="False" Pack="true" PackagePath=""/>
+    <None Include="$(MSBuildThisFileDirectory)THIRD-PARTY-NOTICES.md" Visible="False" Pack="true" PackagePath=""/>
     <None Include="$(MSBuildThisFileDirectory)assets/localstack-dotnet-square.png" Visible="False" Pack="true" PackagePath=""/>
   </ItemGroup>
-
-  <PropertyGroup>
-    <BuildOs Condition="$([MSBuild]::IsOsPlatform('Linux'))">linux</BuildOs>
-    <BuildOs Condition="$([MSBuild]::IsOsPlatform('OSX'))">darwin</BuildOs>
-    <BuildOs Condition=" '$(BuildOs)' == '' ">windows</BuildOs>
-    <BuildArch Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'X86' ">386</BuildArch>
-    <BuildArch Condition=" '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64' ">arm64</BuildArch>
-    <BuildArch Condition=" '$(BuildArch)' == '' ">amd64</BuildArch>
-  </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.SourceLink.GitHub" PrivateAssets="All"/>
@@ -93,6 +86,13 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+  </ItemGroup>
+
+  <!-- Aspire.Hosting brings YamlDotNet 18.1.0, which has a known vulnerability (GHSA-r5w3-c3gf-w53h). This raises it for
+       this repository's builds only: PrivateAssets keeps it out of the packages, so consumers still get Aspire's version.
+       Remove it when the referenced Aspire.Hosting depends on 18.1.2 or later. -->
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" PrivateAssets="all"/>
   </ItemGroup>
 
   <ItemGroup>

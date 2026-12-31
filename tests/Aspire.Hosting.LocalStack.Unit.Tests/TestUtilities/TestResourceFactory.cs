@@ -2,8 +2,7 @@ namespace Aspire.Hosting.LocalStack.Unit.Tests.TestUtilities;
 
 /// <summary>
 /// Creates Aspire.Hosting.AWS helper resources (e.g., DynamoDB Streams event sources)
-/// by type name. Reflection-based discovery mirrors ConstantsTests: type discovery must
-/// not depend on whether another test already forced Aspire.Hosting.AWS into the AppDomain.
+/// by type name without depending on another test having loaded the AWS assembly.
 /// </summary>
 internal static class TestResourceFactory
 {
@@ -22,5 +21,20 @@ internal static class TestResourceFactory
                                         args: [name],
                                         culture: null)
                                     ?? throw new InvalidOperationException($"Type '{typeName}' could not be created."));
+    }
+
+    /// <summary>
+    /// Creates a CDK stack resource without constructing a CDK <c>Stack</c>, which would start the jsii runtime.
+    /// <see cref="IAWSResource.AWSSDKConfig"/> and <see cref="ICloudFormationResource.CloudFormationClient"/> start as <see langword="null"/>.
+    /// </summary>
+    public static IStackResource CreateStackResource(string name)
+    {
+        var stack = Substitute.For<IStackResource>();
+        var annotations = new ResourceAnnotationCollection();
+        stack.Name.Returns(name);
+        stack.Annotations.Returns(annotations);
+        stack.AWSSDKConfig = null;
+        stack.CloudFormationClient = null;
+        return stack;
     }
 }

@@ -3,14 +3,12 @@
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
-    <!-- Disable warnings that don't apply to TUnit test projects -->
-    <NoWarn>$(NoWarn);CA1515;CA2007;IDE1006;CA1707</NoWarn>
-    <NoError>$(NoError);CA1515;CA2007;IDE1006;CA1707</NoError>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.Testing"/>
     <PackageReference Include="Aspire.Hosting.AWS"/>
+    <PackageReference Include="Microsoft.Testing.Extensions.HangDump"/>
     <PackageReference Include="NSubstitute"/>
     <PackageReference Include="TUnit"/>
     <PackageReference Include="NSubstitute.Analyzers.CSharp">

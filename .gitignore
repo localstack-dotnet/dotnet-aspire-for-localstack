@@ -447,7 +447,8 @@ aspire.config.json
 .opencode/skill/
 .opencode/skills/subagent-model-routing/
 
-.claude
+.claude/*
+!.claude/settings.json
 !.claude/skills/aspire-source-navigation
 
 .skills-lock.json
