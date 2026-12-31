@@ -42,7 +42,7 @@ Read the changes in the files that it lists, and then move the links to the new 
 | Aspire or `Aspire.Hosting.AWS` | [Template after the build](#live-aws-template-creation-after-apphost-build-needs-isolated-services), [failed provisioning](#live-aws-provisioning-failures-are-not-terminal-to-aspire-waits) | `DetachedResourceBuilderTests`, `CdkBootstrapProvisioningTests` |
 | `Aspire.Hosting.AWS` | [Internal types known by name](#live-internal-aws-hosting-types-recognized-by-name) | `AwsUpstreamTypesTests`, `WorkloadAutoWireTests`, `EventSourcePollerAutoWireRuleTests` |
 | `Aspire.Hosting.AWS` | [No CloudFormation in TypeScript and Go](#live-aspirehostingaws-has-no-cloudformation-methods-for-typescript-and-go) | none; look at its exports as the entry says |
-| `Aspire.Hosting.AWS` | [Files of a CDK stack](#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack) | none; try it as the entry says |
+| `Aspire.Hosting.AWS` | [Files of a CDK stack](#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack) | none; try it as the entry says. `AllowedCompositionTests` and `check-apphosts` guard our part |
 | `Aspire.Hosting.AWS` | [Real STS call](#live-the-aws-hosting-integration-validates-a-visible-aws-profile-against-real-sts), [old Lambda test tool](#live-the-lambda-test-tool-bundles-an-aws-sdk-that-signs-custom-endpoint-requests-for-us-east-1) | `AwsProfileCheckTests` for the STS call; for the tool, read the source as the entry says |
 | `Aspire.Hosting.AWS` | [Lambda folders in temp](#live-aws-lambda-wrapper-projects-accumulate-in-the-system-temp-directory) | the Lambda tests without the cleanup, as the entry says |
 | `Aspire.Hosting.AWS` or the AWS SDK | [CDK uploads through hooks](#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) | `CdkAssetUploadRedirectTests`, `CdkCredentialsOverrideTests` notice a change of the SDK. For a new option in `IAWSSDKConfig`, read the source |
@@ -141,16 +141,16 @@ methods in the AppHosts of our users.
 **What is broken.** `Aspire.Hosting.AWS` 17.0.0 deploys a CDK stack without its files. The CDK runs in Node, and .NET gets the list of files with its base type only, so
 [`OfType<AssetManifestArtifact>()`](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/blob/b7932fc94809151a155d0de066dc78e075e6e0a9/src/Aspire.Hosting.AWS/Provisioning/CDKStackResourceProvisioner.cs#L32) finds nothing. A program with one file shows it without an emulator, with `Amazon.CDK.Lib` 2.262.0
 and 2.278.0. By this code, real AWS is affected too; we did not try that. Reported as
-[aws/integrations-on-dotnet-aspire-for-aws#259](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/issues/259).
+[aws/integrations-on-dotnet-aspire-for-aws#259](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/issues/259); our fix is
+[#261](https://github.com/aws/integrations-on-dotnet-aspire-for-aws/pull/261). A template that a TypeScript or Go program wrote gets no upload with this fix either.
 
-**What a user sees.** A Lambda function with `Code.FromAsset` and a `BucketDeployment` fail with `The specified key does not exist`, on LocalStack 4.14.0 and Floci 2.5.0. No message
-says that an upload is missing.
+**What a user sees.** Nothing on an emulator. On real AWS, by this code, a Lambda function with `Code.FromAsset` and a `BucketDeployment` fail with `The specified key does not exist`.
 
-**What we do.** Nothing in the package. The guide has
-[a way around it](CONFIGURATION.md#a-cdk-stack-with-files-fails-with-the-specified-key-does-not-exist). The redirect in the next entry is ready for the upload and has nothing to redirect until then.
+**What we do.** [`CdkFileUploadClient`](../src/Aspire.Hosting.LocalStack/Aws/CloudFormation/CdkFileUploadClient.cs), the CloudFormation client of each stack, reads the list `*.assets.json` beside the
+template and uploads the files, before it sends the request that starts the deployment. Our upload and that of AWS can run together: the key of a file is the hash of its content.
 
-**When it can go.** Deploy a stack with `Code.FromAsset` on both emulators, without the way around. When the function is created, add that as a scenario, remove the section from the guide,
-and update row 36 of the [feature table](feature-table.md). `main` of `aws/integrations-on-dotnet-aspire-for-aws` had the same line on 2026-12-23.
+**When it can go.** For C#: a released `Aspire.Hosting.AWS` has the fix. Do not give the client the template of an `IStackResource` any more (`CloudFormationAutoWireRule`), and the C# case of
+`AllowedCompositionTests` has to stay green. For TypeScript and Go: AWS uploads the files of such a template too. Then remove the client, and the file list from `CdkBootstrapTemplate`, if AWS adds the bootstrap as well.
 
 ## Live: CDK asset uploads are redirected through process-global AWS SDK hooks
 

@@ -67,7 +67,8 @@ addresses or ports; LocalStack-specific code stays in `LocalStack/`.
 ## Aspire.Hosting.AWS deploys the CDK bootstrap
 
 A CDK stack's file assets go to the staging bucket that the CDK bootstrap stack
-creates. With an enabled emulator and an official CDK stack, the run-mode sweep
+creates. With an enabled emulator and an official CDK stack, or a template with a
+CDK file list beside it, the run-mode sweep
 extracts the embedded template and calls `AddAWSCloudFormationTemplate` through
 an isolated builder. There is no public detached factory, and the real service
 collection is read-only by then. The adapter collects the redundant registrations
@@ -139,7 +140,8 @@ orchestrator. A change during the allocation of endpoints or before a restart ch
 ## The CDK asset uploader is redirected through AWS SDK hooks, not process environment
 
 `Aspire.Hosting.AWS` uploads the files of a CDK stack before it deploys the stack, with STS and S3 clients that it builds itself. Without our code, these clients take real AWS credentials, or stop at an expired login.
-In version 17.0.0 the upload [finds no files](../upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack), so the redirect has nothing to do until that is fixed.
+In version 17.0.0 the upload [finds no files](../upstream-watch.md#live-aspirehostingaws-does-not-upload-the-files-of-a-cdk-stack), so our CloudFormation client uploads them, with clients that have the address and
+the keys of the emulator. The redirect has nothing to do until AWS uploads the files itself.
 
 The package sets `AWSConfigs.AWSCredentialsGenerators`, which gives these clients the keys of the emulator, and adds a customizer to the pipeline of the SDK, which replaces their address (`CdkCredentialsOverride` and
 `CdkAssetUploadRedirect` in `Aws/Cdk/`). A client with an [address of its own](../upstream-watch.md#live-cdk-asset-uploads-are-redirected-through-process-global-aws-sdk-hooks) keeps it. Both hooks belong to the process, and the

@@ -2,6 +2,7 @@ using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.AWS;
 using Aspire.Hosting.AWS.CDK;
 using Aspire.Hosting.AWS.CloudFormation;
+using Aspire.Hosting.LocalStack.Aws.CloudFormation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -16,8 +17,9 @@ internal static partial class CdkBootstrapTemplate
     internal static void AddIfNeeded(IDistributedApplicationBuilder builder, BeforeStartEvent startEvent)
     {
         var resources = startEvent.Model.Resources;
-        var stacks = resources.OfType<IStackResource>()
-            .Where(static stack => stack.GetType().Assembly == typeof(IStackResource).Assembly)
+        var stacks = resources.OfType<ICloudFormationTemplateResource>()
+            .Where(static stack => (stack is IStackResource && stack.GetType().Assembly == typeof(IStackResource).Assembly)
+                || CdkFileUploadClient.FindFileList(stack.TemplatePath) is not null)
             .ToArray();
         var existing = resources.OfType<ICloudFormationTemplateResource>()
             .SingleOrDefault(static resource => resource.HasAnnotationOfType<Ownership>());

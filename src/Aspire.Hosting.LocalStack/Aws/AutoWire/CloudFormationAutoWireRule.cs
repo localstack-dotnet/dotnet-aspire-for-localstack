@@ -26,7 +26,8 @@ internal sealed class CloudFormationAutoWireRule : IAwsAutoWireRule
         {
             var hostUrl = new Uri(emulator.Edge.Url);
             var identity = emulator.Identity;
-            cloudFormation.CloudFormationClient = AwsCloudFormationClientFactory.Create(hostUrl, identity);
+            cloudFormation.CloudFormationClient = AwsCloudFormationClientFactory.Create(hostUrl, identity,
+                (cloudFormation as ICloudFormationTemplateResource)?.TemplatePath);
 
             if (cloudFormation is IStackResource stack)
             {

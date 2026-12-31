@@ -2,13 +2,15 @@ import { createBuilder, AwsEmulatorService } from './.aspire/modules/aspire.mjs'
 
 const builder = await createBuilder();
 const options = { region: 'eu-central-1' };
-const services = [AwsEmulatorService.CloudFormation, AwsEmulatorService.Sqs];
+const { CloudFormation, Iam, Kms, Lambda, S3, Sqs, Ssm } = AwsEmulatorService;
+const services = [CloudFormation, Iam, Kms, Lambda, S3, Sqs, Ssm];
 const emulator =
     process.env.EMULATOR === 'floci'
         ? await builder.addFlociForAws('emulator', options).withEagerServices(services)
         : await builder.addLocalStack('emulator', options).withLegacyRuntime().withEagerServices(services);
 
-const stack = await builder.addCloudFormationTemplate('stack', 'queue.yaml').withTemplateParameter('QueueName', 'orders');
+// What `cdk synth` writes: the template, and beside it the list of files that have to be in the emulator first.
+const stack = await builder.addCloudFormationTemplate('stack', 'stack/queue.template.json').withTemplateParameter('QueueName', 'orders');
 
 // The app fails unless the stack is on the emulator and its outputs arrive. With this proxy, a program that misses its emulator
 // fails instead of calling AWS.

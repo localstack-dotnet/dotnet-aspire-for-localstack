@@ -1,0 +1,14 @@
+{
+  "Parameters": {
+    "QueueName": { "Type": "String" },
+    "BootstrapVersion": { "Type": "AWS::SSM::Parameter::Value<String>", "Default": "/cdk-bootstrap/hnb659fds/version" }
+  },
+  "Resources": {
+    "Queue": { "Type": "AWS::SQS::Queue", "Properties": { "QueueName": { "Ref": "QueueName" } } },
+    "Layer": {
+      "Type": "AWS::Lambda::LayerVersion",
+      "Properties": { "Content": { "S3Bucket": { "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}" }, "S3Key": "layer.zip" } }
+    }
+  },
+  "Outputs": { "QueueName": { "Value": { "Fn::GetAtt": ["Queue", "QueueName"] } } }
+}
