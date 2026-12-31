@@ -204,7 +204,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 
 - [53] The code is the same as for Floci Azure, but no test looks at these rows on this image.
 - [54] The page is a container that the developer adds with a few lines from the guide. The package has no method for it, and the page does not show the Azure storage account of the AppHost.
-- [55] LocalStack's page is the website of the company. Our own rows and commands in the Aspire dashboard (rows 73 to 77) show what is inside this emulator instead.
+- [55] The maintainer decided on 2026-12-31 that our rows and commands in the Aspire dashboard (rows 73 to 77) take the place of a link to LocalStack's web site.
 - [56] DynamoDB, Lambda, Parameter Store, S3, Secrets Manager, SNS and SQS. LocalStack has no list of everything, so other services do not show. A service that has not run since the emulator started does not show either, because a question would start it.
 - [57] The commands list resources, look at messages, send, upload and invoke. No test invokes a function in a container; tried by hand on 2026-12-24 with LocalStack 4.14.0 and 2026.11.1 and with Floci 2.5.0.
 - [58] One command deletes: it empties a queue. No other command deletes anything.
@@ -221,7 +221,7 @@ This table is the definition of done for 17.0. It says what a developer can do, 
 | 82 | A Go AppHost runs, and its app reaches the emulator like in C# | Proven | Proven | Partly [63] | Proven | LocalStack AWS, Floci AWS, Floci Azure: `check-apphosts` |
 | 83 | An AppHost in TypeScript or Go can declare the cloud's resources, such as a CloudFormation template or Azure Storage, and deploy them to the emulator | Partly [62] | Partly [62] | Planned | Proven | LocalStack AWS, Floci AWS, Floci Azure: `check-apphosts` |
 
-- [62] A CloudFormation template works, with parameters and outputs, and so does what the CDK writes to a folder, with its files. There is no method that takes a CDK stack itself: the stack lives in the TypeScript or Go program, and Aspire can hand only plain values and Aspire's own resources to the .NET process that deploys. The [guide](CONFIGURATION.md#a-cloudformation-template-in-typescript-or-go) shows the way.
+- [62] A CloudFormation template works, with parameters and outputs, and so does what the CDK writes to a folder, with its files. There is no method that takes a CDK stack itself: the stack lives in the TypeScript or Go program, and Aspire can hand only plain values and Aspire's own resources to the .NET process that deploys. The [guide](CONFIGURATION.md#a-cloudformation-template-in-typescript-or-go) shows the way. The files are uploaded only while the emulator is on; with it off, a stack with files needs `cdk deploy`.
 - [63] No CI test starts an AppHost in TypeScript or Go with this image. Tried once by hand on 2026-12-23, in TypeScript with version 2026.12.0: the token came from a secret parameter, and the app started after the emulator was healthy.
 
 ## Publish

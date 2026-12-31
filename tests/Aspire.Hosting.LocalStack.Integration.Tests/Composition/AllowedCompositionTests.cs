@@ -121,6 +121,7 @@ public sealed class AllowedCompositionTests
         code.Delete(recursive: true);
         var frontend = builder.AddProbeProject("frontend").WithReference(stack);
         AddEmulatorLast(runtime, builder, emulatorName, region, awsConfig);
+        builder.Resources.OfType<LocalStackResource>().ToList().ForEach(resource => builder.CreateResourceBuilder(resource).WithDockerSocket());
 
         await using var app = await builder.BuildAsync(cancellationToken);
         await ProbeScenario.StartAndRecordImageAsync(app, "allowed-composition-cdk-reverse", cancellationToken);
@@ -312,7 +313,7 @@ public sealed class AllowedCompositionTests
 
         runtime.ConfigureContainer(builder.AddLocalStack(emulatorName,
                 options => options.WithEnabled(true).WithRegion(region).WithCredentials("test", "test")))
-            .WithDockerSocket().WithReference(awsConfig);
+            .WithReference(awsConfig);
     }
 
     private static async Task AssertBootstrapPrecedesStackAsync(

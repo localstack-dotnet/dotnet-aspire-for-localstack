@@ -67,9 +67,11 @@ internal sealed class CdkFileUploadClient(AwsEmulatorIdentity identity, AmazonCl
 
             foreach (var destination in Items(file, "destinations"))
             {
-                var bucket = destination.GetProperty("bucketName").GetString()!
+                string Resolve(string name) => destination.GetProperty(name).GetString()!
                     .Replace("${AWS::AccountId}", caller.Account, StringComparison.Ordinal)
                     .Replace("${AWS::Region}", identity.Region, StringComparison.Ordinal);
+
+                var bucket = Resolve("bucketName");
                 try
                 {
                     Stream content = isFolder ? new MemoryStream() : File.OpenRead(path);
@@ -81,7 +83,7 @@ internal sealed class CdkFileUploadClient(AwsEmulatorIdentity identity, AmazonCl
                         content.Position = 0;
                     }
 
-                    var upload = new PutObjectRequest { BucketName = bucket, Key = destination.GetProperty("objectKey").GetString(), InputStream = content };
+                    var upload = new PutObjectRequest { BucketName = bucket, Key = Resolve("objectKey"), InputStream = content };
                     await s3.PutObjectAsync(upload, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is IOException or AmazonS3Exception)
