@@ -37,7 +37,8 @@ public sealed class AwsAndAzureEmulatorTests
             // The cloud without an emulator can be the real one, so its settings stay as the AppHost wrote them.
             await Assert.That(onlyAws[app].Where(static setting => !IsForAws(setting.Key)))
                 .IsEquivalentTo(neither[app].Where(static setting => !IsForAws(setting.Key)), CollectionOrdering.Any);
-            await Assert.That(onlyAzure[app].Keys.Where(IsForAws)).IsEmpty();
+            await Assert.That(onlyAzure[app].Where(static setting => IsForAws(setting.Key)))
+                .IsEquivalentTo(neither[app].Where(static setting => IsForAws(setting.Key)), CollectionOrdering.Any);
         }
     }
 
@@ -58,7 +59,7 @@ public sealed class AwsAndAzureEmulatorTests
         [
             builder.AddExecutable("program-with-blobs", "app", ".").WithReference(blobs).Resource,
             builder.AddExecutable("program-without-reference", "app", ".").Resource,
-            builder.AddContainer("container-with-blobs", "app").WithReference(blobs).Resource,
+            builder.AddContainer("container-with-blobs", "app").WithReference(blobs).WithEnvironment("AWS_REGION", "eu-west-1").Resource,
             builder.AddContainer("container-with-both", "app").WithReference(blobs).WithAwsConnectionStyle(AwsConnectionStyle.AwsSdk).Resource,
         ];
 
@@ -69,6 +70,8 @@ public sealed class AwsAndAzureEmulatorTests
         await Assert.That(stack.Resource.HasAnnotationOfType<WaitAnnotation>()).IsEqualTo(awsEnabled);
         await Assert.That(AzureModelClassifier.IsAdopted(blobs.Resource.Parent)).IsEqualTo(azureEnabled);
         await Assert.That(host.Services.GetRequiredService<ITokenCredentialProvider>() is AzureSyntheticCredentialProvider).IsEqualTo(azureEnabled);
+        await Assert.That(host.Services.GetRequiredService<Pipelines.IDeploymentStateManager>() is LocalDeploymentState).IsEqualTo(azureEnabled);
+        await Assert.That(builder.Configuration["Azure:SubscriptionId"] is not null).IsEqualTo(azureEnabled);
 
         var settings = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         foreach (var app in apps)

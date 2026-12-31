@@ -31,7 +31,7 @@ public sealed class EmulatorInventoryRowsTests
             "localstack-sns: 1 topic in us-east-1: order-events",
             "localstack-sqs: Could not be listed: Response status code does not indicate success: 500 (Internal Server Error).",
         ], CollectionOrdering.Matching);
-        await Assert.That(asked).IsEquivalentTo(["/_localstack/health", "/Action=ListTopics&Version=2010-03-31", "/{}"], CollectionOrdering.Any);
+        await Assert.That(asked).IsEquivalentTo(["/_localstack/health", "/Action=ListTopics&Version=2010-03-31", "/AmazonSQS.ListQueues{}"], CollectionOrdering.Any);
     }
 
     [Test]
@@ -182,6 +182,8 @@ public sealed class EmulatorInventoryRowsTests
     private sealed class AnswerHandler(Func<string, string, CancellationToken, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            await answer(request.RequestUri!.PathAndQuery, request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken), cancellationToken);
+            await answer(
+                request.RequestUri!.PathAndQuery + string.Concat(request.Headers.TryGetValues("X-Amz-Target", out var operation) ? operation : []),
+                request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken), cancellationToken);
     }
 }
